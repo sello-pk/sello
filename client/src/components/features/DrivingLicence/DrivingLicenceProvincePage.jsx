@@ -194,13 +194,13 @@ const DrivingLicenceProvincePage = () => {
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight lg:whitespace-nowrap">
               {guide.pageTitle || `${name} Driving Licence Guide`}
             </h1>
-            <p className="text-sm sm:text-base lg:text-base text-gray-100 mb-4 sm:mb-6 text-pretty whitespace-pre-line">
+            <p className="text-sm sm:text-base lg:text-base text-gray-100 mb-4 sm:mb-6 text-pretty whitespace-pre-line max-w-xl lg:max-w-2xl">
               {guide.shortDescription}
               {!guide.heroCopyComplete &&
                 " Continue to the official portal when you are ready — Sello never asks for your CNIC or licence number here."}
             </p>
 
-            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-4 sm:mb-8">
+            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-4 sm:mb-8 max-w-xl lg:max-w-2xl">
               <a
                 href={guide.officialPortalUrl}
                 target="_blank"
@@ -219,7 +219,7 @@ const DrivingLicenceProvincePage = () => {
               </a>
             </div>
 
-            <ul className="flex flex-wrap justify-start gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100">
+            <ul className="flex flex-wrap justify-start gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100 max-w-xl lg:max-w-2xl">
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
                 Secure

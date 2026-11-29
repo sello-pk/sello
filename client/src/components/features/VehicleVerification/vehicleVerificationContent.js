@@ -179,7 +179,7 @@ export const VEHICLE_VERIFICATION_GUIDES = [
     name: "Punjab",
     heroTitle: "Access Punjab's Official Vehicle Verification Portal",
     heroDescription:
-      "Looking to check vehicle registration details in Punjab, Pakistan? SELLO provides helpful guidance to understand the online vehicle verification process and access the official Punjab Government portal. Learn where to check vehicle records and what details may be available through the government system. Follow the steps below and continue directly to the official portal for verification.",
+      "Check Punjab vehicle registration details with SELLO. Learn how to verify vehicle records online and access the official Punjab Government portal.",
     heroImage: punjabHeroImg,
     overviewTitle:
       "How to Check Vehicle Registration Before Buying a Used Car",
@@ -268,7 +268,7 @@ export const VEHICLE_VERIFICATION_GUIDES = [
     name: "Islamabad",
     heroTitle: "Access Islamabad's Official Vehicle Verification Portal",
     heroDescription:
-      "Looking to check vehicle registration details in Islamabad, Pakistan? SELLO provides helpful guidance to understand the online vehicle verification process and access the official Islamabad government portal. Learn how to find available vehicle records and follow the steps to check registration information. Continue to the official government website for vehicle verification. SELLO does not collect your CNIC or vehicle registration number on this page.",
+      "Check Islamabad vehicle registration details with SELLO. Learn how to verify vehicle records online through the official government portal. SELLO provides guidance only and does not collect personal details.",
     heroImage: islamabadHeroImg,
     overviewTitle:
       "How to Check Vehicle Ownership Before Buying a Used Car in Islamabad",
@@ -364,7 +364,7 @@ export const VEHICLE_VERIFICATION_GUIDES = [
     name: "Sindh",
     heroTitle: "Access Sindh's Official Vehicle Verification Portal",
     heroDescription:
-      "Looking to check vehicle registration details in Sindh, Pakistan? SELLO provides helpful guidance to understand the online vehicle verification process and access the official Sindh Excise portal. Learn how to check available registration records for cars and motorcycles by selecting the vehicle category and entering its registration number on the government website. Follow the steps below to view the available vehicle information. SELLO does not collect your CNIC or vehicle registration number on this page",
+      "Check Sindh vehicle registration details with SELLO. Learn how to verify car and motorcycle records online through the official Sindh Excise portal. SELLO provides guidance only and does not collect personal information.",
     heroImage: sindhHeroImg,
     overviewTitle:
       "How to Check Vehicle Registration Before Buying a Used Car in Sindh",
@@ -458,7 +458,7 @@ export const VEHICLE_VERIFICATION_GUIDES = [
     heroTitle:
       "Access Khyber Pakhtunkhwa's Official Vehicle Verification Portal",
     heroDescription:
-      "Looking to check vehicle registration details in Khyber Pakhtunkhwa, Pakistan? SELLO provides helpful guidance to understand the online vehicle verification process and access the official KP Excise Department website. Learn how to find available vehicle registration records for cars, motorcycles and other registered vehicles. Follow the steps below to continue to the official government portal and check the available information. SELLO does not collect your CNIC or vehicle registration number on this page.",
+      "Check KPK vehicle registration details with SELLO. Learn how to verify cars, motorcycles and other vehicles through the official KP Excise portal. SELLO provides guidance only and does not collect personal information.",
     heroImage: kpkHeroImg,
     overviewTitle:
       "How to Check Vehicle Registration Before Buying a Used Car in Khyber Pakhtunkhwa",
@@ -552,7 +552,7 @@ export const VEHICLE_VERIFICATION_GUIDES = [
     name: "Balochistan",
     heroTitle: "Access Balochistan's Official Vehicle Verification Portal",
     heroDescription:
-      "Looking to check vehicle registration details in Balochistan, Pakistan? SELLO provides helpful guidance to understand the online vehicle verification process and access the official Balochistan Excise Department website. Learn how to check available registration information for cars, motorcycles and other registered vehicles. Follow the steps below to continue to the official government portal. SELLO does not collect your CNIC or vehicle registration number on this page.",
+      "Check Balochistan vehicle registration details with SELLO. Learn how to verify cars, motorcycles and other vehicles through the official Excise Department portal. SELLO provides guidance only and does not collect personal information.",
     heroImage: balochistanHeroImg,
     overviewTitle:
       "How to Check Vehicle Registration Before Buying a Used Car in Balochistan",
@@ -597,7 +597,7 @@ export const VEHICLE_VERIFICATION_GUIDES = [
     name: "Gilgit-Baltistan",
     heroTitle: "Access Gilgit-Baltistan's Official Vehicle Verification Portal",
     heroDescription:
-      "Looking to check vehicle registration details in Gilgit-Baltistan, Pakistan? SELLO provides helpful guidance to understand the online vehicle verification process and access the official Gilgit-Baltistan Excise Department portal. Learn how to search available vehicle records using the registration district, vehicle number and registration date. Follow the steps below to access the government verification service and check the available information. SELLO does not collect your CNIC or vehicle registration number on this page.",
+      "Check Gilgit-Baltistan vehicle registration details with SELLO. Learn how to search vehicle records through the official Excise portal. SELLO provides guidance only and does not collect personal information.",
     heroImage: gbHeroImg,
     overviewTitle:
       "How to Check Vehicle Registration Before Buying a Used Car in Gilgit-Baltistan",
@@ -692,7 +692,7 @@ export const VEHICLE_VERIFICATION_GUIDES = [
     name: "Azad Kashmir",
     heroTitle: "Access Azad Kashmir's Official Vehicle Verification Portal",
     heroDescription:
-      "Looking to check vehicle registration details in Azad Jammu & Kashmir (AJK), Pakistan? SELLO provides helpful guidance to understand the online vehicle verification process and access official AJK government resources. Learn where to check available vehicle registration and ownership information through the relevant government portal. Follow the steps below to access the official verification service and review the available records. SELLO does not collect your CNIC or vehicle registration number on this page.",
+      "Check AJK vehicle registration details with SELLO. Learn how to verify vehicle records through official government resources. SELLO provides guidance only and does not collect personal information.",
     heroImage: ajkHeroImg,
     overviewTitle:
       "How to Check Vehicle Registration Before Buying a Used Car in Azad Kashmir",

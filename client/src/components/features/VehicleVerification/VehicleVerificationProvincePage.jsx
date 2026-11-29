@@ -10,7 +10,6 @@ import {
   Lock,
   Search,
   Shield,
-  Sparkles,
 } from "lucide-react";
 import SEO from "../../common/SEO";
 import NewsLatter from "../../utils/NewsLatter";
@@ -74,7 +73,6 @@ const VehicleVerificationProvincePage = () => {
     );
   }
 
-  const meta = PROVINCE_META[slug] || {};
   const name = provinceDisplayName(slug, guide.name);
   const heroImage = guide.heroImage || listingHero;
   const heroTitle = guide.heroTitle || `${name} Vehicle Verification`;
@@ -95,21 +93,21 @@ const VehicleVerificationProvincePage = () => {
       />
       <VehicleVerificationProvinceSchema guide={guide} />
 
-      <section className="relative w-full overflow-hidden min-h-[56vh] sm:min-h-[58vh] bg-gray-200">
+      <section className="relative w-full overflow-hidden min-h-[54vh] sm:min-h-[56vh] bg-gray-200">
         <img
           src={heroImage}
           alt={heroTitle}
-          className="absolute inset-0 h-full w-full object-cover object-center"
+          className="absolute inset-0 h-full w-full object-cover object-right"
           fetchpriority="high"
           decoding="async"
-          width="1200"
-          height="600"
+          width="1600"
+          height="400"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-slate-900/40 via-slate-900/60 to-slate-900/75" />
-        <div className="relative z-10 flex min-h-[56vh] sm:min-h-[58vh] flex-col justify-center w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-          <div className="text-center w-full min-w-0 max-w-3xl mx-auto">
+        <div className="absolute inset-0 bg-black/60" />
+        <div className="relative z-10 flex min-h-[56vh] sm:min-h-[58vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-14">
+          <div className="text-left w-full min-w-0 max-w-3xl lg:max-w-5xl">
             <nav
-              className="mb-5 flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-white/75"
+              className="mb-5 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75"
               aria-label="Breadcrumb"
             >
               <Link to="/" className="hover:text-white transition-colors">
@@ -126,57 +124,40 @@ const VehicleVerificationProvincePage = () => {
               <span className="text-white font-medium">{name}</span>
             </nav>
 
-            {meta.icon ? (
-              <div className="mx-auto mb-5 flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center rounded-full bg-white shadow-md ring-4 ring-white/20">
-                <img
-                  src={meta.icon}
-                  alt=""
-                  className="max-h-[70%] max-w-[70%] object-contain"
-                />
-              </div>
-            ) : null}
-
-            <div className="inline-flex max-w-full items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-4 sm:mb-5 shadow-sm">
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span className="truncate">
-                {PORTAL_LABELS[slug] || guide.authorityName}
-              </span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-3 sm:mb-4 leading-tight text-balance">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight lg:whitespace-nowrap">
               {heroTitle}
             </h1>
-            <p className="text-sm sm:text-base lg:text-lg text-gray-100 mb-6 sm:mb-8 text-pretty">
+            <p className="text-sm sm:text-base lg:text-base text-gray-100 mb-4 sm:mb-6 text-pretty whitespace-pre-line max-w-xl lg:max-w-2xl">
               {heroDescription}
             </p>
 
-            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-center items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-6 sm:mb-8">
+            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-4 sm:mb-8 max-w-xl lg:max-w-2xl">
               <a
                 href={guide.officialPortalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-3 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
+                className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-2 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
               >
                 <Search className="w-4 h-4 shrink-0" />
-                Verify on official portal
+                Visit official portal
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
               <a
                 href="#official-actions"
-                className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-3 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
+                className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-2 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
               >
-                Official actions
+                View actions
               </a>
             </div>
 
-            <ul className="flex flex-wrap justify-center gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100">
+            <ul className="flex flex-wrap justify-start gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100 max-w-xl lg:max-w-2xl">
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
                 Secure
               </li>
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
-                Official sources
+                Official Government Portals
               </li>
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
