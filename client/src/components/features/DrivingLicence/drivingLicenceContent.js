@@ -3,15 +3,32 @@ import sindhIcon from "../../../assets/images/verification/sindh.png";
 import kpkIcon from "../../../assets/images/verification/kpk.png";
 import islamabadIcon from "../../../assets/images/verification/islamabad.png";
 import balochistanIcon from "../../../assets/images/verification/blochistan.png";
-import howToApplyLearnerPunjabImg from "../../../assets/images/How to Apply for a Learner Driving Licence in Punjab.jpeg";
-import howToGetRegularPunjabImg from "../../../assets/images/How to Get a Regular Driving Licence in Punjab.jpeg";
+import howToApplyLearnerPunjabImg from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinPunjab.webp";
+import howToGetRegularPunjabImg from "../../../assets/images/HowToGetaRegularDrivingLicenceInPunjab.webp";
 import howToApplyLearnerSindhImg from "../../../assets/images/How to Apply for a Learner Driving Licence in Sindh.jpeg";
 import howToGetRegularSindhImg from "../../../assets/images/How to Get a Regular Driving Licence in Sindh.jpeg";
-import howToApplyLearnerKpkImg from "../../../assets/images/How to Apply for a Learner Driving Licence in Khyber Pakhtunkhwa.jpeg";
-import howToGetRegularKpkImg from "../../../assets/images/How to Get a Regular Driving Licence in Khyber Pakhtunkhwa.jpeg";
 import howToApplyLearnerIslamabadImg from "../../../assets/images/How to Apply for a Learner Driving Licence in Islamabad.jpeg";
 import howToGetRegularIslamabadImg from "../../../assets/images/How to Get a Regular Driving Licence in Islamabad.jpeg";
-import howToGetRegularBalochistanImg from "../../../assets/images/How to Get a Regular Driving Licence in Balochistan.jpeg";
+// Sindh Details PAGES
+import CheckYourEligibilityforaSindhDrivingLicence from "../../../assets/images/CheckYourEligibilityforaSindhDrivingLicence.webp";
+import PreparetheRequiredDocuments from "../../../assets/images/PreparetheRequiredDocuments.webp";
+import ApplyforaLearnerDrivingLicenceOnline from "../../../assets/images/ApplyforaLearnerDrivingLicenceOnline.webp";
+import PrepareforYourDrivingTest from "../../../assets/images/PrepareforYourDrivingTest.webp";
+import VisittheDrivingLicenceBranch from "../../../assets/images/VisittheDrivingLicenceBranch.webp";
+import DrivingLicenceTypesandFeesinKarachi from "../../../assets/images/DrivingLicenceTypesandFeesinKarachi.webp";
+import RenewalValidityandAppointments from "../../../assets/images/RenewalValidityandAppointments.webp";
+import ExploreMoreonSello from "../../../assets/images/ExploreMoreonSello.webp";
+
+// KPK
+import HowtoApplyforaLearnerDrivingLicenceinKhyberPakhtunkhwa from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinKhyberPakhtunkhwa.webp";
+import HowtoGetaRegularDrivingLicenceinKhyberPakhtunkhwa from "../../../assets/images/HowtoGetaRegularDrivingLicenceinKhyberPakhtunkhwa.webp";
+
+// Islamabad
+import HowtoApplyforaLearnerDrivingLicenceinIslamabad from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinIslamabad.webp";
+import HowtoGetaRegularDrivingLicenceinIslamabad from "../../../assets/images/HowtoGetaRegularDrivingLicenceinIslamabad.webp";
+
+// Blochistan
+import HowtoGetaRegularDrivingLicenceinBalochistan from "../../../assets/images/HowtoGetaRegularDrivingLicenceinBalochistan.webp";
 
 /** Hardcoded Driving Licence guides — no API/DB required. */
 
@@ -151,7 +168,8 @@ export const LANDING_FAQS = [
     a: "You can verify your driving licence through the official online portal of the province or territory that issued it. Select the relevant licensing authority, enter the required information, such as your CNIC or licence number, and follow the verification instructions.",
   },
   {
-    question: "Is there one driving licence verification website for all of Pakistan?",
+    question:
+      "Is there one driving licence verification website for all of Pakistan?",
     answer:
       "No. Pakistan does not have one universal public driving licence verification portal. Punjab, Sindh, Islamabad, Khyber Pakhtunkhwa, Balochistan, Azad Jammu & Kashmir and Gilgit-Baltistan have separate systems, so use the portal for the authority that issued your licence.",
     q: "Is there one driving licence verification website for all of Pakistan?",
@@ -233,188 +251,208 @@ const disclaimer =
 
 // Content supplied specifically for the Punjab detail page.
 const PUNJAB_DETAIL_GUIDE = {
-    "slug": "punjab",
-    "name": "Punjab",
-    "order": 1,
-    "seoTitle": "Punjab Driving Licence Check Online – DLIMS Verification & Tracking",
-    "seoDescription": "Find out how to apply, renew, verify and track your driving licence in Punjab. You can also view your e-driving licence through DLIMS 2.0.",
-    "exactTitle": true,
-    "shortDescription": "If you need to check your driving licence in Punjab, Sello can help. Learn how to apply for a learner permit, permanent driving licence, renew your licence, verify and track your application via the Punjab DLIMS 2.0.\nThe services offered are linked to the Dastak portal run by the Government of Punjab. Please see below for instructions on Sello. When you're ready you can view the official government site.\nSello never asks for your CNIC or driving licence number on this page.",
-    "heroCopyComplete": true,
-    "authorityName": "Punjab DLIMS 2.0 / Dastak",
-    "aboutTitle": "Punjab DLIMS 2.0 – Driving License Information Management System",
-    "introduction": "Punjab residents can use the Driving License Information Management System (DLIMS 2.0) to apply for learner permits, permanent licences, renewals, payments, verification and track their application.\nThis service is linked to the Dastak one stop shop run by the Government of Punjab. Apply for your licence using the available online services. Create your payment reference and track your application.\nThe official site can also be used to check your licence online, verify and view your digital licence. If you've used DLIMS before, follow the official instructions to connect your previous records to Dastak.",
-    "importantInformation": [
-        "Sello only provides guidance. Applications must be made via government services.",
-        "We will not collect any CNIC or Licence Numbers.",
-        "Fees and documents vary depending on what service you apply for.",
-        "Always check the latest requirements on the official site."
-    ],
-    "lastVerifiedAt": "2026-11-11",
-    "officialPortalUrl": "https://dlims.punjab.gov.pk/",
-    "sourceUrls": [
-        "https://dlims.punjab.gov.pk/",
-        "https://dastak.punjab.gov.pk/",
-        "https://dlims.punjab.gov.pk/verify",
-        "https://dlims.punjab.gov.pk/track"
-    ],
-    "isPublished": true,
-    "actionsDescription": "These links will take you away from Sello to the official Punjab Government services. Here you can apply, pay, verify and view your licences.",
-    "processTitle": "Punjab Driving Licence Process Guide",
-    "processDescription": "Expand each section to see what you need to do. Then visit the official government service.",
-    "faqTitle": "Frequently Asked Questions About Punjab Driving Licence",
-    "otherProvincesDescription": "Looking for driving licence services outside Punjab? Open another province guide to find its relevant instructions and official government portal.",
-    "disclaimer": "Sello.pk publishes driving licence information and guidance only. Licence applications, payments, driving tests, renewals and verification are handled exclusively through official government portals. Always confirm current fees, eligibility, ages and document requirements on the live official website before applying.",
-    "overviewSections": [
-        {
-            "title": "How to Apply for a Learner Driving Licence in Punjab",
-            "content": "If you plan on driving a car or motorbike in Punjab it is important to have a learners permit. To start this process online, use the official DLIMS services.\nCreate an account or login to the official site. Choose the learner licence service. Complete the form and upload your documents such as your photo and CNIC scans. Create your PSID and pay the required fee.\nOnce you have successfully applied and paid for your licence you will receive your digital learner licence. Whilst learning to drive, ensure you follow the conditions of your learner licence and traffic rules.",
-            "ctaLabel": "Apply for Learner Licence",
-            "ctaUrl": "https://dastak.punjab.gov.pk/",
-            "image": howToApplyLearnerPunjabImg
-        },
-        {
-            "title": "How to Get a Regular Driving Licence in Punjab",
-            "content": "Once you have completed the required learners period, you can apply for your permanent licence.\nYou may need to attend a licensing centre to complete your driving and traffic tests. Once you have passed your tests and paid the required amount your application will be processed.\nAlways check the latest requirements for tests, fees and application process on the official Punjab DLIMS site.",
-            "ctaLabel": "View Permanent Licence Services",
-            "ctaUrl": "https://dastak.punjab.gov.pk/",
-            "image": howToGetRegularPunjabImg
-        }
-    ],
-    "learnerProcedure": [
-        "Visit the official Punjab DLIMS or Dastak site.",
-        "Create an account or login.",
-        "Choose the learner licence application.",
-        "Complete the form with accurate information.",
-        "Upload your requested photo and CNIC documents.",
-        "Create your PSID and pay using an approved payment method.",
-        "Once processed you will receive your digital learner licence."
-    ],
-    "permanentProcedure": [
-        "Complete your learners period.",
-        "Ensure you meet the requirements for your vehicle type.",
-        "Have your original CNIC and valid learner licence ready."
-    ],
-    "renewalProcedure": [
-        "Use the official Dastak site to renew your licence online. Login and choose the permanent licence renewal. Enter the requested information and upload your supporting documents.",
-        "Ensure you know when your licence expires and what the required fee is."
-    ],
-    "verificationGuide": [
-        "To verify your licence using DLIMS Punjab visit the official DLIMS verification page. Follow the instructions and enter the requested information.",
-        "Always complete the traffic police Punjab licence verification using an official service."
-    ],
-    "requiredDocuments": [
-        "Common documents needed:",
-        "Original CNIC with clear front and back scans.",
-        "Recent photo or live photo.",
-        "Existing learner licence.",
-        "Medical certificate if required.",
-        "Any additional documents requested."
-    ],
-    "ageRequirements": [
-        "The minimum age will vary depending on the vehicle type. Commonly it is 18 for motorbike and motorcar learner licences and 21 for LTV. Always check the latest requirements to ensure you meet the criteria."
-    ],
-    "feesAndPayment": [
-        "The driving licence fee will vary depending on the licence type. View the official DLIMS fee guide to see what the charge is for your category. The Dastak site will show you what the service and platform fee is.",
-        "Create your PSID and pay using an approved payment method. Do not use outdated fees."
-    ],
-    "drivingTestGuidelines": [
-        "If you are applying for a permanent licence you must follow the testing requirements.",
-        "The exact process will vary depending on what licence you are applying for."
-    ],
-    "trackingInstructions": [
-        "To check your licence status in Punjab use the official tracking service or your Dastak account.",
-        "Login to the official Dastak or DLIMS site.",
-        "Login using your account.",
-        "Select the application tracking option.",
-        "Enter the requested information.",
-        "View your application status.",
-        "Your driving licence tracking number Punjab or application number may be useful to refer back to. Ensure you keep your payment receipt safe."
-    ],
-    "actionLinks": [
-        {
-            "key": "learner",
-            "label": "Apply for Learner Licence",
-            "url": "https://dastak.punjab.gov.pk/",
-            "note": "Start applying for your learner licence online via Punjab DLIMS services on the Dastak site. Fill out the application and upload the necessary documents.",
-            "ctaLabel": "Continue to Dastak"
-        },
-        {
-            "key": "permanent",
-            "label": "Apply for Permanent Licence",
-            "url": "https://dastak.punjab.gov.pk/",
-            "note": "Find out what you need to do to obtain your permanent licence. Follow the official instructions for your vehicle type.",
-            "ctaLabel": "Continue to Licence Services"
-        },
-        {
-            "key": "verify",
-            "label": "Verify Driving Licence",
-            "url": "https://dlims.punjab.gov.pk/verify",
-            "note": "Use the official verification service to check your licence.",
-            "ctaLabel": "Continue to Verification"
-        },
-        {
-            "key": "renew",
-            "label": "Renew Licence",
-            "url": "https://dastak.punjab.gov.pk/",
-            "note": "Renew your licence using the official renewal service. Please ensure you have the correct documents and fees required.",
-            "ctaLabel": "Continue to Renewal"
-        },
-        {
-            "key": "track",
-            "label": "Track Application",
-            "url": "https://dlims.punjab.gov.pk/track",
-            "note": "Check the status of your application using the official tracking service. View the latest updates.",
-            "ctaLabel": "Continue to Tracking"
-        },
-        {
-            "key": "portal",
-            "label": "Visit Official Portal",
-            "url": "https://dlims.punjab.gov.pk/",
-            "note": "View the Punjab DLIMS 2.0 service to access the services available.",
-            "ctaLabel": "Open Official Portal"
-        }
-    ],
-    "faqs": [
-        {
-            "question": "How do I verify my driving licence on DLIMS Punjab?",
-            "answer": "Go to the official DLIMS verification page and follow the prompts and add the required information. This will allow you to View your records."
-        },
-        {
-            "question": "How can I track my driving licence in Punjab?",
-            "answer": "Log in to your Dastak account . This will allow you to View your application."
-        },
-        {
-            "question": "How do I download my e-licence?",
-            "answer": "Go to the official Dastak/DLIMS website. Follow the prompts to verify your licence and add the required information."
-        },
-        {
-            "question": "Can I renew my driving licence online in Punjab?",
-            "answer": "Yes. Punjab residents can access online renewal services through Dastak. Sign in, select the renewal service, provide the required information and complete the official payment process."
-        },
-        {
-            "question": "How long is a Punjab driving licence valid?",
-            "answer": "Validity depends on the licence type and category. A learner permit is generally valid for six months (180 days). For a regular licence, check the expiry date printed on your licence or displayed through the official DLIMS record."
-        }
-    ],
-    "otherProvinceCards": {
-        "sindh": {
-            "description": "Explore learner, permanent, renewal and International Driving Permit services through Sindh Police DLS Online.",
-            "ctaLabel": "Explore Sindh Guide"
-        },
-        "kpk": {
-            "description": "Find information about learner, permanent, renewal and verification services through the Khyber Pakhtunkhwa Transport Department and available digital platforms.",
-            "ctaLabel": "Explore KPK Guide"
-        },
-        "islamabad": {
-            "description": "Access Islamabad Traffic Police driving licence information, including online verification, learner permits and renewal services.",
-            "ctaLabel": "Explore Islamabad Guide"
-        },
-        "balochistan": {
-            "description": "Find guidance about driving licence appointments, verification and other licensing services through Balochistan Traffic Police.",
-            "ctaLabel": "Explore Balochistan Guide"
-        }
-    }
+  slug: "punjab",
+  name: "Punjab",
+  order: 1,
+  seoTitle:
+    "Punjab Driving Licence Check Online – DLIMS Verification & Tracking",
+  seoDescription:
+    "Find out how to apply, renew, verify and track your driving licence in Punjab. You can also view your e-driving licence through DLIMS 2.0.",
+  exactTitle: true,
+  shortDescription:
+    "If you need to check your driving licence in Punjab, Sello can help. Learn how to apply for a learner permit, permanent driving licence, renew your licence, verify and track your application via the Punjab DLIMS 2.0.\nThe services offered are linked to the Dastak portal run by the Government of Punjab. Please see below for instructions on Sello. When you're ready you can view the official government site.\nSello never asks for your CNIC or driving licence number on this page.",
+  heroCopyComplete: true,
+  authorityName: "Punjab DLIMS 2.0 / Dastak",
+  aboutTitle:
+    "Punjab DLIMS 2.0 – Driving License Information Management System",
+  introduction:
+    "Punjab residents can use the Driving License Information Management System (DLIMS 2.0) to apply for learner permits, permanent licences, renewals, payments, verification and track their application.\nThis service is linked to the Dastak one stop shop run by the Government of Punjab. Apply for your licence using the available online services. Create your payment reference and track your application.\nThe official site can also be used to check your licence online, verify and view your digital licence. If you've used DLIMS before, follow the official instructions to connect your previous records to Dastak.",
+  importantInformation: [
+    "Sello only provides guidance. Applications must be made via government services.",
+    "We will not collect any CNIC or Licence Numbers.",
+    "Fees and documents vary depending on what service you apply for.",
+    "Always check the latest requirements on the official site.",
+  ],
+  lastVerifiedAt: "2026-11-11",
+  officialPortalUrl: "https://dlims.punjab.gov.pk/",
+  sourceUrls: [
+    "https://dlims.punjab.gov.pk/",
+    "https://dastak.punjab.gov.pk/",
+    "https://dlims.punjab.gov.pk/verify",
+    "https://dlims.punjab.gov.pk/track",
+  ],
+  isPublished: true,
+  actionsDescription:
+    "These links will take you away from Sello to the official Punjab Government services. Here you can apply, pay, verify and view your licences.",
+  processTitle: "Punjab Driving Licence Process Guide",
+  processDescription:
+    "Expand each section to see what you need to do. Then visit the official government service.",
+  faqTitle: "Frequently Asked Questions About Punjab Driving Licence",
+  otherProvincesDescription:
+    "Looking for driving licence services outside Punjab? Open another province guide to find its relevant instructions and official government portal.",
+  disclaimer:
+    "Sello.pk publishes driving licence information and guidance only. Licence applications, payments, driving tests, renewals and verification are handled exclusively through official government portals. Always confirm current fees, eligibility, ages and document requirements on the live official website before applying.",
+  overviewSections: [
+    {
+      title: "How to Apply for a Learner Driving Licence in Punjab",
+      content:
+        "If you plan on driving a car or motorbike in Punjab it is important to have a learners permit. To start this process online, use the official DLIMS services.\nCreate an account or login to the official site. Choose the learner licence service. Complete the form and upload your documents such as your photo and CNIC scans. Create your PSID and pay the required fee.\nOnce you have successfully applied and paid for your licence you will receive your digital learner licence. Whilst learning to drive, ensure you follow the conditions of your learner licence and traffic rules.",
+      ctaLabel: "Apply for Learner Licence",
+      ctaUrl: "https://dastak.punjab.gov.pk/",
+      image: howToApplyLearnerPunjabImg,
+    },
+    {
+      title: "How to Get a Regular Driving Licence in Punjab",
+      content:
+        "Once you have completed the required learners period, you can apply for your permanent licence.\nYou may need to attend a licensing centre to complete your driving and traffic tests. Once you have passed your tests and paid the required amount your application will be processed.\nAlways check the latest requirements for tests, fees and application process on the official Punjab DLIMS site.",
+      ctaLabel: "View Permanent Licence Services",
+      ctaUrl: "https://dastak.punjab.gov.pk/",
+      image: howToGetRegularPunjabImg,
+    },
+  ],
+  learnerProcedure: [
+    "Visit the official Punjab DLIMS or Dastak site.",
+    "Create an account or login.",
+    "Choose the learner licence application.",
+    "Complete the form with accurate information.",
+    "Upload your requested photo and CNIC documents.",
+    "Create your PSID and pay using an approved payment method.",
+    "Once processed you will receive your digital learner licence.",
+  ],
+  permanentProcedure: [
+    "Complete your learners period.",
+    "Ensure you meet the requirements for your vehicle type.",
+    "Have your original CNIC and valid learner licence ready.",
+  ],
+  renewalProcedure: [
+    "Use the official Dastak site to renew your licence online. Login and choose the permanent licence renewal. Enter the requested information and upload your supporting documents.",
+    "Ensure you know when your licence expires and what the required fee is.",
+  ],
+  verificationGuide: [
+    "To verify your licence using DLIMS Punjab visit the official DLIMS verification page. Follow the instructions and enter the requested information.",
+    "Always complete the traffic police Punjab licence verification using an official service.",
+  ],
+  requiredDocuments: [
+    "Common documents needed:",
+    "Original CNIC with clear front and back scans.",
+    "Recent photo or live photo.",
+    "Existing learner licence.",
+    "Medical certificate if required.",
+    "Any additional documents requested.",
+  ],
+  ageRequirements: [
+    "The minimum age will vary depending on the vehicle type. Commonly it is 18 for motorbike and motorcar learner licences and 21 for LTV. Always check the latest requirements to ensure you meet the criteria.",
+  ],
+  feesAndPayment: [
+    "The driving licence fee will vary depending on the licence type. View the official DLIMS fee guide to see what the charge is for your category. The Dastak site will show you what the service and platform fee is.",
+    "Create your PSID and pay using an approved payment method. Do not use outdated fees.",
+  ],
+  drivingTestGuidelines: [
+    "If you are applying for a permanent licence you must follow the testing requirements.",
+    "The exact process will vary depending on what licence you are applying for.",
+  ],
+  trackingInstructions: [
+    "To check your licence status in Punjab use the official tracking service or your Dastak account.",
+    "Login to the official Dastak or DLIMS site.",
+    "Login using your account.",
+    "Select the application tracking option.",
+    "Enter the requested information.",
+    "View your application status.",
+    "Your driving licence tracking number Punjab or application number may be useful to refer back to. Ensure you keep your payment receipt safe.",
+  ],
+  actionLinks: [
+    {
+      key: "learner",
+      label: "Apply for Learner Licence",
+      url: "https://dastak.punjab.gov.pk/",
+      note: "Start applying for your learner licence online via Punjab DLIMS services on the Dastak site. Fill out the application and upload the necessary documents.",
+      ctaLabel: "Continue to Dastak",
+    },
+    {
+      key: "permanent",
+      label: "Apply for Permanent Licence",
+      url: "https://dastak.punjab.gov.pk/",
+      note: "Find out what you need to do to obtain your permanent licence. Follow the official instructions for your vehicle type.",
+      ctaLabel: "Continue to Licence Services",
+    },
+    {
+      key: "verify",
+      label: "Verify Driving Licence",
+      url: "https://dlims.punjab.gov.pk/verify",
+      note: "Use the official verification service to check your licence.",
+      ctaLabel: "Continue to Verification",
+    },
+    {
+      key: "renew",
+      label: "Renew Licence",
+      url: "https://dastak.punjab.gov.pk/",
+      note: "Renew your licence using the official renewal service. Please ensure you have the correct documents and fees required.",
+      ctaLabel: "Continue to Renewal",
+    },
+    {
+      key: "track",
+      label: "Track Application",
+      url: "https://dlims.punjab.gov.pk/track",
+      note: "Check the status of your application using the official tracking service. View the latest updates.",
+      ctaLabel: "Continue to Tracking",
+    },
+    {
+      key: "portal",
+      label: "Visit Official Portal",
+      url: "https://dlims.punjab.gov.pk/",
+      note: "View the Punjab DLIMS 2.0 service to access the services available.",
+      ctaLabel: "Open Official Portal",
+    },
+  ],
+  faqs: [
+    {
+      question: "How do I verify my driving licence on DLIMS Punjab?",
+      answer:
+        "Go to the official DLIMS verification page and follow the prompts and add the required information. This will allow you to View your records.",
+    },
+    {
+      question: "How can I track my driving licence in Punjab?",
+      answer:
+        "Log in to your Dastak account . This will allow you to View your application.",
+    },
+    {
+      question: "How do I download my e-licence?",
+      answer:
+        "Go to the official Dastak/DLIMS website. Follow the prompts to verify your licence and add the required information.",
+    },
+    {
+      question: "Can I renew my driving licence online in Punjab?",
+      answer:
+        "Yes. Punjab residents can access online renewal services through Dastak. Sign in, select the renewal service, provide the required information and complete the official payment process.",
+    },
+    {
+      question: "How long is a Punjab driving licence valid?",
+      answer:
+        "Validity depends on the licence type and category. A learner permit is generally valid for six months (180 days). For a regular licence, check the expiry date printed on your licence or displayed through the official DLIMS record.",
+    },
+  ],
+  otherProvinceCards: {
+    sindh: {
+      description:
+        "Explore learner, permanent, renewal and International Driving Permit services through Sindh Police DLS Online.",
+      ctaLabel: "Explore Sindh Guide",
+    },
+    kpk: {
+      description:
+        "Find information about learner, permanent, renewal and verification services through the Khyber Pakhtunkhwa Transport Department and available digital platforms.",
+      ctaLabel: "Explore KPK Guide",
+    },
+    islamabad: {
+      description:
+        "Access Islamabad Traffic Police driving licence information, including online verification, learner permits and renewal services.",
+      ctaLabel: "Explore Islamabad Guide",
+    },
+    balochistan: {
+      description:
+        "Find guidance about driving licence appointments, verification and other licensing services through Balochistan Traffic Police.",
+      ctaLabel: "Explore Balochistan Guide",
+    },
+  },
 };
 
 export const DRIVING_LICENCE_GUIDES = [
@@ -805,13 +843,13 @@ Applicants above 50 years and certain commercial licence applicants may need a m
           "How to Apply for a Learner Driving Licence in Khyber Pakhtunkhwa",
         content:
           "If you want to drive a car or motorcycle in Khyber Pakhtunkhwa, Pakistan, the first step is to obtain a learner driving permit. You can apply through the official KP Dastak app by registering with your CNIC and mobile number. Select the Learner Permit service, complete the application form, upload a copy of your CNIC and pay the applicable fee online. After submitting your application and completing the required process, your learner permit will be issued. Applicants can also visit an authorised driving licence branch for assistance. Always check the latest eligibility requirements and learner permit conditions through the official KP Transport Department.",
-        image: howToApplyLearnerKpkImg,
+        image: HowtoApplyforaLearnerDrivingLicenceinKhyberPakhtunkhwa,
       },
       {
         title: "How to Get a Regular Driving Licence in Khyber Pakhtunkhwa",
         content:
           "After obtaining your learner driving permit and completing the required waiting period, you can apply for a regular driving licence in Khyber Pakhtunkhwa. According to the Peshawar Traffic Police procedure, the learner permit matures after 45 days. Apply for a permanent licence through the official KP Dastak app or visit your relevant driving licence branch. Complete the required documentation, medical examination where applicable, and driving licence tests. Applicants must pass the traffic signs test and practical driving test where required. After successfully completing the process and paying the applicable fee, your driving licence will be processed by the licensing authority. Always confirm the latest requirements and fees through the official government portal before applying.",
-        image: howToGetRegularKpkImg,
+        image: HowtoGetaRegularDrivingLicenceinKhyberPakhtunkhwa,
       },
     ],
     introduction: `Khyber Pakhtunkhwa provides online driving licence services through the provincial Transport department’s Driving License page and the Dastak app. Use KPK official channels only — do not submit KPK applications on Punjab or Sindh portals. ${disclaimer}`,
@@ -986,13 +1024,13 @@ Applicants above 50 years and certain commercial licence applicants may need a m
         title: "How to Apply for a Learner Driving Licence in Islamabad",
         content:
           "If you want to drive a car or motorcycle in Islamabad, Pakistan, the first step is to obtain a learner driving permit. Visit the official Islamabad Traffic Police Driving Licence portal and open the Online Learner Permit service. Register and complete the online application by providing the required personal information and uploading the necessary documents, including your CNIC and photograph. Follow the portal instructions to complete the payment process. Once your application is processed, download your learner permit from the official system. Always check the latest eligibility requirements and learner permit conditions before applying.",
-        image: howToApplyLearnerIslamabadImg,
+        image: HowtoApplyforaLearnerDrivingLicenceinIslamabad,
       },
       {
         title: "How to Get a Regular Driving Licence in Islamabad",
         content:
           "After obtaining your learner driving permit and completing the required waiting period, you can apply for a regular driving licence in Islamabad. Applicants for a motorcycle or motorcar licence generally need to be at least 18 years old. Visit the designated Islamabad Traffic Police licensing centre with your original CNIC and learner permit. Complete the required medical examination, traffic signs or theoretical test, and practical driving test. After successfully passing the required tests and paying the applicable fee, your driving licence will be processed by the licensing authority. Always confirm the latest requirements and fees through the official Islamabad Traffic Police website before visiting.",
-        image: howToGetRegularIslamabadImg,
+        image: HowtoGetaRegularDrivingLicenceinIslamabad,
       },
     ],
     introduction: `Islamabad Capital Territory driving licence services are offered through Islamabad Traffic Police DLIMS (ITP-DLIMS). The portal is designed to streamline online licence applications for ICT residents. ${disclaimer}`,
@@ -1161,7 +1199,7 @@ Applicants above 50 years and certain commercial licence applicants may need a m
         title: "How to Get a Regular Driving Licence in Balochistan",
         content:
           "After obtaining your learner driving licence and completing the required waiting period, you can apply for a regular driving licence in Balochistan. According to the published Quetta Traffic Police procedure, you must hold your learner permit for at least six weeks before applying for a permanent licence. Visit the relevant driving licence branch with your original learner permit, CNIC, recent passport-size photographs, required medical certificate and fee payment documents. Complete the prescribed driving test to demonstrate your knowledge of traffic rules and your ability to operate the selected vehicle safely. After successfully passing the test and completing the required formalities, your regular driving licence will be processed by the licensing authority.",
-        image: howToGetRegularBalochistanImg,
+        image: HowtoGetaRegularDrivingLicenceinBalochistan,
       },
     ],
     introduction: `Balochistan driving licence services are handled through Quetta Traffic Police digital channels, including online appointment booking and licence verification on the official QTP website. Online coverage can differ from other provinces — many steps still require an in-person visit after booking. ${disclaimer}`,
@@ -1336,662 +1374,853 @@ Additional documents may be required depending on the licence category.`,
 ];
 
 // KPK replacement copy is used only by its detail route, never the landing cards.
-const KPK_BASE_GUIDE = DRIVING_LICENCE_GUIDES.find(guide => guide.slug === "kpk");
+const KPK_BASE_GUIDE = DRIVING_LICENCE_GUIDES.find(
+  (guide) => guide.slug === "kpk",
+);
 const KPK_DETAIL_GUIDE = {
   ...KPK_BASE_GUIDE,
   ...{
-  "seoTitle": "KPK Driving License Verification Online | DLIMS KPK Guide",
-  "seoDescription": "Verify your KPK driving license online, track applications and see how to apply for a license, renew or get a learner permit through official KP services.",
-  "exactTitle": true,
-  "shortDescription": "In Khyber Pakhtunkhwa get info for learner permits, permanent licenses, renewals and application tracking. Use the official KP Transport Department and Dastak services to apply and manage your driving licence.\n\nReady to go? Visit the government portal. Sello provides guidance only and we do not ask you to enter your CNIC or licence number on this page.",
-  "heroCopyComplete": true,
-  "actionsTitle": "Official KPK Driving Licence Actions",
-  "actionsDescription": "These actions take you away from Sello to government offices. Applications, payments, verification and license records are managed by the relevant authorities.",
-  "aboutTitle": "About KPK Driving Licences",
-  "introduction": "The Khyber Pakhtunkhwa Transport Department is the body which provides digital driving license services via the provincial Dastak system. We have learner permits, new permanent licences, renewals, duplicate licences and application tracking available.\n\nFor driving license verification at KPK use the official verification which we recommend over the unofficial sites. The department has put in place a system which requests for your license or registration number and CNIC info.\n\nSello. Pk has put out guidance that goes so Applications, payments, tests and licence records are run through government services. Do not use Punjab or Sindh licence portals for KPK applications.",
-  "lastVerifiedAt": "2026-11-13",
-  "officialChannelLabel": "KP Transport Department / KP Dastak",
-  "portalCtaLabel": "Open Official KP Driving Licence Portal",
-  "processTitle": "KPK Driving Licence Process Guide",
-  "processDescription": "Expand out each section on the published page for step by step guidance.",
-  "faqTitle": "Frequently Asked Questions About KPK Driving Licences",
-  "disclaimer": "Sello.pk reports general info and guidance only. For license applications, payments, tests, tracking and verification you must use government services. Requirements, fees and service availability may change. Before you apply or pay, check the latest info at the official KP Transport Department portal.",
-  "learnerProcedure": [
-    "Open the official KP Transport Department driver’s license page.",
-    "Download and access the official KP Dastak app as per the instructions.",
-    "Register with your CNIC and mobile number.",
-    "Select the Learner Permit service.",
-    "Fill out the required info and upload your CNIC copy.",
-    "Pay through the available payment method.",
-    "Submit your application and follow the portal’s instructions for the permit."
-  ],
-  "permanentProcedure": [
-    "After completion of the required learner period, enroll in the permanent licence service through KP Dastak. Provide the requested information, upload supporting documents and complete any required biometric, medical or appointment based steps.",
-    "Follow the traffic signs as you go and for the practical driving tests. Your licence will be issued once we have your payment and completed requirements."
-  ],
-  "renewalProcedure": [
-    "To renew your KPK driving license go to the official KP Dastak service and choose the renewal option. Put in your present license info, provide the requested documents and finish the payment process.",
-    "If your license has expired for a while see what the licensing authority has put in place for additional charges, tests or application requirements."
-  ],
-  "verificationGuide": [
-    "Visit the official KP Transport licence verification page to check your driving licence.",
-    "The service is asking for your license or tracking number and CNIC without dashes.",
-    "Submit these details only at the official government site.",
-    "For Peshawar driving license verification or LTV license check in KPK use the same official process which will have the relevant license info if it is available."
-  ],
-  "requiredDocuments": [
-    "The KPK issue of driving licenses is a function of the type of license and stage of application. As for what is usually asked for include:",
-    "Valid CNIC.",
-    "CNIC copy or digital identity verification.",
-    "Recent photograph, where requested.",
-    "Present learner permit for permanent license.",
-    "Medical report or health assessment where applicable.",
-    "For past licence information related to renewal or duplicate applications.",
-    "Check out the live application service for the full document list."
-  ],
-  "ageRequirements": [
-    "The age requirement varies by vehicle type and license type. For motorcycle and private car licenses you are usually required to be at 18 years of age or over. For commercial licenses there may be greater age, experience and medical requirements. Check with the relevant licensing body to confirm your eligibility."
-  ],
-  "feesAndPayment": [
-    "In KPK the driving license fee depends on the license category, service and validity period. For learner, permanent, renewal, duplicate and international permit services there may be different charges.",
-    "Check the present amount as displayed by KP Dastak or the official Transport Department before making payment. Do not base it on old fee lists or pay to unofficial agents."
-  ],
-  "drivingTestGuidelines": [
-    "Prepare for the traffic signs test by studying up on road signs, speed limits, road markings and right of way rules. Also spend time with a qualified instructor on the road practicing turning, reversing and parking.",
-    "Follow the proctor’s instructions and before the test make sure to go over the safety rules."
-  ],
-  "trackingInstructions": [
-    "Use the tracking feature in KP Dastak or the official government system. Fill out your application as requested to check progress.",
-    "For your driving license application or tracking ID with KPK keep safe. In the case of delayed status or rejection of application, go over the reason and approach the relevant department for help."
-  ],
-  "faqs": [
-    {
-      "question": "How can I verify my driving licence online in KPK?",
-      "answer": "Visit the KP Transport’s verification page. Fill in your license or tracking number and CNIC as asked to authenticate your license."
+    seoTitle: "KPK Driving License Verification Online | DLIMS KPK Guide",
+    seoDescription:
+      "Verify your KPK driving license online, track applications and see how to apply for a license, renew or get a learner permit through official KP services.",
+    exactTitle: true,
+    shortDescription:
+      "In Khyber Pakhtunkhwa get info for learner permits, permanent licenses, renewals and application tracking. Use the official KP Transport Department and Dastak services to apply and manage your driving licence.\n\nReady to go? Visit the government portal. Sello provides guidance only and we do not ask you to enter your CNIC or licence number on this page.",
+    heroCopyComplete: true,
+    actionsTitle: "Official KPK Driving Licence Actions",
+    actionsDescription:
+      "These actions take you away from Sello to government offices. Applications, payments, verification and license records are managed by the relevant authorities.",
+    aboutTitle: "About KPK Driving Licences",
+    introduction:
+      "The Khyber Pakhtunkhwa Transport Department is the body which provides digital driving license services via the provincial Dastak system. We have learner permits, new permanent licences, renewals, duplicate licences and application tracking available.\n\nFor driving license verification at KPK use the official verification which we recommend over the unofficial sites. The department has put in place a system which requests for your license or registration number and CNIC info.\n\nSello. Pk has put out guidance that goes so Applications, payments, tests and licence records are run through government services. Do not use Punjab or Sindh licence portals for KPK applications.",
+    lastVerifiedAt: "2026-11-13",
+    officialChannelLabel: "KP Transport Department / KP Dastak",
+    portalCtaLabel: "Open Official KP Driving Licence Portal",
+    processTitle: "KPK Driving Licence Process Guide",
+    processDescription:
+      "Expand out each section on the published page for step by step guidance.",
+    faqTitle: "Frequently Asked Questions About KPK Driving Licences",
+    disclaimer:
+      "Sello.pk reports general info and guidance only. For license applications, payments, tests, tracking and verification you must use government services. Requirements, fees and service availability may change. Before you apply or pay, check the latest info at the official KP Transport Department portal.",
+    learnerProcedure: [
+      "Open the official KP Transport Department driver’s license page.",
+      "Download and access the official KP Dastak app as per the instructions.",
+      "Register with your CNIC and mobile number.",
+      "Select the Learner Permit service.",
+      "Fill out the required info and upload your CNIC copy.",
+      "Pay through the available payment method.",
+      "Submit your application and follow the portal’s instructions for the permit.",
+    ],
+    permanentProcedure: [
+      "After completion of the required learner period, enroll in the permanent licence service through KP Dastak. Provide the requested information, upload supporting documents and complete any required biometric, medical or appointment based steps.",
+      "Follow the traffic signs as you go and for the practical driving tests. Your licence will be issued once we have your payment and completed requirements.",
+    ],
+    renewalProcedure: [
+      "To renew your KPK driving license go to the official KP Dastak service and choose the renewal option. Put in your present license info, provide the requested documents and finish the payment process.",
+      "If your license has expired for a while see what the licensing authority has put in place for additional charges, tests or application requirements.",
+    ],
+    verificationGuide: [
+      "Visit the official KP Transport licence verification page to check your driving licence.",
+      "The service is asking for your license or tracking number and CNIC without dashes.",
+      "Submit these details only at the official government site.",
+      "For Peshawar driving license verification or LTV license check in KPK use the same official process which will have the relevant license info if it is available.",
+    ],
+    requiredDocuments: [
+      "The KPK issue of driving licenses is a function of the type of license and stage of application. As for what is usually asked for include:",
+      "Valid CNIC.",
+      "CNIC copy or digital identity verification.",
+      "Recent photograph, where requested.",
+      "Present learner permit for permanent license.",
+      "Medical report or health assessment where applicable.",
+      "For past licence information related to renewal or duplicate applications.",
+      "Check out the live application service for the full document list.",
+    ],
+    ageRequirements: [
+      "The age requirement varies by vehicle type and license type. For motorcycle and private car licenses you are usually required to be at 18 years of age or over. For commercial licenses there may be greater age, experience and medical requirements. Check with the relevant licensing body to confirm your eligibility.",
+    ],
+    feesAndPayment: [
+      "In KPK the driving license fee depends on the license category, service and validity period. For learner, permanent, renewal, duplicate and international permit services there may be different charges.",
+      "Check the present amount as displayed by KP Dastak or the official Transport Department before making payment. Do not base it on old fee lists or pay to unofficial agents.",
+    ],
+    drivingTestGuidelines: [
+      "Prepare for the traffic signs test by studying up on road signs, speed limits, road markings and right of way rules. Also spend time with a qualified instructor on the road practicing turning, reversing and parking.",
+      "Follow the proctor’s instructions and before the test make sure to go over the safety rules.",
+    ],
+    trackingInstructions: [
+      "Use the tracking feature in KP Dastak or the official government system. Fill out your application as requested to check progress.",
+      "For your driving license application or tracking ID with KPK keep safe. In the case of delayed status or rejection of application, go over the reason and approach the relevant department for help.",
+    ],
+    faqs: [
+      {
+        question: "How can I verify my driving licence online in KPK?",
+        answer:
+          "Visit the KP Transport’s verification page. Fill in your license or tracking number and CNIC as asked to authenticate your license.",
+      },
+      {
+        question:
+          "What is the minimum age to get a learner driving licence in KPK?",
+        answer:
+          "The age to get a private motorcycle or motorcar learner permit is at 18. For commercial categories this may be different.",
+      },
+      {
+        question: "What documents do I need for a learner permit in KPK?",
+        answer:
+          "A valid CNIC and CNIC copy are usually required. The official may also ask for a photo, health information or other documents based on your category.",
+      },
+      {
+        question:
+          "How long after a learner permit can I apply for a permanent driving licence?",
+        answer:
+          "Learner permits usually mature at 45 days for the typical learner to permanent process. Check the exact period for your category with the licensing authority.",
+      },
+      {
+        question: "How do I renew my driving licence in KPK?",
+        answer:
+          "Go to the official KP Transport Department driving licence site and follow the KP Dastak renewal instructions. Input your present licence info, upload the required documents and pay the fee.",
+      },
+    ],
+    otherProvincesDescription:
+      "Visit another province page and go to that region’s site.",
+    otherProvinceCards: {
+      punjab: {
+        description: "Apply, renew and verify through DLIMS 2.0.",
+      },
+      sindh: {
+        description:
+          "In Learner, permanent, renewal and IDP services through Sindh DLIMS 2.0.",
+      },
+      islamabad: {
+        description:
+          "Get to Islamabad Traffic Police for driving license services.",
+      },
+      balochistan: {
+        description:
+          "Find out local driver’s license and appointment info from the appropriate traffic police authority.",
+      },
     },
-    {
-      "question": "What is the minimum age to get a learner driving licence in KPK?",
-      "answer": "The age to get a private motorcycle or motorcar learner permit is at 18. For commercial categories this may be different."
+    provinceNavigationDescriptions: {
+      Punjab: "Apply, renew and verify through Punjab DLIMS 2.0  Dastak.",
+      Sindh:
+        "Access to learner, permanent, renewal and verification services provided by Sindh Police.",
+      "Khyber Pakhtunkhwa":
+        "Explore student, permanent, renewal and tracking services.",
+      Islamabad:
+        "Get to Islamabad Traffic Police for driving license services.",
+      Balochistan:
+        "Find out about provincial driver’s license and appointment info.",
     },
-    {
-      "question": "What documents do I need for a learner permit in KPK?",
-      "answer": "A valid CNIC and CNIC copy are usually required. The official may also ask for a photo, health information or other documents based on your category."
-    },
-    {
-      "question": "How long after a learner permit can I apply for a permanent driving licence?",
-      "answer": "Learner permits usually mature at 45 days for the typical learner to permanent process. Check the exact period for your category with the licensing authority."
-    },
-    {
-      "question": "How do I renew my driving licence in KPK?",
-      "answer": "Go to the official KP Transport Department driving licence site and follow the KP Dastak renewal instructions. Input your present licence info, upload the required documents and pay the fee."
-    }
-  ],
-  "otherProvincesDescription": "Visit another province page and go to that region’s site.",
-  "otherProvinceCards": {
-    "punjab": {
-      "description": "Apply, renew and verify through DLIMS 2.0."
-    },
-    "sindh": {
-      "description": "In Learner, permanent, renewal and IDP services through Sindh DLIMS 2.0."
-    },
-    "islamabad": {
-      "description": "Get to Islamabad Traffic Police for driving license services."
-    },
-    "balochistan": {
-      "description": "Find out local driver’s license and appointment info from the appropriate traffic police authority."
-    }
   },
-  "provinceNavigationDescriptions": {
-    "Punjab": "Apply, renew and verify through Punjab DLIMS 2.0  Dastak.",
-    "Sindh": "Access to learner, permanent, renewal and verification services provided by Sindh Police.",
-    "Khyber Pakhtunkhwa": "Explore student, permanent, renewal and tracking services.",
-    "Islamabad": "Get to Islamabad Traffic Police for driving license services.",
-    "Balochistan": "Find out about provincial driver’s license and appointment info."
-  }
-},
-  overviewSections: KPK_BASE_GUIDE.overviewSections.map((section, index) => ({
-    ...section,
-    content: ["In Khyber Pakhtunkhwa in order to drive a car or a motorcycle the first step is to get a learner permit. The KP Transport Department provides the online learner permit service through the Dastak app.\n\nRegister with your CNIC and mobile number, choose the learner permit service and fill out the required application information. Upload your CNIC copy and any other documents that the system requests of you. Pay the due fee via the online payment option provided and turn in your application.\n\nOnce the application is reviewed, we ask that you follow the official instructions which will grant you your learner permit. Also you may get in touch with the issues desk at the driving licence office if you have questions.", "After you get your learner permit you must wait the required time before you apply for a permanent license. For the typical learner to have a permanent license process that waiting period is 45 days.\n\nYou can start the process for permanent license through KP Dastak. Fill out the application, upload the required documents and we have also put in instructions for medical assessment, biometric verification and appointment scheduling where applicable.\n\nApplicants may have to complete a traffic signs test and a practical driving test, as per the licence category and applicable requirements. Once the required actions and payments are made the licensing authority processes the application.\nBefore you apply, check in with the official Transport Department."][index],
-  })),
-  actionLinks: KPK_BASE_GUIDE.actionLinks.map(link => ({
+  // Explicit overview cards with images (same layout as Islamabad).
+  overviewSections: [
+    {
+      title: "How to Apply for a Learner Driving Licence in Khyber Pakhtunkhwa",
+      content:
+        "In Khyber Pakhtunkhwa in order to drive a car or a motorcycle the first step is to get a learner permit. The KP Transport Department provides the online learner permit service through the Dastak app.\n\nRegister with your CNIC and mobile number, choose the learner permit service and fill out the required application information. Upload your CNIC copy and any other documents that the system requests of you. Pay the due fee via the online payment option provided and turn in your application.\n\nOnce the application is reviewed, we ask that you follow the official instructions which will grant you your learner permit. Also you may get in touch with the issues desk at the driving licence office if you have questions.",
+      image: HowtoApplyforaLearnerDrivingLicenceinKhyberPakhtunkhwa,
+    },
+    {
+      title: "How to Get a Regular Driving Licence in Khyber Pakhtunkhwa",
+      content:
+        "After you get your learner permit you must wait the required time before you apply for a permanent license. For the typical learner to have a permanent license process that waiting period is 45 days.\n\nYou can start the process for permanent license through KP Dastak. Fill out the application, upload the required documents and we have also put in instructions for medical assessment, biometric verification and appointment scheduling where applicable.\n\nApplicants may have to complete a traffic signs test and a practical driving test, as per the licence category and applicable requirements. Once the required actions and payments are made the licensing authority processes the application.\nBefore you apply, check in with the official Transport Department.",
+      image: HowtoGetaRegularDrivingLicenceinKhyberPakhtunkhwa,
+    },
+  ],
+  actionLinks: KPK_BASE_GUIDE.actionLinks.map((link) => ({
     ...link,
-    note: {"Apply for Learner Licence": "Start a learner permit application through KP Dastak", "Apply for Permanent Licence": "Review the permanent licence application process", "Verify Driving Licence": "Verify an issued licence through the official KP system", "Renew Licence": "Check renewal options through KP Dastak", "Track Application": "Follow application progress using the available tracking service", "Visit Official Portal": "Open the KP Transport Department driving licence page"}[link.label] || link.note,
+    note:
+      {
+        "Apply for Learner Licence":
+          "Start a learner permit application through KP Dastak",
+        "Apply for Permanent Licence":
+          "Review the permanent licence application process",
+        "Verify Driving Licence":
+          "Verify an issued licence through the official KP system",
+        "Renew Licence": "Check renewal options through KP Dastak",
+        "Track Application":
+          "Follow application progress using the available tracking service",
+        "Visit Official Portal":
+          "Open the KP Transport Department driving licence page",
+      }[link.label] || link.note,
     ctaLabel: "Continue",
   })),
 };
 
 // Islamabad replacement copy is scoped to its detail page.
-const ISLAMABAD_BASE_GUIDE = DRIVING_LICENCE_GUIDES.find(guide => guide.slug === "islamabad");
+const ISLAMABAD_BASE_GUIDE = DRIVING_LICENCE_GUIDES.find(
+  (guide) => guide.slug === "islamabad",
+);
 const ISLAMABAD_DETAIL_GUIDE = {
   ...ISLAMABAD_BASE_GUIDE,
   ...{
-  "seoTitle": "Islamabad Driving Licence Verification Online | ITP-DLIMS",
-  "seoDescription": "Check out your Islamabad driving license online at ITP-DLIMS. See how to verify, apply, renew, track your license and also check out official fees and requirements.",
-  "exactTitle": true,
-  "shortDescription": "In Islamabad Capital Territory use ITP-DLIMS to access online driving license services. \n\nReady to go? Head to the government site directly. Sello does not collect your CNIC, licence number or personal info.",
-  "heroCopyComplete": true,
-  "authorityName": "Islamabad Traffic Police — ITP-DLIMS",
-  "actionsTitle": "Official Islamabad Driving Licence Actions",
-  "actionsDescription": "These links will take you away from Sello to Islamabad Police or ITP-DLIMS. Only via the government services portal should you submit your personal information, documents and payments.",
-  "aboutTitle": "About Islamabad Driving Licence Services",
-  "introduction": "In Islamabad Capital Territory Driving license services are handled by Islamabad Traffic Police (ITP) which is a part of Islamabad Capital Territory Police. Also they have an online system named ITP-DLIMS which we use for licence related services.\n\nThe official portal is home to online learner permit applications and we also have license services and verification. Also to that report from Islamabad Police which said that from 19 October 2026 they will be going live with online applications for learner permits, license renewals and duplicate licenses. Also they have put forth that renewed and duplicate licenses will be made available via courier once the application process is completed.\n\nSello. PK provides a general overview which in turn helps users to understand the process and find the right government links. It does not issue licenses, process applications, collect payments or access private license records.",
-  "lastVerifiedAt": "2026-11-13",
-  "officialChannelLabel": "Islamabad Traffic Police / Islamabad Capital Territory Police",
-  "processTitle": "Islamabad Driving Licence Process Guide",
-  "processDescription": "Expand out each section to see the main steps in which you apply for, renew or verify your Islamabad driving license. Also always follow the latest instructions as displayed by ITP-DLIMS.",
-  "faqTitle": "Frequently Asked Questions About Islamabad Driving Licence",
-  "otherProvincesTitle": "Driving Licence Guides for Other Provinces",
-  "otherProvincesDescription": "Looking for driving licence services outside Islamabad? Pick your province to see the related guide and go to the government portal.",
-  "disclaimer": "Sello. PK is a separate entity and does not work with Islamabad Traffic Police or Islamabad Capital Territory Police. This site is for reference only. Licence issuance and updates, verification, renewals, payments, appointments and official records are handled exclusively by the relevant government authorities.\n\nGovernment policies, rules which pertain to fees structure and eligibility may change. We advise that you check the official Islamabad Police or ITP-DLIMS website for the latest info before you apply or pay. Sello does not ask for your CNIC, licence number or application details.",
-  "learnerProcedure": [
-    "Visit the official ITP-DLIMS portal.",
-    "Register or sign in as instructed.",
-    "Select the learner permit service.",
-    "Fill out the application form with correct details.",
-    "Submit the documents which the portal requested.",
-    "Complete the payment process, if applicable.",
-    "Submit your application and we’ll go over the instructions for your learner permit."
-  ],
-  "permanentProcedure": [
-    "Get your learner permit and complete the required learner period.",
-    "Check if you qualify for the given vehicle type.",
-    "Review the permanent license instructions on ITP-DLIMS.",
-    "Present your CNIC, learner permit and also any other required documents.",
-    "Attend the required medical exam and theory or traffic sign test.",
-    "When you are ready to take the test.",
-    "Pay the due fee and follow the license issue instructions."
-  ],
-  "renewalProcedure": [
-    "In Islamabad you can use the online facility for driving license renewal. First go to the official ITP-DLIMS site and choose the renewal option. Register or log in and put in the required information.",
-    "Check your present licence details, upload the required documents and complete the official payment process. In a move by Islamabad Police to facilitate license renewal the renewed licences will now be delivered via TCS courier, also include your full residential address and active mobile number in your application.",
-    "Do not use out of date fee lists or unofficial payment info. Go to the official portal for the current renewal fees and delivery details."
-  ],
-  "verificationGuide": [
-    "You can check your driving licence or learner permit on the official ITP-DLIMS verification page.",
-    "Open the official verification page.",
-    "Select the appropriate verification type which may be learner or license.",
-    "Fill out the details as requested.",
-    "Complete all extra verification steps as they appear.",
-    "Submit the data and see the results.",
-    "The learner verification option will ask for a CNIC number without dashes and a permit number. For the fields that appear go by what is required for the selected verification type. Sello does not have access to or is able to retrieve your personal licence record."
-  ],
-  "requiredDocuments": [
-    "The exact set of documents required depends on the service and licence category. Applicants may be asked for:",
-    "Original or valid CNIC details.",
-    "Recent photograph.",
-    "Present learner permit for a regular licence.",
-    "Existing driving licence for renewal.",
-    "Medical information or certificate, where required.",
-    "Any also included documents at the official portal.",
-    "Check out the live application form before you submit. Also do not post personal documents to unofficial sites."
-  ],
-  "ageRequirements": [
-    "The age to get a motorcycle or car license is 18 in most cases. For other vehicle types that may be available the rules are different. It is best that applicants check the age, experience and health requirements with Islamabad Traffic Police before applying."
-  ],
-  "feesAndPayment": [
-    "In Islamabad the driving license fee is based on the service and license category. For learner permits, new licenses, renewals, duplicate licenses and other services the charges may differ.",
-    "For the present driving license fees in Islamabad check the official ITP-DLIMS portal or the notice board at Islamabad Police. Use only the payment methods which the government system puts forth and do not forget to get your receipt or payment confirmation."
-  ],
-  "drivingTestGuidelines": [
-    "Applicants for a full driving license may have to complete the required theoretical and traffic sign test and practical driving exam. Study up on road signs, traffic rules, lane discipline, road markings and safe driving practices.",
-    "For the practical test you will do basic vehicle control, turning, reversing, parking and follow traffic instructions. What you will do at the test is based on the licence category and the instructions given out by Islamabad Traffic Police."
-  ],
-  "trackingInstructions": [
-    "Log in to the ITP-DLIMS portal and check the application or service status with the account options at your disposal.",
-    "Visit the Official Islamabad Police Portal",
-    "Find out driving license verification, learner permit applications, renewal info and other Islamabad Police services for citizens.",
-    "How to Apply for a Learner Driving Licence in Islamabad",
-    "In Islamabad in order to drive a car or a motorcycle you will first get a learner permit. Islamabad Traffic Police has an online learner permit service which is available through the ITP-DLIMS portal.",
-    "Visit the official site and go to the learner permit service. Register or log in as the instructions say, fill out the application form and put in the required info. You may have to upload your CNIC and photo. Go over the details carefully and follow the payment instructions given by the system.",
-    "After you submit your application check the portal for updates and to access your learner permit. Also make a copy of the permit and follow all learner driver conditions while you practice.",
-    "How to apply:",
-    "Open the official ITP-DLIMS website.",
-    "Log in to your account.",
-    "Select the online learner permit service.",
-    "Fill out the application and upload the requested documents.",
-    "Follow the official payment and submission guidelines.",
-    "Check out your application and download the permit if the portal has it.",
-    "How to Get a Regular Driving Licence in Islamabad",
-    "After you get your learner permit and complete the required learner period you may go ahead with the regular licensing process. To be eligible applicants must meet the age and other requirements for the vehicle category they wish to obtain. For a motorcycle or car license the minimum age is 18.",
-    "Check out the latest instructions at the ITP-DLIMS portal before you visit the licensing centre. What you will bring depends on your application and license category. You may need your original CNIC, learner permit and other support documents.",
-    "Regular licence process:",
-    "Make sure your learner permit and eligibility requirements are filled out.",
-    "Check out the permanent license instructions on the portal.",
-    "Present your original CNIC, learner permit and other required documents.",
-    "Attend the required medical and driving tests.",
-    "Pass the appropriate tests and pay the official fee.",
-    "Follow the authorities’ guidelines for licence issues.",
-    "Requirements and procedures are subject to change. Check with Islamabad Traffic Police for the latest info before you visit the licensing centre.",
-    "Islamabad Traffic Police — ITP-DLIMS",
-    "About Islamabad Driving Licence Services",
-    "In Islamabad Capital Territory Driving license services are handled by Islamabad Traffic Police (ITP) which is a part of Islamabad Capital Territory Police. Also they have an online system named ITP-DLIMS which we use for licence related services.",
-    "The official portal is home to online learner permit applications and we also have license services and verification. Also to that report from Islamabad Police which said that from 19 October 2026 they will be going live with online applications for learner permits, license renewals and duplicate licenses. Also they have put forth that renewed and duplicate licenses will be made available via courier once the application process is completed.",
-    "Sello. PK provides a general overview which in turn helps users to understand the process and find the right government links. It does not issue licenses, process applications, collect payments or access private license records.",
-    "Last verified: 13 November 2026",
-    "Official authority: Islamabad Traffic Police / Islamabad Capital Territory Police",
-    "Online system: ITP-DLIMS",
-    "Official portal: https://dlims.islamabadpolice.gov.pk/",
-    "Verification portal: https://dlims.islamabadpolice.gov.pk/verify",
-    "Islamabad Driving Licence Process Guide",
-    "Expand out each section to see the main steps in which you apply for, renew or verify your Islamabad driving license. Also always follow the latest instructions as displayed by ITP-DLIMS.",
-    "Learner Licence Procedure",
-    "Visit the official ITP-DLIMS portal.",
-    "Register or sign in as instructed.",
-    "Select the learner permit service.",
-    "Fill out the application form with correct details.",
-    "Submit the documents which the portal requested.",
-    "Complete the payment process, if applicable.",
-    "Submit your application and we’ll go over the instructions for your learner permit.",
-    "Permanent Licence Procedure",
-    "Get your learner permit and complete the required learner period.",
-    "Check if you qualify for the given vehicle type.",
-    "Review the permanent license instructions on ITP-DLIMS.",
-    "Present your CNIC, learner permit and also any other required documents.",
-    "Attend the required medical exam and theory or traffic sign test.",
-    "When you are ready to take the test.",
-    "Pay the due fee and follow the license issue instructions.",
-    "Renewal Process",
-    "In Islamabad you can use the online facility for driving license renewal. First go to the official ITP-DLIMS site and choose the renewal option. Register or log in and put in the required information.",
-    "Check your present licence details, upload the required documents and complete the official payment process. In a move by Islamabad Police to facilitate license renewal the renewed licences will now be delivered via TCS courier, also include your full residential address and active mobile number in your application.",
-    "Do not use out of date fee lists or unofficial payment info. Go to the official portal for the current renewal fees and delivery details.",
-    "Licence Verification",
-    "You can check your driving licence or learner permit on the official ITP-DLIMS verification page.",
-    "Open the official verification page.",
-    "Select the appropriate verification type which may be learner or license.",
-    "Fill out the details as requested.",
-    "Complete all extra verification steps as they appear.",
-    "Submit the data and see the results.",
-    "The learner verification option will ask for a CNIC number without dashes and a permit number. For the fields that appear go by what is required for the selected verification type. Sello does not have access to or is able to retrieve your personal licence record.",
-    "Required Documents",
-    "The exact set of documents required depends on the service and licence category. Applicants may be asked for:",
-    "Original or valid CNIC details.",
-    "Recent photograph.",
-    "Present learner permit for a regular licence.",
-    "Existing driving licence for renewal.",
-    "Medical information or certificate, where required.",
-    "Any also included documents at the official portal.",
-    "Check out the live application form before you submit. Also do not post personal documents to unofficial sites.",
-    "Age Requirements",
-    "The age to get a motorcycle or car license is 18 in most cases. For other vehicle types that may be available the rules are different. It is best that applicants check the age, experience and health requirements with Islamabad Traffic Police before applying.",
-    "Fees and Payment",
-    "In Islamabad the driving license fee is based on the service and license category. For learner permits, new licenses, renewals, duplicate licenses and other services the charges may differ.",
-    "For the present driving license fees in Islamabad check the official ITP-DLIMS portal or the notice board at Islamabad Police. Use only the payment methods which the government system puts forth and do not forget to get your receipt or payment confirmation.",
-    "Driving Test Guidelines",
-    "Applicants for a full driving license may have to complete the required theoretical and traffic sign test and practical driving exam. Study up on road signs, traffic rules, lane discipline, road markings and safe driving practices.",
-    "For the practical test you will do basic vehicle control, turning, reversing, parking and follow traffic instructions. What you will do at the test is based on the licence category and the instructions given out by Islamabad Traffic Police.",
-    "Track Your Application",
-    "To check your Islamabad driving license status go to the official ITP-DLIMS portal and sign in with your registered account. Look for the application status or service option and follow the instructions given.",
-    "If your status is not out, check your submission confirmation and reach out to Islamabad Traffic Police through their support channels. Have your application reference or receipt at hand when you ask for help."
-  ],
-  "faqs": [
-    {
-      "question": "How do I verify a driving licence in Islamabad online?",
-      "answer": "At dlims.islamabadpolice.gov.pk/verify. Choose the relevant option which applies to you, input the details as requested by the system and submit the form to see your results."
+    seoTitle: "Islamabad Driving Licence Verification Online | ITP-DLIMS",
+    seoDescription:
+      "Check out your Islamabad driving license online at ITP-DLIMS. See how to verify, apply, renew, track your license and also check out official fees and requirements.",
+    exactTitle: true,
+    shortDescription:
+      "In Islamabad Capital Territory use ITP-DLIMS to access online driving license services. \n\nReady to go? Head to the government site directly. Sello does not collect your CNIC, licence number or personal info.",
+    heroCopyComplete: true,
+    authorityName: "Islamabad Traffic Police — ITP-DLIMS",
+    actionsTitle: "Official Islamabad Driving Licence Actions",
+    actionsDescription:
+      "These links will take you away from Sello to Islamabad Police or ITP-DLIMS. Only via the government services portal should you submit your personal information, documents and payments.",
+    aboutTitle: "About Islamabad Driving Licence Services",
+    introduction:
+      "In Islamabad Capital Territory Driving license services are handled by Islamabad Traffic Police (ITP) which is a part of Islamabad Capital Territory Police. Also they have an online system named ITP-DLIMS which we use for licence related services.\n\nThe official portal is home to online learner permit applications and we also have license services and verification. Also to that report from Islamabad Police which said that from 19 October 2026 they will be going live with online applications for learner permits, license renewals and duplicate licenses. Also they have put forth that renewed and duplicate licenses will be made available via courier once the application process is completed.\n\nSello. PK provides a general overview which in turn helps users to understand the process and find the right government links. It does not issue licenses, process applications, collect payments or access private license records.",
+    lastVerifiedAt: "2026-11-13",
+    officialChannelLabel:
+      "Islamabad Traffic Police / Islamabad Capital Territory Police",
+    processTitle: "Islamabad Driving Licence Process Guide",
+    processDescription:
+      "Expand out each section to see the main steps in which you apply for, renew or verify your Islamabad driving license. Also always follow the latest instructions as displayed by ITP-DLIMS.",
+    faqTitle: "Frequently Asked Questions About Islamabad Driving Licence",
+    otherProvincesTitle: "Driving Licence Guides for Other Provinces",
+    otherProvincesDescription:
+      "Looking for driving licence services outside Islamabad? Pick your province to see the related guide and go to the government portal.",
+    disclaimer:
+      "Sello. PK is a separate entity and does not work with Islamabad Traffic Police or Islamabad Capital Territory Police. This site is for reference only. Licence issuance and updates, verification, renewals, payments, appointments and official records are handled exclusively by the relevant government authorities.\n\nGovernment policies, rules which pertain to fees structure and eligibility may change. We advise that you check the official Islamabad Police or ITP-DLIMS website for the latest info before you apply or pay. Sello does not ask for your CNIC, licence number or application details.",
+    learnerProcedure: [
+      "Visit the official ITP-DLIMS portal.",
+      "Register or sign in as instructed.",
+      "Select the learner permit service.",
+      "Fill out the application form with correct details.",
+      "Submit the documents which the portal requested.",
+      "Complete the payment process, if applicable.",
+      "Submit your application and we’ll go over the instructions for your learner permit.",
+    ],
+    permanentProcedure: [
+      "Get your learner permit and complete the required learner period.",
+      "Check if you qualify for the given vehicle type.",
+      "Review the permanent license instructions on ITP-DLIMS.",
+      "Present your CNIC, learner permit and also any other required documents.",
+      "Attend the required medical exam and theory or traffic sign test.",
+      "When you are ready to take the test.",
+      "Pay the due fee and follow the license issue instructions.",
+    ],
+    renewalProcedure: [
+      "In Islamabad you can use the online facility for driving license renewal. First go to the official ITP-DLIMS site and choose the renewal option. Register or log in and put in the required information.",
+      "Check your present licence details, upload the required documents and complete the official payment process. In a move by Islamabad Police to facilitate license renewal the renewed licences will now be delivered via TCS courier, also include your full residential address and active mobile number in your application.",
+      "Do not use out of date fee lists or unofficial payment info. Go to the official portal for the current renewal fees and delivery details.",
+    ],
+    verificationGuide: [
+      "You can check your driving licence or learner permit on the official ITP-DLIMS verification page.",
+      "Open the official verification page.",
+      "Select the appropriate verification type which may be learner or license.",
+      "Fill out the details as requested.",
+      "Complete all extra verification steps as they appear.",
+      "Submit the data and see the results.",
+      "The learner verification option will ask for a CNIC number without dashes and a permit number. For the fields that appear go by what is required for the selected verification type. Sello does not have access to or is able to retrieve your personal licence record.",
+    ],
+    requiredDocuments: [
+      "The exact set of documents required depends on the service and licence category. Applicants may be asked for:",
+      "Original or valid CNIC details.",
+      "Recent photograph.",
+      "Present learner permit for a regular licence.",
+      "Existing driving licence for renewal.",
+      "Medical information or certificate, where required.",
+      "Any also included documents at the official portal.",
+      "Check out the live application form before you submit. Also do not post personal documents to unofficial sites.",
+    ],
+    ageRequirements: [
+      "The age to get a motorcycle or car license is 18 in most cases. For other vehicle types that may be available the rules are different. It is best that applicants check the age, experience and health requirements with Islamabad Traffic Police before applying.",
+    ],
+    feesAndPayment: [
+      "In Islamabad the driving license fee is based on the service and license category. For learner permits, new licenses, renewals, duplicate licenses and other services the charges may differ.",
+      "For the present driving license fees in Islamabad check the official ITP-DLIMS portal or the notice board at Islamabad Police. Use only the payment methods which the government system puts forth and do not forget to get your receipt or payment confirmation.",
+    ],
+    drivingTestGuidelines: [
+      "Applicants for a full driving license may have to complete the required theoretical and traffic sign test and practical driving exam. Study up on road signs, traffic rules, lane discipline, road markings and safe driving practices.",
+      "For the practical test you will do basic vehicle control, turning, reversing, parking and follow traffic instructions. What you will do at the test is based on the licence category and the instructions given out by Islamabad Traffic Police.",
+    ],
+    trackingInstructions: [
+      "Log in to the ITP-DLIMS portal and check the application or service status with the account options at your disposal.",
+      "Visit the Official Islamabad Police Portal",
+      "Find out driving license verification, learner permit applications, renewal info and other Islamabad Police services for citizens.",
+      "How to Apply for a Learner Driving Licence in Islamabad",
+      "In Islamabad in order to drive a car or a motorcycle you will first get a learner permit. Islamabad Traffic Police has an online learner permit service which is available through the ITP-DLIMS portal.",
+      "Visit the official site and go to the learner permit service. Register or log in as the instructions say, fill out the application form and put in the required info. You may have to upload your CNIC and photo. Go over the details carefully and follow the payment instructions given by the system.",
+      "After you submit your application check the portal for updates and to access your learner permit. Also make a copy of the permit and follow all learner driver conditions while you practice.",
+      "How to apply:",
+      "Open the official ITP-DLIMS website.",
+      "Log in to your account.",
+      "Select the online learner permit service.",
+      "Fill out the application and upload the requested documents.",
+      "Follow the official payment and submission guidelines.",
+      "Check out your application and download the permit if the portal has it.",
+      "How to Get a Regular Driving Licence in Islamabad",
+      "After you get your learner permit and complete the required learner period you may go ahead with the regular licensing process. To be eligible applicants must meet the age and other requirements for the vehicle category they wish to obtain. For a motorcycle or car license the minimum age is 18.",
+      "Check out the latest instructions at the ITP-DLIMS portal before you visit the licensing centre. What you will bring depends on your application and license category. You may need your original CNIC, learner permit and other support documents.",
+      "Regular licence process:",
+      "Make sure your learner permit and eligibility requirements are filled out.",
+      "Check out the permanent license instructions on the portal.",
+      "Present your original CNIC, learner permit and other required documents.",
+      "Attend the required medical and driving tests.",
+      "Pass the appropriate tests and pay the official fee.",
+      "Follow the authorities’ guidelines for licence issues.",
+      "Requirements and procedures are subject to change. Check with Islamabad Traffic Police for the latest info before you visit the licensing centre.",
+      "Islamabad Traffic Police — ITP-DLIMS",
+      "About Islamabad Driving Licence Services",
+      "In Islamabad Capital Territory Driving license services are handled by Islamabad Traffic Police (ITP) which is a part of Islamabad Capital Territory Police. Also they have an online system named ITP-DLIMS which we use for licence related services.",
+      "The official portal is home to online learner permit applications and we also have license services and verification. Also to that report from Islamabad Police which said that from 19 October 2026 they will be going live with online applications for learner permits, license renewals and duplicate licenses. Also they have put forth that renewed and duplicate licenses will be made available via courier once the application process is completed.",
+      "Sello. PK provides a general overview which in turn helps users to understand the process and find the right government links. It does not issue licenses, process applications, collect payments or access private license records.",
+      "Last verified: 13 November 2026",
+      "Official authority: Islamabad Traffic Police / Islamabad Capital Territory Police",
+      "Online system: ITP-DLIMS",
+      "Official portal: https://dlims.islamabadpolice.gov.pk/",
+      "Verification portal: https://dlims.islamabadpolice.gov.pk/verify",
+      "Islamabad Driving Licence Process Guide",
+      "Expand out each section to see the main steps in which you apply for, renew or verify your Islamabad driving license. Also always follow the latest instructions as displayed by ITP-DLIMS.",
+      "Learner Licence Procedure",
+      "Visit the official ITP-DLIMS portal.",
+      "Register or sign in as instructed.",
+      "Select the learner permit service.",
+      "Fill out the application form with correct details.",
+      "Submit the documents which the portal requested.",
+      "Complete the payment process, if applicable.",
+      "Submit your application and we’ll go over the instructions for your learner permit.",
+      "Permanent Licence Procedure",
+      "Get your learner permit and complete the required learner period.",
+      "Check if you qualify for the given vehicle type.",
+      "Review the permanent license instructions on ITP-DLIMS.",
+      "Present your CNIC, learner permit and also any other required documents.",
+      "Attend the required medical exam and theory or traffic sign test.",
+      "When you are ready to take the test.",
+      "Pay the due fee and follow the license issue instructions.",
+      "Renewal Process",
+      "In Islamabad you can use the online facility for driving license renewal. First go to the official ITP-DLIMS site and choose the renewal option. Register or log in and put in the required information.",
+      "Check your present licence details, upload the required documents and complete the official payment process. In a move by Islamabad Police to facilitate license renewal the renewed licences will now be delivered via TCS courier, also include your full residential address and active mobile number in your application.",
+      "Do not use out of date fee lists or unofficial payment info. Go to the official portal for the current renewal fees and delivery details.",
+      "Licence Verification",
+      "You can check your driving licence or learner permit on the official ITP-DLIMS verification page.",
+      "Open the official verification page.",
+      "Select the appropriate verification type which may be learner or license.",
+      "Fill out the details as requested.",
+      "Complete all extra verification steps as they appear.",
+      "Submit the data and see the results.",
+      "The learner verification option will ask for a CNIC number without dashes and a permit number. For the fields that appear go by what is required for the selected verification type. Sello does not have access to or is able to retrieve your personal licence record.",
+      "Required Documents",
+      "The exact set of documents required depends on the service and licence category. Applicants may be asked for:",
+      "Original or valid CNIC details.",
+      "Recent photograph.",
+      "Present learner permit for a regular licence.",
+      "Existing driving licence for renewal.",
+      "Medical information or certificate, where required.",
+      "Any also included documents at the official portal.",
+      "Check out the live application form before you submit. Also do not post personal documents to unofficial sites.",
+      "Age Requirements",
+      "The age to get a motorcycle or car license is 18 in most cases. For other vehicle types that may be available the rules are different. It is best that applicants check the age, experience and health requirements with Islamabad Traffic Police before applying.",
+      "Fees and Payment",
+      "In Islamabad the driving license fee is based on the service and license category. For learner permits, new licenses, renewals, duplicate licenses and other services the charges may differ.",
+      "For the present driving license fees in Islamabad check the official ITP-DLIMS portal or the notice board at Islamabad Police. Use only the payment methods which the government system puts forth and do not forget to get your receipt or payment confirmation.",
+      "Driving Test Guidelines",
+      "Applicants for a full driving license may have to complete the required theoretical and traffic sign test and practical driving exam. Study up on road signs, traffic rules, lane discipline, road markings and safe driving practices.",
+      "For the practical test you will do basic vehicle control, turning, reversing, parking and follow traffic instructions. What you will do at the test is based on the licence category and the instructions given out by Islamabad Traffic Police.",
+      "Track Your Application",
+      "To check your Islamabad driving license status go to the official ITP-DLIMS portal and sign in with your registered account. Look for the application status or service option and follow the instructions given.",
+      "If your status is not out, check your submission confirmation and reach out to Islamabad Traffic Police through their support channels. Have your application reference or receipt at hand when you ask for help.",
+    ],
+    faqs: [
+      {
+        question: "How do I verify a driving licence in Islamabad online?",
+        answer:
+          "At dlims.islamabadpolice.gov.pk/verify. Choose the relevant option which applies to you, input the details as requested by the system and submit the form to see your results.",
+      },
+      {
+        question:
+          "What details does the Islamabad driving licence verification show?",
+        answer:
+          "The verification results are based on what is put into the official system and which verification service you choose. We may display license or permit info. For exact field and record details see the official ITP-DLIMS verification page.",
+      },
+      {
+        question:
+          "Do I need an appointment to visit the Islamabad licence branch?",
+        answer:
+          "Appointment needs may vary by service type. In Islamabad Police we have put in an online appointment feature to our website. Before you visit the licensing branch check that an appointment is required.",
+      },
+      {
+        question:
+          "What should I do if I can’t find my Islamabad driving licence record online?",
+        answer:
+          "First check what you have entered, the CNIC, permit number etc. must be in the right format. If the record still doesn’t show up, get in touch with Islamabad Traffic Police or go to an authorized licensing center for help. Sello is not able to retrieve or change government license records.",
+      },
+      {
+        question: "Can I renew my Islamabad driving licence online?",
+        answer:
+          "Yes. ISB Police has introduced an online renewal feature via the ITP-DLIMS portal as of 19 October 2026. What is put forward is that applicants may now file for renewal online and to follow the step by step instructions for documents, payment and delivery.",
+      },
+    ],
+    otherProvinceCards: {
+      punjab: {
+        description:
+          "Apply for, renew and verify driving licenses through Punjab DLIMS 2.0 and Dastak.",
+        ctaLabel: "Explore Guide",
+      },
+      sindh: {
+        description:
+          "Find out more on learner permits, permanent licenses, renewals and verification at Sindh Police driving license offices.",
+        ctaLabel: "Explore Guide",
+      },
+      kpk: {
+        description:
+          "Into the world of learner permits, permanent licenses, renewals and application tracking which is brought to you by Khyber Pakhtunkwa Transport and Dastak services.",
+        ctaLabel: "Explore Guide",
+      },
+      balochistan: {
+        description:
+          "Find out from the proper Balochistan Traffic Police offices regarding driving license services, appointments and verification.",
+        ctaLabel: "Explore Guide",
+      },
     },
-    {
-      "question": "What details does the Islamabad driving licence verification show?",
-      "answer": "The verification results are based on what is put into the official system and which verification service you choose. We may display license or permit info. For exact field and record details see the official ITP-DLIMS verification page."
-    },
-    {
-      "question": "Do I need an appointment to visit the Islamabad licence branch?",
-      "answer": "Appointment needs may vary by service type. In Islamabad Police we have put in an online appointment feature to our website. Before you visit the licensing branch check that an appointment is required."
-    },
-    {
-      "question": "What should I do if I can’t find my Islamabad driving licence record online?",
-      "answer": "First check what you have entered, the CNIC, permit number etc. must be in the right format. If the record still doesn’t show up, get in touch with Islamabad Traffic Police or go to an authorized licensing center for help. Sello is not able to retrieve or change government license records."
-    },
-    {
-      "question": "Can I renew my Islamabad driving licence online?",
-      "answer": "Yes. ISB Police has introduced an online renewal feature via the ITP-DLIMS portal as of 19 October 2026. What is put forward is that applicants may now file for renewal online and to follow the step by step instructions for documents, payment and delivery."
-    }
-  ],
-  "otherProvinceCards": {
-    "punjab": {
-      "description": "Apply for, renew and verify driving licenses through Punjab DLIMS 2.0 and Dastak.",
-      "ctaLabel": "Explore Guide"
-    },
-    "sindh": {
-      "description": "Find out more on learner permits, permanent licenses, renewals and verification at Sindh Police driving license offices.",
-      "ctaLabel": "Explore Guide"
-    },
-    "kpk": {
-      "description": "Into the world of learner permits, permanent licenses, renewals and application tracking which is brought to you by Khyber Pakhtunkwa Transport and Dastak services.",
-      "ctaLabel": "Explore Guide"
-    },
-    "balochistan": {
-      "description": "Find out from the proper Balochistan Traffic Police offices regarding driving license services, appointments and verification.",
-      "ctaLabel": "Explore Guide"
-    }
-  }
-},
-  overviewSections: ISLAMABAD_BASE_GUIDE.overviewSections.map((section, index) => ({
-    ...section,
-    content: ["In Islamabad in order to drive a car or a motorcycle you will first get a learner permit. Islamabad Traffic Police has an online learner permit service which is available through the ITP-DLIMS portal.\n\nVisit the official site and go to the learner permit service. Register or log in as the instructions say, fill out the application form and put in the required info. You may have to upload your CNIC and photo. Go over the details carefully and follow the payment instructions given by the system.\n\nAfter you submit your application check the portal for updates and to access your learner permit. Also make a copy of the permit and follow all learner driver conditions while you practice.\nHow to apply:\nOpen the official ITP-DLIMS website.\nLog in to your account.\nSelect the online learner permit service.\nFill out the application and upload the requested documents.\nFollow the official payment and submission guidelines.\nCheck out your application and download the permit if the portal has it.", "After you get your learner permit and complete the required learner period you may go ahead with the regular licensing process. To be eligible applicants must meet the age and other requirements for the vehicle category they wish to obtain. For a motorcycle or car license the minimum age is 18.\n\nCheck out the latest instructions at the ITP-DLIMS portal before you visit the licensing centre. What you will bring depends on your application and license category. You may need your original CNIC, learner permit and other support documents. \nRegular licence process:\nMake sure your learner permit and eligibility requirements are filled out.\nCheck out the permanent license instructions on the portal.\nPresent your original CNIC, learner permit and other required documents.\nAttend the required medical and driving tests.\nPass the appropriate tests and pay the official fee.\nFollow the authorities’ guidelines for licence issues.\n\nRequirements and procedures are subject to change. Check with Islamabad Traffic Police for the latest info before you visit the licensing centre."][index],
-  })),
-  actionLinks: ISLAMABAD_BASE_GUIDE.actionLinks.map(link => ({
+  },
+  overviewSections: ISLAMABAD_BASE_GUIDE.overviewSections.map(
+    (section, index) => ({
+      ...section,
+      content: [
+        "In Islamabad in order to drive a car or a motorcycle you will first get a learner permit. Islamabad Traffic Police has an online learner permit service which is available through the ITP-DLIMS portal.\n\nVisit the official site and go to the learner permit service. Register or log in as the instructions say, fill out the application form and put in the required info. You may have to upload your CNIC and photo. Go over the details carefully and follow the payment instructions given by the system.\n\nAfter you submit your application check the portal for updates and to access your learner permit. Also make a copy of the permit and follow all learner driver conditions while you practice.\nHow to apply:\nOpen the official ITP-DLIMS website.\nLog in to your account.\nSelect the online learner permit service.\nFill out the application and upload the requested documents.\nFollow the official payment and submission guidelines.\nCheck out your application and download the permit if the portal has it.",
+        "After you get your learner permit and complete the required learner period you may go ahead with the regular licensing process. To be eligible applicants must meet the age and other requirements for the vehicle category they wish to obtain. For a motorcycle or car license the minimum age is 18.\n\nCheck out the latest instructions at the ITP-DLIMS portal before you visit the licensing centre. What you will bring depends on your application and license category. You may need your original CNIC, learner permit and other support documents. \nRegular licence process:\nMake sure your learner permit and eligibility requirements are filled out.\nCheck out the permanent license instructions on the portal.\nPresent your original CNIC, learner permit and other required documents.\nAttend the required medical and driving tests.\nPass the appropriate tests and pay the official fee.\nFollow the authorities’ guidelines for licence issues.\n\nRequirements and procedures are subject to change. Check with Islamabad Traffic Police for the latest info before you visit the licensing centre.",
+      ][index],
+    }),
+  ),
+  actionLinks: ISLAMABAD_BASE_GUIDE.actionLinks.map((link) => ({
     ...link,
-    ...{"learner": {"label": "Apply for a Learner Licence", "note": "Register into ITP-DLIMS and choose the online learner permit service. Follow the portal instructions to complete the application."}, "permanent": {"label": "Apply for a Permanent Licence", "note": "Access the official ITP-DLIMS site for info on regular driving license services, eligibility and required tests."}, "verify": {"label": "Verify Driving Licence", "note": "Go to the official verification page to check your learner permit or driving licence which the system requests."}, "renew": {"label": "Renew Your Licence", "note": "Use the online system which is official to check the available renewal service and to put in your application. Follow present instructions for documents, payment and delivery."}, "track": {"label": "Track Your Application", "note": "Log in to the ITP-DLIMS portal and check the application or service status with the account options at your disposal."}, "portal": {"label": "Visit the Official Islamabad Police Portal", "note": "Find out driving license verification, learner permit applications, renewal info and other Islamabad Police services for citizens."}}[link.key],
-    ...(link.key === "verify" ? { url: "https://dlims.islamabadpolice.gov.pk/verify" } : {}),
+    ...{
+      learner: {
+        label: "Apply for a Learner Licence",
+        note: "Register into ITP-DLIMS and choose the online learner permit service. Follow the portal instructions to complete the application.",
+      },
+      permanent: {
+        label: "Apply for a Permanent Licence",
+        note: "Access the official ITP-DLIMS site for info on regular driving license services, eligibility and required tests.",
+      },
+      verify: {
+        label: "Verify Driving Licence",
+        note: "Go to the official verification page to check your learner permit or driving licence which the system requests.",
+      },
+      renew: {
+        label: "Renew Your Licence",
+        note: "Use the online system which is official to check the available renewal service and to put in your application. Follow present instructions for documents, payment and delivery.",
+      },
+      track: {
+        label: "Track Your Application",
+        note: "Log in to the ITP-DLIMS portal and check the application or service status with the account options at your disposal.",
+      },
+      portal: {
+        label: "Visit the Official Islamabad Police Portal",
+        note: "Find out driving license verification, learner permit applications, renewal info and other Islamabad Police services for citizens.",
+      },
+    }[link.key],
+    ...(link.key === "verify"
+      ? { url: "https://dlims.islamabadpolice.gov.pk/verify" }
+      : {}),
     ctaLabel: "Continue",
   })),
 };
 
 // Balochistan replacement copy is scoped to its detail page.
-const BALOCHISTAN_BASE_GUIDE = DRIVING_LICENCE_GUIDES.find(guide => guide.slug === "balochistan");
+const BALOCHISTAN_BASE_GUIDE = DRIVING_LICENCE_GUIDES.find(
+  (guide) => guide.slug === "balochistan",
+);
 const BALOCHISTAN_DETAIL_GUIDE = {
   ...BALOCHISTAN_BASE_GUIDE,
   ...{
-  "seoTitle": "Driving License Verification Balochistan Online | QTP DLIMS",
-  "seoDescription": "Verify your Balochistan driving licence online through Quetta Traffic Police. Learn how to check by CNIC, book appointments, apply for a learner permit, renew or get a duplicate licence.",
-  "exactTitle": true,
-  "shortDescription": "Use Quetta Traffic Police (QTP) and Balochistan Police digital services to access driving licence verification and application guidance. You can check your licence online, find learner permit requirements and explore services for renewal, duplicate and international driving licences.\n\nReady to continue? Visit the official government service directly. Sello never asks for your CNIC or driving licence number on this page.",
-  "heroCopyComplete": true,
-  "actionsTitle": "Official Balochistan Driving Licence Actions",
-  "actionsDescription": "These links take you away from Sello to official Quetta Traffic Police or Balochistan Police services. Applications, personal information and payments must be submitted through the relevant government channel.",
-  "aboutTitle": "About Balochistan Driving Licence Services",
-  "introduction": "Driving licence services in Balochistan are provided through the relevant traffic police and Balochistan Police channels. Quetta Traffic Police offers an online driving licence verification service, while Balochistan Police Khidmat Markaz provides several licensing-related services.\n\nThe Khidmat Markaz service list includes learner driving licences, licence renewals, international driving licences, duplicate licences and licence endorsements.\n\nSello.pk provides guidance to help users find the correct government channels. It does not issue licences, process applications, collect payments or access private licence records.",
-  "processTitle": "Balochistan Driving Licence Process Guide",
-  "processDescription": "Expand each section to understand the main steps for applying, renewing or verifying a driving licence in Balochistan. Always confirm the latest instructions with the relevant licensing office.",
-  "faqTitle": "Frequently Asked Questions – Balochistan Driving Licence",
-  "otherProvincesTitle": "Driving Licence Guides for Other Provinces",
-  "otherProvincesDescription": "Looking for a driving licence service in another region? Open the relevant Sello guide and continue to the official government portal.",
-  "disclaimer": "Sello.pk is an independent information platform and is not affiliated with Quetta Traffic Police or Balochistan Police. This page is provided for general guidance only. Licence applications, verification, renewals, appointments, payments and official records are managed by the relevant government authorities.\n\nGovernment procedures, fees, eligibility criteria and portal features may change. Always confirm the latest information through official Quetta Traffic Police or Balochistan Police channels before submitting an application or making a payment. Sello does not request or collect your CNIC, driving licence number or application credentials.",
-  "learnerProcedure": [
-    "Balochistan Police Khidmat Markaz lists learner driving licences among its public services. The published procedure includes the following steps:",
-    "Open the official Balochistan Police Khidmat Markaz website.",
-    "Review the learner driving licence service and its requirements.",
-    "Prepare your original CNIC and a photocopy.",
-    "Obtain the traffic rules and regulations codebook as instructed by Traffic Police.",
-    "Visit the designated Khidmat Markaz or licensing centre.",
-    "Submit the required documents and learner permit fee.",
-    "Follow the instructions for receiving your learner permit.",
-    "Applicants aged 50 or above may also be asked to provide a medical certificate, according to the published service information.",
-    "Official information: https://pkm.balochistanpolice.gov.pk/public/home/services"
-  ],
-  "permanentProcedure": [
-    "To obtain a permanent driving licence, you must first hold a learner permit and complete the required learner period. The published Quetta procedure specifies at least six weeks before applying.",
-    "Prepare your original learner permit, CNIC, passport-size photographs, applicable fee documents and medical certificate if required."
-  ],
-  "renewalProcedure": [
-    "Balochistan Police Khidmat Markaz lists driving licence renewal as an available service. Applicants should prepare the documents requested by the centre, which may include:",
-    "Completed renewal application form.",
-    "Original driving licence.",
-    "Copy of CNIC.",
-    "Two passport-size photographs.",
-    "Medical report, where required.",
-    "Applicable fee ticket.",
-    "The published service information mentions courier delivery for renewed licences, but confirms the current delivery arrangements and processing time before applying."
-  ],
-  "verificationGuide": [
-    "You can complete an online driving licence verification in Balochistan through the Quetta Traffic Police website.",
-    "Open the official Quetta Traffic Police website.",
-    "Navigate to the Driving Licence Verification service.",
-    "Enter your CNIC details as requested by the verification form.",
-    "Submit the information.",
-    "Review the available licence record.",
-    "The verification service is intended to help users check licence information against the official record. If your details do not appear, confirm that you entered the correct CNIC information and contact Quetta Traffic Police for assistance.",
-    "Official verification: https://qtp.gob.pk/main/license-verification/"
-  ],
-  "requiredDocuments": [
-    "The documents required depend on the service you are applying for. The published Khidmat Markaz information lists the following for common licence services:",
-    "Learner licence: Original CNIC and photocopy; traffic rules codebook",
-    "Permanent licence: Learner permit, CNIC, photographs and required fee documents",
-    "Renewal: Original licence, CNIC copy, photographs, application form and medical report where required",
-    "Duplicate licence: CNIC copy, photographs, lost licence report/FIR and other required records",
-    "International licence: Valid local driving licence, CNIC, passport, visa and photographs",
-    "Additional documents may be requested depending on your circumstances. Check the current official requirements before visiting."
-  ],
-  "ageRequirements": [
-    "The published Balochistan Police Khidmat Markaz information lists these minimum ages for learner permits:",
-    "Motorcycle and motorcar: 18 years.",
-    "LTV (including rickshaw, taxi and commercial tractor): 21 years.",
-    "Other vehicle categories may have different eligibility conditions. Confirm the applicable age and requirements with the licensing authority before applying."
-  ],
-  "feesAndPayment": [
-    "The Balochistan driving licence fee depends on the service and vehicle category. Learner permits, permanent licences, renewals, duplicate licences and international driving permits may have different charges.",
-    "The published Khidmat Markaz service information includes a learner permit ticket of Rs. 60, but applicants should confirm whether this amount is still current before making payment. Do not rely on old fee lists or unofficial payment instructions.",
-    "For the latest learner permit fee in Balochistan or other licence charges, contact the relevant licensing centre or check the official government service information."
-  ],
-  "drivingTestGuidelines": [
-    "Applicants for a regular driving licence must complete the prescribed driving test. Prepare by learning traffic signs, road markings, right-of-way rules, lane discipline and safe driving practices.",
-    "Practise basic vehicle control, starting and stopping, turning, reversing and parking. Follow the instructions of the licensing staff during the test. The exact assessment requirements may depend on your vehicle category."
-  ],
-  "trackingInstructions": [
-    "Check the application tracking facility and use your official receipt or reference number where required. Follow the instructions provided by the relevant Khidmat Markaz.",
-    "Continue: https://pkm.balochistanpolice.gov.pk/",
-    "Visit the Official Portal",
-    "Open the Quetta Traffic Police website for driving licence verification and other traffic police services.",
-    "Continue: https://qtp.gob.pk/",
-    "How to Get a Regular Driving Licence in Balochistan",
-    "After obtaining your learner driving permit and completing the required waiting period, you can apply for a regular driving licence in Balochistan.",
-    "Prepare your original learner permit, CNIC, recent passport-size photographs and other documents required by the licensing authority. You may also need a medical certificate and the applicable fee ticket.",
-    "Confirm the latest requirements with Quetta Traffic Police before visiting.",
-    "Regular licence process:",
-    "Obtain a learner driving permit.",
-    "Complete the required learner period.",
-    "Prepare your CNIC, learner permit and supporting documents.",
-    "Visit the relevant licensing office.",
-    "Complete the required driving test and other assessments.",
-    "Pay the applicable fee and follow the licence issuance instructions.",
-    "Quetta Traffic Police / Balochistan Traffic Police",
-    "About Balochistan Driving Licence Services",
-    "Driving licence services in Balochistan are provided through the relevant traffic police and Balochistan Police channels. Quetta Traffic Police offers an online driving licence verification service, while Balochistan Police Khidmat Markaz provides several licensing-related services.",
-    "The Khidmat Markaz service list includes learner driving licences, licence renewals, international driving licences, duplicate licences and licence endorsements.",
-    "Sello.pk provides guidance to help users find the correct government channels. It does not issue licences, process applications, collect payments or access private licence records.",
-    "Balochistan Driving Licence Process Guide",
-    "Expand each section to understand the main steps for applying, renewing or verifying a driving licence in Balochistan. Always confirm the latest instructions with the relevant licensing office.",
-    "Learner Licence Procedure",
-    "Balochistan Police Khidmat Markaz lists learner driving licences among its public services. The published procedure includes the following steps:",
-    "Open the official Balochistan Police Khidmat Markaz website.",
-    "Review the learner driving licence service and its requirements.",
-    "Prepare your original CNIC and a photocopy.",
-    "Obtain the traffic rules and regulations codebook as instructed by Traffic Police.",
-    "Visit the designated Khidmat Markaz or licensing centre.",
-    "Submit the required documents and learner permit fee.",
-    "Follow the instructions for receiving your learner permit.",
-    "Applicants aged 50 or above may also be asked to provide a medical certificate, according to the published service information.",
-    "Official information: https://pkm.balochistanpolice.gov.pk/public/home/services",
-    "Permanent Licence Procedure",
-    "To obtain a permanent driving licence, you must first hold a learner permit and complete the required learner period. The published Quetta procedure specifies at least six weeks before applying.",
-    "Prepare your original learner permit, CNIC, passport-size photographs, applicable fee documents and medical certificate if required.",
-    "Renewal Process",
-    "Balochistan Police Khidmat Markaz lists driving licence renewal as an available service. Applicants should prepare the documents requested by the centre, which may include:",
-    "Completed renewal application form.",
-    "Original driving licence.",
-    "Copy of CNIC.",
-    "Two passport-size photographs.",
-    "Medical report, where required.",
-    "Applicable fee ticket.",
-    "The published service information mentions courier delivery for renewed licences, but confirms the current delivery arrangements and processing time before applying.",
-    "Licence Verification",
-    "You can complete an online driving licence verification in Balochistan through the Quetta Traffic Police website.",
-    "Open the official Quetta Traffic Police website.",
-    "Navigate to the Driving Licence Verification service.",
-    "Enter your CNIC details as requested by the verification form.",
-    "Submit the information.",
-    "Review the available licence record.",
-    "The verification service is intended to help users check licence information against the official record. If your details do not appear, confirm that you entered the correct CNIC information and contact Quetta Traffic Police for assistance.",
-    "Official verification: https://qtp.gob.pk/main/license-verification/",
-    "Required Documents",
-    "The documents required depend on the service you are applying for. The published Khidmat Markaz information lists the following for common licence services:",
-    "Service",
-    "Commonly required documents",
-    "Learner licence",
-    "Original CNIC and photocopy; traffic rules codebook",
-    "Permanent licence",
-    "Learner permit, CNIC, photographs and required fee documents",
-    "Renewal",
-    "Original licence, CNIC copy, photographs, application form and medical report where required",
-    "Duplicate licence",
-    "CNIC copy, photographs, lost licence report/FIR and other required records",
-    "International licence",
-    "Valid local driving licence, CNIC, passport, visa and photographs",
-    "Additional documents may be requested depending on your circumstances. Check the current official requirements before visiting.",
-    "Age Requirements",
-    "The published Balochistan Police Khidmat Markaz information lists these minimum ages for learner permits:",
-    "Motorcycle and motorcar: 18 years.",
-    "LTV (including rickshaw, taxi and commercial tractor): 21 years.",
-    "Other vehicle categories may have different eligibility conditions. Confirm the applicable age and requirements with the licensing authority before applying.",
-    "Fees and Payment",
-    "The Balochistan driving licence fee depends on the service and vehicle category. Learner permits, permanent licences, renewals, duplicate licences and international driving permits may have different charges.",
-    "The published Khidmat Markaz service information includes a learner permit ticket of Rs. 60, but applicants should confirm whether this amount is still current before making payment. Do not rely on old fee lists or unofficial payment instructions.",
-    "For the latest learner permit fee in Balochistan or other licence charges, contact the relevant licensing centre or check the official government service information.",
-    "Driving Test Guidelines",
-    "Applicants for a regular driving licence must complete the prescribed driving test. Prepare by learning traffic signs, road markings, right-of-way rules, lane discipline and safe driving practices.",
-    "Practise basic vehicle control, starting and stopping, turning, reversing and parking. Follow the instructions of the licensing staff during the test. The exact assessment requirements may depend on your vehicle category.",
-    "Track Your Application",
-    "If you have submitted a licence application through a Khidmat Markaz, keep your receipt or application reference number safe. Balochistan Police lists online application tracking among the features of its Police Mobile Khidmat Markaz service.",
-    "Use the official Khidmat Markaz portal and follow the available tracking instructions. If you cannot find your application status online, contact the centre where you submitted your documents.",
-    "Official portal: https://pkm.balochistanpolice.gov.pk/"
-  ],
-  "faqs": [
-    {
-      "question": "How can I verify my driving licence online in Balochistan?",
-      "answer": "Visit the official Quetta Traffic Police verification page at https://qtp.gob.pk/main/license-verification/. Enter your CNIC details as requested by the system and submit the form to check the available licence record."
+    seoTitle: "Driving License Verification Balochistan Online | QTP DLIMS",
+    seoDescription:
+      "Verify your Balochistan driving licence online through Quetta Traffic Police. Learn how to check by CNIC, book appointments, apply for a learner permit, renew or get a duplicate licence.",
+    exactTitle: true,
+    shortDescription:
+      "Use Quetta Traffic Police (QTP) and Balochistan Police digital services to access driving licence verification and application guidance. You can check your licence online, find learner permit requirements and explore services for renewal, duplicate and international driving licences.\n\nReady to continue? Visit the official government service directly. Sello never asks for your CNIC or driving licence number on this page.",
+    heroCopyComplete: true,
+    actionsTitle: "Official Balochistan Driving Licence Actions",
+    actionsDescription:
+      "These links take you away from Sello to official Quetta Traffic Police or Balochistan Police services. Applications, personal information and payments must be submitted through the relevant government channel.",
+    aboutTitle: "About Balochistan Driving Licence Services",
+    introduction:
+      "Driving licence services in Balochistan are provided through the relevant traffic police and Balochistan Police channels. Quetta Traffic Police offers an online driving licence verification service, while Balochistan Police Khidmat Markaz provides several licensing-related services.\n\nThe Khidmat Markaz service list includes learner driving licences, licence renewals, international driving licences, duplicate licences and licence endorsements.\n\nSello.pk provides guidance to help users find the correct government channels. It does not issue licences, process applications, collect payments or access private licence records.",
+    processTitle: "Balochistan Driving Licence Process Guide",
+    processDescription:
+      "Expand each section to understand the main steps for applying, renewing or verifying a driving licence in Balochistan. Always confirm the latest instructions with the relevant licensing office.",
+    faqTitle: "Frequently Asked Questions – Balochistan Driving Licence",
+    otherProvincesTitle: "Driving Licence Guides for Other Provinces",
+    otherProvincesDescription:
+      "Looking for a driving licence service in another region? Open the relevant Sello guide and continue to the official government portal.",
+    disclaimer:
+      "Sello.pk is an independent information platform and is not affiliated with Quetta Traffic Police or Balochistan Police. This page is provided for general guidance only. Licence applications, verification, renewals, appointments, payments and official records are managed by the relevant government authorities.\n\nGovernment procedures, fees, eligibility criteria and portal features may change. Always confirm the latest information through official Quetta Traffic Police or Balochistan Police channels before submitting an application or making a payment. Sello does not request or collect your CNIC, driving licence number or application credentials.",
+    learnerProcedure: [
+      "Balochistan Police Khidmat Markaz lists learner driving licences among its public services. The published procedure includes the following steps:",
+      "Open the official Balochistan Police Khidmat Markaz website.",
+      "Review the learner driving licence service and its requirements.",
+      "Prepare your original CNIC and a photocopy.",
+      "Obtain the traffic rules and regulations codebook as instructed by Traffic Police.",
+      "Visit the designated Khidmat Markaz or licensing centre.",
+      "Submit the required documents and learner permit fee.",
+      "Follow the instructions for receiving your learner permit.",
+      "Applicants aged 50 or above may also be asked to provide a medical certificate, according to the published service information.",
+      "Official information: https://pkm.balochistanpolice.gov.pk/public/home/services",
+    ],
+    permanentProcedure: [
+      "To obtain a permanent driving licence, you must first hold a learner permit and complete the required learner period. The published Quetta procedure specifies at least six weeks before applying.",
+      "Prepare your original learner permit, CNIC, passport-size photographs, applicable fee documents and medical certificate if required.",
+    ],
+    renewalProcedure: [
+      "Balochistan Police Khidmat Markaz lists driving licence renewal as an available service. Applicants should prepare the documents requested by the centre, which may include:",
+      "Completed renewal application form.",
+      "Original driving licence.",
+      "Copy of CNIC.",
+      "Two passport-size photographs.",
+      "Medical report, where required.",
+      "Applicable fee ticket.",
+      "The published service information mentions courier delivery for renewed licences, but confirms the current delivery arrangements and processing time before applying.",
+    ],
+    verificationGuide: [
+      "You can complete an online driving licence verification in Balochistan through the Quetta Traffic Police website.",
+      "Open the official Quetta Traffic Police website.",
+      "Navigate to the Driving Licence Verification service.",
+      "Enter your CNIC details as requested by the verification form.",
+      "Submit the information.",
+      "Review the available licence record.",
+      "The verification service is intended to help users check licence information against the official record. If your details do not appear, confirm that you entered the correct CNIC information and contact Quetta Traffic Police for assistance.",
+      "Official verification: https://qtp.gob.pk/main/license-verification/",
+    ],
+    requiredDocuments: [
+      "The documents required depend on the service you are applying for. The published Khidmat Markaz information lists the following for common licence services:",
+      "Learner licence: Original CNIC and photocopy; traffic rules codebook",
+      "Permanent licence: Learner permit, CNIC, photographs and required fee documents",
+      "Renewal: Original licence, CNIC copy, photographs, application form and medical report where required",
+      "Duplicate licence: CNIC copy, photographs, lost licence report/FIR and other required records",
+      "International licence: Valid local driving licence, CNIC, passport, visa and photographs",
+      "Additional documents may be requested depending on your circumstances. Check the current official requirements before visiting.",
+    ],
+    ageRequirements: [
+      "The published Balochistan Police Khidmat Markaz information lists these minimum ages for learner permits:",
+      "Motorcycle and motorcar: 18 years.",
+      "LTV (including rickshaw, taxi and commercial tractor): 21 years.",
+      "Other vehicle categories may have different eligibility conditions. Confirm the applicable age and requirements with the licensing authority before applying.",
+    ],
+    feesAndPayment: [
+      "The Balochistan driving licence fee depends on the service and vehicle category. Learner permits, permanent licences, renewals, duplicate licences and international driving permits may have different charges.",
+      "The published Khidmat Markaz service information includes a learner permit ticket of Rs. 60, but applicants should confirm whether this amount is still current before making payment. Do not rely on old fee lists or unofficial payment instructions.",
+      "For the latest learner permit fee in Balochistan or other licence charges, contact the relevant licensing centre or check the official government service information.",
+    ],
+    drivingTestGuidelines: [
+      "Applicants for a regular driving licence must complete the prescribed driving test. Prepare by learning traffic signs, road markings, right-of-way rules, lane discipline and safe driving practices.",
+      "Practise basic vehicle control, starting and stopping, turning, reversing and parking. Follow the instructions of the licensing staff during the test. The exact assessment requirements may depend on your vehicle category.",
+    ],
+    trackingInstructions: [
+      "Check the application tracking facility and use your official receipt or reference number where required. Follow the instructions provided by the relevant Khidmat Markaz.",
+      "Continue: https://pkm.balochistanpolice.gov.pk/",
+      "Visit the Official Portal",
+      "Open the Quetta Traffic Police website for driving licence verification and other traffic police services.",
+      "Continue: https://qtp.gob.pk/",
+      "How to Get a Regular Driving Licence in Balochistan",
+      "After obtaining your learner driving permit and completing the required waiting period, you can apply for a regular driving licence in Balochistan.",
+      "Prepare your original learner permit, CNIC, recent passport-size photographs and other documents required by the licensing authority. You may also need a medical certificate and the applicable fee ticket.",
+      "Confirm the latest requirements with Quetta Traffic Police before visiting.",
+      "Regular licence process:",
+      "Obtain a learner driving permit.",
+      "Complete the required learner period.",
+      "Prepare your CNIC, learner permit and supporting documents.",
+      "Visit the relevant licensing office.",
+      "Complete the required driving test and other assessments.",
+      "Pay the applicable fee and follow the licence issuance instructions.",
+      "Quetta Traffic Police / Balochistan Traffic Police",
+      "About Balochistan Driving Licence Services",
+      "Driving licence services in Balochistan are provided through the relevant traffic police and Balochistan Police channels. Quetta Traffic Police offers an online driving licence verification service, while Balochistan Police Khidmat Markaz provides several licensing-related services.",
+      "The Khidmat Markaz service list includes learner driving licences, licence renewals, international driving licences, duplicate licences and licence endorsements.",
+      "Sello.pk provides guidance to help users find the correct government channels. It does not issue licences, process applications, collect payments or access private licence records.",
+      "Balochistan Driving Licence Process Guide",
+      "Expand each section to understand the main steps for applying, renewing or verifying a driving licence in Balochistan. Always confirm the latest instructions with the relevant licensing office.",
+      "Learner Licence Procedure",
+      "Balochistan Police Khidmat Markaz lists learner driving licences among its public services. The published procedure includes the following steps:",
+      "Open the official Balochistan Police Khidmat Markaz website.",
+      "Review the learner driving licence service and its requirements.",
+      "Prepare your original CNIC and a photocopy.",
+      "Obtain the traffic rules and regulations codebook as instructed by Traffic Police.",
+      "Visit the designated Khidmat Markaz or licensing centre.",
+      "Submit the required documents and learner permit fee.",
+      "Follow the instructions for receiving your learner permit.",
+      "Applicants aged 50 or above may also be asked to provide a medical certificate, according to the published service information.",
+      "Official information: https://pkm.balochistanpolice.gov.pk/public/home/services",
+      "Permanent Licence Procedure",
+      "To obtain a permanent driving licence, you must first hold a learner permit and complete the required learner period. The published Quetta procedure specifies at least six weeks before applying.",
+      "Prepare your original learner permit, CNIC, passport-size photographs, applicable fee documents and medical certificate if required.",
+      "Renewal Process",
+      "Balochistan Police Khidmat Markaz lists driving licence renewal as an available service. Applicants should prepare the documents requested by the centre, which may include:",
+      "Completed renewal application form.",
+      "Original driving licence.",
+      "Copy of CNIC.",
+      "Two passport-size photographs.",
+      "Medical report, where required.",
+      "Applicable fee ticket.",
+      "The published service information mentions courier delivery for renewed licences, but confirms the current delivery arrangements and processing time before applying.",
+      "Licence Verification",
+      "You can complete an online driving licence verification in Balochistan through the Quetta Traffic Police website.",
+      "Open the official Quetta Traffic Police website.",
+      "Navigate to the Driving Licence Verification service.",
+      "Enter your CNIC details as requested by the verification form.",
+      "Submit the information.",
+      "Review the available licence record.",
+      "The verification service is intended to help users check licence information against the official record. If your details do not appear, confirm that you entered the correct CNIC information and contact Quetta Traffic Police for assistance.",
+      "Official verification: https://qtp.gob.pk/main/license-verification/",
+      "Required Documents",
+      "The documents required depend on the service you are applying for. The published Khidmat Markaz information lists the following for common licence services:",
+      "Service",
+      "Commonly required documents",
+      "Learner licence",
+      "Original CNIC and photocopy; traffic rules codebook",
+      "Permanent licence",
+      "Learner permit, CNIC, photographs and required fee documents",
+      "Renewal",
+      "Original licence, CNIC copy, photographs, application form and medical report where required",
+      "Duplicate licence",
+      "CNIC copy, photographs, lost licence report/FIR and other required records",
+      "International licence",
+      "Valid local driving licence, CNIC, passport, visa and photographs",
+      "Additional documents may be requested depending on your circumstances. Check the current official requirements before visiting.",
+      "Age Requirements",
+      "The published Balochistan Police Khidmat Markaz information lists these minimum ages for learner permits:",
+      "Motorcycle and motorcar: 18 years.",
+      "LTV (including rickshaw, taxi and commercial tractor): 21 years.",
+      "Other vehicle categories may have different eligibility conditions. Confirm the applicable age and requirements with the licensing authority before applying.",
+      "Fees and Payment",
+      "The Balochistan driving licence fee depends on the service and vehicle category. Learner permits, permanent licences, renewals, duplicate licences and international driving permits may have different charges.",
+      "The published Khidmat Markaz service information includes a learner permit ticket of Rs. 60, but applicants should confirm whether this amount is still current before making payment. Do not rely on old fee lists or unofficial payment instructions.",
+      "For the latest learner permit fee in Balochistan or other licence charges, contact the relevant licensing centre or check the official government service information.",
+      "Driving Test Guidelines",
+      "Applicants for a regular driving licence must complete the prescribed driving test. Prepare by learning traffic signs, road markings, right-of-way rules, lane discipline and safe driving practices.",
+      "Practise basic vehicle control, starting and stopping, turning, reversing and parking. Follow the instructions of the licensing staff during the test. The exact assessment requirements may depend on your vehicle category.",
+      "Track Your Application",
+      "If you have submitted a licence application through a Khidmat Markaz, keep your receipt or application reference number safe. Balochistan Police lists online application tracking among the features of its Police Mobile Khidmat Markaz service.",
+      "Use the official Khidmat Markaz portal and follow the available tracking instructions. If you cannot find your application status online, contact the centre where you submitted your documents.",
+      "Official portal: https://pkm.balochistanpolice.gov.pk/",
+    ],
+    faqs: [
+      {
+        question: "How can I verify my driving licence online in Balochistan?",
+        answer:
+          "Visit the official Quetta Traffic Police verification page at https://qtp.gob.pk/main/license-verification/. Enter your CNIC details as requested by the system and submit the form to check the available licence record.",
+      },
+      {
+        question: "How do I book a driving licence appointment in Balochistan?",
+        answer:
+          "Visit the official Quetta Traffic Police website and check its online appointment facility for the service you need. If an appointment option is available, enter the requested details, select the relevant service and follow the booking instructions. If you cannot find an online slot, contact the relevant licensing office to confirm its current procedure.",
+      },
+      {
+        question:
+          "What is the minimum age for a learner permit in Balochistan?",
+        answer:
+          "According to the published Balochistan Police Khidmat Markaz information, applicants must be at least 18 years old for a motorcycle or motorcar learner permit and 21 years old for an LTV learner permit.",
+      },
+      {
+        question:
+          "What documents do I need for a permanent driving licence in Balochistan?",
+        answer:
+          "You should prepare your original learner permit, CNIC, recent passport-size photographs and applicable fee documents. A medical certificate may also be required. Confirm the complete document list with the licensing office before visiting.",
+      },
+      {
+        question: "How do I renew my driving licence in Balochistan?",
+        answer:
+          "Visit the official Balochistan Police Khidmat Markaz service page and check the renewal requirements. Prepare your existing licence, CNIC copy, photographs, application form, medical report where required and applicable fee. Submit the application through the designated centre and follow the official delivery instructions.",
+      },
+    ],
+    otherProvinceCards: {
+      punjab: {
+        description:
+          "Apply for, renew and verify driving licences through Punjab DLIMS 2.0 and Dastak services.",
+        ctaLabel: "Explore Guide",
+      },
+      sindh: {
+        description:
+          "Find guidance for learner permits, permanent licences, renewals and verification through Sindh Police driving licence services.",
+        ctaLabel: "Explore Guide",
+      },
+      kpk: {
+        description:
+          "Learn about learner permits, permanent licences, renewals and application tracking through Khyber Pakhtunkhwa Transport and Dastak services.",
+        ctaLabel: "Explore Guide",
+      },
+      islamabad: {
+        description:
+          "Find online driving licence guidance, verification and renewal information through Islamabad Traffic Police DLIMS.",
+        ctaLabel: "Explore Guide",
+      },
     },
-    {
-      "question": "How do I book a driving licence appointment in Balochistan?",
-      "answer": "Visit the official Quetta Traffic Police website and check its online appointment facility for the service you need. If an appointment option is available, enter the requested details, select the relevant service and follow the booking instructions. If you cannot find an online slot, contact the relevant licensing office to confirm its current procedure."
-    },
-    {
-      "question": "What is the minimum age for a learner permit in Balochistan?",
-      "answer": "According to the published Balochistan Police Khidmat Markaz information, applicants must be at least 18 years old for a motorcycle or motorcar learner permit and 21 years old for an LTV learner permit."
-    },
-    {
-      "question": "What documents do I need for a permanent driving licence in Balochistan?",
-      "answer": "You should prepare your original learner permit, CNIC, recent passport-size photographs and applicable fee documents. A medical certificate may also be required. Confirm the complete document list with the licensing office before visiting."
-    },
-    {
-      "question": "How do I renew my driving licence in Balochistan?",
-      "answer": "Visit the official Balochistan Police Khidmat Markaz service page and check the renewal requirements. Prepare your existing licence, CNIC copy, photographs, application form, medical report where required and applicable fee. Submit the application through the designated centre and follow the official delivery instructions."
-    }
-  ],
-  "otherProvinceCards": {
-    "punjab": {
-      "description": "Apply for, renew and verify driving licences through Punjab DLIMS 2.0 and Dastak services.",
-      "ctaLabel": "Explore Guide"
-    },
-    "sindh": {
-      "description": "Find guidance for learner permits, permanent licences, renewals and verification through Sindh Police driving licence services.",
-      "ctaLabel": "Explore Guide"
-    },
-    "kpk": {
-      "description": "Learn about learner permits, permanent licences, renewals and application tracking through Khyber Pakhtunkhwa Transport and Dastak services.",
-      "ctaLabel": "Explore Guide"
-    },
-    "islamabad": {
-      "description": "Find online driving licence guidance, verification and renewal information through Islamabad Traffic Police DLIMS.",
-      "ctaLabel": "Explore Guide"
-    }
+    sourceUrls: [
+      "https://pkm.balochistanpolice.gov.pk/public/home/services",
+      "https://qtp.gob.pk/",
+      "https://qtp.gob.pk/main/license-verification/",
+      "https://pkm.balochistanpolice.gov.pk/",
+    ],
   },
-  "sourceUrls": [
-    "https://pkm.balochistanpolice.gov.pk/public/home/services",
-    "https://qtp.gob.pk/",
-    "https://qtp.gob.pk/main/license-verification/",
-    "https://pkm.balochistanpolice.gov.pk/"
-  ]
-},
-  overviewSections: BALOCHISTAN_BASE_GUIDE.overviewSections.map(section => ({
-    ...section,
-    content: "After obtaining your learner driving permit and completing the required waiting period, you can apply for a regular driving licence in Balochistan. \n\nPrepare your original learner permit, CNIC, recent passport-size photographs and other documents required by the licensing authority. You may also need a medical certificate and the applicable fee ticket.\n\nConfirm the latest requirements with Quetta Traffic Police before visiting.\nRegular licence process:\nObtain a learner driving permit.\nComplete the required learner period.\nPrepare your CNIC, learner permit and supporting documents.\nVisit the relevant licensing office.\nComplete the required driving test and other assessments.\nPay the applicable fee and follow the licence issuance instructions.",
-  })),
-  actionLinks: BALOCHISTAN_BASE_GUIDE.actionLinks.map(link => ({
+  // Explicit overview card with WebP (same layout as KPK / Islamabad).
+  overviewSections: [
+    {
+      title: "How to Get a Regular Driving Licence in Balochistan",
+      content:
+        "After obtaining your learner driving permit and completing the required waiting period, you can apply for a regular driving licence in Balochistan. \n\nPrepare your original learner permit, CNIC, recent passport-size photographs and other documents required by the licensing authority. You may also need a medical certificate and the applicable fee ticket.\n\nConfirm the latest requirements with Quetta Traffic Police before visiting.\nRegular licence process:\nObtain a learner driving permit.\nComplete the required learner period.\nPrepare your CNIC, learner permit and supporting documents.\nVisit the relevant licensing office.\nComplete the required driving test and other assessments.\nPay the applicable fee and follow the licence issuance instructions.",
+      image: HowtoGetaRegularDrivingLicenceinBalochistan,
+    },
+  ],
+  actionLinks: BALOCHISTAN_BASE_GUIDE.actionLinks.map((link) => ({
     ...link,
-    ...{"learner": {"label": "Apply for a Learner Licence", "note": "Find learner driving licence services through Balochistan Police Khidmat Markaz.", "url": "https://pkm.balochistanpolice.gov.pk/public/home/services", "ctaLabel": "Continue"}, "permanent": {"label": "Apply for a Permanent Licence", "note": "Review the permanent licence requirements and driving test procedure through Quetta Traffic Police. Applicants must complete the required learner period before applying.", "url": "https://qtp.gob.pk/", "ctaLabel": "Continue"}, "verify": {"label": "Verify Driving Licence", "note": "Use the official Quetta Traffic Police verification service to check your Balochistan driving licence using the information requested by the portal.", "url": "https://qtp.gob.pk/main/license-verification/", "ctaLabel": "Continue"}, "renew": {"label": "Renew Your Licence", "note": "Balochistan Police Khidmat Markaz lists driving licence renewal as an available service. Check the documents, fee and centre instructions before visiting.", "url": "https://pkm.balochistanpolice.gov.pk/public/home/services", "ctaLabel": "Continue"}, "track": {"label": "Track Your Application", "note": "Check the application tracking facility and use your official receipt or reference number where required. Follow the instructions provided by the relevant Khidmat Markaz.", "url": "https://pkm.balochistanpolice.gov.pk/", "ctaLabel": "Continue"}, "portal": {"label": "Visit the Official Portal", "note": "Open the Quetta Traffic Police website for driving licence verification and other traffic police services.", "url": "https://qtp.gob.pk/", "ctaLabel": "Continue"}}[link.key],
+    ...{
+      learner: {
+        label: "Apply for a Learner Licence",
+        note: "Find learner driving licence services through Balochistan Police Khidmat Markaz.",
+        url: "https://pkm.balochistanpolice.gov.pk/public/home/services",
+        ctaLabel: "Continue",
+      },
+      permanent: {
+        label: "Apply for a Permanent Licence",
+        note: "Review the permanent licence requirements and driving test procedure through Quetta Traffic Police. Applicants must complete the required learner period before applying.",
+        url: "https://qtp.gob.pk/",
+        ctaLabel: "Continue",
+      },
+      verify: {
+        label: "Verify Driving Licence",
+        note: "Use the official Quetta Traffic Police verification service to check your Balochistan driving licence using the information requested by the portal.",
+        url: "https://qtp.gob.pk/main/license-verification/",
+        ctaLabel: "Continue",
+      },
+      renew: {
+        label: "Renew Your Licence",
+        note: "Balochistan Police Khidmat Markaz lists driving licence renewal as an available service. Check the documents, fee and centre instructions before visiting.",
+        url: "https://pkm.balochistanpolice.gov.pk/public/home/services",
+        ctaLabel: "Continue",
+      },
+      track: {
+        label: "Track Your Application",
+        note: "Check the application tracking facility and use your official receipt or reference number where required. Follow the instructions provided by the relevant Khidmat Markaz.",
+        url: "https://pkm.balochistanpolice.gov.pk/",
+        ctaLabel: "Continue",
+      },
+      portal: {
+        label: "Visit the Official Portal",
+        note: "Open the Quetta Traffic Police website for driving licence verification and other traffic police services.",
+        url: "https://qtp.gob.pk/",
+        ctaLabel: "Continue",
+      },
+    }[link.key],
   })),
 };
 
 // Karachi / Sindh article copy is used only on the Sindh detail route.
 const SINDH_DETAIL_GUIDE = {
-  ...DRIVING_LICENCE_GUIDES.find(guide => guide.slug === "sindh"),
+  ...DRIVING_LICENCE_GUIDES.find((guide) => guide.slug === "sindh"),
   ...{
-  "seoTitle": "How to Apply for a Driving License in Karachi | Step-by-Step Guide",
-  "seoDescription": "Learn how to apply for a driving license in Karachi. Explore Sindh licence requirements, documents, fees, learner permits, driving tests and renewal.",
-  "exactTitle": true,
-  "pageTitle": "How to Apply for a Driving License in Karachi: Step-by-Step Guide",
-  "shortDescription": "Getting a driving license in Karachi allows you to drive legally and confidently on the road. The Sindh Driving License system provides online services for learner permits, permanent licences, renewals and other related applications.\nBefore applying, you can use Sello to check driving license now and explore our learner driving license guide to understand the process, documents and requirements.",
-  "heroCopyComplete": true,
-  "overviewSections": [],
-  "hideAboutSection": true,
-  "processTitle": "Karachi Driving Licence Application Guide",
-  "processDescription": "",
-  "contentSections": [
-    {
-      "key": "ageRequirements",
-      "title": "Step 1: Check Your Eligibility"
-    },
-    {
-      "key": "requiredDocuments",
-      "title": "Step 2: Prepare the Required Documents"
-    },
-    {
-      "key": "learnerProcedure",
-      "title": "Step 3: Apply for a Learner Driving Licence Online"
-    },
-    {
-      "key": "drivingTestGuidelines",
-      "title": "Step 4: Prepare for Your Driving Test"
-    },
-    {
-      "key": "permanentProcedure",
-      "title": "Step 5: Visit the Driving Licence Branch"
-    },
-    {
-      "key": "feesAndPayment",
-      "title": "Driving Licence Types and Fees in Karachi"
-    },
-    {
-      "key": "renewalProcedure",
-      "title": "Renewal, Validity and Appointments"
-    },
-    {
-      "key": "exploreMoreContent",
-      "title": "Explore More on Sello"
-    }
-  ],
-  "faqTitle": "Frequently Asked Questions About Driving Licences in Karachi",
-  "disclaimer": "Sello provides general information and guidance only. It does not issue driving licences or guarantee approvals. Applications, payments and tests are handled by official authorities. Always confirm current fees and requirements through Sindh Police before applying.",
-  "ageRequirements": "Before starting the Sindh driving license process, make sure you meet the minimum age and eligibility requirements. For a motorcycle or motorcar learner licence, the general minimum age is 18 years. Commercial vehicle categories may have higher age and experience requirements.\nYou should also have a valid CNIC and meet the applicable medical fitness conditions.",
-  "requiredDocuments": [
-    "Having your documents ready can make the application process easier. The required documents may vary depending on the licence category and service.",
-    "Valid CNIC: Identity verification",
-    "Recent photograph: Applicant identification",
-    "CNIC front and back copies: Online application",
-    "Learner permit: Permanent licence application",
-    "Previous driving licence: Renewal or relevant applications",
-    "Medical certificate: Where required for the category",
-    "Passport and visa details: International driving permit, where applicable",
-    "Always check the official portal for the latest document requirements before submitting your application."
-  ],
-  "learnerProcedure": "To understand how to apply for driving license in Karachi, begin by visiting the official DLS Online portal or Sindh DLIMS 2.0.\nCreate an account using your CNIC and mobile number. Select the learner licence service, choose your vehicle category and complete the application form. Upload the requested documents, generate the payment reference and pay through an approved payment channel.\nAfter payment confirmation and application processing, follow the portal's instructions to download or print your learner permit.",
-  "drivingTestGuidelines": "For a regular motorcycle or motorcar licence, applicants generally need to complete a 42-day learner period before attempting the practical test.\nIf you are looking for driving test preparation tips Karachi Traffic Police, start by learning traffic signs, road markings, lane discipline and right-of-way rules. Practise starting, stopping, reversing, turning and parking safely.\nTo improve your chances of passing, practise parallel parking between markers, use your indicators correctly and check your mirrors before changing direction. These basic habits can help you understand how to pass driving test in Karachi confidently.\nYou can also check local driving schools, including options in Gulshan-e-Iqbal, if you need professional practice. Confirm their training charges and availability directly. If you need a vehicle for your test, ask the relevant driving branch about vehicle arrangements and any applicable driving test car rental fees.",
-  "permanentProcedure": "Once you complete the learner period, follow the official instructions for your permanent licence test. Carry your original CNIC, learner permit and any additional documents requested.\nDepending on your category, you may need to pass a theoretical or traffic-sign test and a practical driving test. After successfully completing the requirements and paying the applicable charges, your licence will be processed by the licensing authority.",
-  "feesAndPayment": "Pakistan has different driving licence categories based on the vehicle being driven. These include motorcycle, motorcar, motorcycle rickshaw, commercial and international driving permits.\nThe motorcycle rickshaw driving license cost, urgent driving license Karachi fee and international driving license fee depend on the relevant category and official fee schedule. Check the DLS Sindh portal for current charges rather than relying on outdated fee information. You can also explore Sello's Driving license fee guide for related guidance.",
-  "renewalProcedure": "Your driving licence must be renewed according to its expiry date and category. Visit the official portal to check the driving license renewal procedure validity, available renewal options and payment requirements.\nTo book a driving licence appointment in Sindh, use the official DLS Online or DLIMS services and follow the instructions displayed. If you need to reschedule your appointment, sign in and check the available appointment-management options. Contact the licensing authority if online rescheduling is unavailable.\nOverseas Pakistanis can check their eligibility for available online services using valid Pakistani identity documents. However, some verification or testing requirements may require an in-person visit. Confirm the procedure before travelling to Karachi.",
-  "exploreMoreContent": "Whether you are applying for your first licence or renewing an existing one, Sello helps you find useful information. Read our learner driving license guide, explore the Driving license fee guide, and learn how to check Sindh driving license details through official resources.\nYou can also explore our guides to buy and sale cars in Pakistan when looking for your next vehicle.",
-  "faqs": [
-    {
-      "question": "What is the official portal for booking a driving licence appointment in Karachi?",
-      "answer": "Visit the official DLS Online portal or Sindh DLIMS 2.0 and follow the available appointment instructions for your service."
-    },
-    {
-      "question": "How long do I have to wait after getting a learner's permit to attempt the practical test?",
-      "answer": "For regular motorcycle and motorcar licences, applicants generally need to complete a 42-day learner period before attempting the practical test."
-    },
-    {
-      "question": "What documents are required for a driving licence in Karachi?",
-      "answer": "Common requirements include a valid CNIC, recent photograph and learner permit for a permanent licence application. Additional documents may be required depending on the category."
-    },
-    {
-      "question": "Can overseas Pakistanis get a driving licence in Karachi?",
-      "answer": "Overseas Pakistanis can check available online services using valid Pakistani identity documents. However, some testing and verification procedures may require an in-person visit."
-    },
-    {
-      "question": "How can I renew my driving licence in Karachi?",
-      "answer": "Visit the official Sindh driving licence portal, sign in and select the renewal service if available. Follow the instructions for documents, payment and licence delivery or collection."
-    }
-  ]
-},
+    seoTitle:
+      "How to Apply for a Driving License in Karachi | Step-by-Step Guide",
+    seoDescription:
+      "Learn how to apply for a driving license in Karachi. Explore Sindh licence requirements, documents, fees, learner permits, driving tests and renewal.",
+    exactTitle: true,
+    pageTitle:
+      "How to Apply for a Driving License in Karachi: Step-by-Step Guide",
+    shortDescription:
+      "Getting a driving license in Karachi allows you to drive legally and confidently on the road. The Sindh Driving License system provides online services for learner permits, permanent licences, renewals and other related applications.\nBefore applying, you can use Sello to check driving license now and explore our learner driving license guide to understand the process, documents and requirements.",
+    heroCopyComplete: true,
+    overviewSections: [],
+    hideAboutSection: true,
+    processTitle: "Karachi Driving Licence Application Guide",
+    processDescription: "",
+    contentSections: [
+      {
+        key: "ageRequirements",
+        title: "Step 1: Check Your Eligibility",
+        image: CheckYourEligibilityforaSindhDrivingLicence,
+      },
+      {
+        key: "requiredDocuments",
+        title: "Step 2: Prepare the Required Documents",
+        image: PreparetheRequiredDocuments,
+      },
+      {
+        key: "learnerProcedure",
+        title: "Step 3: Apply for a Learner Driving Licence Online",
+        image: ApplyforaLearnerDrivingLicenceOnline,
+      },
+      {
+        key: "drivingTestGuidelines",
+        title: "Step 4: Prepare for Your Driving Test",
+        image: PrepareforYourDrivingTest,
+      },
+      {
+        key: "permanentProcedure",
+        title: "Step 5: Visit the Driving Licence Branch",
+        image: VisittheDrivingLicenceBranch,
+      },
+      {
+        key: "feesAndPayment",
+        title: "Driving Licence Types and Fees in Karachi",
+        image: DrivingLicenceTypesandFeesinKarachi,
+      },
+      {
+        key: "renewalProcedure",
+        title: "Renewal, Validity and Appointments",
+        image: RenewalValidityandAppointments,
+      },
+      {
+        key: "exploreMoreContent",
+        title: "Explore More on Sello",
+        image: ExploreMoreonSello,
+      },
+    ],
+    faqTitle: "Frequently Asked Questions About Driving Licences in Karachi",
+    disclaimer:
+      "Sello provides general information and guidance only. It does not issue driving licences or guarantee approvals. Applications, payments and tests are handled by official authorities. Always confirm current fees and requirements through Sindh Police before applying.",
+    ageRequirements:
+      "Before starting the Sindh driving license process, make sure you meet the minimum age and eligibility requirements. For a motorcycle or motorcar learner licence, the general minimum age is 18 years. Commercial vehicle categories may have higher age and experience requirements.\nYou should also have a valid CNIC and meet the applicable medical fitness conditions.",
+    requiredDocuments: [
+      "Having your documents ready can make the application process easier. The required documents may vary depending on the licence category and service.",
+      "Valid CNIC: Identity verification",
+      "Recent photograph: Applicant identification",
+      "CNIC front and back copies: Online application",
+      "Learner permit: Permanent licence application",
+      "Previous driving licence: Renewal or relevant applications",
+      "Medical certificate: Where required for the category",
+      "Passport and visa details: International driving permit, where applicable",
+      "Always check the official portal for the latest document requirements before submitting your application.",
+    ],
+    learnerProcedure:
+      "To understand how to apply for driving license in Karachi, begin by visiting the official DLS Online portal or Sindh DLIMS 2.0.\nCreate an account using your CNIC and mobile number. Select the learner licence service, choose your vehicle category and complete the application form. Upload the requested documents, generate the payment reference and pay through an approved payment channel.\nAfter payment confirmation and application processing, follow the portal's instructions to download or print your learner permit.",
+    drivingTestGuidelines:
+      "For a regular motorcycle or motorcar licence, applicants generally need to complete a 42-day learner period before attempting the practical test.\nIf you are looking for driving test preparation tips Karachi Traffic Police, start by learning traffic signs, road markings, lane discipline and right-of-way rules. Practise starting, stopping, reversing, turning and parking safely.\nTo improve your chances of passing, practise parallel parking between markers, use your indicators correctly and check your mirrors before changing direction. These basic habits can help you understand how to pass driving test in Karachi confidently.\nYou can also check local driving schools, including options in Gulshan-e-Iqbal, if you need professional practice. Confirm their training charges and availability directly. If you need a vehicle for your test, ask the relevant driving branch about vehicle arrangements and any applicable driving test car rental fees.",
+    permanentProcedure:
+      "Once you complete the learner period, follow the official instructions for your permanent licence test. Carry your original CNIC, learner permit and any additional documents requested.\nDepending on your category, you may need to pass a theoretical or traffic-sign test and a practical driving test. After successfully completing the requirements and paying the applicable charges, your licence will be processed by the licensing authority.",
+    feesAndPayment:
+      "Pakistan has different driving licence categories based on the vehicle being driven. These include motorcycle, motorcar, motorcycle rickshaw, commercial and international driving permits.\nThe motorcycle rickshaw driving license cost, urgent driving license Karachi fee and international driving license fee depend on the relevant category and official fee schedule. Check the DLS Sindh portal for current charges rather than relying on outdated fee information. You can also explore Sello's Driving license fee guide for related guidance.",
+    renewalProcedure:
+      "Your driving licence must be renewed according to its expiry date and category. Visit the official portal to check the driving license renewal procedure validity, available renewal options and payment requirements.\nTo book a driving licence appointment in Sindh, use the official DLS Online or DLIMS services and follow the instructions displayed. If you need to reschedule your appointment, sign in and check the available appointment-management options. Contact the licensing authority if online rescheduling is unavailable.\nOverseas Pakistanis can check their eligibility for available online services using valid Pakistani identity documents. However, some verification or testing requirements may require an in-person visit. Confirm the procedure before travelling to Karachi.",
+    exploreMoreContent:
+      "Whether you are applying for your first licence or renewing an existing one, Sello helps you find useful information. Read our learner driving license guide, explore the Driving license fee guide, and learn how to check Sindh driving license details through official resources.\nYou can also explore our guides to buy and sale cars in Pakistan when looking for your next vehicle.",
+    faqs: [
+      {
+        question:
+          "What is the official portal for booking a driving licence appointment in Karachi?",
+        answer:
+          "Visit the official DLS Online portal or Sindh DLIMS 2.0 and follow the available appointment instructions for your service.",
+      },
+      {
+        question:
+          "How long do I have to wait after getting a learner's permit to attempt the practical test?",
+        answer:
+          "For regular motorcycle and motorcar licences, applicants generally need to complete a 42-day learner period before attempting the practical test.",
+      },
+      {
+        question:
+          "What documents are required for a driving licence in Karachi?",
+        answer:
+          "Common requirements include a valid CNIC, recent photograph and learner permit for a permanent licence application. Additional documents may be required depending on the category.",
+      },
+      {
+        question: "Can overseas Pakistanis get a driving licence in Karachi?",
+        answer:
+          "Overseas Pakistanis can check available online services using valid Pakistani identity documents. However, some testing and verification procedures may require an in-person visit.",
+      },
+      {
+        question: "How can I renew my driving licence in Karachi?",
+        answer:
+          "Visit the official Sindh driving licence portal, sign in and select the renewal service if available. Follow the instructions for documents, payment and licence delivery or collection.",
+      },
+    ],
+  },
 };
 
 export const getGuideBySlug = (slug) =>
