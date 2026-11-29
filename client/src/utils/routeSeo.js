@@ -225,7 +225,7 @@ const routeSeoConfigs = [
       title:
         "Driving Licence Information & Verification in Pakistan | Sello.pk",
       description:
-        "Explore province driving licence guides for Punjab, Sindh, KPK, Islamabad and Balochistan, then continue to official government portals to apply, renew or verify.",
+        "Explore province and territory driving licence guides for Punjab, Sindh, KPK, Islamabad, Balochistan, Gilgit-Baltistan and Azad Kashmir, then continue to official government portals to apply, renew or verify.",
       canonical: "https://sello.pk/driving-licence",
     },
   },
@@ -274,6 +274,26 @@ const routeSeoConfigs = [
       title: "Driving License Verification Balochistan Online | QTP DLIMS",
       description: "Verify your Balochistan driving licence online through Quetta Traffic Police. Learn how to check by CNIC, book appointments, apply for a learner permit, renew or get a duplicate licence.",
       canonical: "https://sello.pk/driving-licence/balochistan",
+    },
+  },
+  {
+    path: "/driving-licence/gilgit-baltistan",
+    seo: {
+      exactTitle: true,
+      title: "Driving Licence Verification Gilgit-Baltistan | SELLO",
+      description:
+        "Check your Gilgit-Baltistan driving licence online through the official DLMIS portal. Learn about licence verification, learner permits, applications and renewals.",
+      canonical: "https://sello.pk/driving-licence/gilgit-baltistan",
+    },
+  },
+  {
+    path: "/driving-licence/azad-kashmir",
+    seo: {
+      exactTitle: true,
+      title: "Driving Licence Verification AJK – Apply & Renew | SELLO",
+      description:
+        "Check your Azad Kashmir driving licence online through the official DLIMS portal. Learn how to verify, apply for a learner licence and renew your driving licence.",
+      canonical: "https://sello.pk/driving-licence/azad-kashmir",
     },
   },
   {

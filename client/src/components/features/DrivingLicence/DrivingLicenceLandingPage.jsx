@@ -9,6 +9,7 @@ import {
   Info,
   Lock,
   MapPinned,
+  Search,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -236,7 +237,15 @@ const exploreLinks = [
 
 const DrivingLicenceLandingPage = () => {
   const [openFaq, setOpenFaq] = useState(null);
-  const guides = DRIVING_LICENCE_GUIDES;
+  const guides = [
+    ...DRIVING_LICENCE_GUIDES,
+    {
+      slug: "browse-vehicles",
+      name: "Browse Vehicles",
+      shortDescription: "Explore a wide range of vehicles for sale",
+      to: "/listings",
+    },
+  ];
 
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-white">
@@ -244,7 +253,7 @@ const DrivingLicenceLandingPage = () => {
         title="Driving Licence Information & Verification in Pakistan | Sello.pk"
         description="Official-province guides for Pakistan driving licences. Explore Punjab, Sindh, KPK, Islamabad, Balochistan, Gilgit-Baltistan and Azad Kashmir processes, then continue to official government portals."
         canonical="https://sello.pk/driving-licence"
-        keywords="driving licence Pakistan, DLIMS Punjab, DLS Sindh, Islamabad DLIMS, KPK driving licence, Balochistan driving licence, verify driving licence"
+        keywords="driving licence Pakistan, DLIMS Punjab, DLS Sindh, Islamabad DLIMS, KPK driving licence, Balochistan driving licence, Gilgit-Baltistan driving licence, Azad Kashmir driving licence, verify driving licence"
       />
       <DrivingLicenceLandingSchema faqs={LANDING_FAQS} />
 
@@ -328,13 +337,13 @@ const DrivingLicenceLandingPage = () => {
               will give you the official service links.
             </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {guides.map((guide) => {
               const meta = PROVINCE_META[guide.slug] || {};
               return (
                 <Link
                   key={guide.slug}
-                  to={`/driving-licence/${guide.slug}`}
+                  to={guide.to || `/driving-licence/${guide.slug}`}
                   className="group flex flex-col items-center text-center bg-white rounded-2xl border border-slate-200 p-6 hover:shadow-lg hover:border-primary-400 transition-all hover:bg-green-50"
                 >
                   <div className="w-24 h-24 mb-4 flex items-center justify-center">
@@ -344,7 +353,9 @@ const DrivingLicenceLandingPage = () => {
                         alt=""
                         className="max-w-full max-h-full object-contain"
                       />
-                    ) : null}
+                    ) : (
+                      <Search className="w-12 h-12 text-primary-500" />
+                    )}
                   </div>
                   <h3 className="text-lg font-bold text-slate-900 mb-1.5 group-hover:text-primary-600 transition-colors">
                     {guide.name}

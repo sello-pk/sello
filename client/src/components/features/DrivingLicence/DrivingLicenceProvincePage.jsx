@@ -52,6 +52,8 @@ const CONTENT_SECTIONS = [
 const provinceDisplayName = (slug, fallback) => {
   if (fallback) return fallback;
   if (slug === "kpk") return "Khyber Pakhtunkhwa";
+  if (slug === "gilgit-baltistan") return "Gilgit-Baltistan";
+  if (slug === "azad-kashmir") return "Azad Kashmir";
   return slug.charAt(0).toUpperCase() + slug.slice(1);
 };
 
@@ -133,6 +135,7 @@ const DrivingLicenceProvincePage = () => {
         originalGuide?.overviewSections?.[
           index % originalGuide.overviewSections.length
         ]?.image ||
+        guide.heroImage ||
         listingHero,
       imageAlt: section.title,
       author: "SELLO Editorial Team",
@@ -150,13 +153,16 @@ const DrivingLicenceProvincePage = () => {
         title={guide.seoTitle}
         description={guide.seoDescription}
         canonical={canonical}
-        keywords={`${name} driving licence, DLIMS, apply renew verify driving licence Pakistan`}
+        keywords={
+          guide.seoKeywords ||
+          `${name} driving licence, DLIMS, apply renew verify driving licence Pakistan`
+        }
       />
       <DrivingLicenceProvinceSchema guide={guide} />
 
-      <section className="relative w-full overflow-hidden min-h-[56vh] sm:min-h-[58vh] bg-gray-200">
+      <section className="relative w-full overflow-hidden min-h-[54vh] sm:min-h-[56vh] bg-gray-200 h-[50vh]">
         <img
-          src={listingHero}
+          src={guide.heroImage || listingHero}
           alt=""
           className="absolute inset-0 h-full w-full object-cover object-right"
           fetchpriority="high"
@@ -164,9 +170,9 @@ const DrivingLicenceProvincePage = () => {
           width="1600"
           height="400"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/50 via-slate-900/25 to-transparent sm:from-slate-950/40 sm:via-slate-900/15" />
+        <div className="absolute inset-0 bg-black/60" />
         <div className="relative z-10 flex min-h-[56vh] sm:min-h-[58vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-14">
-          <div className="text-left w-full min-w-0 max-w-xl lg:max-w-2xl">
+          <div className="text-left w-full min-w-0 max-w-3xl lg:max-w-5xl">
             <nav
               className="mb-5 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75"
               aria-label="Breadcrumb"
@@ -185,40 +191,21 @@ const DrivingLicenceProvincePage = () => {
               <span className="text-white font-medium">{name}</span>
             </nav>
 
-            {meta.icon ? (
-              <div className="mb-5 flex h-14 w-14 sm:h-16 sm:w-16 items-center justify-center rounded-full bg-white shadow-md ring-4 ring-white/20">
-                <img
-                  src={meta.icon}
-                  alt=""
-                  className="max-h-[70%] max-w-[70%] object-contain"
-                />
-              </div>
-            ) : null}
-
-            <div className="inline-flex max-w-full items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-4 sm:mb-5 shadow-sm">
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span className="truncate">
-                {guide.officialChannelLabel ||
-                  PORTAL_LABELS[slug] ||
-                  guide.authorityName}
-              </span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-3 sm:mb-4 leading-tight text-balance">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight lg:whitespace-nowrap">
               {guide.pageTitle || `${name} Driving Licence Guide`}
             </h1>
-            <p className="text-sm sm:text-base lg:text-lg text-gray-100 mb-6 sm:mb-8 text-pretty whitespace-pre-line">
+            <p className="text-sm sm:text-base lg:text-base text-gray-100 mb-4 sm:mb-6 text-pretty whitespace-pre-line">
               {guide.shortDescription}
               {!guide.heroCopyComplete &&
                 " Continue to the official portal when you are ready — Sello never asks for your CNIC or licence number here."}
             </p>
 
-            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-6 sm:mb-8">
+            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-4 sm:mb-8">
               <a
                 href={guide.officialPortalUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-3 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
+                className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-2 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
               >
                 <MapPinned className="w-4 h-4 shrink-0" />
                 Visit official portal
@@ -226,7 +213,7 @@ const DrivingLicenceProvincePage = () => {
               </a>
               <a
                 href="#official-actions"
-                className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-3 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
+                className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-2 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
               >
                 View actions
               </a>
@@ -644,7 +631,7 @@ const DrivingLicenceProvincePage = () => {
                 "Open another province guide, then continue to that region’s official portal."}
             </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {otherGuides.map((item) => {
               const itemMeta = PROVINCE_META[item.slug] || {};
               return (

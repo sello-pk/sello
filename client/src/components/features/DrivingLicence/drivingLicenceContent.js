@@ -3,13 +3,17 @@ import sindhIcon from "../../../assets/images/verification/sindh.png";
 import kpkIcon from "../../../assets/images/verification/kpk.png";
 import islamabadIcon from "../../../assets/images/verification/islamabad.png";
 import balochistanIcon from "../../../assets/images/verification/blochistan.png";
+import gilgitBaltistanIcon from "../../../assets/images/verification/gilgitBaltistan.png";
+import azadKashmirIcon from "../../../assets/images/verification/azadKashmir.png";
 import howToApplyLearnerPunjabImg from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinPunjab.webp";
 import howToGetRegularPunjabImg from "../../../assets/images/HowToGetaRegularDrivingLicenceInPunjab.webp";
-import howToApplyLearnerSindhImg from "../../../assets/images/How to Apply for a Learner Driving Licence in Sindh.jpeg";
-import howToGetRegularSindhImg from "../../../assets/images/How to Get a Regular Driving Licence in Sindh.jpeg";
-import howToApplyLearnerIslamabadImg from "../../../assets/images/How to Apply for a Learner Driving Licence in Islamabad.jpeg";
-import howToGetRegularIslamabadImg from "../../../assets/images/How to Get a Regular Driving Licence in Islamabad.jpeg";
+import PunjabDrivingLicenceHero from "../../../assets/images/PunjabDrivingLicenceHero.webp";
+
+import howToApplyLearnerSindhImg from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinSindh.webp";
+import howToGetRegularSindhImg from "../../../assets/images/HowtoGetaRegularDrivingLicenceinSindh.webp";
 // Sindh Details PAGES
+
+import SindhDrivingLicenceHero from "../../../assets/images/SindhDrivingLicenceHero.webp";
 import CheckYourEligibilityforaSindhDrivingLicence from "../../../assets/images/CheckYourEligibilityforaSindhDrivingLicence.webp";
 import PreparetheRequiredDocuments from "../../../assets/images/PreparetheRequiredDocuments.webp";
 import ApplyforaLearnerDrivingLicenceOnline from "../../../assets/images/ApplyforaLearnerDrivingLicenceOnline.webp";
@@ -20,15 +24,32 @@ import RenewalValidityandAppointments from "../../../assets/images/RenewalValidi
 import ExploreMoreonSello from "../../../assets/images/ExploreMoreonSello.webp";
 
 // KPK
+import KhyberPakhtunkhwaDrivingLicenceGuideHeroBanner from "../../../assets/images/KhyberPakhtunkhwaDrivingLicenceGuideHeroBanner.webp";
 import HowtoApplyforaLearnerDrivingLicenceinKhyberPakhtunkhwa from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinKhyberPakhtunkhwa.webp";
 import HowtoGetaRegularDrivingLicenceinKhyberPakhtunkhwa from "../../../assets/images/HowtoGetaRegularDrivingLicenceinKhyberPakhtunkhwa.webp";
 
 // Islamabad
+import IslamabadDrivingLicenceGuideHeroBanner from "../../../assets/images/IslamabadDrivingLicenceGuideHeroBanner.webp";
 import HowtoApplyforaLearnerDrivingLicenceinIslamabad from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinIslamabad.webp";
 import HowtoGetaRegularDrivingLicenceinIslamabad from "../../../assets/images/HowtoGetaRegularDrivingLicenceinIslamabad.webp";
 
 // Blochistan
+import BalochistanDrivingLicenceGuideHeroBanner from "../../../assets/images/BalochistanDrivingLicenceGuideHeroBanner.webp";
 import HowtoGetaRegularDrivingLicenceinBalochistan from "../../../assets/images/HowtoGetaRegularDrivingLicenceinBalochistan.webp";
+
+// Gilgit
+import DrivingLicenceGilgitHero from "../../../assets/images/DrivingLicenceGilgitHero.webp";
+import OnlineDrivingLicenceVerificationinGilgitBaltistan from "../../../assets/images/OnlineDrivingLicenceVerificationinGilgitBaltistan.webp";
+import HowtoApplyforaDrivingLicenceinGilgitBaltistan from "../../../assets/images/HowtoApplyforaDrivingLicenceinGilgitBaltistan.webp";
+import DrivingLicenceRenewalinGilgitBaltistan from "../../../assets/images/DrivingLicenceRenewalinGilgitBaltistan.webp";
+import DrivingLicenceCategoriesandLicensingCentres from "../../../assets/images/DrivingLicenceCategoriesandLicensingCentres.webp";
+
+// Azad Kashmir
+import AzadKashmirDrivingLicenceHeroBanner from "../../../assets/images/AzadKashmirDrivingLicenceHeroBanner.webp";
+import OnlineDrivingLicenceVerificationinAzadKashmir from "../../../assets/images/OnlineDrivingLicenceVerificationinAzadKashmir.webp";
+import HowtoApplyforaLearnerDrivingLicenceinAJK from "../../../assets/images/HowtoApplyforaLearnerDrivingLicenceinAJK.webp";
+import DrivingLicenceRenewalandDuplicateLicenceinAJK from "../../../assets/images/DrivingLicenceRenewalandDuplicateLicenceinAJK.webp";
+import AJKDrivingLicenceServicesandOfficialLicensingInformation from "../../../assets/images/AJKDrivingLicenceServicesandOfficialLicensingInformation.webp";
 
 /** Hardcoded Driving Licence guides — no API/DB required. */
 
@@ -58,6 +79,16 @@ export const PROVINCE_META = {
     accent: "bg-rose-50",
     portalLabel: "Quetta Traffic Police",
   },
+  "gilgit-baltistan": {
+    icon: gilgitBaltistanIcon,
+    accent: "bg-cyan-50",
+    portalLabel: "GB Police DLMIS",
+  },
+  "azad-kashmir": {
+    icon: azadKashmirIcon,
+    accent: "bg-lime-50",
+    portalLabel: "AJK Police DLIMS",
+  },
 };
 
 export const PROVINCE_ORDER = [
@@ -66,6 +97,8 @@ export const PROVINCE_ORDER = [
   "kpk",
   "islamabad",
   "balochistan",
+  "gilgit-baltistan",
+  "azad-kashmir",
 ];
 
 export const formatVerifiedDate = (value) => {
@@ -142,7 +175,7 @@ export const OFFICIAL_VERIFICATION_SECTION = {
     "Punjab drivers use DLIMS; Sindh drivers use the DLS verification service.",
   ],
   details:
-    "Choose a province above to see its official portal, document checklist and step-by-step guide. Sello currently covers Punjab, Sindh, Khyber Pakhtunkhwa, Islamabad and Balochistan. For Azad Jammu and Kashmir or Gilgit-Baltistan, use the licensing service listed by your regional government. Enter personal details only on the official government website, and keep your application or payment reference for follow-up.",
+    "Choose a province or territory above to see its official portal, document checklist and step-by-step guide. Sello currently covers Punjab, Sindh, Khyber Pakhtunkhwa, Islamabad, Balochistan, Gilgit-Baltistan and Azad Kashmir. Enter personal details only on the official government website, and keep your application or payment reference for follow-up.",
 };
 
 export const VERIFY_ONLINE_SECTION = {
@@ -241,6 +274,8 @@ export const PORTAL_LABELS = {
   kpk: "Transport KP / Dastak",
   islamabad: "ITP-DLIMS",
   balochistan: "Quetta Traffic Police",
+  "gilgit-baltistan": "GB Police DLMIS",
+  "azad-kashmir": "AJK Police DLIMS",
 };
 
 export const LAST_VERIFIED_AT = "2026-11-04";
@@ -260,8 +295,9 @@ const PUNJAB_DETAIL_GUIDE = {
     "Find out how to apply, renew, verify and track your driving licence in Punjab. You can also view your e-driving licence through DLIMS 2.0.",
   exactTitle: true,
   shortDescription:
-    "If you need to check your driving licence in Punjab, Sello can help. Learn how to apply for a learner permit, permanent driving licence, renew your licence, verify and track your application via the Punjab DLIMS 2.0.\nThe services offered are linked to the Dastak portal run by the Government of Punjab. Please see below for instructions on Sello. When you're ready you can view the official government site.\nSello never asks for your CNIC or driving licence number on this page.",
+    "Check your Punjab driving licence. You can also apply for a learner permit. Renew your licence and track applications through the DLIMS and Dastak services. SELLO gives you step-by-step help.",
   heroCopyComplete: true,
+  heroImage: PunjabDrivingLicenceHero,
   authorityName: "Punjab DLIMS 2.0 / Dastak",
   aboutTitle:
     "Punjab DLIMS 2.0 – Driving License Information Management System",
@@ -1371,6 +1407,388 @@ Additional documents may be required depending on the licence category.`,
     lastVerifiedAt: VERIFIED_AT,
     isPublished: true,
   },
+  {
+    slug: "gilgit-baltistan",
+    name: "Gilgit-Baltistan",
+    order: 6,
+    pageTitle: "Gilgit-Baltistan Driving Licence Verification & Guide",
+    exactTitle: true,
+    heroCopyComplete: true,
+    shortDescription:
+      "Learn how to verify your driving licence, apply for a learner permit, get a regular driving licence and renew your licence in Gilgit-Baltistan. Find official DLMIS information, required documents and licensing centre details through SELLO.",
+    authorityName: "Gilgit-Baltistan Police — DLMIS",
+    heroImage: DrivingLicenceGilgitHero,
+    overviewSections: [
+      {
+        title: "Online Driving Licence Verification in Gilgit-Baltistan",
+        content:
+          "Residents of Gilgit-Baltistan can check their driving licence through the official Driving Licence Management Information System (DLMIS). The online verification facility allows users to retrieve their licence information using their 13-digit CNIC number and the required security verification.\n\nTo check your licence, visit the official GB DLMIS portal, open the licence verification section, enter your CNIC number and complete the security check.",
+        image: OnlineDrivingLicenceVerificationinGilgitBaltistan,
+        ctaLabel: "Open Official Verification Portal",
+        ctaUrl: "https://dlmis.gbp.gov.pk/verify/",
+      },
+      {
+        title: "How to Apply for a Driving Licence in Gilgit-Baltistan",
+        content:
+          "If you want to obtain a driving licence in Gilgit-Baltistan, you can begin with a learner permit. Applicants must meet the applicable age requirements and prepare the required documents before visiting a designated licensing centre.\n\nAccording to the official GB DLMIS guidance, the learner permit requirements include:\n\n• Copy of CNIC\n• Required learner permit ticket\n• Traffic rules and regulations code book\n• Medical certificate from an authorised medical practitioner\n\nThe official guidance lists the minimum age as 18 years for motorcycle and motor car learner permits and 21 years for LTV categories.\n\nApplicants should confirm the latest requirements with the relevant licensing centre before applying.",
+        image: HowtoApplyforaDrivingLicenceinGilgitBaltistan,
+        ctaLabel: "View How to Apply",
+        ctaUrl: "https://dlmis.gbp.gov.pk/howtoapply/",
+      },
+      {
+        title: "Driving Licence Renewal in Gilgit-Baltistan",
+        content:
+          "Drivers whose licences are approaching expiry can apply for renewal through the designated licensing process in Gilgit-Baltistan.\n\nThe official DLMIS guidance lists these documents for renewal:\n\n• Completed renewal application form\n• Two passport-size photographs\n• Copy of CNIC\n• Original driving licence\n• Medical report\n• Relevant driving licence ticket\n\nRenewal charges and late penalties may vary according to the applicable government fee schedule. Confirm the latest charges with the official licensing centre before payment.",
+        image: DrivingLicenceRenewalinGilgitBaltistan,
+        ctaLabel: "Renewal Guidance",
+        ctaUrl: "https://dlmis.gbp.gov.pk/howtoapply/",
+      },
+      {
+        title: "Driving Licence Categories and Licensing Centres",
+        content:
+          "Gilgit-Baltistan provides driving licence services through Police Khidmat Markaz and designated licensing centres across the region.\n\nLicence categories listed in the official guidance include:\n\n• Motorcycle\n• Motor car\n• Motorcycle and motor car\n• LTV\n• HTV\n• Tractor\n• LTV with PSV\n• HTV with PSV\n\nResidents can contact their nearest licensing centre for application, renewal, testing and other licence-related services.\n\nThe official DLMIS portal also provides licensing centre locations and contact details for districts including Gilgit, Skardu, Hunza, Ghizer, Nagar, Diamer, Astore, Shigar, Kharmang and Ghanche.",
+        image: DrivingLicenceCategoriesandLicensingCentres,
+        ctaLabel: "Visit Official DLMIS Portal",
+        ctaUrl: "https://dlmis.gbp.gov.pk/",
+      },
+    ],
+    actionsTitle: "Official Gilgit-Baltistan Driving Licence Actions",
+    actionsDescription:
+      "These actions leave Sello and open Gilgit-Baltistan Police DLMIS or Khidmat Markaz services. Applications, payments and licence records stay on official government channels.",
+    aboutTitle: "About Gilgit-Baltistan Driving Licence Services",
+    processTitle: "Gilgit-Baltistan Driving Licence Process Guide",
+    processDescription:
+      "Choose a topic for clear step-by-step Gilgit-Baltistan licence guidance. FAQs are listed separately below.",
+    officialChannelLabel: "GB Police DLMIS",
+    portalCtaLabel: "Open Official GB DLMIS Portal",
+    introduction: `Gilgit-Baltistan Police runs the Driving Licence Management Information System (DLMIS) with Police Khidmat Markaz centres across the region. Residents can verify a driving licence online, apply for a learner permit, obtain a regular licence and renew an existing licence through the official process.\n\nUse only the official GB DLMIS portal for CNIC-based verification and confirm documents, fees and centre details with the relevant licensing office before you apply or pay. ${disclaimer}`,
+    learnerProcedure: [
+      "Start with a learner permit if you want a new driving licence in Gilgit-Baltistan.",
+      "Meet the applicable age requirement and prepare the documents listed by official DLMIS guidance.",
+      "Learner permit documents generally include a CNIC copy, the required learner permit ticket, the traffic rules and regulations code book, and a medical certificate from an authorised medical practitioner.",
+      "Visit the designated licensing centre or Police Khidmat Markaz and follow the official application instructions.",
+      "Confirm the latest requirements with the relevant licensing centre before applying.",
+    ],
+    permanentProcedure: [
+      "Complete the learner permit stage and any waiting period listed by the licensing authority.",
+      "Prepare the documents requested for a regular driving licence, including your learner permit and CNIC copy where required.",
+      "Attend the designated licensing centre for the required tests and biometrics or other steps shown by the authority.",
+      "After completing tests and payment, follow the official process for licence printing and collection.",
+    ],
+    renewalProcedure: [
+      "Apply for renewal through the designated Gilgit-Baltistan licensing process when your licence is approaching expiry.",
+      "Prepare a completed renewal application form, two passport-size photographs, CNIC copy, original driving licence, medical report and the relevant driving licence ticket.",
+      "Confirm renewal charges and any late penalties with the official licensing centre before payment.",
+    ],
+    verificationGuide: [
+      "Open the official GB DLMIS verification portal at https://dlmis.gbp.gov.pk/verify/.",
+      "Enter your 13-digit CNIC number and complete the security verification shown on the site.",
+      "Retrieve your licence information only through the official government portal.",
+      "Sello does not collect your CNIC or driving licence number on this page.",
+    ],
+    requiredDocuments: [
+      "For a learner permit: CNIC copy, required learner permit ticket, traffic rules and regulations code book, and medical certificate from an authorised medical practitioner.",
+      "For renewal: completed renewal application form, two passport-size photographs, CNIC copy, original driving licence, medical report and relevant driving licence ticket.",
+      "Always confirm the live checklist with the relevant Gilgit-Baltistan licensing centre before you apply.",
+    ],
+    ageRequirements: [
+      "Motorcycle and motor car learner permits: minimum age 18 years according to official GB DLMIS guidance.",
+      "LTV learner permits: minimum age 21 years according to official GB DLMIS guidance.",
+      "Confirm the current age criteria for your category with the licensing centre before applying.",
+    ],
+    feesAndPayment: [
+      "Gilgit-Baltistan driving licence fees and late penalties follow the applicable government fee schedule.",
+      "Renewal charges may vary. Confirm the latest amount with the official licensing centre before payment.",
+      "Check the live fee information through official DLMIS / licensing centre guidance before making any payment.",
+    ],
+    drivingTestGuidelines: [
+      "Appear for testing only through the official Gilgit-Baltistan Police licensing process.",
+      "Bring your original learner permit, CNIC and any other documents listed by the licensing centre on the test day.",
+    ],
+    trackingInstructions: [
+      "Contact your nearest Police Khidmat Markaz or designated licensing centre for application, renewal, testing and related services.",
+      "Official DLMIS guidance covers centres in Gilgit, Skardu, Hunza, Ghizer, Nagar, Diamer, Astore, Shigar, Kharmang and Ghanche.",
+      "Keep your application details and payment or ticket references safe for follow-up.",
+    ],
+    faqTitle:
+      "Frequently Asked Questions About Gilgit-Baltistan Driving Licence",
+    faqs: [
+      {
+        question:
+          "How can I verify a driving licence online in Gilgit-Baltistan?",
+        answer:
+          "Use the official GB DLMIS verification portal. Enter your 13-digit CNIC number, complete the security check and retrieve your licence information only on the government website: https://dlmis.gbp.gov.pk/verify/.",
+      },
+      {
+        question:
+          "How can I apply for a learner driving licence in Gilgit-Baltistan?",
+        answer:
+          "Prepare the documents listed by official DLMIS guidance — CNIC copy, learner permit ticket, traffic rules code book and medical certificate from an authorised practitioner — then apply through the designated licensing centre. Confirm the latest requirements before visiting.",
+      },
+      {
+        question:
+          "What is the minimum age for a learner driving licence in Gilgit-Baltistan?",
+        answer:
+          "Official GB DLMIS guidance lists 18 years for motorcycle and motor car learner permits and 21 years for LTV categories. Check the current rule for your category before applying.",
+      },
+      {
+        question:
+          "What documents are required for driving licence renewal in Gilgit-Baltistan?",
+        answer:
+          "Official DLMIS guidance lists a completed renewal form, two passport-size photographs, CNIC copy, original driving licence, medical report and the relevant driving licence ticket. Confirm fees and late penalties with the licensing centre before payment.",
+      },
+      {
+        question:
+          "Which driving licence categories are available in Gilgit-Baltistan?",
+        answer:
+          "Official guidance lists motorcycle, motor car, motorcycle and motor car, LTV, HTV, tractor, LTV with PSV and HTV with PSV. Contact your nearest licensing centre or Police Khidmat Markaz for the service you need.",
+      },
+    ],
+    actionLinks: [
+      {
+        key: "verify",
+        label: "Verify Driving Licence",
+        url: "https://dlmis.gbp.gov.pk/verify/",
+        note: "Official GB DLMIS licence verification by CNIC",
+      },
+      {
+        key: "learner",
+        label: "Apply for Learner Licence",
+        url: "https://dlmis.gbp.gov.pk/howtoapply/",
+        note: "Official GB DLMIS learner permit requirements and process",
+      },
+      {
+        key: "permanent",
+        label: "Apply for Permanent Licence",
+        url: "https://dlmis.gbp.gov.pk/howtoapply/",
+        note: "Official GB DLMIS regular licence procedure",
+      },
+      {
+        key: "renew",
+        label: "Renew Licence",
+        url: "https://dlmis.gbp.gov.pk/howtoapply/",
+        note: "Official GB DLMIS renewal guidance",
+      },
+      {
+        key: "track",
+        label: "Visit Khidmat Markaz",
+        url: "https://gbp.gov.pk/khidmat-markaz/",
+        note: "Gilgit-Baltistan Police Khidmat Markaz centres and support",
+      },
+      {
+        key: "portal",
+        label: "Visit Official Portal",
+        url: "https://dlmis.gbp.gov.pk/",
+        note: "Gilgit-Baltistan Police DLMIS",
+      },
+    ],
+    officialPortalUrl: "https://dlmis.gbp.gov.pk/",
+    sourceUrls: [
+      "https://dlmis.gbp.gov.pk/",
+      "https://dlmis.gbp.gov.pk/howtoapply/",
+      "https://dlmis.gbp.gov.pk/verify/",
+      "https://gbp.gov.pk/khidmat-markaz/",
+    ],
+    seoTitle: "Driving Licence Verification Gilgit-Baltistan | SELLO",
+    seoDescription:
+      "Check your Gilgit-Baltistan driving licence online through the official DLMIS portal. Learn about licence verification, learner permits, applications and renewals.",
+    seoKeywords:
+      "Driving Licence Verification Gilgit Baltistan, Gilgit Baltistan driving licence verification, driving licence check online Gilgit Baltistan, driving license verification GB, DLMIS Gilgit Baltistan, DLIMS Gilgit Baltistan, online driving licence verification GB, verify driving licence online Gilgit Baltistan, driving licence status check GB, Gilgit Baltistan driving licence online, driving licence renewal Gilgit Baltistan, driving licence apply online Gilgit Baltistan, learner driving licence Gilgit Baltistan, learner permit Gilgit Baltistan, driving licence requirements Gilgit Baltistan, driving licence documents Gilgit Baltistan, Gilgit Baltistan driving licence fee, Gilgit Baltistan Police driving licence, driving licence verification by CNIC Gilgit Baltistan, regular driving licence Gilgit Baltistan, international driving permit Gilgit Baltistan",
+    lastVerifiedAt: VERIFIED_AT,
+    isPublished: true,
+  },
+  {
+    slug: "azad-kashmir",
+    name: "Azad Kashmir",
+    order: 7,
+    pageTitle: "Azad Kashmir Driving Licence Verification & Guide",
+    exactTitle: true,
+    heroCopyComplete: true,
+    shortDescription:
+      "Find complete information about driving licence verification, learner permits, new licence applications and renewals in Azad Jammu & Kashmir. Learn how to use the official DLIMS portal, check licence details and access important licensing information through SELLO.",
+    authorityName: "Azad Jammu & Kashmir Police — DLIMS AJK",
+    heroImage: AzadKashmirDrivingLicenceHeroBanner,
+    overviewSections: [
+      {
+        title: "Online Driving Licence Verification in Azad Kashmir",
+        content:
+          "Residents of Azad Jammu & Kashmir can verify their driving licences through the official AJK Traffic Police verification services. The region provides separate verification facilities for licences issued through the newer DLIMS system and older licensing records.\n\nTo verify a new DLIMS licence, visit the official AJK DLIMS portal and open the licence verification section. For older licences, use the AJK Traffic Police verification service.\n\nAlways use the official government portal to check your licence information.",
+        image: OnlineDrivingLicenceVerificationinAzadKashmir,
+        ctaLabel: "Verify New DLIMS Licence",
+        ctaUrl: "https://dlims.ajkpolice.gok.pk/",
+      },
+      {
+        title: "How to Apply for a Learner Driving Licence in AJK",
+        content:
+          "Residents can apply for an online learner driving licence through the official AJK Driving Licence Information Management System (DLIMS).\n\nFollow these steps:\n\n1. Visit the official AJK DLIMS website.\n2. Create an account using the registration option.\n3. Complete the online learner licence application form.\n4. Upload the required documents and photograph.\n5. Generate your Payment Slip Identification (PSID).\n6. Pay the applicable fee through supported ATM, online banking or mobile banking channels.\n7. Download your digital learner licence from your account after successful payment.\n\nDocuments required according to the official online application guidance:\n\n• Recent photograph\n• Front image of original CNIC\n• Back image of original CNIC\n• Medical certificate signed by a government doctor if the applicant is above 50 years of age\n\nThe official portal currently lists a learner application fee of PKR 400 per application, plus PKR 50 in operations and settlement charges. Check the portal for the latest applicable charges before payment.",
+        image: HowtoApplyforaLearnerDrivingLicenceinAJK,
+        ctaLabel: "Apply on Official DLIMS",
+        ctaUrl: "https://dlims.ajkpolice.gok.pk/",
+      },
+      {
+        title: "Driving Licence Renewal and Duplicate Licence in AJK",
+        content:
+          "Drivers in Azad Kashmir can access driving licence renewal and duplicate licence services through the official DLIMS system.\n\nThe official portal provides downloadable forms for:\n\n• Regular driving licence\n• Driving licence renewal\n• Duplicate driving licence\n• International driving licence\n• Licence endorsement\n• Medical certificate\n\nBefore applying, check the relevant form and instructions on the official website. Confirm the required documents, applicable fees and submission procedure with the licensing authority.",
+        image: DrivingLicenceRenewalandDuplicateLicenceinAJK,
+        ctaLabel: "Download Official Forms",
+        ctaUrl: "https://dlims.ajkpolice.gok.pk/download",
+      },
+      {
+        title:
+          "AJK Driving Licence Services and Official Licensing Information",
+        content:
+          "The AJK Driving Licence Information Management System provides online licensing facilities and application tracking. The system is supported by Police Khidmat Markaz and designated licensing centres across Azad Jammu & Kashmir.\n\nResidents can use the official system for information about:\n\n• Learner driving licence applications\n• Regular driving licence applications\n• Driving licence verification\n• Licence renewal\n• Duplicate licence applications\n• International driving licence\n• Licence endorsement\n• Application tracking\n\nFor the latest licensing information, contact AJK Traffic Police or visit the official DLIMS portal.",
+        image: AJKDrivingLicenceServicesandOfficialLicensingInformation,
+        ctaLabel: "Visit Official Website",
+        ctaUrl: "https://dlims.ajkpolice.gok.pk/",
+      },
+    ],
+    actionsTitle: "Official Azad Kashmir Driving Licence Actions",
+    actionsDescription:
+      "These actions leave Sello and open AJK Police DLIMS or Traffic Police services. Applications, payments and licence records stay on official government channels.",
+    aboutTitle: "About Azad Kashmir Driving Licence Services",
+    processTitle: "Azad Kashmir Driving Licence Process Guide",
+    processDescription:
+      "Choose a topic for clear step-by-step Azad Kashmir licence guidance. FAQs are listed separately below.",
+    officialChannelLabel: "AJK Police DLIMS",
+    portalCtaLabel: "Open Official AJK DLIMS Portal",
+    introduction: `Azad Jammu & Kashmir Police provides digital driving licence services through DLIMS AJK, supported by Police Khidmat Markaz and designated licensing centres. Residents can verify DLIMS and older licences, apply for a learner permit, renew or request a duplicate licence, and access official forms through the government portals.\n\nUse only official AJK DLIMS and AJK Traffic Police websites for verification and applications. ${disclaimer}`,
+    learnerProcedure: [
+      "Visit the official AJK DLIMS website.",
+      "Create an account using the registration option.",
+      "Complete the online learner licence application form.",
+      "Upload the required documents and photograph.",
+      "Generate your Payment Slip Identification (PSID).",
+      "Pay the applicable fee through supported ATM, online banking or mobile banking channels.",
+      "Download your digital learner licence from your account after successful payment.",
+    ],
+    permanentProcedure: [
+      "Review the regular driving licence form and instructions on the official DLIMS downloads page.",
+      "Prepare the required documents and confirm fees with the licensing authority.",
+      "Submit through the official AJK Police process and visit a licensing centre if testing or in-person verification is required.",
+      "Follow official instructions for issuance, printing and collection.",
+    ],
+    renewalProcedure: [
+      "Open the official DLIMS downloads area for renewal and duplicate licence forms.",
+      "Download the relevant form for renewal, duplicate, international licence, endorsement or medical certificate as needed.",
+      "Confirm required documents, fees and submission steps with the licensing authority before applying.",
+    ],
+    verificationGuide: [
+      "For newer DLIMS licences, use the official AJK DLIMS portal verification section at https://dlims.ajkpolice.gok.pk/.",
+      "For older licences, use the AJK Traffic Police verification service at https://trafficpolice.ajk.gov.pk/verify-license.",
+      "Enter your details only on the official government website.",
+      "Sello does not collect your CNIC or driving licence number on this page.",
+    ],
+    requiredDocuments: [
+      "Recent photograph.",
+      "Front image of original CNIC.",
+      "Back image of original CNIC.",
+      "Medical certificate signed by a government doctor if the applicant is above 50 years of age.",
+      "For renewal, duplicate, regular, international or endorsement services, use the documents listed on the official form and confirm with the licensing authority.",
+    ],
+    ageRequirements: [
+      "Confirm the current AJK Police licensing age rules for your selected category before applying.",
+      "Applicants above 50 years of age need a medical certificate signed by a government doctor for the online learner application according to official guidance.",
+    ],
+    feesAndPayment: [
+      "Official DLIMS guidance currently lists a learner application fee of PKR 400 per application, plus PKR 50 operations and settlement charges.",
+      "Check the portal for the latest applicable charges before payment.",
+      "For renewal, duplicate, regular or international services, confirm the live fee with the licensing authority.",
+    ],
+    drivingTestGuidelines: [
+      "If your selected licence service requires testing, attend only the official AJK Police licensing centre listed by the authority.",
+      "Carry original documents and any appointment or application details requested by the portal.",
+    ],
+    trackingInstructions: [
+      "Use the official AJK DLIMS system for application tracking where available.",
+      "Police Khidmat Markaz and designated licensing centres across Azad Jammu & Kashmir support licensing services.",
+      "Keep your login details, PSID and application references safe for follow-up.",
+    ],
+    faqTitle: "Frequently Asked Questions About Azad Kashmir Driving Licence",
+    faqs: [
+      {
+        question: "How can I verify a driving licence online in Azad Kashmir?",
+        answer:
+          "Use the official AJK DLIMS portal for newer DLIMS licences, or the AJK Traffic Police verification service for older licences. Always check your licence details on the official government website only.",
+      },
+      {
+        question:
+          "How can I apply for a learner driving licence online in Azad Kashmir?",
+        answer:
+          "Create an account on the official DLIMS AJK website, complete the learner application, upload the required documents, generate a PSID and pay through supported banking channels. After successful payment, download the digital learner licence from your account.",
+      },
+      {
+        question:
+          "What documents are required for an online learner driving licence in Azad Kashmir?",
+        answer:
+          "Official online application guidance lists a recent photograph, front and back images of the original CNIC, and a medical certificate signed by a government doctor if the applicant is above 50 years of age.",
+      },
+      {
+        question:
+          "How much is the online learner driving licence fee in Azad Kashmir?",
+        answer:
+          "The official portal currently lists PKR 400 per learner application plus PKR 50 operations and settlement charges. Confirm the latest amount on the portal before payment.",
+      },
+      {
+        question:
+          "Can I renew or get a duplicate driving licence in Azad Kashmir?",
+        answer:
+          "Yes. The official DLIMS portal provides downloadable forms for renewal, duplicate, regular, international and endorsement services. Confirm documents, fees and submission steps with the licensing authority before applying.",
+      },
+    ],
+    actionLinks: [
+      {
+        key: "verify",
+        label: "Verify DLIMS Licence",
+        url: "https://dlims.ajkpolice.gok.pk/",
+        note: "Official AJK DLIMS licence verification for newer records",
+      },
+      {
+        key: "learner",
+        label: "Apply for Learner Licence",
+        url: "https://dlims.ajkpolice.gok.pk/",
+        note: "Create an account and apply on official DLIMS AJK",
+      },
+      {
+        key: "permanent",
+        label: "Apply for Permanent Licence",
+        url: "https://dlims.ajkpolice.gok.pk/download",
+        note: "Official AJK Police forms and regular licence downloads",
+      },
+      {
+        key: "renew",
+        label: "Renew / Duplicate Licence",
+        url: "https://dlims.ajkpolice.gok.pk/download",
+        note: "Official renewal, duplicate and related forms",
+      },
+      {
+        key: "track",
+        label: "Older Licence Verification",
+        url: "https://trafficpolice.ajk.gov.pk/verify-license",
+        note: "AJK Traffic Police verification for older licence records",
+      },
+      {
+        key: "portal",
+        label: "Visit Official Portal",
+        url: "https://dlims.ajkpolice.gok.pk/",
+        note: "AJK Police DLIMS",
+      },
+    ],
+    officialPortalUrl: "https://dlims.ajkpolice.gok.pk/",
+    sourceUrls: [
+      "https://dlims.ajkpolice.gok.pk/",
+      "https://dlims.ajkpolice.gok.pk/download",
+      "https://dlims.ajkpolice.gok.pk/licensing-centers",
+      "https://trafficpolice.ajk.gov.pk/verify-license",
+    ],
+    seoTitle: "Driving Licence Verification AJK – Apply & Renew | SELLO",
+    seoDescription:
+      "Check your Azad Kashmir driving licence online through the official DLIMS portal. Learn how to verify, apply for a learner licence and renew your driving licence.",
+    seoKeywords:
+      "Driving Licence Verification Azad Kashmir, Azad Kashmir driving licence verification, driving licence check online AJK, driving license verification AJK, DLIMS AJK, AJK DLIMS online, online driving licence verification Azad Kashmir, verify driving licence online AJK, driving licence status check AJK, Azad Kashmir driving licence online, driving licence renewal AJK, driving licence apply online AJK, learner driving licence AJK, learner permit Azad Kashmir, driving licence fee AJK, driving licence requirements AJK, driving licence application AJK, AJK Traffic Police driving licence, driving licence verification by CNIC AJK, regular driving licence Azad Kashmir, duplicate driving licence AJK, international driving licence AJK",
+    lastVerifiedAt: VERIFIED_AT,
+    isPublished: true,
+  },
 ];
 
 // KPK replacement copy is used only by its detail route, never the landing cards.
@@ -1385,8 +1803,9 @@ const KPK_DETAIL_GUIDE = {
       "Verify your KPK driving license online, track applications and see how to apply for a license, renew or get a learner permit through official KP services.",
     exactTitle: true,
     shortDescription:
-      "In Khyber Pakhtunkhwa get info for learner permits, permanent licenses, renewals and application tracking. Use the official KP Transport Department and Dastak services to apply and manage your driving licence.\n\nReady to go? Visit the government portal. Sello provides guidance only and we do not ask you to enter your CNIC or licence number on this page.",
+      "Get KPK driving licence help with SELLO. Learn about learner permits, permanent licences, renewals and how to track your application through government services.",
     heroCopyComplete: true,
+    heroImage: KhyberPakhtunkhwaDrivingLicenceGuideHeroBanner,
     actionsTitle: "Official KPK Driving Licence Actions",
     actionsDescription:
       "These actions take you away from Sello to government offices. Applications, payments, verification and license records are managed by the relevant authorities.",
@@ -1557,8 +1976,9 @@ const ISLAMABAD_DETAIL_GUIDE = {
       "Check out your Islamabad driving license online at ITP-DLIMS. See how to verify, apply, renew, track your license and also check out official fees and requirements.",
     exactTitle: true,
     shortDescription:
-      "In Islamabad Capital Territory use ITP-DLIMS to access online driving license services. \n\nReady to go? Head to the government site directly. Sello does not collect your CNIC, licence number or personal info.",
+      "Look up your Islamabad driving licence. Find out how to apply, renew and verify it using the official ITP-DLIMS services. SELLO only offers guidance.",
     heroCopyComplete: true,
+    heroImage: IslamabadDrivingLicenceGuideHeroBanner,
     authorityName: "Islamabad Traffic Police — ITP-DLIMS",
     actionsTitle: "Official Islamabad Driving Licence Actions",
     actionsDescription:
@@ -1827,8 +2247,9 @@ const BALOCHISTAN_DETAIL_GUIDE = {
       "Verify your Balochistan driving licence online through Quetta Traffic Police. Learn how to check by CNIC, book appointments, apply for a learner permit, renew or get a duplicate licence.",
     exactTitle: true,
     shortDescription:
-      "Use Quetta Traffic Police (QTP) and Balochistan Police digital services to access driving licence verification and application guidance. You can check your licence online, find learner permit requirements and explore services for renewal, duplicate and international driving licences.\n\nReady to continue? Visit the official government service directly. Sello never asks for your CNIC or driving licence number on this page.",
+      "Check your Balochistan driving licence. Learn about verification, learner permits, renewals and duplicate licences using official government services. SELLO offers guidance only.",
     heroCopyComplete: true,
+    heroImage: BalochistanDrivingLicenceGuideHeroBanner,
     actionsTitle: "Official Balochistan Driving Licence Actions",
     actionsDescription:
       "These links take you away from Sello to official Quetta Traffic Police or Balochistan Police services. Applications, personal information and payments must be submitted through the relevant government channel.",
@@ -2111,11 +2532,11 @@ const SINDH_DETAIL_GUIDE = {
     seoDescription:
       "Learn how to apply for a driving license in Karachi. Explore Sindh licence requirements, documents, fees, learner permits, driving tests and renewal.",
     exactTitle: true,
-    pageTitle:
-      "How to Apply for a Driving License in Karachi: Step-by-Step Guide",
+    pageTitle: "How to Get a Driving Licence in Sindh",
     shortDescription:
-      "Getting a driving license in Karachi allows you to drive legally and confidently on the road. The Sindh Driving License system provides online services for learner permits, permanent licences, renewals and other related applications.\nBefore applying, you can use Sello to check driving license now and explore our learner driving license guide to understand the process, documents and requirements.",
+      "Get your Karachi driving licence with SELLO. I recommend you use SELLO to learn how to apply for a learner permit, a licence, renewal and online verification from the official Sindh services.",
     heroCopyComplete: true,
+    heroImage: SindhDrivingLicenceHero,
     overviewSections: [],
     hideAboutSection: true,
     processTitle: "Karachi Driving Licence Application Guide",
