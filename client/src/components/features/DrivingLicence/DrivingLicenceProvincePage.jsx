@@ -367,7 +367,7 @@ const DrivingLicenceProvincePage = () => {
 
       {!guide.hideAboutSection && (
         <section className="py-12 sm:py-16 bg-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-gradient-to-t to-primary-50 from-primary-100 shadow-md py-4 rounded-2xl">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-primary-50 to-white shadow-md py-4 rounded-2xl">
             <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(240px,0.7fr)] gap-8 lg:gap-12 items-start">
               <div className="text-left">
                 <p className="inline-flex max-w-full items-center rounded-full bg-primary-50 px-3 py-1 text-xs sm:text-sm font-semibold text-primary-600 mb-4">
@@ -385,7 +385,7 @@ const DrivingLicenceProvincePage = () => {
                 </p>
               </div>
 
-              <aside className="rounded-2xl shadow p-5 sm:p-6 h-full">
+              <aside className="rounded-2xl shadow p-5 sm:p-6 h-full bg-white">
                 <div className="flex items-center gap-4 mb-5">
                   <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white border border-slate-200">
                     {meta.icon ? (
@@ -410,31 +410,31 @@ const DrivingLicenceProvincePage = () => {
                   </div>
                 </div>
                 {guide.importantInformation ? (
-                  <div>
-                    <h3 className="mb-3 font-semibold text-slate-900">
+                  <div className="">
+                    <h3 className="mb-4 font-semibold text-slate-900">
                       Important Information
                     </h3>
-                    <ul className="space-y-3 text-sm text-slate-600">
+                    <ul className="space-y-6 text-sm text-slate-600">
                       {guide.importantInformation.map((point) => (
-                        <li key={point} className="flex items-start gap-2.5">
-                          <Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary-500" />
+                        <li key={point} className="flex items-start gap-3">
+                          <Shield className="mt-2 h-4 w-4 shrink-0 text-primary-500" />
                           <span>{point}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
                 ) : (
-                  <ul className="space-y-3 text-sm text-slate-600">
-                    <li className="flex items-start gap-2.5">
-                      <Shield className="w-4 h-4 text-primary-500 shrink-0 mt-0.5" />
+                  <ul className="space-y-6 text-sm text-slate-600">
+                    <li className="flex items-start gap-3">
+                      <Shield className="w-4 h-4 text-primary-500 shrink-0 mt-2" />
                       Guidance on Sello, applications on government portals
                     </li>
-                    <li className="flex items-start gap-2.5">
-                      <Lock className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
+                    <li className="flex items-start gap-3">
+                      <Lock className="w-4 h-4 text-sky-500 shrink-0 mt-2" />
                       No CNIC or licence number collected here
                     </li>
-                    <li className="flex items-start gap-2.5">
-                      <MapPinned className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <li className="flex items-start gap-3">
+                      <MapPinned className="w-4 h-4 text-emerald-500 shrink-0 mt-2" />
                       Confirm fees and documents on the live official site
                     </li>
                   </ul>
@@ -443,7 +443,7 @@ const DrivingLicenceProvincePage = () => {
                   href={guide.officialPortalUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
+                  className="mt-12 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
                 >
                   {guide.portalCtaLabel || "Open official portal"}
                   <ExternalLink className="w-4 h-4" />
