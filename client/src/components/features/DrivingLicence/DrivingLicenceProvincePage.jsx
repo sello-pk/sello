@@ -112,16 +112,28 @@ const DrivingLicenceProvincePage = () => {
   const name = provinceDisplayName(slug, guide.name);
   const canonical = `https://sello.pk/driving-licence/${slug}`;
   const otherGuides = DRIVING_LICENCE_GUIDES.filter((g) => g.slug !== slug);
-  const originalGuide = DRIVING_LICENCE_GUIDES.find(item => item.slug === slug);
+  const originalGuide = DRIVING_LICENCE_GUIDES.find(
+    (item) => item.slug === slug,
+  );
   const makeCard = (section, index) => {
-    const content = Array.isArray(section.content) ? section.content.join("\n\n") : section.content || "";
+    const content = Array.isArray(section.content)
+      ? section.content.join("\n\n")
+      : section.content || "";
     const firstParagraph = content.split("\n")[0];
     return {
       id: `${slug}-${section.key || index}`,
       title: section.title,
-      excerpt: firstParagraph.length > 220 ? `${firstParagraph.slice(0, 217).trim()}…` : firstParagraph,
+      excerpt:
+        firstParagraph.length > 220
+          ? `${firstParagraph.slice(0, 217).trim()}…`
+          : firstParagraph,
       fullContent: content,
-      image: section.image || originalGuide?.overviewSections?.[index % originalGuide.overviewSections.length]?.image || listingHero,
+      image:
+        section.image ||
+        originalGuide?.overviewSections?.[
+          index % originalGuide.overviewSections.length
+        ]?.image ||
+        listingHero,
       imageAlt: section.title,
       author: "SELLO Editorial Team",
       category: `${name} Driving Licence`,
@@ -130,7 +142,6 @@ const DrivingLicenceProvincePage = () => {
       ctaUrl: section.ctaUrl,
     };
   };
-
 
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-white pb-24 lg:pb-0">
@@ -187,7 +198,9 @@ const DrivingLicenceProvincePage = () => {
             <div className="inline-flex max-w-full items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-4 sm:mb-5 shadow-sm">
               <Sparkles className="w-4 h-4 shrink-0" />
               <span className="truncate">
-                {guide.officialChannelLabel || PORTAL_LABELS[slug] || guide.authorityName}
+                {guide.officialChannelLabel ||
+                  PORTAL_LABELS[slug] ||
+                  guide.authorityName}
               </span>
             </div>
 
@@ -195,7 +208,9 @@ const DrivingLicenceProvincePage = () => {
               {guide.pageTitle || `${name} Driving Licence Guide`}
             </h1>
             <p className="text-sm sm:text-base lg:text-lg text-gray-100 mb-6 sm:mb-8 text-pretty whitespace-pre-line">
-              {guide.shortDescription}{!guide.heroCopyComplete && " Continue to the official portal when you are ready — Sello never asks for your CNIC or licence number here."}
+              {guide.shortDescription}
+              {!guide.heroCopyComplete &&
+                " Continue to the official portal when you are ready — Sello never asks for your CNIC or licence number here."}
             </p>
 
             <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-6 sm:mb-8">
@@ -224,7 +239,9 @@ const DrivingLicenceProvincePage = () => {
               </li>
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
-                {guide.heroCopyComplete ? "Official Government Portals" : "Official portals"}
+                {guide.heroCopyComplete
+                  ? "Official Government Portals"
+                  : "Official portals"}
               </li>
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
@@ -237,7 +254,6 @@ const DrivingLicenceProvincePage = () => {
 
       <section className="border-b border-slate-100 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-
           <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {DRIVING_LICENCE_GUIDES.map((item) => {
               const active = item.slug === slug;
@@ -273,10 +289,14 @@ const DrivingLicenceProvincePage = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-10">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
-              {guide.actionsTitle || (guide.actionsDescription ? `Official ${name} Driving Licence Actions` : "Official Actions")}
+              {guide.actionsTitle ||
+                (guide.actionsDescription
+                  ? `Official ${name} Driving Licence Actions`
+                  : "Official Actions")}
             </h2>
             <p className="text-base text-slate-600 max-w-2xl mx-auto">
-              {guide.actionsDescription || `These buttons leave Sello and open ${name} government services. Applications and payments happen only on official portals.`}
+              {guide.actionsDescription ||
+                `These buttons leave Sello and open ${name} government services. Applications and payments happen only on official portals.`}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-w-5xl mx-auto">
@@ -304,7 +324,8 @@ const DrivingLicenceProvincePage = () => {
                   {link.note || "Opens official government site"}
                 </p>
                 <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary-500 group-hover:gap-2 transition-all">
-                  {link.ctaLabel || "Continue"} <ExternalLink className="w-4 h-4" />
+                  {link.ctaLabel || "Continue"}{" "}
+                  <ExternalLink className="w-4 h-4" />
                 </span>
               </a>
             ))}
@@ -316,94 +337,122 @@ const DrivingLicenceProvincePage = () => {
       {guide.overviewSections?.length ? (
         <section className="border-b border-slate-100 bg-white py-10 sm:py-14">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <GuideCards key={`${slug}-overview`} posts={guide.overviewSections.map(makeCard)} />
+            <GuideCards
+              key={`${slug}-overview`}
+              posts={guide.overviewSections.map(makeCard)}
+            />
           </div>
         </section>
       ) : guide.overviewImage ? (
         <section className="border-b border-slate-100 bg-white py-10 sm:py-14">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <GuideCards key={`${slug}-overview`} posts={[makeCard({ title: guide.overviewTitle || `How to Apply for a Driving Licence in ${name}`, content: guide.overviewContent || guide.introduction, image: guide.overviewImage }, 0)]} />
+            <GuideCards
+              key={`${slug}-overview`}
+              posts={[
+                makeCard(
+                  {
+                    title:
+                      guide.overviewTitle ||
+                      `How to Apply for a Driving Licence in ${name}`,
+                    content: guide.overviewContent || guide.introduction,
+                    image: guide.overviewImage,
+                  },
+                  0,
+                ),
+              ]}
+            />
           </div>
         </section>
       ) : null}
 
-      {!guide.hideAboutSection && <section className="py-12 sm:py-16 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(240px,0.7fr)] gap-8 lg:gap-12 items-start">
-            <div className="text-left">
-              <p className="inline-flex max-w-full items-center rounded-full bg-primary-50 px-3 py-1 text-xs sm:text-sm font-semibold text-primary-600 mb-4">
-                <span className="truncate">{guide.authorityName}</span>
-              </p>
-              <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-4 leading-tight">
-                {guide.aboutTitle || `About ${name} driving licences`}
-              </h2>
-              <p className="text-slate-600 leading-relaxed text-pretty whitespace-pre-line text-base sm:text-[1.05rem]">
-                {guide.introduction}
-              </p>
-              <p className="mt-6 inline-flex items-center gap-2 text-sm text-slate-500">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                Last verified: {formatVerifiedDate(guide.lastVerifiedAt)}
-              </p>
-            </div>
-
-            <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-5 sm:p-6">
-              <div className="flex items-center gap-4 mb-5">
-                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white border border-slate-200">
-                  {meta.icon ? (
-                    <img
-                      src={meta.icon}
-                      alt=""
-                      className="max-h-[65%] max-w-[65%] object-contain"
-                    />
-                  ) : (
-                    <Building2 className="w-6 h-6 text-slate-500" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                    Official channel
-                  </p>
-                  <p className="text-sm font-bold text-slate-900 truncate">
-                    {guide.officialChannelLabel || PORTAL_LABELS[slug] || guide.authorityName}
-                  </p>
-                </div>
+      {!guide.hideAboutSection && (
+        <section className="py-12 sm:py-16 bg-white">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 bg-gradient-to-t to-primary-50 from-primary-100 shadow-md py-4 rounded-2xl">
+            <div className="grid lg:grid-cols-[minmax(0,1.4fr)_minmax(240px,0.7fr)] gap-8 lg:gap-12 items-start">
+              <div className="text-left">
+                <p className="inline-flex max-w-full items-center rounded-full bg-primary-50 px-3 py-1 text-xs sm:text-sm font-semibold text-primary-600 mb-4">
+                  <span className="truncate">{guide.authorityName}</span>
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-4 leading-tight">
+                  {guide.aboutTitle || `About ${name} driving licences`}
+                </h2>
+                <p className="text-slate-600 leading-relaxed text-pretty whitespace-pre-line text-base sm:text-[1.05rem]">
+                  {guide.introduction}
+                </p>
+                <p className="mt-6 inline-flex items-center gap-2 text-sm text-slate-500">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                  Last verified: {formatVerifiedDate(guide.lastVerifiedAt)}
+                </p>
               </div>
-              {guide.importantInformation ? (
-                <div>
-                  <h3 className="mb-3 font-semibold text-slate-900">Important Information</h3>
-                  <ul className="space-y-3 text-sm text-slate-600">
-                    {guide.importantInformation.map(point => <li key={point} className="flex items-start gap-2.5"><Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary-500" /><span>{point}</span></li>)}
-                  </ul>
+
+              <aside className="rounded-2xl shadow p-5 sm:p-6 h-full">
+                <div className="flex items-center gap-4 mb-5">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-white border border-slate-200">
+                    {meta.icon ? (
+                      <img
+                        src={meta.icon}
+                        alt=""
+                        className="max-h-[65%] max-w-[65%] object-contain"
+                      />
+                    ) : (
+                      <Building2 className="w-6 h-6 text-slate-500" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                      Official channel
+                    </p>
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {guide.officialChannelLabel ||
+                        PORTAL_LABELS[slug] ||
+                        guide.authorityName}
+                    </p>
+                  </div>
                 </div>
-              ) : (
-              <ul className="space-y-3 text-sm text-slate-600">
-                <li className="flex items-start gap-2.5">
-                  <Shield className="w-4 h-4 text-primary-500 shrink-0 mt-0.5" />
-                  Guidance on Sello, applications on government portals
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <Lock className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
-                  No CNIC or licence number collected here
-                </li>
-                <li className="flex items-start gap-2.5">
-                  <MapPinned className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  Confirm fees and documents on the live official site
-                </li>
-              </ul>
-              )}
-              <a
-                href={guide.officialPortalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
-              >
-                {guide.portalCtaLabel || "Open official portal"}
-                <ExternalLink className="w-4 h-4" />
-              </a>
-            </aside>
+                {guide.importantInformation ? (
+                  <div>
+                    <h3 className="mb-3 font-semibold text-slate-900">
+                      Important Information
+                    </h3>
+                    <ul className="space-y-3 text-sm text-slate-600">
+                      {guide.importantInformation.map((point) => (
+                        <li key={point} className="flex items-start gap-2.5">
+                          <Shield className="mt-0.5 h-4 w-4 shrink-0 text-primary-500" />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <ul className="space-y-3 text-sm text-slate-600">
+                    <li className="flex items-start gap-2.5">
+                      <Shield className="w-4 h-4 text-primary-500 shrink-0 mt-0.5" />
+                      Guidance on Sello, applications on government portals
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Lock className="w-4 h-4 text-sky-500 shrink-0 mt-0.5" />
+                      No CNIC or licence number collected here
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <MapPinned className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                      Confirm fees and documents on the live official site
+                    </li>
+                  </ul>
+                )}
+                <a
+                  href={guide.officialPortalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 transition-opacity"
+                >
+                  {guide.portalCtaLabel || "Open official portal"}
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </aside>
+            </div>
           </div>
-        </div>
-      </section>}
+        </section>
+      )}
 
       <div className="bg-white py-6">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -418,7 +467,9 @@ const DrivingLicenceProvincePage = () => {
 
       {visibleSections.length ? (
         <section className="py-12 sm:py-16 bg-stone-50/80 border-y border-stone-100">
-          <div className={`${guide.contentSections ? "max-w-7xl" : "max-w-6xl"} mx-auto px-4 sm:px-6 lg:px-8`}>
+          <div
+            className={`${guide.contentSections ? "max-w-7xl" : "max-w-6xl"} mx-auto px-4 sm:px-6 lg:px-8`}
+          >
             <div className="mb-8 sm:mb-10">
               <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary-600">
                 Step-by-step
@@ -432,115 +483,127 @@ const DrivingLicenceProvincePage = () => {
               </p>
             </div>
             {guide.contentSections ? (
-              <GuideCards key={`${slug}-steps`} posts={visibleSections.map((section, index) => makeCard({ ...section, content: guide[section.key] }, index))} />
+              <GuideCards
+                key={`${slug}-steps`}
+                posts={visibleSections.map((section, index) =>
+                  makeCard({ ...section, content: guide[section.key] }, index),
+                )}
+              />
             ) : (
-            (() => {
-              const activeIndex =
-                openSection == null || openSection < 0 || openSection >= visibleSections.length
-                  ? 0
-                  : openSection;
-              const activeSection = visibleSections[activeIndex];
-              const activeValue = guide[activeSection.key];
-              return (
-                <div className="grid gap-6 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] lg:gap-8">
-                  <nav
-                    aria-label={`${name} process topics`}
-                    className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                  >
-                    {visibleSections.map((section, i) => {
-                      const active = activeIndex === i;
-                      return (
-                        <button
-                          key={section.key}
-                          type="button"
-                          onClick={() => setOpenSection(i)}
-                          aria-current={active ? "true" : undefined}
-                          className={`group flex shrink-0 items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all lg:w-full ${
-                            active
-                              ? "border-primary-500 bg-white shadow-md shadow-primary-500/10"
-                              : "border-stone-200/80 bg-white/70 hover:border-stone-300 hover:bg-white"
-                          }`}
-                        >
-                          <span
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums ${
+              (() => {
+                const activeIndex =
+                  openSection == null ||
+                  openSection < 0 ||
+                  openSection >= visibleSections.length
+                    ? 0
+                    : openSection;
+                const activeSection = visibleSections[activeIndex];
+                const activeValue = guide[activeSection.key];
+                return (
+                  <div className="grid gap-6 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] lg:gap-8">
+                    <nav
+                      aria-label={`${name} process topics`}
+                      className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    >
+                      {visibleSections.map((section, i) => {
+                        const active = activeIndex === i;
+                        return (
+                          <button
+                            key={section.key}
+                            type="button"
+                            onClick={() => setOpenSection(i)}
+                            aria-current={active ? "true" : undefined}
+                            className={`group flex shrink-0 items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all lg:w-full ${
                               active
-                                ? "bg-primary-500 text-white"
-                                : "bg-stone-100 text-slate-600 group-hover:bg-stone-200/80"
+                                ? "border-primary-500 bg-white shadow-md shadow-primary-500/10"
+                                : "border-stone-200/80 bg-white/70 hover:border-stone-300 hover:bg-white"
                             }`}
                           >
-                            {String(i + 1).padStart(2, "0")}
-                          </span>
-                          <span
-                            className={`text-sm font-semibold leading-snug ${
-                              active ? "text-slate-900" : "text-slate-600"
-                            }`}
-                          >
-                            {section.title}
-                          </span>
+                            <span
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums ${
+                                active
+                                  ? "bg-primary-500 text-white"
+                                  : "bg-stone-100 text-slate-600 group-hover:bg-stone-200/80"
+                              }`}
+                            >
+                              {String(i + 1).padStart(2, "0")}
+                            </span>
+                            <span
+                              className={`text-sm font-semibold leading-snug ${
+                                active ? "text-slate-900" : "text-slate-600"
+                              }`}
+                            >
+                              {section.title}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </nav>
+
+                    <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7 lg:p-8">
+                      <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-stone-100 pb-5">
+                        <span className="inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700">
+                          Topic {activeIndex + 1} of {visibleSections.length}
+                        </span>
+                        <h3 className="text-xl font-bold text-slate-900 sm:text-2xl">
+                          {activeSection.title}
+                        </h3>
+                      </div>
+
+                      {Array.isArray(activeValue) ? (
+                        <ol className="space-y-4">
+                          {activeValue.map((item, index) => (
+                            <li
+                              key={`${activeSection.key}-${index}`}
+                              className="flex gap-3.5 sm:gap-4"
+                            >
+                              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-500 text-xs font-bold text-white">
+                                {index + 1}
+                              </span>
+                              <span className="pt-0.5 text-sm leading-relaxed text-slate-700 sm:text-[0.95rem]">
+                                {item}
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="text-sm leading-relaxed text-slate-700 sm:text-[0.95rem] whitespace-pre-line">
+                          {activeValue}
+                        </p>
+                      )}
+
+                      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-5">
+                        <button
+                          type="button"
+                          disabled={activeIndex === 0}
+                          onClick={() =>
+                            setOpenSection(Math.max(0, activeIndex - 1))
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors enabled:hover:border-stone-300 enabled:hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Previous topic
                         </button>
-                      );
-                    })}
-                  </nav>
-
-                  <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7 lg:p-8">
-                    <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-stone-100 pb-5">
-                      <span className="inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700">
-                        Topic {activeIndex + 1} of {visibleSections.length}
-                      </span>
-                      <h3 className="text-xl font-bold text-slate-900 sm:text-2xl">
-                        {activeSection.title}
-                      </h3>
-                    </div>
-
-                    {Array.isArray(activeValue) ? (
-                      <ol className="space-y-4">
-                        {activeValue.map((item, index) => (
-                          <li
-                            key={`${activeSection.key}-${index}`}
-                            className="flex gap-3.5 sm:gap-4"
-                          >
-                            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-500 text-xs font-bold text-white">
-                              {index + 1}
-                            </span>
-                            <span className="pt-0.5 text-sm leading-relaxed text-slate-700 sm:text-[0.95rem]">
-                              {item}
-                            </span>
-                          </li>
-                        ))}
-                      </ol>
-                    ) : (
-                      <p className="text-sm leading-relaxed text-slate-700 sm:text-[0.95rem] whitespace-pre-line">
-                        {activeValue}
-                      </p>
-                    )}
-
-                    <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-5">
-                      <button
-                        type="button"
-                        disabled={activeIndex === 0}
-                        onClick={() => setOpenSection(Math.max(0, activeIndex - 1))}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors enabled:hover:border-stone-300 enabled:hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        Previous topic
-                      </button>
-                      <button
-                        type="button"
-                        disabled={activeIndex >= visibleSections.length - 1}
-                        onClick={() =>
-                          setOpenSection(
-                            Math.min(visibleSections.length - 1, activeIndex + 1),
-                          )
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity enabled:hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        Next topic
-                        <ArrowRight className="h-4 w-4" />
-                      </button>
+                        <button
+                          type="button"
+                          disabled={activeIndex >= visibleSections.length - 1}
+                          onClick={() =>
+                            setOpenSection(
+                              Math.min(
+                                visibleSections.length - 1,
+                                activeIndex + 1,
+                              ),
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity enabled:hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          Next topic
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })()
+                );
+              })()
             )}
           </div>
         </section>
@@ -560,7 +623,9 @@ const DrivingLicenceProvincePage = () => {
                   open={openFaq === i}
                   onToggle={() => setOpenFaq(openFaq === i ? null : i)}
                 >
-                  <p className="whitespace-pre-line leading-relaxed">{faq.answer}</p>
+                  <p className="whitespace-pre-line leading-relaxed">
+                    {faq.answer}
+                  </p>
                 </FaqAccordionItem>
               ))}
             </div>
@@ -575,7 +640,8 @@ const DrivingLicenceProvincePage = () => {
               {guide.otherProvincesTitle || "Other Provinces"}
             </h2>
             <p className="text-base text-slate-600 max-w-2xl mx-auto">
-              {guide.otherProvincesDescription || "Open another province guide, then continue to that region’s official portal."}
+              {guide.otherProvincesDescription ||
+                "Open another province guide, then continue to that region’s official portal."}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -600,9 +666,14 @@ const DrivingLicenceProvincePage = () => {
                     {item.name}
                   </h3>
                   <p className="text-sm text-slate-500 leading-relaxed">
-                    {guide.otherProvinceCards?.[item.slug]?.description || item.shortDescription}
+                    {guide.otherProvinceCards?.[item.slug]?.description ||
+                      item.shortDescription}
                   </p>
-                  {guide.otherProvinceCards?.[item.slug]?.ctaLabel && <span className="mt-4 text-sm font-semibold text-primary-500">{guide.otherProvinceCards[item.slug].ctaLabel}</span>}
+                  {guide.otherProvinceCards?.[item.slug]?.ctaLabel && (
+                    <span className="mt-4 text-sm font-semibold text-primary-500">
+                      {guide.otherProvinceCards[item.slug].ctaLabel}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -635,7 +706,8 @@ const DrivingLicenceProvincePage = () => {
               <div className="pr-0 sm:pr-24">
                 <h3 className="font-bold text-slate-900 mb-1">Disclaimer</h3>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  {guide.disclaimer || "Sello.pk publishes guidance only. Licence applications, payments and verification happen on official government portals. Confirm fees and documents on the live site before paying."}
+                  {guide.disclaimer ||
+                    "Sello.pk publishes guidance only. Licence applications, payments and verification happen on official government portals. Confirm fees and documents on the live site before paying."}
                 </p>
               </div>
             </div>
