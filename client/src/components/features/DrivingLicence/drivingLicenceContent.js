@@ -286,7 +286,7 @@ const PUNJAB_DETAIL_GUIDE = {
     "These links will take you away from Sello to the official Punjab Government services. Here you can apply, pay, verify and view your licences.",
   processTitle: "Punjab Driving Licence Process Guide",
   processDescription:
-    "Expand each section to see what you need to do. Then visit the official government service.",
+    "Choose a topic for clear step-by-step guidance, then continue on the official government service.",
   faqTitle: "Frequently Asked Questions About Punjab Driving Licence",
   otherProvincesDescription:
     "Looking for driving licence services outside Punjab? Open another province guide to find its relevant instructions and official government portal.",
@@ -1398,7 +1398,7 @@ const KPK_DETAIL_GUIDE = {
     portalCtaLabel: "Open Official KP Driving Licence Portal",
     processTitle: "KPK Driving Licence Process Guide",
     processDescription:
-      "Expand out each section on the published page for step by step guidance.",
+      "Choose a topic for clear step-by-step KPK licence guidance. FAQs are listed separately below.",
     faqTitle: "Frequently Asked Questions About KPK Driving Licences",
     disclaimer:
       "Sello.pk reports general info and guidance only. For license applications, payments, tests, tracking and verification you must use government services. Requirements, fees and service availability may change. Before you apply or pay, check the latest info at the official KP Transport Department portal.",
@@ -1571,7 +1571,7 @@ const ISLAMABAD_DETAIL_GUIDE = {
       "Islamabad Traffic Police / Islamabad Capital Territory Police",
     processTitle: "Islamabad Driving Licence Process Guide",
     processDescription:
-      "Expand out each section to see the main steps in which you apply for, renew or verify your Islamabad driving license. Also always follow the latest instructions as displayed by ITP-DLIMS.",
+      "Choose a topic for the main steps to apply, renew or verify an Islamabad driving licence. Always follow the latest instructions shown on ITP-DLIMS.",
     faqTitle: "Frequently Asked Questions About Islamabad Driving Licence",
     otherProvincesTitle: "Driving Licence Guides for Other Provinces",
     otherProvincesDescription:
@@ -1837,7 +1837,7 @@ const BALOCHISTAN_DETAIL_GUIDE = {
       "Driving licence services in Balochistan are provided through the relevant traffic police and Balochistan Police channels. Quetta Traffic Police offers an online driving licence verification service, while Balochistan Police Khidmat Markaz provides several licensing-related services.\n\nThe Khidmat Markaz service list includes learner driving licences, licence renewals, international driving licences, duplicate licences and licence endorsements.\n\nSello.pk provides guidance to help users find the correct government channels. It does not issue licences, process applications, collect payments or access private licence records.",
     processTitle: "Balochistan Driving Licence Process Guide",
     processDescription:
-      "Expand each section to understand the main steps for applying, renewing or verifying a driving licence in Balochistan. Always confirm the latest instructions with the relevant licensing office.",
+      "Choose a topic for the main steps to apply, renew or verify a Balochistan driving licence. Always confirm the latest instructions with the relevant licensing office.",
     faqTitle: "Frequently Asked Questions – Balochistan Driving Licence",
     otherProvincesTitle: "Driving Licence Guides for Other Provinces",
     otherProvincesDescription:

@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
-  ChevronDown,
   ExternalLink,
   Info,
   Lock,
@@ -418,51 +417,130 @@ const DrivingLicenceProvincePage = () => {
       </div>
 
       {visibleSections.length ? (
-        <section className="py-12 sm:py-16 bg-white">
-          <div className={`${guide.contentSections ? "max-w-7xl" : "max-w-5xl"} mx-auto px-4 sm:px-6 lg:px-8`}>
-            <div className="mb-8">
+        <section className="py-12 sm:py-16 bg-stone-50/80 border-y border-stone-100">
+          <div className={`${guide.contentSections ? "max-w-7xl" : "max-w-6xl"} mx-auto px-4 sm:px-6 lg:px-8`}>
+            <div className="mb-8 sm:mb-10">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-primary-600">
+                Step-by-step
+              </p>
               <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2">
                 {guide.processTitle || "Process Guide"}
               </h2>
-              <p className="text-slate-600 text-sm sm:text-base">
-                {guide.processDescription || `Expand each section for step-by-step ${name} licence guidance.`}
+              <p className="text-slate-600 text-sm sm:text-base max-w-3xl">
+                {guide.processDescription ||
+                  `Pick a topic below for clear ${name} licence steps. FAQs are listed separately further down.`}
               </p>
             </div>
             {guide.contentSections ? (
               <GuideCards key={`${slug}-steps`} posts={visibleSections.map((section, index) => makeCard({ ...section, content: guide[section.key] }, index))} />
             ) : (
-            <div className="space-y-3">
-              {visibleSections.map((section, i) => {
-                const value = guide[section.key];
-                const open = openSection === i;
-                return (
-                  <FaqAccordionItem
-                    key={section.key}
-                    title={section.title}
-                    open={open}
-                    onToggle={() => setOpenSection(open ? null : i)}
+            (() => {
+              const activeIndex =
+                openSection == null || openSection < 0 || openSection >= visibleSections.length
+                  ? 0
+                  : openSection;
+              const activeSection = visibleSections[activeIndex];
+              const activeValue = guide[activeSection.key];
+              return (
+                <div className="grid gap-6 lg:grid-cols-[minmax(220px,280px)_minmax(0,1fr)] lg:gap-8">
+                  <nav
+                    aria-label={`${name} process topics`}
+                    className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                   >
-                    {Array.isArray(value) ? (
-                      <ol className="space-y-3">
-                        {value.map((item, index) => (
-                          <li
-                            key={`${section.key}-${index}`}
-                            className="flex gap-3"
+                    {visibleSections.map((section, i) => {
+                      const active = activeIndex === i;
+                      return (
+                        <button
+                          key={section.key}
+                          type="button"
+                          onClick={() => setOpenSection(i)}
+                          aria-current={active ? "true" : undefined}
+                          className={`group flex shrink-0 items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition-all lg:w-full ${
+                            active
+                              ? "border-primary-500 bg-white shadow-md shadow-primary-500/10"
+                              : "border-stone-200/80 bg-white/70 hover:border-stone-300 hover:bg-white"
+                          }`}
+                        >
+                          <span
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold tabular-nums ${
+                              active
+                                ? "bg-primary-500 text-white"
+                                : "bg-stone-100 text-slate-600 group-hover:bg-stone-200/80"
+                            }`}
                           >
-                            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-bold text-primary-600">
+                            {String(i + 1).padStart(2, "0")}
+                          </span>
+                          <span
+                            className={`text-sm font-semibold leading-snug ${
+                              active ? "text-slate-900" : "text-slate-600"
+                            }`}
+                          >
+                            {section.title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </nav>
+
+                  <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7 lg:p-8">
+                    <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-stone-100 pb-5">
+                      <span className="inline-flex items-center rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700">
+                        Topic {activeIndex + 1} of {visibleSections.length}
+                      </span>
+                      <h3 className="text-xl font-bold text-slate-900 sm:text-2xl">
+                        {activeSection.title}
+                      </h3>
+                    </div>
+
+                    {Array.isArray(activeValue) ? (
+                      <ol className="space-y-4">
+                        {activeValue.map((item, index) => (
+                          <li
+                            key={`${activeSection.key}-${index}`}
+                            className="flex gap-3.5 sm:gap-4"
+                          >
+                            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-500 text-xs font-bold text-white">
                               {index + 1}
                             </span>
-                            <span className="leading-relaxed">{item}</span>
+                            <span className="pt-0.5 text-sm leading-relaxed text-slate-700 sm:text-[0.95rem]">
+                              {item}
+                            </span>
                           </li>
                         ))}
                       </ol>
                     ) : (
-                      <p className="leading-relaxed">{value}</p>
+                      <p className="text-sm leading-relaxed text-slate-700 sm:text-[0.95rem] whitespace-pre-line">
+                        {activeValue}
+                      </p>
                     )}
-                  </FaqAccordionItem>
-                );
-              })}
-            </div>
+
+                    <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-5">
+                      <button
+                        type="button"
+                        disabled={activeIndex === 0}
+                        onClick={() => setOpenSection(Math.max(0, activeIndex - 1))}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors enabled:hover:border-stone-300 enabled:hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Previous topic
+                      </button>
+                      <button
+                        type="button"
+                        disabled={activeIndex >= visibleSections.length - 1}
+                        onClick={() =>
+                          setOpenSection(
+                            Math.min(visibleSections.length - 1, activeIndex + 1),
+                          )
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-primary-500 px-4 py-2.5 text-sm font-semibold text-white transition-opacity enabled:hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Next topic
+                        <ArrowRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()
             )}
           </div>
         </section>
