@@ -1,4 +1,5 @@
-import { compareGuide, corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
+import { corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
+import { carCompareHeading, carCompareIntroduction, carCompareTopics } from "../src/utils/carCompareContent.js";
 import { fuelPricesSeo, fuelPricesHeading, fuelPriceGuides, fuelPriceFaqs } from "../src/utils/fuelPricesContent.js";
 /**
  * Build-time SEO shells for money pages that stay SPA at runtime.
@@ -231,7 +232,9 @@ const LISTING_HUBS = [
   {
     path: "/car-compare",
     ...corePageSeo.compare,
-    noscriptExtra: `<h2>${escapeHtml(compareGuide.title)}</h2><p>${escapeHtml(compareGuide.description)}</p>`,
+    heading: carCompareHeading,
+    introduction: carCompareIntroduction,
+    noscriptExtra: carCompareTopics.map(({ title, fullContent }) => `<h2>${escapeHtml(title)}</h2><p>${escapeHtml(fullContent)}</p>`).join(""),
   },
   {
     path: "/auctions",
@@ -283,7 +286,7 @@ const CITY_SLUGS = [
   "attock",
 ];
 
-function writeLandingShell({ path: routePath, title, description, keywords, canonical = `${SITE_URL}${routePath}`, noscriptExtra = "" }) {
+function writeLandingShell({ path: routePath, title, description, keywords, canonical = `${SITE_URL}${routePath}`, heading = title, introduction = description, noscriptExtra = "" }) {
   const collection = {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
@@ -312,8 +315,8 @@ function writeLandingShell({ path: routePath, title, description, keywords, cano
     out = injectNoscriptBlock(
       out,
       `      <article>
-        <h1>${escapeHtml(title)}</h1>
-        <p>${escapeHtml(description)}</p>
+        <h1>${escapeHtml(heading)}</h1>
+        <p>${escapeHtml(introduction)}</p>
         <p><a href="${SITE_URL}/listings">Browse all listings</a> · <a href="${SITE_URL}/blog">Car blog</a></p>
         ${noscriptExtra}
       </article>`,

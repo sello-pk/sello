@@ -5,6 +5,7 @@ const summaryFields = "make model year variant price city images";
 const comparisonFields = `${summaryFields} condition mileage fuelType engineCapacity transmission bodyType regionalSpec batteryRange motorPower status createdAt`;
 
 const publicActiveListings = (now) => ({
+  vehicleType: "Car",
   status: "active",
   isSold: { $ne: true },
   isAutoDeleted: { $ne: true },

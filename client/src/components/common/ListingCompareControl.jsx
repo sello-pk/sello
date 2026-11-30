@@ -6,7 +6,7 @@ export default function ListingCompareControl({ car, label }) {
   const ids = useCompareSelection();
   const navigate = useNavigate();
   const [id] = parseCompareIds(String(car?._id || ""));
-  if (!id || car.isSold || car.isAutoDeleted || car.isApproved === false ||
+  if (!id || car.vehicleType !== "Car" || car.isSold || car.isAutoDeleted || car.isApproved === false ||
       (car.status && car.status !== "active") ||
       (car.expiryDate && new Date(car.expiryDate) <= new Date())) return null;
 

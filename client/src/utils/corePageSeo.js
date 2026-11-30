@@ -1,8 +1,3 @@
-export const compareGuide = {
-  title: "What to look for when comparing cars in Pakistan",
-  description: "Check model year, condition, and mileage alongside the asking price. Use fuel type, transmission, and body type to shortlist vehicles for your daily commute or family needs. Open the full listing for more details before arranging an inspection.",
-};
-
 const insuranceSearchTerms = "car insurance in Pakistan, car insurance Pakistan, car insurance calculator, car insurance premium, comprehensive car insurance, third party car insurance, car insurance rates in Pakistan, car insurance cost, car insurance estimate, car insurance coverage, car insurance policy";
 
 export const corePageSeo = {
@@ -42,9 +37,11 @@ export const corePageSeo = {
     exactTitle: true,
   },
   compare: {
-    title: "Compare Cars in Pakistan | Sello.pk Car Comparison",
-    description: "Compare up to three active Sello car listings side by side by price, model year, mileage, fuel type and other listed specifications.",
+    title: "Compare Cars in Pakistan – Compare Used Cars | SELLO",
+    description: "Compare two or three actual car listings on SELLO. Check asking prices, mileage, specifications and available vehicle details to find the right used car in Pakistan.",
+    keywords: "compare cars in Pakistan, car comparison Pakistan, compare used cars, used car comparison, compare car prices, compare cars online, used cars in Pakistan, compare car mileage, car specifications comparison, compare two cars, compare three cars, SELLO car compare",
     canonical: "https://sello.pk/car-compare",
+    exactTitle: true,
   },
   estimator: {
     title: "Car Price Estimator in Pakistan | Get Your Car Value Online",
