@@ -5,7 +5,16 @@ const emptySelection = [];
 const listeners = new Set();
 
 export function parseCompareIds(value = "") {
-  return [...new Set(value.toLowerCase().split(",").filter((id) => /^[a-f0-9]{24}$/.test(id)))].slice(0, 3);
+  return parseCompareSlots(value).filter(Boolean);
+}
+
+export function parseCompareSlots(value = "") {
+  const seen = new Set();
+  return value.toLowerCase().split(",").slice(0, 3).map((id) => {
+    if (!/^[a-f0-9]{24}$/.test(id) || seen.has(id)) return "";
+    seen.add(id);
+    return id;
+  });
 }
 
 function restoreSelection() {
@@ -39,8 +48,6 @@ export function useCompareSelection() {
   );
 }
 
-export function compareSearch(ids, showResults = false) {
-  const params = new URLSearchParams({ ids: ids.join(",") });
-  if (showResults) params.set("show", "1");
-  return params;
+export function compareSearch(ids) {
+  return new URLSearchParams({ ids: ids.join(",") });
 }

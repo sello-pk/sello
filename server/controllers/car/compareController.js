@@ -28,7 +28,7 @@ export const getComparisonListings = async (req, res, next) => {
       }
 
       const listings = await Car.find({ ...filter, _id: { $in: selected } })
-        .select(comparisonFields).slice("images", 1).lean();
+        .select(req.query.summary === "1" ? summaryFields : comparisonFields).slice("images", 1).lean();
       const byId = new Map(listings.map((listing) => [String(listing._id), listing]));
       return res.json({
         listings: selected.flatMap((id) => byId.has(id) ? [byId.get(id)] : []),
