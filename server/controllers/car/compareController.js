@@ -1,8 +1,8 @@
 import Car from "../../models/carModel.js";
 import { escapeRegex } from "../../utils/helpers.js";
 
-const summaryFields = "make model year variant price city images";
-const comparisonFields = `${summaryFields} condition mileage fuelType engineCapacity transmission bodyType regionalSpec batteryRange motorPower status createdAt`;
+const summaryFields = "make model year variant price city";
+const comparisonFields = `${summaryFields} images condition mileage fuelType engineCapacity transmission bodyType regionalSpec batteryRange motorPower status createdAt`;
 
 const publicActiveListings = (now) => ({
   vehicleType: "Car",
@@ -28,8 +28,11 @@ export const getComparisonListings = async (req, res, next) => {
         return res.status(400).json({ message: "Select up to three unique listing IDs." });
       }
 
-      const listings = await Car.find({ ...filter, _id: { $in: selected } })
-        .select(req.query.summary === "1" ? summaryFields : comparisonFields).slice("images", 1).lean();
+      const summaryOnly = req.query.summary === "1";
+      const query = Car.find({ ...filter, _id: { $in: selected } })
+        .select(summaryOnly ? summaryFields : comparisonFields);
+      if (!summaryOnly) query.slice("images", 1);
+      const listings = await query.lean();
       const byId = new Map(listings.map((listing) => [String(listing._id), listing]));
       return res.json({
         listings: selected.flatMap((id) => byId.has(id) ? [byId.get(id)] : []),
@@ -61,7 +64,7 @@ export const getComparisonListings = async (req, res, next) => {
       if (/^\d{4}$/.test(term)) fields.push({ year: Number(term) });
       filter.$and.push({ $or: fields });
     }
-    const listings = await Car.find(filter).select(summaryFields).slice("images", 1)
+    const listings = await Car.find(filter).select(`${summaryFields} images`).slice("images", 1)
       .sort({ createdAt: -1, _id: -1 }).limit(12).lean();
     return res.json({ listings });
   } catch (error) {

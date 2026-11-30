@@ -293,21 +293,13 @@ function ListingImage({ car, className }) {
 }
 
 function ListingSummary({ car }) {
+  const details = [car.variant, car.city].filter(hasValue).join(" · ");
   return (
-    <>
-      <ListingImage car={car} className="h-16 w-24 shrink-0" />
-      <span className="min-w-0">
-        <span className="block font-semibold text-gray-950">
-          {getName(car)}
-        </span>
-        <span className="block text-sm text-gray-600">
-          {[car.variant, car.city].filter(hasValue).join(" · ")}
-        </span>
-        <span className="block font-semibold text-gray-950">
-          {getPrice(car)}
-        </span>
-      </span>
-    </>
+    <span className="block min-w-0 space-y-1 break-words text-left text-xs sm:text-sm">
+      <span className="block font-semibold text-gray-950">{getName(car)}</span>
+      {details && <span className="block text-gray-600">{details}</span>}
+      <span className="block font-semibold tabular-nums text-gray-950">{getPrice(car)}</span>
+    </span>
   );
 }
 
@@ -409,6 +401,7 @@ function VehiclePicker({ slot, ids, onSelect, onClose }) {
                 onClick={() => onSelect(car._id)}
                 className="flex w-full items-center gap-3 p-3 text-left hover:bg-gray-50 disabled:bg-amber-50"
               >
+                <ListingImage car={car} className="h-12 w-16 shrink-0 sm:h-16 sm:w-24" />
                 <ListingSummary car={car} />
                 <span className="ml-auto text-sm font-semibold">
                   {ids.includes(car._id) ? "Selected" : "Select"}
@@ -527,20 +520,9 @@ export default function CarCompare() {
                     onClick={() => setPicker(index)}
                   >
                     {car && !isUnavailable ? (
-                      <>
-                        <ListingImage
-                          car={car}
-                          className="aspect-video w-full sm:max-h-36"
-                        />
-                        <span className="block w-full space-y-1 text-left">
-                          <span className="block break-words text-xs font-semibold leading-tight sm:text-sm">
-                            {getName(car)}
-                          </span>
-                          <span className="block text-[11px] font-bold tabular-nums text-gray-700 sm:text-sm">
-                            {getPrice(car)}
-                          </span>
-                        </span>
-                      </>
+                      <span className="block w-full pr-5">
+                        <ListingSummary car={car} />
+                      </span>
                     ) : (
                       <>
                         <Plus
