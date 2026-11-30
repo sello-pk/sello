@@ -318,6 +318,11 @@ if (servesClient) {
     res.set('Cache-Control', 'no-cache');
     res.sendFile(fs.existsSync(shell) ? shell : clientIndex);
   });
+  app.get('/car-insurance', (_req, res) => {
+    const shell = path.join(clientDist, 'car-insurance', 'index.html');
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(fs.existsSync(shell) ? shell : clientIndex);
+  });
   // Redirect only the duplicate listing root, retaining filters in old links.
   app.get(['/cars', '/cars/'], (req, res) => {
     const queryIndex = req.originalUrl.indexOf('?');

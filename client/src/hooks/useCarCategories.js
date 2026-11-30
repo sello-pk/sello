@@ -36,10 +36,7 @@ export const useCarCategories = (vehicleType = null, { includeYearsAndLocations 
   );
   const { data: yearCategories, isLoading: yearLoading } = yearCategoriesQuery;
 
-  const {
-    data: allLocationCategories,
-    isLoading: locationLoading,
-  } = useGetAllCategoriesQuery(
+  const locationCategoriesQuery = useGetAllCategoriesQuery(
     {
       type: "location",
       isActive: "true",
@@ -49,6 +46,7 @@ export const useCarCategories = (vehicleType = null, { includeYearsAndLocations 
       skip: !includeYearsAndLocations,
     },
   );
+  const { data: allLocationCategories, isLoading: locationLoading } = locationCategoriesQuery;
 
   const carCategories = useMemo(
     () => (Array.isArray(allCarCategories) ? allCarCategories : []),
@@ -312,5 +310,6 @@ export const useCarCategories = (vehicleType = null, { includeYearsAndLocations 
     isCarCategoriesLoading: carLoading,
     carCategoriesQuery,
     yearCategoriesQuery,
+    locationCategoriesQuery,
   };
 };

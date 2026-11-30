@@ -124,6 +124,11 @@ server {
         try_files $uri =404;
     }
 
+    location = /car-insurance {
+        add_header Cache-Control "no-cache";
+        try_files /car-insurance/index.html /index.html;
+    }
+    location = /car-insurance/ { return 301 /car-insurance$is_args$args; }
     location = /car-compare {
         add_header Cache-Control "no-cache";
         try_files /car-compare/index.html /index.html;

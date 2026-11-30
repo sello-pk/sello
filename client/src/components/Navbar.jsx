@@ -165,6 +165,7 @@ const Navbar = () => {
     { path: "/driving-licence", name: "Driving License" },
     { path: "/fuel-prices", name: "Fuel Prices" },
     { path: "/car-loan-calculator", name: "Car Loan Calculator" },
+    { path: "/car-insurance", name: "Car Insurance" },
   ];
   const publicAuctionLinks = [
     { path: "/auctions", name: "All Auctions" },

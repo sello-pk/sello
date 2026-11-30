@@ -45,6 +45,7 @@ const DrivingLicenceProvincePage = lazyImport(
 );
 const FuelPrices = lazyImport(() => import("../pages/FuelPrices.jsx"));
 const CarCompare = lazyImport(() => import("../pages/CarCompare.jsx"));
+const CarInsurance = lazyImport(() => import("../pages/CarInsurance.jsx"));
 
 const CarLoanCalculator = lazyImport(() => import("../pages/CarLoanCalculator.jsx"));
 const OurPrivacyPolicy = lazyImport(() => import("../pages/ourPages/OurPrivacyPolicy.jsx"));
@@ -243,6 +244,7 @@ const AppRouter = () => {
         />
         <Route path="/fuel-prices" element={<FuelPrices />} />
         <Route path="/car-loan-calculator" element={<CarLoanCalculator />} />
+        <Route path="/car-insurance" element={<CarInsurance />} />
         {/* Legacy URL: keep old links and indexed pages working. */}
         <Route
           path="/petrol-prices"

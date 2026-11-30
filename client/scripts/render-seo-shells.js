@@ -227,6 +227,7 @@ const LISTING_HUBS = [
       "Explore car brands available on Sello.pk and jump to make and model listings across Pakistan.",
   },
   { path: "/car-estimator", ...corePageSeo.estimator },
+  { path: "/car-insurance", ...corePageSeo.insurance },
   {
     path: "/car-compare",
     ...corePageSeo.compare,

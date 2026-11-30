@@ -13,6 +13,7 @@ import utilityDomainRoutes from "./utilityDomainRoutes.js";
 import auctionRoutes, { inspectionRouter } from "./auctionRoutes.js";
 import escrowRoutes from "./escrowRoutes.js";
 import paymentRoutes from "./paymentRoutes.js";
+import insuranceRoutes from "./insuranceRoutes.js";
 
 // Mapping
 router.use("/auth", authRoutes); // Auth remains separate as it's the core entry point
@@ -27,5 +28,6 @@ router.use("/auctions", auctionRoutes); // /auctions (live auction system)
 router.use("/escrow", escrowRoutes);   // /escrow/:id, /escrow/pay (winner escrow payment)
 router.use("/inspections", inspectionRouter); // /inspections/book, /inspections/my-bookings
 router.use("/payments", paymentRoutes); // /payments (wallet, deposits, refunds)
+router.use("/insurance", insuranceRoutes);
 
 export default router;

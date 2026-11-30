@@ -526,6 +526,12 @@ export const api = createApi({
     "Comment",
   ],
   endpoints: (builder) => ({
+    getInsuranceCompanies: builder.query({
+      query: () => "/insurance/companies",
+    }),
+    estimateInsurance: builder.mutation({
+      query: (body) => ({ url: "/insurance/estimate", method: "POST", body }),
+    }),
     getComparisonListings: builder.query({
       query: (params) => ({ url: "/cars/compare", params }),
       keepUnusedDataFor: 15,

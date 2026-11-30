@@ -32,6 +32,11 @@ export const corePageSeo = {
       "cars for sale,cars for sale in Pakistan,used cars in Pakistan,new cars for sale in Pakistan,second hand cars for sale in Pakistan,car listings Pakistan,used vehicles for sale in Pakistan,buy used cars online,online car listings Pakistan",
     canonical: "https://sello.pk/listings",
   },
+  insurance: {
+    title: "Car Insurance in Pakistan – Guide & Premium Calculator | Sello.pk",
+    description: "Compare comprehensive and third-party car insurance in Pakistan, learn what policies cover and estimate annual premiums using verified insurer rates.",
+    canonical: "https://sello.pk/car-insurance",
+  },
   compare: {
     title: "Compare Cars in Pakistan | Sello.pk Car Comparison",
     description: "Compare up to three active Sello car listings side by side by price, model year, mileage, fuel type and other listed specifications.",
