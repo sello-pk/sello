@@ -1,4 +1,4 @@
-import { corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
+import { compareGuide, corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
 import { fuelPricesSeo, fuelPricesHeading, fuelPriceGuides, fuelPriceFaqs } from "../src/utils/fuelPricesContent.js";
 /**
  * Build-time SEO shells for money pages that stay SPA at runtime.
@@ -227,6 +227,11 @@ const LISTING_HUBS = [
       "Explore car brands available on Sello.pk and jump to make and model listings across Pakistan.",
   },
   { path: "/car-estimator", ...corePageSeo.estimator },
+  {
+    path: "/car-compare",
+    ...corePageSeo.compare,
+    noscriptExtra: `<h2>${escapeHtml(compareGuide.title)}</h2><p>${escapeHtml(compareGuide.description)}</p>`,
+  },
   {
     path: "/auctions",
     title: "Bid & Win Deals – Live Car Auctions | Sello.pk",

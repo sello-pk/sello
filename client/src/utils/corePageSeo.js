@@ -1,3 +1,8 @@
+export const compareGuide = {
+  title: "What to look for when comparing cars in Pakistan",
+  description: "Check model year, condition, and mileage alongside the asking price. Use fuel type, transmission, and body type to shortlist vehicles for your daily commute or family needs. Open the full listing for more details before arranging an inspection.",
+};
+
 export const corePageSeo = {
   home: {
     title: "Buy and Sell Cars in Pakistan | Used Cars Online – Sello.pk",
@@ -26,6 +31,11 @@ export const corePageSeo = {
     keywords:
       "cars for sale,cars for sale in Pakistan,used cars in Pakistan,new cars for sale in Pakistan,second hand cars for sale in Pakistan,car listings Pakistan,used vehicles for sale in Pakistan,buy used cars online,online car listings Pakistan",
     canonical: "https://sello.pk/listings",
+  },
+  compare: {
+    title: "Compare Cars in Pakistan | Sello.pk Car Comparison",
+    description: "Compare up to three active Sello car listings side by side by price, model year, mileage, fuel type and other listed specifications.",
+    canonical: "https://sello.pk/car-compare",
   },
   estimator: {
     title: "Car Price Estimator in Pakistan | Get Your Car Value Online",

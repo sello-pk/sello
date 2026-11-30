@@ -12,6 +12,7 @@ import { AdSenseSlot } from "../../components/ads";
 import BlogSection from "../../components/sections/home/BlogSection";
 import CustomerReviews from "../../components/sections/carDetails/CustomerReviews";
 import Breadcrumb from "../../components/common/Breadcrumb";
+import ListingCompareControl from "../../components/common/ListingCompareControl";
 import SimilarListings from "../../components/sections/carDetails/SimilarListings";
 import RecentlyViewed from "../../components/sections/carDetails/RecentlyViewed";
 import UserReviewSection from "../../components/reviews/UserReviewSection";
@@ -292,6 +293,9 @@ const CarDetails = () => {
       {car ? <StructuredData.VehicleSchema car={car} /> : null}
       <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8">
         <Breadcrumb items={breadcrumbItems} hideHome />
+        <div className="mt-3">
+          <ListingCompareControl car={car} label={carTitle} />
+        </div>
       </div>
 
       {/* Auction: banner + inline bidding when car is in live/upcoming auction */}

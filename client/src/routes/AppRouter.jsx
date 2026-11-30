@@ -44,6 +44,7 @@ const DrivingLicenceProvincePage = lazyImport(
     ),
 );
 const FuelPrices = lazyImport(() => import("../pages/FuelPrices.jsx"));
+const CarCompare = lazyImport(() => import("../pages/CarCompare.jsx"));
 
 const CarLoanCalculator = lazyImport(() => import("../pages/CarLoanCalculator.jsx"));
 const OurPrivacyPolicy = lazyImport(() => import("../pages/ourPages/OurPrivacyPolicy.jsx"));
@@ -193,7 +194,7 @@ const AppRouter = () => {
   // Force route tree to remount when location changes (fixes production bug: URL updates but view stays, e.g. after leaving /filter)
   return (
     <Suspense fallback={<RouteLoader />}>
-      <Routes key={location.key ?? location.pathname}>
+      <Routes key={location.pathname === "/car-compare" ? location.pathname : (location.key ?? location.pathname)}>
         {/* Public Routes */}
         <Route path="/" element={<Home />} />
         <Route path="/home" element={<Home />} />
@@ -212,6 +213,8 @@ const AppRouter = () => {
           element={<GenericVehicleCategoryPage />}
         />
         <Route path="/cars" element={<Navigate to={`/listings${location.search}${location.hash}`} replace />} />
+        <Route path="/cars/compare" element={<Navigate to={`/car-compare${location.search}${location.hash}`} replace />} />
+        <Route path="/car-compare" element={<CarCompare />} />
         <Route path="/car-details/:id" element={<CarDetails />} />
         <Route path="/cars/:id" element={<CarDetails />} />
         <Route path="/filter" element={<FilterPage />} />

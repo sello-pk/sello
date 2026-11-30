@@ -10,6 +10,7 @@ import { IoFlashOutline as Zap } from "react-icons/io5";import {
   useGetSavedCarsQuery,
 } from "../../redux/services/api";
 import { buildCarUrl } from "../../utils/urlBuilders";
+import ListingCompareControl from "./ListingCompareControl";
 import { images } from "../../assets/assets";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "../../utils/errorHandler";
@@ -207,7 +208,7 @@ const CarCard = ({
         onKeyDown={
           isClickable
             ? (e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
                   handleCardClick();
                 }
@@ -349,6 +350,7 @@ const CarCard = ({
               </div>
             )}
           </div>
+          <ListingCompareControl car={car} label={displayTitle} />
           {actions && (
             <div className="mt-3 pt-3 border-t border-[#e5e7eb]" onClick={(e) => e.stopPropagation()}>
               {actions}
@@ -369,7 +371,7 @@ const CarCard = ({
       onKeyDown={
         isClickable
           ? (e) => {
-              if (e.key === "Enter" || e.key === " ") {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
                 e.preventDefault();
                 handleCardClick();
               }
@@ -555,6 +557,7 @@ const CarCard = ({
             </span>
           )}
         </div>
+        <ListingCompareControl car={car} label={displayTitle} />
         {actions && (
           <div className="mt-3 pt-3 border-t border-[#e5e7eb]" onClick={(e) => e.stopPropagation()}>
             {actions}

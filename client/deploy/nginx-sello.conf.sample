@@ -124,6 +124,16 @@ server {
         try_files $uri =404;
     }
 
+    location = /car-compare {
+        add_header Cache-Control "no-cache";
+        try_files /car-compare/index.html /index.html;
+    }
+    location = /car-compare/ {
+        return 301 /car-compare$is_args$args;
+    }
+    location = /cars/compare { return 301 /car-compare$is_args$args; }
+    location = /cars/compare/ { return 301 /car-compare$is_args$args; }
+
     # Estimator canonical is /car-estimator, without a trailing slash.
     # Serve the prerendered file directly so Nginx's directory redirect cannot
     # send crawlers to /car-estimator/ against the canonical and sitemap.

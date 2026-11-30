@@ -526,6 +526,10 @@ export const api = createApi({
     "Comment",
   ],
   endpoints: (builder) => ({
+    getComparisonListings: builder.query({
+      query: (params) => ({ url: "/cars/compare", params }),
+      keepUnusedDataFor: 15,
+    }),
     registerUser: builder.mutation({
       query: (userData) => ({
         url: "/auth/register",

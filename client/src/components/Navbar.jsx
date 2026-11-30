@@ -12,6 +12,7 @@ import { FaCirclePlus, FaBars, FaXmark, FaChevronDown } from "react-icons/fa6";
 import { FiSearch } from "react-icons/fi";
 import { useGetMeQuery } from "../redux/services/api";
 import NotificationBell from "./common/NotificationBell";
+import { ROUTES } from "../routes";
 
 const Navbar = () => {
   const navigate = useNavigate();
@@ -159,6 +160,7 @@ const Navbar = () => {
     { path: "/help/faqs", name: "FAQs" },
   ];
   const moreLinks = [
+    { path: ROUTES.carCompare, name: "Car Compare" },
     { path: "/vehicle-verification", name: "Vehicle Verification" },
     { path: "/driving-licence", name: "Driving License" },
     { path: "/fuel-prices", name: "Fuel Prices" },

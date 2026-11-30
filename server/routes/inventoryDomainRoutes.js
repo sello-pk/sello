@@ -19,6 +19,7 @@ import { auth, authorize, optionalAuth } from "../middlewares/authMiddleware.js"
 import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
 import { validateObjectId } from "../middlewares/validationMiddleware.js";
 import { cache, cacheKeys, invalidateCache } from "../middlewares/cacheMiddleware.js";
+import { getComparisonListings } from "../controllers/car/compareController.js";
 
 const router = express.Router();
 
@@ -27,6 +28,7 @@ const router = express.Router();
 // Public
 router.get("/cars", cache(300, cacheKeys.carListings), getAllCars);
 router.get("/cars/filter", cache(300, cacheKeys.carListings), getFilteredCars);
+router.get("/cars/compare", getComparisonListings);
 router.get("/cars/stats/counts-by-make", cache(1800, (req) => `cache:cars:stats:counts-by-make:${req.query?.vehicleType || "all"}`), getCarCountsByMake);
 router.get("/cars/:id", validateObjectId('id'), cache(600, cacheKeys.car), getSingleCar);
 

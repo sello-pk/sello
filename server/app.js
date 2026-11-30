@@ -308,6 +308,16 @@ if (servesClient) {
     res.set('Cache-Control', 'no-cache');
     res.sendFile(fs.existsSync(estimatorShell) ? estimatorShell : clientIndex);
   });
+  app.get(['/cars/compare', '/car-compare/'], (req, res, next) => {
+    if (req.path === '/car-compare') return next();
+    const query = req.originalUrl.slice(req.path.length);
+    return res.redirect(301, `/car-compare${query}`);
+  });
+  app.get('/car-compare', (_req, res) => {
+    const shell = path.join(clientDist, 'car-compare', 'index.html');
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(fs.existsSync(shell) ? shell : clientIndex);
+  });
   // Redirect only the duplicate listing root, retaining filters in old links.
   app.get(['/cars', '/cars/'], (req, res) => {
     const queryIndex = req.originalUrl.indexOf('?');

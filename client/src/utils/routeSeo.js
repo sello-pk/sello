@@ -143,6 +143,7 @@ const routeSeoConfigs = [
     },
   },
   { path: "/car-estimator", seo: corePageSeo.estimator },
+  { path: "/car-compare", seo: corePageSeo.compare },
   {
     path: "/vehicle-verification",
     seo: {

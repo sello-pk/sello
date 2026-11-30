@@ -9,6 +9,7 @@ export const ROUTES = {
   cars: "/listings",
   carDetails: (slug) => `/cars/${slug}`,
   carEstimator: "/car-estimator",
+  carCompare: "/car-compare",
   vehicleVerification: "/vehicle-verification",
   vehicleVerificationProvince: (slug) => `/vehicle-verification/${slug}`,
   drivingLicence: "/driving-licence",
