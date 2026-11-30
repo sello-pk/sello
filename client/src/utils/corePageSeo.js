@@ -3,6 +3,8 @@ export const compareGuide = {
   description: "Check model year, condition, and mileage alongside the asking price. Use fuel type, transmission, and body type to shortlist vehicles for your daily commute or family needs. Open the full listing for more details before arranging an inspection.",
 };
 
+const insuranceSearchTerms = "car insurance in Pakistan, car insurance Pakistan, car insurance calculator, car insurance premium, comprehensive car insurance, third party car insurance, car insurance rates in Pakistan, car insurance cost, car insurance estimate, car insurance coverage, car insurance policy";
+
 export const corePageSeo = {
   home: {
     title: "Buy and Sell Cars in Pakistan | Used Cars Online – Sello.pk",
@@ -33,9 +35,11 @@ export const corePageSeo = {
     canonical: "https://sello.pk/listings",
   },
   insurance: {
-    title: "Car Insurance in Pakistan – Guide & Premium Calculator | Sello.pk",
-    description: "Compare comprehensive and third-party car insurance in Pakistan, learn what policies cover and estimate annual premiums using verified insurer rates.",
+    title: "Car Insurance in Pakistan – Premium Calculator | SELLO",
+    description: insuranceSearchTerms,
+    keywords: insuranceSearchTerms,
     canonical: "https://sello.pk/car-insurance",
+    exactTitle: true,
   },
   compare: {
     title: "Compare Cars in Pakistan | Sello.pk Car Comparison",

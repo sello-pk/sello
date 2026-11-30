@@ -1,17 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowRight, Calculator, CarFront, ChevronRight, ClipboardList, ExternalLink, FileCheck2, Info, Shield, ShieldCheck } from "lucide-react";
+import { ArrowDown, ArrowRight, Calculator, ChevronRight, ClipboardList, ExternalLink, FileCheck2, Info, Shield, ShieldCheck } from "lucide-react";
 import insuranceHero from "../assets/images/listingHero.webp";
+import GuideCards from "../components/common/GuideCards";
 import SearchableSelect from "../components/common/SearchableSelect";
 import Faqs from "../components/utils/Faqs";
 import { useCarCategories } from "../hooks/useCarCategories";
 import { api } from "../redux/services/api";
+import { insuranceGuides } from "../utils/carInsuranceGuides";
 
-const reviewed = "30 November 2026";
-const regulator = "https://www.secp.gov.pk/media-center/press-releases/secp-engagement-leads-to-mandatory-motor-third-party-insurance-in-sindh/";
-const study = "https://www.secp.gov.pk/document/diagnostic-study-on-the-status-of-motor-third-party-insurance-in-pakistan/";
 const wording = "https://jubileegeneral.com.pk/coverage/uploads/pdfs/help_center/policy_wording/policy-wording-old-car-comprehensive.pdf";
-const tpl = "https://tplinsurance.com/products/car-insurance";
 const claims = "https://jubileegeneral.com.pk/getinsurance/help-center";
 const types = [
   ["comprehensive", "Comprehensive", "Uses the vehicle value you enter."],
@@ -213,18 +211,17 @@ export default function CarInsurance() {
       <header className="relative isolate overflow-hidden bg-[#050B20] text-white">
         <img src={insuranceHero} alt="" fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-right" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20] via-[#050B20]/85 to-[#050B20]/35 md:to-[#050B20]/15" />
-        <div className="mx-auto max-w-8xl px-4 pb-7 pt-4 sm:px-6 sm:pb-10 sm:pt-5 md:px-8">
+        <div className="mx-auto max-w-7xl px-4 pb-7 pt-4 sm:px-6 sm:pb-10 sm:pt-5 md:px-8">
           <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
             <Link to="/" className="hover:underline">Home</Link>
             <ChevronRight aria-hidden="true" className="h-4 w-4" />
             <span aria-current="page">Car Insurance</span>
           </nav>
-          <div className="mt-5 max-w-2xl sm:mt-7">
-            <h1 className="text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-6xl">Car insurance <span className="text-primary-300">in Pakistan</span></h1>
-            <p className="mt-4 max-w-lg text-pretty leading-relaxed text-slate-200 sm:text-lg">Understand comprehensive and third-party cover, check estimated annual premiums, and know what to ask before choosing a policy.</p>
+          <div className="mt-5 sm:mt-7">
+            <h1 className="text-balance text-[1.75rem] font-bold leading-tight tracking-tight sm:text-3xl lg:whitespace-nowrap lg:text-[clamp(1.875rem,3vw,2.75rem)]">Car Insurance in Pakistan – Coverage, Premiums &amp; Estimates</h1>
+            <p className="mt-4 max-w-2xl text-pretty leading-relaxed text-slate-200 sm:text-lg">Explore car insurance in Pakistan with SELLO. Learn about comprehensive and third-party car insurance, understand different coverage options, and discover the factors that affect insurance premiums. Use our car insurance calculator to get an estimated premium based on your vehicle details and make more informed decisions when exploring car insurance options in Pakistan.</p>
             <div className="mt-4 flex flex-wrap items-center gap-4">
               <a href="#premium-calculator" className="inline-flex items-center gap-2 rounded-xl bg-primary-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-primary-400">Open premium calculator <ArrowDown size={16} aria-hidden="true" /></a>
-              <a href="#coverage" className="text-sm font-semibold text-white underline underline-offset-4">Compare cover</a>
             </div>
           </div>
         </div>
@@ -232,29 +229,6 @@ export default function CarInsurance() {
 
       <div className="mx-auto max-w-8xl space-y-6 px-3 py-8 sm:space-y-8 sm:px-6 sm:py-12 md:px-8">
         <PremiumCalculator />
-
-        <section id="coverage" className={`${panel} scroll-mt-28`}>
-          <h2 className="text-2xl font-bold">Comprehensive vs third-party insurance</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            <article className="rounded-2xl border border-primary-200 bg-primary-50/60 p-4 sm:p-5">
-              <CarFront className="mb-3 text-slate-800" size={22} aria-hidden="true" />
-              <h3 className="font-bold">What comprehensive insurance covers</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">Comprehensive cover is generally optional under motor insurance law. Depending on the policy, it can cover damage to your car from accidents, fire or theft, as well as third-party liability. Check whether flood, accessories and tracker costs are covered.</p>
-              <p className="mt-2 text-sm"><Source href={tpl}>Insurer coverage example</Source></p>
-            </article>
-            <article className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
-              <Shield className="mb-3 text-slate-700" size={22} aria-hidden="true" />
-              <h3 className="font-bold">What third-party insurance covers</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">Third-party cover addresses liability for harm to other people or their property, subject to applicable law and policy limits. Damage to your own car falls outside third-party cover.</p>
-              <p className="mt-2 text-sm"><Source href={study}>SECP motor insurance study</Source></p>
-            </article>
-          </div>
-          <div className="mt-4 rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm leading-relaxed">
-            <h3 className="font-bold">Legal requirements vary by province</h3>
-            <p className="mt-1">SECP reports that Sindh’s 2026 amendments require third-party cover for vehicles registered in Sindh and tie policy verification to registration, transfers and annual token tax. For other provinces, confirm current requirements and enforcement with the relevant provincial authority.</p>
-            <p className="mt-2">Last reviewed {reviewed} · <Source href={regulator}>SECP notice on Sindh’s rules</Source></p>
-          </div>
-        </section>
 
         <InsuranceCompanies />
 
@@ -272,6 +246,11 @@ export default function CarInsurance() {
             <article className="rounded-xl border border-slate-200 p-4"><ClipboardList size={19} className="mb-3 text-slate-700" aria-hidden="true" /><h3 className="font-bold">Documents to prepare</h3><p className="mt-1 text-sm leading-relaxed text-slate-600">Ask for the insurer’s checklist. It may include identity and vehicle registration, and for claims, a claim form, driving licence, policy details and any applicable police report.</p></article>
           </div>
           <p className="mt-3 text-sm"><Source href={claims}>Insurer motor claims and policy guidance</Source></p>
+        </section>
+
+        <section aria-labelledby="insurance-guides">
+          <h2 id="insurance-guides" className="mb-5 text-2xl font-bold">Car insurance guides</h2>
+          <GuideCards posts={insuranceGuides} checklistTitle="Key points" checklistFirst />
         </section>
 
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
