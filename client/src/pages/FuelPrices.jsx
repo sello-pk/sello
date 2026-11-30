@@ -103,7 +103,7 @@ export default function FuelPrices() {
           className="absolute inset-0 -z-20 h-full w-full object-cover"
         />
         <div className="absolute inset-0 -z-10 bg-[#050B20]/75" />
-        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-14 lg:px-8">
+        <div className="mx-auto max-w-8xl px-3 py-8 sm:px-4 sm:py-14 md:px-6 xl:px-8">
           <nav
             aria-label="Breadcrumb"
             className="flex items-center gap-2 text-sm"
@@ -126,7 +126,7 @@ export default function FuelPrices() {
       </header>
 
       <section
-        className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8"
+        className="mx-auto max-w-8xl px-3 py-8 sm:px-4 sm:py-12 md:px-6 xl:px-8"
         aria-labelledby="current-fuel-prices"
       >
         <h2
@@ -195,7 +195,7 @@ export default function FuelPrices() {
         </p>
       </section>
       <section
-        className="mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pb-12 lg:px-8"
+        className="mx-auto max-w-8xl px-3 pb-8 sm:px-4 sm:pb-12 md:px-6 xl:px-8"
         aria-labelledby="fuel-verification-guides"
       >
         <h2
@@ -213,10 +213,11 @@ export default function FuelPrices() {
         <GuideCards
           posts={fuelVerificationPosts}
           checklistTitle="Fuel price highlights"
+          checklistFirst
         />
       </section>
       <section
-        className="mx-auto max-w-6xl px-4 pb-10 sm:px-6 sm:pb-14 lg:px-8"
+        className="mx-auto max-w-8xl px-3 pb-10 sm:px-4 sm:pb-14 md:px-6 xl:px-8"
         aria-labelledby="fuel-price-faqs"
       >
         <h2 id="fuel-price-faqs" className="mb-6 text-2xl font-semibold">

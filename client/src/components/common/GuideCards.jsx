@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { motion as Motion, useReducedMotion } from "framer-motion";
 import { ChevronDown, ChevronUp, Clock, ShieldCheck, User } from "lucide-react";
+import { FaCheck } from "react-icons/fa6";
 
 /** Format markdown-like blog content to safe HTML */
 function formatBlogContent(text) {
@@ -101,6 +102,7 @@ function formatBlogContent(text) {
 export default function GuideCards({
   posts,
   checklistTitle = "Key points",
+  checklistFirst = false,
   initialPostId = null,
   formatContent = formatBlogContent,
 }) {
@@ -163,9 +165,29 @@ export default function GuideCards({
                     {post.title}
                   </h3>
 
-                  <p className="text-base lg:text-lg leading-relaxed mb-6 text-gray-600">
-                    {post.excerpt}
-                  </p>
+                  {checklistFirst && post.items?.length ? (
+                    <div className="mb-6">
+                      <h4 className="mb-3 flex items-center gap-2 text-base font-bold text-gray-900 sm:text-lg">
+                        <ShieldCheck className="h-5 w-5 text-primary-500" />
+                        <span>{checklistTitle}</span>
+                      </h4>
+                      <ul>
+                        {post.items.map((item) => (
+                          <li
+                            key={item}
+                            className="my-2 flex items-center gap-2 text-gray-800"
+                          >
+                            <FaCheck className="h-5 w-5 shrink-0 rounded-full bg-white p-1 text-green-400 shadow-md md:h-7 md:w-7" />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <p className="mb-6 text-base leading-relaxed text-gray-600 lg:text-lg">
+                      {post.excerpt}
+                    </p>
+                  )}
 
                   <button
                     type="button"
@@ -227,14 +249,22 @@ export default function GuideCards({
                   className="overflow-hidden"
                 >
                   <div className="border-t border-stone-200/80 p-6 sm:p-8 lg:p-10">
+                    {checklistFirst && post.excerpt ? (
+                      <p className="mb-5 text-base leading-relaxed text-gray-700 lg:text-lg">
+                        {post.excerpt}
+                      </p>
+                    ) : null}
+
                     {/* Formatted markdown content */}
                     {post.h1 && <h4 className="mb-5 text-xl font-bold text-gray-900 sm:text-2xl">{post.h1}</h4>}
-                    <div
-                      className="prose prose-lg max-w-none break-words font-normal leading-relaxed text-gray-700"
-                      dangerouslySetInnerHTML={{
-                        __html: formatContent(post.fullContent),
-                      }}
-                    />
+                    {post.fullContent ? (
+                      <div
+                        className="prose prose-lg max-w-none break-words font-normal leading-relaxed text-gray-700"
+                        dangerouslySetInnerHTML={{
+                          __html: formatContent(post.fullContent),
+                        }}
+                      />
+                    ) : null}
 
                     {post.ctaUrl && post.ctaLabel && (
                       <a href={post.ctaUrl} target="_blank" rel="noopener noreferrer" className="my-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary-500 px-5 py-3 font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-500">
@@ -243,7 +273,7 @@ export default function GuideCards({
                     )}
 
                     {/* Key Checklist & Verification Points */}
-                    {post.items && post.items.length > 0 && (
+                    {!checklistFirst && post.items && post.items.length > 0 && (
                       <div
                         className={
                           post.fullContent
@@ -255,16 +285,14 @@ export default function GuideCards({
                           <ShieldCheck className="w-5 h-5 text-primary-500" />
                           <span>{checklistTitle}</span>
                         </h4>
-                        <ul className="grid gap-3 sm:grid-cols-2">
+                        <ul>
                           {post.items.map((item) => (
                             <li
                               key={item}
-                              className="flex items-start gap-3 bg-white p-3.5 rounded-xl border border-gray-200 shadow-sm"
+                              className="flex items-center gap-2 my-2 text-gray-800"
                             >
-                              <span className="w-2 h-2 rounded-full bg-primary-500 shrink-0 mt-2" />
-                              <span className="text-sm font-medium text-gray-800">
-                                {item}
-                              </span>
+                              <FaCheck className="md:w-7 w-5 md:h-7 h-5 shrink-0 rounded-full bg-white text-green-400 p-1 shadow-md" />
+                              <span>{item}</span>
                             </li>
                           ))}
                         </ul>
