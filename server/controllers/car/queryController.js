@@ -195,11 +195,15 @@ export const getCarCountsByMake = async (req, res) => {
     if (req.query.vehicleType && validVehicleTypes.includes(req.query.vehicleType)) {
       match.vehicleType = req.query.vehicleType;
     }
+    const make = { $toLower: { $trim: { input: "$make" } } };
+    const groupId = req.query.groupBy === "vehicleType"
+      ? { make, vehicleType: "$vehicleType" }
+      : make;
     const counts = await Car.aggregate([
       { $match: match },
       {
         $group: {
-          _id: { $toLower: { $trim: { input: "$make" } } },
+          _id: groupId,
           count: { $sum: 1 }
         }
       },

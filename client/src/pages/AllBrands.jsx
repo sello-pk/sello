@@ -1,7 +1,9 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import brandsHeroImage from "../assets/images/listingHero.webp";
 import { useGetAllCategoriesQuery } from "../redux/services/adminApi";
 import { useGetCarCountsByMakeQuery } from "../redux/services/api";
+import BrandTile from "../components/common/BrandTile";
 import { Spinner } from "../components/ui/Loading";
 
 const VEHICLE_TYPE_TABS = [
@@ -32,23 +34,18 @@ const AllBrands = () => {
     [allMakesRaw],
   );
 
-  // Fetch counts by make; when a vehicle type tab is selected, scope counts to that type only
-  const { data: carCountsByMake = {}, isLoading: countsLoading } =
-    useGetCarCountsByMakeQuery(
-      selectedVehicleType ? { vehicleType: selectedVehicleType } : {},
-      { refetchOnMountOrArgChange: true },
-    );
+  const { data: countsByMake = [], isLoading: countsLoading, isSuccess: countsReady } =
+    useGetCarCountsByMakeQuery({ groupBy: "vehicleType" }, { refetchOnMountOrArgChange: true });
 
   // Filter active brands with images and sort by order; when a vehicle type tab is selected, show only that type
   const activeBrands = React.useMemo(() => {
     if (!makes || makes.length === 0) return [];
 
-    const countsMapNormalized = {};
-    Object.keys(carCountsByMake || {}).forEach((key) => {
-      const normalizedKey = key.trim().toLowerCase();
-      countsMapNormalized[normalizedKey] =
-        (countsMapNormalized[normalizedKey] || 0) + carCountsByMake[key];
-    });
+    const countsByTypeAndMake = new Map();
+    for (const { _id, count } of countsByMake) {
+      if (!_id?.make || !_id.vehicleType) continue;
+      countsByTypeAndMake.set(`${_id.vehicleType}:${_id.make}`, count);
+    }
 
     const filtered = makes.filter(
       (brand) =>
@@ -62,12 +59,10 @@ const AllBrands = () => {
     return filtered
       .map((brand) => {
         const brandNameNormalized = (brand?.name || "").trim().toLowerCase();
-        // In "All Brands", make names can repeat across vehicle types.
-        // Avoid ambiguous count badges unless a specific type tab is selected.
-        const postCount =
-          selectedVehicleType == null
-            ? 0
-            : countsMapNormalized[brandNameNormalized] || 0;
+        const vehicleType = selectedVehicleType || brand.vehicleType;
+        const postCount = countsReady && vehicleType
+          ? countsByTypeAndMake.get(`${vehicleType}:${brandNameNormalized}`) ?? 0
+          : undefined;
         return { ...brand, postCount };
       })
       .sort((a, b) => {
@@ -76,7 +71,7 @@ const AllBrands = () => {
         if (orderA !== orderB) return orderA - orderB;
         return (a.name || "").localeCompare(b.name || "");
       });
-  }, [makes, carCountsByMake, selectedVehicleType]);
+  }, [makes, countsByMake, countsReady, selectedVehicleType]);
 
   const isLoading = categoriesLoading || countsLoading;
 
@@ -98,26 +93,40 @@ const AllBrands = () => {
       : `Explore our wide selection of ${selectedVehicleType.toLowerCase()} brands.`;
 
   return (
-    <div className="min-h-screen bg-white pt-24 md:pt-28 pb-12">
-      <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h1 className="text-3xl md:text-4xl lg:text-5xl font-bold text-center mb-4 text-gray-900">
-          {heading}
-        </h1>
-        <p className="text-center text-gray-600 mb-8 text-sm md:text-base">
-          {subtitle}
-        </p>
+    <div className="min-h-screen bg-slate-50">
+      <section className="relative isolate overflow-hidden bg-[#050B20] text-white">
+        <img
+          src={brandsHeroImage}
+          alt=""
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+          decoding="async"
+          fetchpriority="high"
+        />
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/80 via-[#050B20]/60 to-[#050B20]/30" />
+        <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+          <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+            <Link to="/" className="hover:text-white hover:underline">Home</Link>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" className="text-white">Vehicle Brands</span>
+          </nav>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{heading}</h1>
+          <p className="mt-2 max-w-2xl text-slate-200">{subtitle}</p>
+        </div>
+      </section>
 
+      <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {/* Vehicle type tabs */}
-        <div className="flex flex-wrap justify-center gap-2 mb-10">
+        <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Filter brands by vehicle type">
           {VEHICLE_TYPE_TABS.map((tab) => (
             <button
               key={tab.label}
               type="button"
+              aria-pressed={selectedVehicleType === tab.value}
               onClick={() => setSelectedVehicleType(tab.value)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 ${
                 selectedVehicleType === tab.value
-                  ? "bg-primary-500 text-black shadow-md ring-2 ring-primary-500 ring-offset-2"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-200"
+                  ? "border-primary-500 bg-primary-500 text-slate-950"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-primary-500"
               }`}
             >
               {tab.label}
@@ -139,55 +148,17 @@ const AllBrands = () => {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-6 place-items-center">
-            {activeBrands.map((brand) => {
-              const brandName = brand.name || "Unknown Brand";
-              const brandImage = brand.image;
-
-              return (
-                <button
-                  key={brand._id || brand.slug}
-                  onClick={() => handleBrandClick(brand)}
-                  className="flex flex-col items-center justify-center cursor-pointer group transition-all hover:scale-105 bg-transparent border-0 p-0 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 rounded-lg"
-                  aria-label={`View ${brandName} cars`}
-                >
-                  <div className="relative bg-white rounded-lg p-4 shadow-sm hover:shadow-md transition-shadow w-full h-24 md:h-28 flex items-center justify-center mb-2">
-                    {brandImage ? (
-                      <img
-                        src={brandImage}
-                        alt={brandName}
-                        className="h-12 md:h-16 w-auto object-contain grayscale group-hover:grayscale-0 transition-all"
-                        loading="lazy"
-                        onError={(e) => {
-                          e.target.style.display = "none";
-                          e.target.parentElement.innerHTML =
-                            '<div class="text-gray-400 text-xs text-center">No Image</div>';
-                        }}
-                      />
-                    ) : (
-                      <div className="text-gray-400 text-xs text-center">
-                        No Image
-                      </div>
-                    )}
-                    {brand.postCount > 0 ? (
-                      <div className="absolute -top-2 -right-2 bg-primary-500 text-white rounded-full min-w-[20px] h-5 md:h-6 px-1.5 md:px-2 flex items-center justify-center text-xs font-bold shadow-lg border-2 border-white z-10">
-                        {brand.postCount > 99 ? "99+" : brand.postCount}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="text-center">
-                    <p className="text-xs md:text-sm font-medium text-gray-700 group-hover:text-primary-500 transition-colors line-clamp-2 max-w-[100px]">
-                      {brandName}
-                    </p>
-                    {selectedVehicleType == null && brand?.vehicleType ? (
-                      <p className="text-[10px] md:text-xs text-gray-500 mt-0.5">
-                        {brand.vehicleType}
-                      </p>
-                    ) : null}
-                  </div>
-                </button>
-              );
-            })}
+          <div className="grid grid-cols-2 gap-3 min-[400px]:grid-cols-3 sm:grid-cols-4 sm:gap-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8">
+            {activeBrands.map((brand) => (
+              <BrandTile
+                key={brand._id || brand.slug}
+                brand={brand}
+                className="w-full min-w-0"
+                count={brand.postCount}
+                vehicleType={selectedVehicleType == null ? brand.vehicleType : undefined}
+                onSelect={() => handleBrandClick(brand)}
+              />
+            ))}
           </div>
         )}
       </div>

@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { useCarCategories } from "../hooks/useCarCategories";
-import { fixImageUrl, optimizeCloudinaryUrl } from "../utils/imageUtils";
+import BrandTile from "./common/BrandTile";
 import {
   MdOutlineKeyboardArrowLeft,
   MdOutlineKeyboardArrowRight,
@@ -39,56 +39,6 @@ function injectMarqueeKeyframes() {
   document.head.appendChild(s);
 }
 
-function BrandTile({ brand, onSelect }) {
-  const brandName = brand.name || brand.brandName || "Brand";
-  const [imgFailed, setImgFailed] = useState(false);
-  
-  const optimizedImage = useMemo(() => {
-    const originalImage = fixImageUrl(brand.image || brand.img);
-    return optimizeCloudinaryUrl(originalImage, {
-      width: 64,
-      height: 64,
-      crop: 'fill',
-      quality: 'auto',
-      format: 'auto'
-    });
-  }, [brand.image, brand.img]);
-
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(brandName)}
-      className="bg-white rounded-2xl p-2.5 sm:p-3 flex flex-col items-center justify-center w-[5.25rem] h-28 sm:w-24 sm:h-28 md:w-28 md:h-32 shadow-sm shrink-0 cursor-pointer border border-gray-100 hover:border-primary-300 hover:shadow-md transition-shadow text-left focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
-      aria-label={`View ${brandName} cars`}
-    >
-      <div className="flex-1 w-full min-h-0 rounded-xl bg-gray-50 flex items-center justify-center mb-1 p-1.5 sm:p-2 overflow-hidden">
-        {!imgFailed && optimizedImage ? (
-          <img
-            src={optimizedImage}
-            alt={`${brandName} logo`}
-            width={64}
-            height={64}
-            decoding="async"
-            loading="lazy"
-            draggable={false}
-            className="object-contain max-w-full max-h-12 sm:max-h-14 md:max-h-16 w-auto h-auto pointer-events-none"
-            onError={() => setImgFailed(true)}
-          />
-        ) : (
-          <span
-            className="text-xl font-semibold text-gray-400 select-none"
-            aria-label={`${brandName} - no logo available`}
-          >
-            {brandName.charAt(0).toUpperCase()}
-          </span>
-        )}
-      </div>
-      <p className="text-[11px] sm:text-xs md:text-sm font-semibold text-gray-700 text-center w-full truncate mt-0.5" aria-hidden="true">
-        {brandName}
-      </p>
-    </button>
-  );
-}
 
 const BrandMarquee = ({ brands: propBrands = [] }) => {
   const trackRef = useRef(null);

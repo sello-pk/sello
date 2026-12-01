@@ -876,14 +876,19 @@ export const api = createApi({
         const searchParams = new URLSearchParams();
         if (params?.vehicleType)
           searchParams.set("vehicleType", params.vehicleType);
+        if (params?.groupBy === "vehicleType")
+          searchParams.set("groupBy", params.groupBy);
         const qs = searchParams.toString();
         return {
           url: `/cars/stats/counts-by-make${qs ? `?${qs}` : ""}`,
           method: "GET",
         };
       },
-      transformResponse: (response) => {
+      transformResponse: (response, _meta, params) => {
         const data = response?.data || response;
+        if (params?.groupBy === "vehicleType") {
+          return Array.isArray(data) ? data : [];
+        }
         // The backend returns an array: [{_id: "Brand", count: 10}]
         // We need to transform it into an object: {"Brand": 10} for AllBrands.jsx
         if (Array.isArray(data)) {
