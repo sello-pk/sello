@@ -281,98 +281,114 @@ export const VEHICLE_VERIFICATION_GUIDES = [
   buildGuide({
     slug: "islamabad",
     name: "Islamabad",
-    heroTitle: "Access Islamabad's Official Vehicle Verification Portal",
-    heroDescription:
-      "Check Islamabad vehicle registration details with SELLO. Learn how to verify vehicle records online through the official government portal. SELLO provides guidance only and does not collect personal details.",
+    heroTitle: "Islamabad Vehicle Verification Online – Check Vehicle Registration Through the Official Excise Portal",
+    heroDescription: "Looking for online Islamabad vehicle verification? At SELLO we have put together a guide for you to see how to check vehicle registration on the official Islamabad Excise  Taxation Department website. We cover the check for cars, motorbikes and any other registered vehicle. When you are looking for that service which is relevant to your vehicle go to the government service we have listed and look at the info which is made available.\n\nUse the official government site for your vehicle verification Islamabad online. SELLO provides guidance only and does not access, collect or store your CNIC or vehicle registration number through this page.",
     heroImage: islamabadHeroImg,
-    overviewTitle:
-      "How to Check Vehicle Ownership Before Buying a Used Car in Islamabad",
-    overviewContent:
-      "Before buying a used car or motorcycle in Islamabad, it is important to review its available registration and ownership records. Visit the official Islamabad vehicle verification portal and follow the instructions to access the vehicle information. Compare the available details with the vehicle and its original registration documents. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    overviewTitle: "How to Check Vehicle Ownership Before Buying a Used Car in Islamabad",
+    overviewContent: "Before you buy a used car or motorcycle check the available registration info through the Islamabad Excise department. Also an online car verification is a great tool to use in which you can compare the vehicle’s recorded info with what the seller is providing.\n\nIf you are looking for a car owner check Islamabad service, use the official vehicle info service and go over the ownership info which is put out by the government. Also do not think that an online report is a substitute for identity checks, original documents or a proper inspection.\n\nCompare the issue number, make, model, engine number and chassis number where this info is available. Request that the seller produce the original registration book or smart card and that the info which is provided matches the car.\n\nOnline records are a good start but due to that a car may not be verified free of theft reports, outstanding claims, financing issues or any other legal problems. Get the right checks in place before you pay.",
     overviewImage: howToCheckIslamabadImg,
     shortDescription: "Verify Islamabad vehicle ownership records",
     authorityName: "Islamabad Excise & Taxation",
-    officialPortalUrl: "https://islamabadexcise.gov.pk/",
-    portalHomeUrl: "https://islamabadexcise.gov.pk/",
+    officialPortalUrl: "https://www.islamabadexcise.gov.pk/",
     actionNotes: {
-      verify:
-        "Official Islamabad Excise site — use Check Vehicle Detail / Vehicle Services",
-      portal: "Islamabad Excise & Taxation department site",
+      verify: "Visit the official Excise site and go to the Online Services section. Look for the Vehicle Services Portal and the available vehicle detail service.",
+      portal: "Access to official vehicle registration services, tax info, smart card guidance and other Excise related services.",
     },
-    introduction:
-      "Before buying a used car or motorcycle in Islamabad, it is important to review its available registration and ownership records. Visit the official Islamabad vehicle verification portal and follow the instructions to access the vehicle information. Compare the available details with the vehicle and its original registration documents. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    introduction: "The Excise and Taxation Department in Islamabad is the body which handles vehicle registration and related services in the Islamabad Capital Territory (ICT). Also via its website which goes online you may access vehicle details and other registration related services.",
     howToVerify: [
-      "Open the official Islamabad Excise website from the button on this page.",
-      "Use Online Services / Check Vehicle Detail (Vehicle Services Portal may ask you to sign in with Gmail).",
-      "Enter the registration details requested on the government form.",
-      "Match results with the registration book / smart card and the vehicle before finalizing a deal.",
+      "Visit out official link which takes you to the Islamabad Excise  Taxation Department website.",
+      "In the Online Services section choose the Vehicle Services Portal or the appropriate vehicle detail option.",
+      "If the portal requires a Google account sign in, follow the instructions. Go to the vehicle detail service and enter the registration information as requested by the government form.",
+      "Check out the details as they appear in the official system. Go over the info which is present in the vehicle’s original registration documents and physical identification numbers.",
+      "If the info is incorrect do not go ahead with the payment until the issue is clarified with the seller and the relevant Excise department.",
     ],
-    faqTitle:
-      "Frequently Asked Questions About Islamabad Vehicle Verification",
+    whatYouCanCheck: [
+      "Vehicle registration number and registration details",
+      "Vehicle make, model and type",
+      "Engine and chassis information, where available",
+      "Registration date and other vehicle details.",
+      "Registered ownership information, where displayed",
+      "Token and payment info where available.",
+      "Smart card information from the proper service.",
+    ],
+    tips: [
+      "For Islamabad car number verification go to the official Excise website instead of using random third party forms or unverified apps.",
+      "Compare the information of the engine and chassis numbers in the records to that which is physically on the car.",
+      "Request the original registration book or smart card from the seller. Also check the seller’s identity documents against the ownership information.",
+      "If at the time of registration the details do not match, that is to pause the transaction and get in touch with the proper Excise office for clarification.",
+    ],
+    faqTitle: "Frequently Asked Questions About Islamabad Vehicle Verification",
     faqs: [
       {
-        question:
-          "How can I check vehicle registration online in Islamabad?",
-        answer:
-          "You can check vehicle registration details through the official Islamabad Excise Department website or its designated online vehicle verification service. Follow the portal instructions to access available vehicle records.",
+        question: "How can I check Islamabad vehicle registration online?",
+        answer: "Visit the official Islamabad Excise site, go to Online Services and access the Vehicle Services Portal. Choose the vehicle information service you need and follow the instructions. The portal may ask for your Google account info.",
       },
       {
-        question: "What is Islamabad Vehicle Verification?",
-        answer:
-          "Islamabad Vehicle Verification is an online service that allows users to check available registration and ownership information for vehicles registered in Islamabad.",
+        question: "Can I check car and motorcycle registration online in Islamabad?",
+        answer: "You can use Islamabad Excise Department services to check out info on registered vehicles which are in ICT. Go to the relevant vehicle service and follow the which are put forth on the government portal.",
       },
       {
-        question:
-          "Can I check car and motorcycle registration online in Islamabad?",
-        answer:
-          "Yes. You can use the official Islamabad vehicle verification service to check available registration information for cars and motorcycles registered in Islamabad.",
+        question: "Is Islamabad vehicle verification the same as MTMIS?",
+        answer: "No. MTMIS is a feature of Punjab’s vehicle verification system. In Islamabad we have our own Excise  Taxation Department site and official vehicle services. Should you go to search for MTMIS related to Islamabad vehicle verification use the government ICT service instead of a Punjab based portal.",
       },
       {
-        question: "Is Islamabad vehicle verification free?",
-        answer:
-          "Check the official Islamabad Excise portal for the latest service details and any applicable fees. Charges may vary depending on the service you use.",
+        question: "Can I check a vehicle owner's name online in Islamabad?",
+        answer: "The official system reports ownership info as part of the vehicle record. But it is not a full CNIC based people search. Use what is put out by the official government portal and verify ownership documents before purchase.",
       },
       {
-        question:
-          "What information can I find through Islamabad vehicle verification?",
-        answer:
-          "Depending on the available government records, information may include vehicle registration number, make, model, colour, engine number, chassis number, registration date and ownership details.",
-      },
-      {
-        question:
-          "Can I check vehicle ownership before buying a used car in Islamabad?",
-        answer:
-          "Yes. You can review available ownership and registration details through the official government portal. Always compare the information with the original vehicle documents before purchasing.",
-      },
-      {
-        question:
-          "Can I verify an Islamabad vehicle using its registration number?",
-        answer:
-          "The official verification service allows users to search vehicle records according to its current portal requirements. You may need to provide the registration number or other requested information.",
-      },
-      {
-        question:
-          "Does Islamabad vehicle verification confirm whether a vehicle is stolen?",
-        answer:
-          "Registration verification alone does not necessarily confirm that a vehicle has no theft or criminal record. For additional checks, contact the relevant Islamabad Police or government authority.",
-      },
-      {
-        question:
-          "What should I do if vehicle details do not match the official records?",
-        answer:
-          "Avoid proceeding with the purchase until the discrepancy is clarified. Compare the vehicle's engine and chassis numbers with its original documents and available government records. Contact Islamabad Excise for assistance.",
-      },
-      {
-        question:
-          "Can I verify vehicles registered in other provinces through Islamabad's vehicle verification portal?",
-        answer:
-          "Islamabad's vehicle verification service is intended for vehicles registered in Islamabad. For vehicles registered in Punjab, Sindh, KPK or Balochistan, use the relevant provincial government's official verification service.",
+        question: "Does Islamabad vehicle verification confirm whether a car is stolen?",
+        answer: "An everyday registration check is not the same as proof that a car is not stolen or free from legal issues. If in doubt contact the appropriate law enforcement body and check the car’s papers and identification before you buy.",
       },
     ],
-    seoTitle:
-      "Islamabad Vehicle Verification Online | Excise Check – Sello.pk",
-    seoDescription:
-      "Check Islamabad (ICT) vehicle ownership and registration through official Excise services. Guide on Sello, verification on the government portal.",
+    seoTitle: "Islamabad Vehicle Verification Online – Check Car & Bike Registration",
+    seoDescription: "Check out Islamabad’s vehicle records online at the official Excise portal. Also see how to research car and motorcycle registration info before you buy.",
+    lastVerifiedAt: "2026-11-22",
+    pageCopy: {
+      expandOverview: true,
+      portalOverview: {
+        title: "Islamabad Excise & Taxation – Official Vehicle Verification",
+        content: "The Excise and Taxation Department in Islamabad is the body which handles vehicle registration and related services in the Islamabad Capital Territory (ICT). Also via its website which goes online you may access vehicle details and other registration related services.\n\nfor online vehicle verification Islamabad go to the department’s website and to the Online Services. At times you may have to sign in with a Google account to access the services on Vehicle Services Portal. Follow the instructions which are put forth live on the government portal.\n\nThe department reports that PAK APP is an official channel for services which include viewing vehicle registration info and checking smart card status. We ask that you access the application via the official department website to stay away from the unofficial apps and misleading services.",
+        image: islamabadHeroImg,
+      },
+      heroPortalLabel: "Verify on Official Portal",
+      heroActionsLabel: "Official Actions",
+      trustLabels: ["Secure Guidance", "Official Government Sources", "No CNIC Collected by SELLO"],
+      regionTitle: "Vehicle Verification Guides",
+      actionsTitle: "Official Actions",
+      actionsDescription: "These links will take you away from SELLO out to Islamabad government services. For vehicle check you must go to the official government website or its recognized app.",
+      actionLabels: { verify: "Verify Vehicle Online", portal: "Visit Islamabad Excise" },
+      actionSubtitles: { verify: "Islamabad Excise – Online Vehicle Services", portal: "Excise & Taxation Department, Islamabad" },
+      processLinkLabel: "View Step-by-Step Process",
+      stepsTitle: "How Islamabad Vehicle Verification Works",
+      stepsDescription: "Follow these steps to check out the registration info through the official Islamabad Excise services.",
+      stepTitles: [
+        "Visit the Official Islamabad Excise Website.",
+        "Online Open Services.",
+        "Sign in and choose your vehicle detail check.",
+        "Check out the Vehicle Report.",
+        "Verify the Details Before Buying.",
+      ],
+      recordsTitle: "Information You May Be Able to Verify",
+      recordsIntro: "The information available varies by government service, the vehicle record and what the department puts out at present. As to which portal or application you use, you may see:",
+      officialOnly: "Official Sources Only",
+      officialOnlyNote: "Enter your vehicle info only on the official Islamabad Excise website or through the department’s application. SELLO does not have a separate government vehicle database nor do we collect your registration details.",
+      tipsTitle: "Before You Buy or Sell a Vehicle in Islamabad",
+      tipTitles: ["Use the Official Government Service", "Identify the VINs.", "Review Original Registration Papers.", "Check for any discrepancies first."],
+      relatedTitle: "Other Regions",
+      relatedDescription: "Need to check a vehicle registered out of Islamabad? Go to the related SELLO guide which has information on that region's formal vehicle check system.",
+      related: {
+        "punjab": { description: "Learn how to access Punjab vehicle registration records in the MTMIS system." },
+        "sindh": { description: "Find out how to check Sindh vehicle registration online." },
+        "kpk": { description: "Check out the official verification process for KPK registered vehicles." },
+        "balochistan": { description: "Find out the locations of Balochistan vehicle registration and Excise services." },
+        "gilgit-baltistan": { description: "Look into the vehicle registration in Gilgit-Baltistan." },
+        "azad-kashmir": { description: "In Azad Kashmir find out how to access vehicle verification services." },
+      },
+      disclaimer: "SELLO. PK provides information only and is not associated with the Islamabad Excise  Taxation Department. Vehicle verification, registration records and government services are handled by separate authorities. For all transactions use the official government website or its recognized application and verify the info against original documents and the physical vehicle before you buy or sell.",
+      sourceLabel: "Official Source",
+      moreTitle: "Explore More on SELLO",
+      allGuidesLabel: "All Vehicle Verification Guides",
+    },
   }),
   buildGuide({
     slug: "sindh",

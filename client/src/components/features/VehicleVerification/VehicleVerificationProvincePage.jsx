@@ -84,7 +84,10 @@ const VehicleVerificationProvincePage = () => {
   const otherGuides = VEHICLE_VERIFICATION_GUIDES.filter((g) => g.slug !== slug);
   const checkHalf = Math.ceil((guide.whatYouCanCheck?.length || 0) / 2);
   const copy = guide.pageCopy || {};
-  const [overviewPreview, ...overviewDetails] = (guide.overviewContent || "").split("\n\n");
+  const overviewCards = [
+    copy.portalOverview,
+    { title: guide.overviewTitle, content: guide.overviewContent, image: guide.overviewImage },
+  ].filter((section) => section?.image && section.content);
 
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-white pb-24 lg:pb-0">
@@ -142,29 +145,29 @@ const VehicleVerificationProvincePage = () => {
                 className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-2 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
               >
                 <Search className="w-4 h-4 shrink-0" />
-                {copy.regionTitle ? "Official portal" : "Visit official portal"}
+                {copy.heroPortalLabel || (copy.regionTitle ? "Official portal" : "Visit official portal")}
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
               <a
                 href="#official-actions"
                 className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-2 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
               >
-                View actions
+                {copy.heroActionsLabel || "View actions"}
               </a>
             </div>
 
             <ul className="flex flex-wrap justify-start gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100 max-w-xl lg:max-w-2xl">
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
-                Secure
+                {copy.trustLabels?.[0] || "Secure"}
               </li>
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
-                Official Government Portals
+                {copy.trustLabels?.[1] || "Official Government Portals"}
               </li>
               <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
                 <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
-                No CNIC collected
+                {copy.trustLabels?.[2] || "No CNIC collected"}
               </li>
             </ul>
           </div>
@@ -240,8 +243,13 @@ const VehicleVerificationProvincePage = () => {
                   />
                 </div>
                 <p className="text-base font-bold text-slate-900 mb-1">
-                  {link.label}
+                  {copy.actionLabels?.[link.key] || link.label}
                 </p>
+                {copy.actionSubtitles?.[link.key] && (
+                  <p className="mb-1 text-sm font-semibold text-slate-700">
+                    {copy.actionSubtitles[link.key]}
+                  </p>
+                )}
                 <p className="text-sm text-slate-500 mb-4 flex-1 leading-relaxed">
                   {link.note || "Opens official government site"}
                 </p>
@@ -256,28 +264,29 @@ const VehicleVerificationProvincePage = () => {
 
       <section className="py-12 sm:py-16 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {copy.expandOverview && guide.overviewImage && overviewDetails.length ? (
+          {copy.expandOverview && overviewCards.length ? (
             <>
               <GuideCards
                 key={slug}
-                posts={[
-                  {
-                    id: "registration-overview",
+                posts={overviewCards.map((section, index) => {
+                  const [excerpt, ...details] = section.content.split("\n\n");
+                  return {
+                    id: `verification-overview-${index}`,
                     author: guide.authorityName,
                     date: `Last verified: ${formatVerifiedDate(guide.lastVerifiedAt)}`,
-                    title: guide.overviewTitle,
-                    excerpt: overviewPreview,
-                    fullContent: overviewDetails.join("\n\n"),
-                    image: guide.overviewImage,
+                    title: section.title,
+                    excerpt,
+                    fullContent: details.join("\n\n"),
+                    image: section.image,
                     category: "Vehicle Verification",
-                  },
-                ]}
+                  };
+                })}
               />
               <a
                 href="#how-to-verify"
                 className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary-500 hover:underline"
               >
-                View step-by-step process <ArrowRight className="w-4 h-4" />
+                {copy.processLinkLabel || "View step-by-step process"} <ArrowRight className="w-4 h-4" />
               </a>
             </>
           ) : guide.overviewImage ? (
@@ -370,6 +379,9 @@ const VehicleVerificationProvincePage = () => {
                 <p className="text-xs font-bold uppercase tracking-wider text-primary-500 mb-2">
                   Step {i + 1}
                 </p>
+                {copy.stepTitles?.[i] && (
+                  <h3 className="mb-2 text-base font-semibold text-slate-900">{copy.stepTitles[i]}</h3>
+                )}
                 <p className="text-sm text-slate-600 leading-relaxed break-words">{step}</p>
               </div>
             ))}
@@ -404,7 +416,7 @@ const VehicleVerificationProvincePage = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-6 sm:p-8 lg:p-10 shadow-sm">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-8">
-              Information You Can Verify
+              {copy.recordsTitle || "Information You Can Verify"}
             </h2>
             {copy.recordsIntro && (
               <p className="mb-5 text-sm text-slate-600">{copy.recordsIntro}</p>
@@ -468,9 +480,12 @@ const VehicleVerificationProvincePage = () => {
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-50 text-sm font-bold text-primary-600">
                   {i + 1}
                 </span>
-                <p className="text-sm text-slate-600 leading-relaxed pt-1">
-                  {tip}
-                </p>
+                <div className="pt-1">
+                  {copy.tipTitles?.[i] && (
+                    <h3 className="mb-1 text-sm font-semibold text-slate-900">{copy.tipTitles[i]}</h3>
+                  )}
+                  <p className="text-sm text-slate-600 leading-relaxed">{tip}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -543,7 +558,7 @@ const VehicleVerificationProvincePage = () => {
                   <p className="text-sm text-slate-500 leading-relaxed">
                     {relatedCopy?.description || item.shortDescription}
                   </p>
-                  {relatedCopy && (
+                  {relatedCopy?.label && (
                     <span className="mt-3 text-sm font-semibold text-slate-700">
                       {relatedCopy.label}
                     </span>
@@ -583,7 +598,7 @@ const VehicleVerificationProvincePage = () => {
                   {copy.disclaimer ||
                     "Sello.pk publishes guidance only. Vehicle verification happens on official government portals. Confirm results with the vehicle and original documents before you buy or sell."}
                   {copy.disclaimer ? "\n\n" : " "}
-                  Official source:{" "}
+                  {copy.sourceLabel || "Official source"}:{" "}
                   <a
                     href={guide.officialPortalUrl}
                     target="_blank"
@@ -605,7 +620,7 @@ const VehicleVerificationProvincePage = () => {
               to="/vehicle-verification"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-primary-500 hover:text-primary-600 transition-colors"
             >
-              {copy.moreTitle ? "All Verification Guides" : "All verification guides"}
+              {copy.allGuidesLabel || (copy.moreTitle ? "All Verification Guides" : "All verification guides")}
             </Link>
             <Link
               to="/listings"
@@ -630,7 +645,7 @@ const VehicleVerificationProvincePage = () => {
           rel="noopener noreferrer"
           className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary-500 text-white font-semibold px-4 py-3 shadow-lg shadow-primary-500/20"
         >
-          Verify on official portal
+          {copy.heroPortalLabel || "Verify on official portal"}
           <ExternalLink className="w-4 h-4" />
         </a>
       </div>

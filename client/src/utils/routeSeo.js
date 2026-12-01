@@ -168,9 +168,9 @@ const routeSeoConfigs = [
     path: "/vehicle-verification/islamabad",
     seo: {
       title:
-        "Islamabad Vehicle Verification Online | Excise Check – Sello.pk",
+        "Islamabad Vehicle Verification Online – Check Car & Bike Registration",
       description:
-        "Check Islamabad (ICT) vehicle ownership and registration through official Excise services. Guide on Sello, verification on the government portal.",
+        "Check out Islamabad’s vehicle records online at the official Excise portal. Also see how to research car and motorcycle registration info before you buy.",
       canonical: "https://sello.pk/vehicle-verification/islamabad",
     },
   },
