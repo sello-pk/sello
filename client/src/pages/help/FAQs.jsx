@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import helpHeroImage from "../../assets/images/listingHero.webp";
 import SEO from "../../components/common/SEO";
 import { FaqAccordionItem } from "../../components/common/FaqAccordion";
 import {
@@ -9,7 +10,6 @@ import {
 } from "react-icons/fi";
 
 const FAQs = () => {
-  const navigate = useNavigate();
   const [openIndex, setOpenIndex] = useState(null);
 
   const faqs = [
@@ -202,18 +202,38 @@ const FAQs = () => {
         keywords="FAQs, car buying questions, selling cars help, auction FAQs, payment questions"
         canonical="https://sello.pk/help/faqs"
       />
-      <div className="min-h-screen bg-gray-50">
-        {/* Main Content */}
-        <main className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 md:p-12">
-          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-8">
-            Frequently Asked Questions
-          </h1>
+      <div className="bg-slate-50">
+        <section className="relative isolate overflow-hidden bg-[#050B20] text-white">
+          <img
+            src={helpHeroImage}
+            alt=""
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+            decoding="async"
+            fetchPriority="high"
+          />
+          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/75 via-[#050B20]/50 to-[#050B20]/20" />
+          <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+            <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+              <Link to="/" className="hover:text-white hover:underline">Home</Link>
+              <span aria-hidden="true">/</span>
+              <Link to="/help-center" className="hover:text-white hover:underline">Help Center</Link>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page" className="text-white">FAQs</span>
+            </nav>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Frequently Asked Questions
+            </h1>
+            <p className="mt-2 max-w-2xl text-slate-200">
+              Find answers about accounts, listings, auctions, and payments.
+            </p>
+          </div>
+        </section>
 
+        <div className="mx-auto max-w-8xl space-y-8 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
           <div className="space-y-3">
             {faqs.map((faq, index) => (
               <FaqAccordionItem
-                key={index}
+                key={faq.question}
                 title={faq.question}
                 open={openIndex === index}
                 onToggle={() =>
@@ -225,38 +245,30 @@ const FAQs = () => {
             ))}
           </div>
 
-          {/* Help Section */}
-          <div className="mt-12 pt-8 border-t border-gray-200">
-            <h3 className="text-xl font-semibold text-gray-900 mb-4">
+          <section aria-labelledby="faq-contact-title" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <h2 id="faq-contact-title" className="text-2xl font-bold text-slate-900">
               Still have questions?
-            </h3>
-            <div className="flex flex-col md:flex-row items-start gap-4">
-              <button
-                onClick={() => navigate("/contact")}
-                className="flex items-center gap-2 px-6 py-3 bg-primary-500 text-white rounded-lg hover:opacity-90 transition-colors"
+            </h2>
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <Link
+                to="/contact"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-500 px-4 text-sm font-semibold text-slate-950 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
               >
-                <FiMessageCircle className="text-xl" />
+                <FiMessageCircle aria-hidden="true" className="h-4 w-4" />
                 Contact Support
-              </button>
-              <a
-                href="tel:+923122221474"
-                className="flex items-center gap-2 px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                <FiPhone className="text-xl" />
+              </Link>
+              <a href="tel:+923122221474" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 hover:underline">
+                <FiPhone aria-hidden="true" className="h-4 w-4 shrink-0" />
                 +923 122 221 474
               </a>
-              <a
-                href="mailto:info@sello.pk"
-                className="flex items-center gap-2 px-6 py-3 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                <FiMail className="text-xl" />
+              <a href="mailto:info@sello.pk" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 hover:underline">
+                <FiMail aria-hidden="true" className="h-4 w-4 shrink-0" />
                 info@sello.pk
               </a>
             </div>
-          </div>
+          </section>
         </div>
-      </main>
-    </div>
+      </div>
     </>
   );
 };
