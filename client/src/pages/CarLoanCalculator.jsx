@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useGetSingleCarQuery } from "../redux/services/api";
 import GuideCards from "../components/common/GuideCards";
+import loanHeroImage from "../assets/images/listingHero.webp";
 import alfalahLogo from "../assets/banks_logo/bank-alfalah-sello.png";
 import faysalLogo from "../assets/banks_logo/faysal-bank-sello.png";
 import hblLogo from "../assets/banks_logo/HBL-sello.png";
@@ -36,7 +37,7 @@ const button =
 const fieldClass =
   "min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500";
 const primary =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2 text-sm font-bold text-[#0A1025] hover:bg-primary-600";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2 text-sm font-bold text-slate-950 hover:opacity-90";
 const pageContainer = "mx-auto w-full max-w-8xl px-3 sm:px-4 md:px-6 lg:px-8";
 
 const banks = [
@@ -331,8 +332,16 @@ export default function CarLoanCalculator() {
         description="Calculate your monthly car loan installment in Pakistan with SELLO. Estimate car financing, down payment and monthly payments easily."
         keywords="car loan calculator Pakistan,car installment calculator Pakistan,car finance calculator Pakistan,car financing calculator Pakistan,car loan installment calculator,monthly car installment calculator,car payment calculator Pakistan,car leasing calculator Pakistan,car loan calculator online,calculate car installment online,car financing in Pakistan,car installment plan Pakistan,monthly car payment Pakistan,car down payment calculator,car loan monthly payment calculator"
       />
-      <header className="bg-[#0A1025] text-white">
-        <div className={`${pageContainer} py-9 sm:py-14`}>
+      <header className="relative isolate overflow-hidden bg-[#050B20] text-white">
+        <img
+          src={loanHeroImage}
+          alt=""
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+          decoding="async"
+          fetchpriority="high"
+        />
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/80 via-[#050B20]/60 to-[#050B20]/30" />
+        <div className={`${pageContainer} py-8 sm:py-12`}>
           <nav
             aria-label="Breadcrumb"
             className="flex flex-wrap items-center gap-2 text-sm text-slate-300"
@@ -343,10 +352,10 @@ export default function CarLoanCalculator() {
             <ChevronRight aria-hidden="true" className="h-4 w-4" />
             <span aria-current="page">Car Loan Calculator</span>
           </nav>
-          <h1 className="mt-5 max-w-3xl text-3xl font-bold tracking-tight sm:text-5xl">
+          <h1 className="mt-4 max-w-3xl text-3xl font-bold tracking-tight sm:text-4xl">
             Car Loan Calculator Pakistan
           </h1>
-          <p className="mt-4 max-w-2xl text-slate-300">
+          <p className="mt-2 max-w-2xl text-slate-200">
             Estimate your monthly car instalment, compare financing scenarios,
             and see how much you would pay upfront.
           </p>
@@ -508,25 +517,23 @@ export default function CarLoanCalculator() {
           </section>
 
           <section className={panel} aria-labelledby="loan-result">
-            <div className="rounded-xl bg-gradient-to-r from-primary to-[#FF6A07] p-5 text-white relative">
-              <h2 id="loan-result" className="text-sm font-semibold text-white">
+            <div className="rounded-xl bg-[#050B20] p-5 text-white">
+              <h2 id="loan-result" className="text-sm font-semibold text-slate-200">
                 {islamic
                   ? "Quoted monthly payment"
                   : "Estimated monthly instalment"}
               </h2>
               <p
                 aria-live="polite"
-                className="mt-2 break-words text-3xl font-bold text-white sm:text-4xl"
+                className="mt-2 break-words text-3xl font-bold tabular-nums text-primary-500 sm:text-4xl"
               >
                 {result ? pkr(result.monthly) : "—"}
               </p>
               {result && (
-                <p className="mt-1 text-sm text-white">
+                <p className="mt-1 text-sm text-slate-200">
                   {result.months} monthly payments
                 </p>
               )}
-              <div className="absolute h-10 w-10 bg-white/20 top-4 right-16 rounded-full animate-pulse duration-500 ease-in" />
-              <div className="absolute h-16 w-16 bg-white/20 -bottom-3 -right-2 rounded-full animate-pulse duration-500 ease-in" />
             </div>
             {result ? (
               <dl className="mt-4 divide-y divide-slate-100 text-sm">
@@ -754,7 +761,7 @@ export default function CarLoanCalculator() {
                   href={bank.link}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-primary-500 underline underline-offset-4 hover:text-primary-600"
+                  className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-slate-900 underline decoration-primary-500 underline-offset-4 hover:text-primary-500"
                 >
                   Official product details{" "}
                   <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
