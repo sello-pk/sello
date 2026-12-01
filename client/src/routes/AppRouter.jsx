@@ -119,7 +119,9 @@ const EditAuctionCar = lazyImport(() => import("../pages/posts/EditAuctionCar.js
 const UserListingPage = lazyImport(
   () => import("../pages/userListings/UserListingPage.jsx"),
 );
-const ProfilePage = lazyImport(() => import("../pages/profile/ProfilePage.jsx"));
+const ProfilePage = lazyImport(() => import("../pages/profile/ProfilePage.jsx"), {
+  timeout: 15000,
+});
 const SavedCars = lazyImport(() => import("../pages/SavedCars.jsx"));
 const MyChats = lazyImport(() => import("../pages/chats/MyChats.jsx"));
 const SellerChats = lazyImport(() => import("../pages/seller/SellerChats.jsx"));

@@ -37,10 +37,25 @@ export function tryReloadOnceForStaleChunk(err) {
 }
 
 /** React.lazy wrapper: soft-retry once, then one full reload on stale chunks */
-export function lazyImport(factory) {
+export function lazyImport(factory, { timeout } = {}) {
+  const load = async () => {
+    if (!timeout) return factory();
+    let timer;
+    try {
+      return await Promise.race([
+        factory(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("The page took too long to load. Please reload and try again.")), timeout);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   return lazy(async () => {
     try {
-      const mod = await factory();
+      const mod = await load();
       clearChunkRetryFlag();
       return mod;
     } catch (firstError) {
@@ -48,13 +63,11 @@ export function lazyImport(factory) {
       if (isStaleChunkLoadError(firstError)) {
         try {
           await new Promise((r) => setTimeout(r, 400));
-          const mod = await factory();
+          const mod = await load();
           clearChunkRetryFlag();
           return mod;
         } catch (secondError) {
-          if (tryReloadOnceForStaleChunk(secondError)) {
-            return new Promise(() => {});
-          }
+          tryReloadOnceForStaleChunk(secondError);
           throw secondError;
         }
       }

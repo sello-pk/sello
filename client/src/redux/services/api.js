@@ -377,7 +377,7 @@ export const api = createApi({
                 credentials: "include",
                 prepareHeaders: (headers) => {
                   headers.set("Authorization", `Bearer ${newToken}`);
-                  if (!(args?.body instanceof FormData)) {
+                  if (!isRead && !(args?.body instanceof FormData)) {
                     headers.set("Content-Type", "application/json");
                   }
                   return headers;
@@ -390,6 +390,12 @@ export const api = createApi({
               clearAuthSession();
             }
           } catch (refreshError) {
+            if (
+              refreshError?.name === "TimeoutError" ||
+              refreshError instanceof TypeError
+            ) {
+              throw refreshError;
+            }
             // Refresh failed, clear tokens and let it fall through to 401 handling
             clearTokens();
             localStorage.removeItem("user");
@@ -677,6 +683,7 @@ export const api = createApi({
       query: () => ({
         url: "/users/me",
         method: "GET",
+        timeout: 10000,
       }),
       providesTags: ["User"],
       transformResponse: (response) => {
@@ -693,7 +700,10 @@ export const api = createApi({
         return {
           status: response?.status || "FETCH_ERROR",
           data: {
-            message: errorData?.message || "Failed to fetch user data",
+            message:
+              response?.status === "TIMEOUT_ERROR"
+                ? "The account request timed out. Please try again."
+                : errorData?.message || "Failed to fetch user data",
             error: errorData?.error,
           },
           originalStatus: response?.status,

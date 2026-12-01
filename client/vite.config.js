@@ -159,6 +159,7 @@ export default defineConfig({
   },
 
   optimizeDeps: {
-    include: [],
+    // Profile loads this dependency through a lazy route. Prebundle it at startup.
+    include: ["date-fns"],
   },
 });

@@ -13,7 +13,10 @@ const ProtectedRoute = ({ children }) => {
   const {
     data: user,
     isLoading,
+    isFetching,
     isError,
+    error,
+    refetch,
   } = useGetMeQuery(undefined, {
     skip: !authed,
   });
@@ -34,9 +37,31 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  if (isError || !user) {
+  const authRejected = error?.status === 401 || error?.status === 403;
+  if (authRejected || (!isError && !user)) {
     clearAuthSession();
     return <Navigate to="/login" replace />;
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-[40vh] flex items-center justify-center bg-gray-50 px-4">
+        <div className="text-center">
+          <h1 className="text-xl font-semibold text-gray-900">Couldn’t load your account</h1>
+          <p role="status" className="mt-2 text-sm text-gray-600">
+            {isFetching ? "Trying again…" : "Check your connection and try again."}
+          </p>
+          <button
+            type="button"
+            onClick={refetch}
+            disabled={isFetching}
+            className="mt-4 rounded-lg bg-primary-500 px-4 py-2 font-semibold text-slate-950 disabled:opacity-60"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return children || <Outlet />;

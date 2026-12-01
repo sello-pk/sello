@@ -50,6 +50,7 @@ export const refreshAccessToken = async () => {
       },
       credentials: "include",
       body: JSON.stringify({}),
+      signal: AbortSignal.timeout(10000),
     });
 
     const data = await response.json();
@@ -75,6 +76,9 @@ export const refreshAccessToken = async () => {
       accessToken: newAccessToken,
     };
   } catch (error) {
+    if (error?.name === "TimeoutError" || error instanceof TypeError) {
+      throw error;
+    }
     clearTokens();
     try {
       localStorage.removeItem(USER_STORAGE_KEY);
