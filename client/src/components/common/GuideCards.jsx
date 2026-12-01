@@ -231,10 +231,12 @@ export default function GuideCards({
                     {post.category}
                   </span>
                 </div>
-                <div className="absolute bottom-5 left-5 flex items-center gap-2 text-white text-sm bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow">
-                  <Clock className="w-4 h-4 text-white" aria-hidden />
-                  <span>{post.readTime}</span>
-                </div>
+                {post.readTime && (
+                  <div className="absolute bottom-5 left-5 flex items-center gap-2 text-white text-sm bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow">
+                    <Clock className="w-4 h-4 text-white" aria-hidden />
+                    <span>{post.readTime}</span>
+                  </div>
+                )}
               </div>
             </div>
             <div id={`${idPrefix}-content-${post.id}`} hidden={!isExpanded}>

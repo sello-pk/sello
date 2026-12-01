@@ -126,6 +126,8 @@ const buildGuide = ({
   seoTitle,
   seoDescription,
   actionNotes = {},
+  lastVerifiedAt = LAST_VERIFIED_AT,
+  pageCopy,
 }) => {
   const homeUrl = portalHomeUrl || officialPortalUrl;
   return {
@@ -168,7 +170,8 @@ const buildGuide = ({
     faqs,
     seoTitle,
     seoDescription,
-    lastVerifiedAt: LAST_VERIFIED_AT,
+    lastVerifiedAt,
+    pageCopy,
     isPublished: true,
   };
 };
@@ -177,91 +180,103 @@ export const VEHICLE_VERIFICATION_GUIDES = [
   buildGuide({
     slug: "punjab",
     name: "Punjab",
-    heroTitle: "Access Punjab's Official Vehicle Verification Portal",
-    heroDescription:
-      "Check Punjab vehicle registration details with SELLO. Learn how to verify vehicle records online and access the official Punjab Government portal.",
+    heroTitle: "Punjab Vehicle Verification Online – Check Vehicle Registration Through MTMIS",
+    heroDescription: "Looking to look up vehicle registration info in Punjab, Pakistan? Sello puts forth that which you need to know on Punjab vehicle verification and access to the official Excise and Taxation portal. Whether you are a buyer of used cars or motorcycles, checking registration info can help you make a better decision.\n\nUse the Punjab MTMIS system for your vehicle record check. Go through the given steps and proceed to the government portal. Sello does not collect your CNIC, vehicle registration number or personal info.",
     heroImage: punjabHeroImg,
-    overviewTitle:
-      "How to Check Vehicle Registration Before Buying a Used Car",
-    overviewContent:
-      "Before purchasing a used car or motorcycle in Punjab, it is important to check its available registration records. Visit the official Punjab Excise, Taxation & Narcotics Control Department portal and follow the instructions to access vehicle information. Compare the details provided by the government portal with the vehicle and its original registration documents. Online verification is an important first step, but it should always be supported by a proper physical inspection before making your final purchase decision.",
+    overviewTitle: "How to Check Vehicle Registration Before Buying a Used Car",
+    overviewContent: "Before you buy a used car or motorcycle in Punjab check out its registration records through the official Punjab Excise vehicle verification system. This online service allows you to compare the info recorded by the government with that of the vehicle and its original documents.\n\nOpen the MTMIS site, input the registration number and provide the requested additional info. Go over the results carefully and check the put forth details against the registration book or smart card, engine number and chassis number.\n\nOnline verification is a first step but it does not do away with a physical inspection, ownership transfer confirmation or legal disputes check. If at any point things do not add up, report to the relevant Excise office before you pay.",
     overviewImage: howToCheckPunjabImg,
     shortDescription: "Verify Punjab vehicle registration records",
-    authorityName: "Punjab Excise & Taxation — MTMIS",
+    authorityName: "Punjab Excise & Taxation – MTMIS",
     officialPortalUrl: "https://mtmis.excise.punjab.gov.pk/",
     portalHomeUrl: "https://excise.punjab.gov.pk/",
     actionNotes: {
-      verify: "Official Punjab MTMIS vehicle verification",
-      portal: "Punjab Excise & Taxation department site",
+      verify: "Access the official MTMIS Punjab vehicle verification to see available registration details for your Punjab registered car or motorcycle.",
+      portal: "Visit the Punjab Excise, Taxation and Narcotics Control Department website for vehicle verification, tax services and other official facilities.",
     },
-    introduction:
-      "Punjab vehicle verification is handled through the Motor Transport Management Information System (MTMIS) run by Punjab Excise & Taxation. Use this guide first, then continue on the official portal to check registration details before you buy or sell.",
+    introduction: "Looking to look up vehicle registration info in Punjab, Pakistan? Sello puts forth that which you need to know on Punjab vehicle verification and access to the official Excise and Taxation portal. Whether you are a buyer of used cars or motorcycles, checking registration info can help you make a better decision.",
     howToVerify: [
-      "Open the official Punjab MTMIS portal from the action button on this page.",
-      "Enter the vehicle registration number exactly as shown on the registration book or plate.",
-      "Enter the registration date from the registration book / smart card when the form asks for it, then complete the captcha.",
-      "Compare the online result with the physical vehicle and documents before you pay.",
+      "Visit the official Punjab MTMIS site: https://mtmis.excise.punjab.gov.pk/.",
+      "Select the Vehicle Verification option and enter the vehicle’s registration number as it appears on the number plate or documents.",
+      "Enter the date of registration from the vehicle’s registration book or smart card if the portal requests it.",
+      "Fill out the captcha and present the info.",
+      "Review the physical vehicle and the original documents which are available before purchase.",
+    ],
+    whatYouCanCheck: [
+      "Vehicle registration number and registration details.",
+      "Make, model, colour and vehicle category.",
+      "Engine and chassis numbers, where available.",
+      "Registration date and registration district.",
+      "Available ownership information.",
+      "Token status or payment where displayed.",
+    ],
+    tips: [
+      "Check the official record: Use of Punjab Excise MTMIS instead of the seller’s info or screen shots.",
+      "Compare vehicle details: Match the serial numbers of the engine and chassis with the physical car and original documents.",
+      "Confirm ownership: Check the seller’s identity and ownership as reported in the official records.",
+      "Inspect the vehicle: Schedule a physical inspection and if required a mechanic’s assessment before payment.",
+      "Verify the transfer: Complete out the transfer of ownership through the authorized Excise process and keep the payment and application receipts.",
     ],
     faqTitle: "Frequently Asked Questions About Punjab Vehicle Verification",
     faqs: [
       {
         question: "How can I check vehicle registration online in Punjab?",
-        answer:
-          "You can check vehicle registration through the official Punjab Excise MTMIS portal. Visit the website, enter the required vehicle information and follow the instructions to view available registration records.",
+        answer: "Mtmis.excise.punjab.gov.pk. Go to the vehicle registration number field and fill in any other required info, solve the captcha and then submit the form to see the available registration details.",
       },
       {
         question: "What is MTMIS Punjab?",
-        answer:
-          "MTMIS stands for Motor Transport Management Information System. It is used by Punjab's Excise, Taxation & Narcotics Control Department to maintain and provide access to vehicle registration records.",
+        answer: "MTMIS is the term used for Motor Transport Management Information System which is used by Punjab’s Excise, Taxation and Narcotics Control Department for motor vehicle registration records management and also for online vehicle verification.",
       },
       {
         question: "Can I verify a car or motorcycle online in Punjab?",
-        answer:
-          "Yes. Punjab's online vehicle verification service covers registered motor vehicles, including cars and motorcycles. You can access the official portal to check available registration information.",
+        answer: "Yes. MTMIS Punjab is a resource which is used to check in on cars and motorcycles registered in that area. What is put forward is the info from the official record.",
       },
       {
         question: "Is Punjab MTMIS vehicle verification free?",
-        answer:
-          "You can access the official online vehicle verification service through the Punjab Excise website. Check the official portal for any applicable charges associated with other services.",
+        answer: "An online public vehicle verification facility is available at the Punjab Excise portal. Go to the government site directly and do not use third party sites which ask for extra payment or personal info.",
       },
       {
         question: "What information can I find through Punjab vehicle verification?",
-        answer:
-          "Depending on the available government record, vehicle information may include registration number, make, model, engine number, chassis number, registration date, colour and ownership details.",
-      },
-      {
-        question: "Can I check vehicle ownership before buying a used car?",
-        answer:
-          "Yes. You can use the official MTMIS portal to review available ownership and registration information. Compare the results with the seller's original documents before proceeding with the purchase.",
-      },
-      {
-        question: "Can I check a vehicle's registration using its number plate?",
-        answer:
-          "The official Punjab MTMIS portal provides an online vehicle verification facility. Follow the current search form requirements, which may request additional information besides the registration number.",
-      },
-      {
-        question:
-          "Does MTMIS Punjab verification confirm that a vehicle is not stolen?",
-        answer:
-          "Not necessarily. MTMIS primarily provides vehicle registration information. For additional theft or criminal-record checks, contact the relevant Punjab Police or official vehicle verification service.",
-      },
-      {
-        question:
-          "What should I do if vehicle details do not match the official record?",
-        answer:
-          "Do not rush into purchasing the vehicle. Compare its registration documents, engine number and chassis number with the available official records. Contact the relevant Excise office if you find discrepancies.",
-      },
-      {
-        question:
-          "Can I verify a vehicle registered outside Punjab through MTMIS Punjab?",
-        answer:
-          "MTMIS Punjab is intended for vehicles registered in Punjab. For vehicles registered in Sindh, KPK, Balochistan or Islamabad, use the relevant official registration verification service.",
+        answer: "MTMIS may present the vehicle’s registration number, make, model, colour, engine and chassis details, registration date, ownership info and tax status.",
       },
     ],
-    seoTitle:
-      "Punjab Vehicle Verification Online | MTMIS Excise Check – Sello.pk",
-    seoDescription:
-      "Verify Punjab vehicle registration and ownership records via official MTMIS. Read the Sello guide, then open Punjab Excise for the live check.",
+    seoTitle: "Punjab Vehicle Verification Online – MTMIS Excise Punjab Check",
+    seoDescription: "Check out the online vehicle verification for Punjab through MTMIS Excise Punjab. See how to verify your cars and bikes, check registration info and track applications.",
+    lastVerifiedAt: "2026-11-22",
+    pageCopy: {
+      expandOverview: true,
+      regionTitle: "Explore Vehicle Verification by Region",
+      actionsTitle: "Official Punjab Vehicle Verification Actions",
+      actionsDescription: "These links will take you to the Punjab government services. Vehicle checks and application tracking are done through official portals.",
+      stepsTitle: "How Punjab Vehicle Verification Works",
+      stepsDescription: "Follow these steps to do your vehicle verification online in Punjab:",
+      recordsIntro: "The MTMIS Punjab vehicle verification may display:",
+      recordsNote: "The information provided is from the government record and what is available through the portal. Also that an online success is a surety for a vehicle free from legal, financial or ownership issues is not the case.",
+      officialOnly: "Official portal only",
+      officialOnlyNote: "Enter your vehicle info into the Punjab Excise MTMIS. Sello does not ask for or save your registration details.",
+      tipsTitle: "Before You Buy or Sell a Vehicle",
+      tipsNote: "These are for when you are buying a car or motorcycle. Also they may help sellers out in preparing their documents before they put a vehicle up for sale.",
+      relatedTitle: "Vehicle Verification Guides for Other Regions",
+      relatedDescription: "To check a vehicle registered outside Punjab open the appropriate Sello guide and go to the government portal.",
+      related: {
+        "islamabad": { description: "Find out from Islamabad’s official sources which you should present for vehicle registration and ownership info.", label: "Explore" },
+        "sindh": { description: "Check out your vehicle registration with Sindh Excise and Taxation.", label: "Explore" },
+        "kpk": { description: "Access KPK’s vehicle verification and official registration record services.", label: "Explore" },
+        "balochistan": { description: "Find out about Balochistan vehicle registration and Excise verification.", label: "Explore" },
+        "gilgit-baltistan": {
+          description: "Explore the registration of vehicles in Gilgit-Baltistan.",
+          label: "Visit the relevant official regional authority.",
+          opensAuthority: true,
+        },
+        "azad-kashmir": {
+          description: "Find out vehicle verification info for Azad Kashmir.",
+          label: "Visit the relevant official regional authority.",
+          opensAuthority: true,
+        },
+      },
+      disclaimer: "Sello. PK is an independent information platform and does not associate with the Punjab Excise, Taxation and Narcotics Control Department. We provide general advice only. Vehicle verification, registration records, ownership transfers and tax payments are handled by the relevant government authorities.\n\nGovernment procedures and portal requirements are subject to change. Check the latest info at the official Punjab Excise website before you purchase a vehicle or submit an application. Also to check online records against original documents and the physical vehicle.",
+      moreTitle: "Explore more on Sello",
+    },
   }),
   buildGuide({
     slug: "islamabad",

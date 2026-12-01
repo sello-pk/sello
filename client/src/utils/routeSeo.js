@@ -158,9 +158,9 @@ const routeSeoConfigs = [
     path: "/vehicle-verification/punjab",
     seo: {
       title:
-        "Punjab Vehicle Verification Online | MTMIS Excise Check – Sello.pk",
+        "Punjab Vehicle Verification Online – MTMIS Excise Punjab Check",
       description:
-        "Verify Punjab vehicle registration and ownership records via official MTMIS. Read the Sello guide, then open Punjab Excise for the live check.",
+        "Check out the online vehicle verification for Punjab through MTMIS Excise Punjab. See how to verify your cars and bikes, check registration info and track applications.",
       canonical: "https://sello.pk/vehicle-verification/punjab",
     },
   },

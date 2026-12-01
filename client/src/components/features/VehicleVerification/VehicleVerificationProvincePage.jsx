@@ -12,6 +12,7 @@ import {
   Shield,
 } from "lucide-react";
 import SEO from "../../common/SEO";
+import GuideCards from "../../common/GuideCards";
 import NewsLatter from "../../utils/NewsLatter";
 import { AdSenseSlot } from "../../ads";
 import { VehicleVerificationProvinceSchema } from "../../common/StructuredData";
@@ -82,6 +83,8 @@ const VehicleVerificationProvincePage = () => {
   const canonical = `https://sello.pk/vehicle-verification/${slug}`;
   const otherGuides = VEHICLE_VERIFICATION_GUIDES.filter((g) => g.slug !== slug);
   const checkHalf = Math.ceil((guide.whatYouCanCheck?.length || 0) / 2);
+  const copy = guide.pageCopy || {};
+  const [overviewPreview, ...overviewDetails] = (guide.overviewContent || "").split("\n\n");
 
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-hidden bg-white pb-24 lg:pb-0">
@@ -124,7 +127,7 @@ const VehicleVerificationProvincePage = () => {
               <span className="text-white font-medium">{name}</span>
             </nav>
 
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight lg:whitespace-nowrap">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight text-balance">
               {heroTitle}
             </h1>
             <p className="text-sm sm:text-base lg:text-base text-gray-100 mb-4 sm:mb-6 text-pretty whitespace-pre-line max-w-xl lg:max-w-2xl">
@@ -139,7 +142,7 @@ const VehicleVerificationProvincePage = () => {
                 className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-2 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
               >
                 <Search className="w-4 h-4 shrink-0" />
-                Visit official portal
+                {copy.regionTitle ? "Official portal" : "Visit official portal"}
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
               <a
@@ -171,6 +174,11 @@ const VehicleVerificationProvincePage = () => {
       {/* Province switcher */}
       <section className="border-b border-slate-100 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+          {copy.regionTitle && (
+            <h2 className="mb-3 text-sm font-semibold text-slate-900">
+              {copy.regionTitle}
+            </h2>
+          )}
           <div className="flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {VEHICLE_VERIFICATION_GUIDES.map((item) => {
               const active = item.slug === slug;
@@ -206,11 +214,11 @@ const VehicleVerificationProvincePage = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-10">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
-              Official Actions
+              {copy.actionsTitle || "Official Actions"}
             </h2>
             <p className="text-base text-slate-600 max-w-2xl mx-auto">
-              These buttons leave Sello and open {name} government services.
-              Vehicle checks happen only on official portals.
+              {copy.actionsDescription ||
+                `These buttons leave Sello and open ${name} government services. Vehicle checks happen only on official portals.`}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-3xl mx-auto">
@@ -248,7 +256,31 @@ const VehicleVerificationProvincePage = () => {
 
       <section className="py-12 sm:py-16 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {guide.overviewImage ? (
+          {copy.expandOverview && guide.overviewImage && overviewDetails.length ? (
+            <>
+              <GuideCards
+                key={slug}
+                posts={[
+                  {
+                    id: "registration-overview",
+                    author: guide.authorityName,
+                    date: `Last verified: ${formatVerifiedDate(guide.lastVerifiedAt)}`,
+                    title: guide.overviewTitle,
+                    excerpt: overviewPreview,
+                    fullContent: overviewDetails.join("\n\n"),
+                    image: guide.overviewImage,
+                    category: "Vehicle Verification",
+                  },
+                ]}
+              />
+              <a
+                href="#how-to-verify"
+                className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-primary-500 hover:underline"
+              >
+                View step-by-step process <ArrowRight className="w-4 h-4" />
+              </a>
+            </>
+          ) : guide.overviewImage ? (
             <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
               <div>
                 <p className="text-xs sm:text-sm text-primary-500 font-semibold mb-2 tracking-wide uppercase">
@@ -257,7 +289,7 @@ const VehicleVerificationProvincePage = () => {
                 <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 mb-5 leading-tight text-balance">
                   {guide.overviewTitle || `About ${name} verification`}
                 </h2>
-                <p className="text-slate-600 leading-relaxed text-base sm:text-lg mb-6 text-pretty">
+                <p className="text-slate-600 leading-relaxed text-base sm:text-lg mb-6 text-pretty whitespace-pre-line">
                   {guide.overviewContent || guide.introduction}
                 </p>
                 <div className="flex flex-wrap items-center gap-3">
@@ -313,11 +345,11 @@ const VehicleVerificationProvincePage = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-10 sm:mb-12">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
-              How {name} Verification Works
+              {copy.stepsTitle || `How ${name} Verification Works`}
             </h2>
             <p className="text-slate-600 max-w-2xl mx-auto">
-              Follow these steps, then open the official portal to complete the
-              check.
+              {copy.stepsDescription ||
+                "Follow these steps, then open the official portal to complete the check."}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
@@ -338,7 +370,7 @@ const VehicleVerificationProvincePage = () => {
                 <p className="text-xs font-bold uppercase tracking-wider text-primary-500 mb-2">
                   Step {i + 1}
                 </p>
-                <p className="text-sm text-slate-600 leading-relaxed">{step}</p>
+                <p className="text-sm text-slate-600 leading-relaxed break-words">{step}</p>
               </div>
             ))}
           </div>
@@ -374,6 +406,9 @@ const VehicleVerificationProvincePage = () => {
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-8">
               Information You Can Verify
             </h2>
+            {copy.recordsIntro && (
+              <p className="mb-5 text-sm text-slate-600">{copy.recordsIntro}</p>
+            )}
             <div className="grid lg:grid-cols-[1fr_1fr_minmax(220px,280px)] gap-8 items-start">
               <div className="space-y-3">
                 {(guide.whatYouCanCheck || [])
@@ -401,14 +436,20 @@ const VehicleVerificationProvincePage = () => {
                 <div className="w-14 h-14 mx-auto mb-4 rounded-full bg-white/15 flex items-center justify-center">
                   <Shield className="w-7 h-7 text-white" />
                 </div>
-                <h3 className="text-lg font-bold mb-2">Official only</h3>
+                <h3 className="text-lg font-bold mb-2">
+                  {copy.officialOnly || "Official only"}
+                </h3>
                 <p className="text-sm text-white/90 leading-relaxed">
-                  Enter vehicle details only on{" "}
-                  {PORTAL_LABELS[slug] || "the government portal"} — never on
-                  unofficial forms.
+                  {copy.officialOnlyNote ||
+                    `Enter vehicle details only on ${PORTAL_LABELS[slug] || "the government portal"} — never on unofficial forms.`}
                 </p>
               </div>
             </div>
+            {copy.recordsNote && (
+              <p className="mt-5 text-sm leading-relaxed text-slate-600">
+                {copy.recordsNote}
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -416,7 +457,7 @@ const VehicleVerificationProvincePage = () => {
       <section className="py-12 sm:py-16 bg-slate-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 text-center mb-10">
-            Before You Buy or Sell
+            {copy.tipsTitle || "Before You Buy or Sell"}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-5xl mx-auto">
             {(guide.tips || []).map((tip, i) => (
@@ -433,6 +474,11 @@ const VehicleVerificationProvincePage = () => {
               </div>
             ))}
           </div>
+          {copy.tipsNote && (
+            <p className="mx-auto mt-5 max-w-5xl text-sm leading-relaxed text-slate-600">
+              {copy.tipsNote}
+            </p>
+          )}
         </div>
       </section>
 
@@ -462,20 +508,24 @@ const VehicleVerificationProvincePage = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-10">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
-              Other Regions
+              {copy.relatedTitle || "Other Regions"}
             </h2>
             <p className="text-base text-slate-600 max-w-2xl mx-auto">
-              Need a different province? Open another Sello guide, then continue
-              to that region&apos;s official portal.
+              {copy.relatedDescription ||
+                "Need a different province? Open another Sello guide, then continue to that region's official portal."}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {otherGuides.map((item) => {
               const itemMeta = PROVINCE_META[item.slug] || {};
+              const relatedCopy = copy.related?.[item.slug];
+              const opensAuthority = relatedCopy?.opensAuthority;
               return (
                 <Link
                   key={item.slug}
-                  to={`/vehicle-verification/${item.slug}`}
+                  to={opensAuthority ? item.officialPortalUrl : `/vehicle-verification/${item.slug}`}
+                  target={opensAuthority ? "_blank" : undefined}
+                  rel={opensAuthority ? "noopener noreferrer" : undefined}
                   className="group flex flex-col items-center text-center bg-white rounded-2xl border border-slate-200 p-6 hover:shadow-lg hover:border-primary-400 transition-all hover:bg-green-50"
                 >
                   <div className="w-20 h-20 mb-4 flex items-center justify-center rounded-full bg-slate-50 group-hover:bg-primary-50 transition-colors">
@@ -491,8 +541,13 @@ const VehicleVerificationProvincePage = () => {
                     {item.name}
                   </h3>
                   <p className="text-sm text-slate-500 leading-relaxed">
-                    {item.shortDescription}
+                    {relatedCopy?.description || item.shortDescription}
                   </p>
+                  {relatedCopy && (
+                    <span className="mt-3 text-sm font-semibold text-slate-700">
+                      {relatedCopy.label}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -524,11 +579,11 @@ const VehicleVerificationProvincePage = () => {
               </div>
               <div className="pr-0 sm:pr-24">
                 <h3 className="font-bold text-slate-900 mb-1">Disclaimer</h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Sello.pk publishes guidance only. Vehicle verification happens
-                  on official government portals. Confirm results with the
-                  vehicle and original documents before you buy or sell. Official
-                  source:{" "}
+                <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                  {copy.disclaimer ||
+                    "Sello.pk publishes guidance only. Vehicle verification happens on official government portals. Confirm results with the vehicle and original documents before you buy or sell."}
+                  {copy.disclaimer ? "\n\n" : " "}
+                  Official source:{" "}
                   <a
                     href={guide.officialPortalUrl}
                     target="_blank"
@@ -542,24 +597,27 @@ const VehicleVerificationProvincePage = () => {
             </div>
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-3">
+          {copy.moreTitle && (
+            <h2 className="mt-6 text-sm font-semibold text-slate-900">{copy.moreTitle}</h2>
+          )}
+          <div className={`flex flex-wrap gap-3 ${copy.moreTitle ? "mt-3" : "mt-6"}`}>
             <Link
               to="/vehicle-verification"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-primary-500 hover:text-primary-600 transition-colors"
             >
-              All verification guides
+              {copy.moreTitle ? "All Verification Guides" : "All verification guides"}
             </Link>
             <Link
               to="/listings"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-primary-500 hover:text-primary-600 transition-colors"
             >
-              Browse vehicles
+              {copy.moreTitle ? "Browse Vehicles" : "Browse vehicles"}
             </Link>
             <Link
               to="/driving-licence"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-primary-500 hover:text-primary-600 transition-colors"
             >
-              Driving licence guides
+              {copy.moreTitle ? "Driving Licence Guides" : "Driving licence guides"}
             </Link>
           </div>
         </div>
