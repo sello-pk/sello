@@ -271,6 +271,8 @@ const VehicleVerificationProvincePage = () => {
             <>
               <GuideCards
                 key={slug}
+                initialPostId={copy.openPortalOverview ? "verification-overview-0" : null}
+                scrollToInitialPost={false}
                 posts={overviewCards.map((section, index) => {
                   const [excerpt, ...details] = section.content.split("\n\n");
                   return {
@@ -489,16 +491,21 @@ const VehicleVerificationProvincePage = () => {
               {registrationServices.paragraphs.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
-              <a
-                href={registrationServices.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:opacity-90"
-              >
-                {registrationServices.linkLabel}
-                <ExternalLink className="h-4 w-4 shrink-0" />
-              </a>
-              <p>{registrationServices.transferNote}</p>
+              <div className="flex flex-wrap gap-3">
+                {registrationServices.links.map(({ url, label }) => (
+                  <a
+                    key={url}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:opacity-90"
+                  >
+                    {label}
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                  </a>
+                ))}
+              </div>
+              <p>{registrationServices.closingNote}</p>
             </div>
           </div>
         </section>

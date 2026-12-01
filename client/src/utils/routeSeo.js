@@ -196,9 +196,9 @@ const routeSeoConfigs = [
     path: "/vehicle-verification/balochistan",
     seo: {
       title:
-        "Balochistan Vehicle Verification Online | Excise Check – Sello.pk",
+        "Balochistan Vehicle Verification Online – Check Car & Bike Records",
       description:
-        "Check Balochistan vehicle registration through official Excise online verification. Guide on Sello, live check on the government portal.",
+        "Check out Balochistan vehicle verification online at the official Excise portal. See how to verify car and bike registration, ownership details and token tax.",
       canonical: "https://sello.pk/vehicle-verification/balochistan",
     },
   },

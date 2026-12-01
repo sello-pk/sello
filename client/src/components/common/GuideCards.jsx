@@ -104,6 +104,7 @@ export default function GuideCards({
   checklistTitle = "Key points",
   checklistFirst = false,
   initialPostId = null,
+  scrollToInitialPost = true,
   formatContent = formatBlogContent,
 }) {
   const [expandedId, setExpandedId] = useState(initialPostId);
@@ -111,14 +112,14 @@ export default function GuideCards({
   const reduceMotion = useReducedMotion();
 
   useEffect(() => {
-    if (initialPostId === null) return undefined;
+    if (initialPostId === null || !scrollToInitialPost) return undefined;
     const frame = requestAnimationFrame(() => {
       document
         .getElementById(`${idPrefix}-card-${initialPostId}`)
         ?.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [idPrefix, initialPostId]);
+  }, [idPrefix, initialPostId, scrollToInitialPost]);
 
   const toggleStep = (id, returnFocus = false) => {
     setExpandedId((previous) => (previous === id ? null : id));
