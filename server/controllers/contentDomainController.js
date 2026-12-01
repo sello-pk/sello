@@ -1,5 +1,5 @@
 import Banner from "../models/bannerModel.js";
-import Testimonial from "../models/testimonialModel.js";
+import Testimonial, { testimonialPages } from "../models/testimonialModel.js";
 import Newsletter from "../models/newsletterModel.js";
 import { Blog, BlogView } from "../models/blogModel.js";
 import Category from "../models/categoryModel.js";
@@ -40,10 +40,52 @@ const testimonialBase = createBaseController(Testimonial, {
 export const {
   getAll: getAllTestimonials,
   getById: getTestimonialById,
-  create: createTestimonial,
-  update: updateTestimonial,
   delete: deleteTestimonial,
 } = testimonialBase;
+
+export const getPublicTestimonials = async (req, res) => {
+  const { placement } = req.query;
+  if (!testimonialPages.includes(placement)) {
+    return res.status(400).json({ success: false, message: "Invalid testimonial page." });
+  }
+
+  try {
+    const filter = { isActive: true, placements: placement };
+    if (placement === "home") {
+      delete filter.placements;
+      filter.$or = [{ placements: "home" }, { placements: { $exists: false } }];
+    }
+    const data = await Testimonial.find(filter)
+      .select("name role company image text rating")
+      .sort({ order: 1, createdAt: -1, _id: -1 })
+      .lean();
+    return res.json({ success: true, data });
+  } catch (error) {
+    Logger.error("Public testimonial lookup failed", error);
+    return res.status(500).json({ success: false, message: "Server error." });
+  }
+};
+
+const saveTestimonial = (save) => (req, res) => {
+  if (req.body?.placements !== undefined) {
+    let placements = req.body.placements;
+    if (typeof placements === "string") {
+      try {
+        placements = JSON.parse(placements);
+      } catch {
+        placements = null;
+      }
+    }
+    if (!Array.isArray(placements) || !placements.every((page) => testimonialPages.includes(page))) {
+      return res.status(400).json({ success: false, message: "Invalid testimonial pages." });
+    }
+    req.body.placements = [...new Set(placements)];
+  }
+  return save(req, res);
+};
+
+export const createTestimonial = saveTestimonial(testimonialBase.create);
+export const updateTestimonial = saveTestimonial(testimonialBase.update);
 
 // Custom logic for public reviews
 export const createPublicReview = async (req, res) => {

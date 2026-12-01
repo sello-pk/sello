@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect } from "react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import {
     useGetAllTestimonialsQuery,
@@ -12,6 +12,14 @@ import toast from "react-hot-toast";
 import { FiPlus, FiEdit, FiTrash2, FiX, FiStar, FiUser } from "react-icons/fi";
 import ConfirmModal from "../../components/features/admin/ConfirmModal";
 import ActionDropdown from "../../components/features/admin/ActionDropdown";
+
+const testimonialPages = [
+    ["home", "Home"],
+    ["about", "About"],
+    ["blog", "Blog"],
+    ["vehicle-details", "Vehicle Details"],
+    ["my-listings", "My Listings"],
+];
 
 const Testimonials = () => {
     const [showModal, setShowModal] = useState(false);
@@ -29,29 +37,21 @@ const Testimonials = () => {
         isActive: true,
         order: 0,
         featured: false,
+        placements: ["home"],
         image: null,
     });
 
-    const { data, isLoading, refetch } = useGetAllTestimonialsQuery({});
+    const { currentData: data, isFetching, refetch } = useGetAllTestimonialsQuery({ page: currentPage, limit: pageSize });
     const [createTestimonial, { isLoading: isCreating }] = useCreateTestimonialMutation();
     const [updateTestimonial, { isLoading: isUpdating }] = useUpdateTestimonialMutation();
     const [deleteTestimonial, { isLoading: isDeleting }] = useDeleteTestimonialMutation();
 
-    const testimonials = data || [];
-    
-    // Client-side pagination
-    const totalPages = Math.max(1, Math.ceil(testimonials.length / pageSize));
-    const paginatedTestimonials = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return testimonials.slice(start, start + pageSize);
-    }, [testimonials, currentPage, pageSize]);
-    
-    // Reset to page 1 when testimonials change
-    useMemo(() => {
-        if (currentPage > totalPages && totalPages > 0) {
-            setCurrentPage(1);
-        }
-    }, [totalPages]);
+    const testimonials = data?.data || [];
+    const totalPages = Math.max(1, data?.pagination?.pages || 1);
+
+    useEffect(() => {
+        if (data && currentPage > totalPages) setCurrentPage(totalPages);
+    }, [data, currentPage, totalPages]);
 
     const handleInputChange = (e) => {
         const { name, value, files } = e.target;
@@ -73,6 +73,7 @@ const Testimonials = () => {
             isActive: true,
             order: 0,
             featured: false,
+            placements: ["home"],
             image: null,
         });
         setShowModal(true);
@@ -89,6 +90,7 @@ const Testimonials = () => {
             isActive: testimonial.isActive !== undefined ? testimonial.isActive : true,
             order: testimonial.order || 0,
             featured: testimonial.featured || false,
+            placements: testimonial.placements ?? ["home"],
             image: null,
         });
         setShowModal(true);
@@ -132,6 +134,7 @@ const Testimonials = () => {
             submitData.append("isActive", formData.isActive);
             submitData.append("order", formData.order);
             submitData.append("featured", formData.featured);
+            submitData.append("placements", JSON.stringify(formData.placements));
             if (formData.image) submitData.append("image", formData.image);
             
             if (editingTestimonial) {
@@ -156,6 +159,7 @@ const Testimonials = () => {
                 isActive: true,
                 order: 0,
                 featured: false,
+                placements: ["home"],
                 image: null,
             });
             refetch();
@@ -194,16 +198,16 @@ const Testimonials = () => {
 
                 {/* Testimonials Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {isLoading ? (
+                    {isFetching ? (
                         <div className="col-span-full flex justify-center items-center h-64">
                             <Spinner fullScreen={false} />
                         </div>
-                    ) : paginatedTestimonials.length === 0 ? (
+                    ) : testimonials.length === 0 ? (
                         <div className="col-span-full text-center text-gray-500 dark:text-gray-400 py-12">
                             No testimonials found
                         </div>
                     ) : (
-                        paginatedTestimonials.map((testimonial) => (
+                        testimonials.map((testimonial) => (
                             <div key={testimonial._id} className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
                                 <div className="flex items-start gap-4 mb-4">
                                     <div className="w-16 h-16 rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center flex-shrink-0">
@@ -227,6 +231,9 @@ const Testimonials = () => {
                                     </div>
                                 </div>
                                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-4 line-clamp-3">{testimonial.text}</p>
+                                <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
+                                    {testimonialPages.filter(([page]) => (testimonial.placements ?? ["home"]).includes(page)).map(([, label]) => label).join(", ") || "No pages selected"}
+                                </p>
                                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                     <div className="flex gap-2">
                                         {testimonial.featured && (
@@ -261,7 +268,7 @@ const Testimonials = () => {
                     totalPages={totalPages}
                     onPageChange={setCurrentPage}
                     itemsPerPage={pageSize}
-                    totalItems={testimonials.length}
+                    totalItems={data?.pagination?.total || 0}
                 />
 
                 {/* Modal */}
@@ -371,6 +378,30 @@ const Testimonials = () => {
                                     />
                                 </div>
                                 
+                                <fieldset className="rounded-lg border border-gray-200 p-3 dark:border-gray-600">
+                                    <legend className="px-1 text-sm font-medium text-gray-700 dark:text-gray-300">Show on pages</legend>
+                                    <div className="grid gap-2 sm:grid-cols-2">
+                                        {testimonialPages.map(([page, label]) => (
+                                            <label key={page} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.placements.includes(page)}
+                                                    onChange={(event) => {
+                                                        const checked = event.target.checked;
+                                                        setFormData((previous) => ({
+                                                            ...previous,
+                                                            placements: checked
+                                                                ? [...previous.placements, page]
+                                                                : previous.placements.filter((selected) => selected !== page),
+                                                        }));
+                                                    }}
+                                                    className="accent-primary-500"
+                                                />
+                                                {label}
+                                            </label>
+                                        ))}
+                                    </div>
+                                </fieldset>
                                 <div className="grid grid-cols-3 gap-4">
                                     <div>
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">

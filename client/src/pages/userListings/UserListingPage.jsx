@@ -42,7 +42,7 @@ const UserListingPage = () => {
         <BannerInUesrListings />
       </div>
 
-      <CustomerReview key="customer-review" />
+      <CustomerReview key="customer-review" placement="my-listings" />
 
       <div className="w-full">
         <ContactMap />

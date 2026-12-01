@@ -13,6 +13,15 @@ import { clearAuthSession } from "@utils/tokenManager.js";
 let isRefreshing = false;
 let refreshPromise = null;
 
+const refreshPublicTestimonials = async (_arg, { dispatch, queryFulfilled }) => {
+  try {
+    await queryFulfilled;
+  } catch {
+    return;
+  }
+  dispatch(api.util.invalidateTags(["Testimonial"]));
+};
+
 export const adminApi = createApi({
   reducerPath: "adminApi",
   // Optimize caching configuration
@@ -862,7 +871,6 @@ export const adminApi = createApi({
         return `/testimonials?${searchParams}`;
       },
       providesTags: ["Testimonials"],
-      transformResponse: (response) => response?.data || response,
     }),
     getTestimonialById: builder.query({
       query: (testimonialId) => `/testimonials/${testimonialId}`,
@@ -875,7 +883,8 @@ export const adminApi = createApi({
         method: "POST",
         body: formData,
       }),
-      invalidatesTags: ["Testimonials", "Testimonial"], // Invalidate both admin and public cache
+      invalidatesTags: ["Testimonials"],
+      onQueryStarted: refreshPublicTestimonials,
     }),
     updateTestimonial: builder.mutation({
       query: ({ testimonialId, formData }) => ({
@@ -883,14 +892,16 @@ export const adminApi = createApi({
         method: "PUT",
         body: formData,
       }),
-      invalidatesTags: ["Testimonials", "Testimonial"], // Invalidate both admin and public cache
+      invalidatesTags: ["Testimonials"],
+      onQueryStarted: refreshPublicTestimonials,
     }),
     deleteTestimonial: builder.mutation({
       query: (testimonialId) => ({
         url: `/testimonials/${testimonialId}`,
         method: "DELETE",
       }),
-      invalidatesTags: ["Testimonials", "Testimonial"], // Invalidate both admin and public cache
+      invalidatesTags: ["Testimonials"],
+      onQueryStarted: refreshPublicTestimonials,
     }),
 
     // Roles & Permissions

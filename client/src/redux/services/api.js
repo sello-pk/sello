@@ -1328,6 +1328,9 @@ export const api = createApi({
     // Testimonials/Reviews
     getTestimonials: builder.query({
       query: (params = {}) => {
+        if (params.placement) {
+          return `/testimonials/public?${new URLSearchParams({ placement: params.placement })}`;
+        }
         const searchParams = new URLSearchParams();
         if (params.isActive !== undefined)
           searchParams.append("isActive", params.isActive);

@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useGetMeQuery } from "../../../redux/services/api";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import ReviewCard from "../../reviews/ReviewCard";
+import { useGetMeQuery, useGetTestimonialsQuery } from "../../../redux/services/api";
 import { useSubmitReviewMutation } from "../../../redux/services/api";
 import toast from "react-hot-toast";
 
-const CustomerReview = () => {
+const CustomerReview = ({ placement = "home" }) => {
   const navigate = useNavigate();
   const [currentReview, setCurrentReview] = useState(0);
   const [showReviewForm, setShowReviewForm] = useState(false);
@@ -33,44 +35,18 @@ const CustomerReview = () => {
   // Submit review mutation
   const [submitReview, { isLoading: isSubmitting }] = useSubmitReviewMutation();
 
-  // Static reviews data
-  const staticReviews = [
-    {
-      id: 1,
-      name: "Salman Ch.",
-      location: "Lahore",
-      text: "Sello.pk made it easy to find a genuine car for sale in Karachi. The listings were clear, and I connected with the seller directly without any hassle.",
-      rating: 5,
-      avatar: "SC",
-    },
-    {
-      id: 2,
-      name: "Aqsa Batool",
-      location: "Rawalpindi",
-      text: "I listed my used car on Sello.pk and received serious inquiries within days. It's a reliable platform for anyone looking to sell a car in Pakistan.",
-      rating: 5,
-      avatar: "AB",
-    },
-    {
-      id: 3,
-      name: "Farzam Zafar",
-      location: "Karachi",
-      text: "Good experience overall. The search filters helped me compare cars for sale in Pakistan quickly, and the process felt transparent and secure.",
-      rating: 4,
-      avatar: "FZ",
-    },
-  ];
-
-  // Combine static and dynamic reviews (for now just static)
-  const allReviews = staticReviews;
+  const { data: allReviews = [] } = useGetTestimonialsQuery({ placement });
+  const reviewCount = allReviews.length;
+  const activeIndex = currentReview % Math.max(reviewCount, 1);
 
   // Auto-play slider for mobile only
   useEffect(() => {
+    if (reviewCount < 2) return;
     const interval = setInterval(() => {
-      setCurrentReview((prev) => (prev + 1) % allReviews.length);
+      setCurrentReview((prev) => (prev + 1) % reviewCount);
     }, 4000);
     return () => clearInterval(interval);
-  }, [allReviews.length]);
+  }, [reviewCount]);
 
   // Pre-fill form with user data if logged in
   useEffect(() => {
@@ -133,6 +109,8 @@ const CustomerReview = () => {
     }
   };
 
+  if (!reviewCount && placement !== "home") return null;
+
   return (
     <section className="relative px-3 max-w-8xl mx-auto sm:px-4 md:px-6 lg:px-8 py-16 overflow-hidden">
       {/* Background: gradient + decoration (behind content) */}
@@ -144,6 +122,8 @@ const CustomerReview = () => {
 
       <div className="relative z-10 max-w-full mx-auto">
         {/* Header */}
+        {reviewCount > 0 && (
+        <>
         <div className="text-center mb-12">
           <h2 className="text-3xl font-bold text-slate-900 mb-3">
             What Our Customers Say
@@ -153,295 +133,53 @@ const CustomerReview = () => {
           </p>
         </div>
 
-        {/* Review Cards - 3 cards on desktop, slider on mobile */}
-        <div className="relative max-w-full mx-auto">
-          {/* Desktop: Show 3 cards */}
-          <div className="hidden lg:grid lg:grid-cols-3 lg:gap-8 mb-12">
-            {allReviews.map((review) => (
-              <div
-                key={review.id}
-                className="group relative bg-gradient-to-br from-white via-white to-primary-50/30 backdrop-blur-xl rounded-3xl shadow-xl border border-white/50 p-8 h-full flex flex-col justify-between hover:shadow-2xl hover:shadow-primary-500/20 transition-[transform,opacity] duration-500 hover:-translate-y-2 overflow-hidden"
-              >
-                {/* Background decoration */}
-                <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-primary-100/20 to-primary-200/10 rounded-full blur-2xl group-hover:scale-150 transition-transform duration-700"></div>
-                <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-primary-50/30 to-transparent rounded-full blur-xl group-hover:scale-125 transition-transform duration-700"></div>
+        <div className="hidden gap-8 lg:grid lg:grid-cols-3">
+          {allReviews.map((review) => (
+            <ReviewCard key={review._id ?? review.id} review={review} />
+          ))}
+        </div>
 
-                {/* Content */}
-                <div className="relative z-10">
-                  {/* Quote icon and rating */}
-                  <div className="flex items-start justify-between mb-8">
-                    <div className="relative">
-                      <div className="absolute inset-0 bg-primary-500 rounded-2xl blur-sm opacity-75 group-hover:opacity-100 transition-opacity"></div>
-                      <div className="relative w-14 h-14 bg-primary-500 rounded-2xl flex items-center justify-center shadow-lg group-hover:shadow-xl transition-transform duration-300 group-hover:scale-110">
-                        <svg
-                          className="w-7 h-7"
-                          fill="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z" />
-                        </svg>
-                      </div>
-                    </div>
-
-                    {/* Rating */}
-                    <div className="flex items-center gap-1.5 bg-white/60 backdrop-blur-sm px-3 py-2 rounded-full border border-white/50">
-                      {[...Array(5)].map((_, i) => (
-                        <svg
-                          key={i}
-                          className={`w-4 h-4 transition-colors duration-200 ${
-                            i < review.rating
-                              ? "text-primary-500 drop-shadow-sm"
-                              : "text-gray-300"
-                          }`}
-                          fill="currentColor"
-                          viewBox="0 0 20 20"
-                        >
-                          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                        </svg>
-                      ))}
-                      <span className="text-xs font-semibold text-primary-600 ml-1">
-                        {review.rating}.0
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Review text */}
-                  <div className="flex-1 mb-8">
-                    <p className="text-base text-slate-700 leading-relaxed font-medium group-hover:text-slate-800 transition-colors duration-300">
-                      <span className="text-black font-bold text-lg">"</span>
-                      {review.text}
-                      <span className="text-black font-bold text-lg">"</span>
-                    </p>
-                  </div>
-
-                  {/* Author info */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <div className="relative">
-                        <div className="absolute inset-0 bg-gradient-to-br from-primary-200 to-primary-300 rounded-full blur-md opacity-60"></div>
-                        <div className="relative w-12 h-12 bg-gradient-to-br from-slate-100 to-slate-200 rounded-full flex items-center justify-center border-2 border-white/50 shadow-md">
-                          <span className="text-slate-700 font-bold text-sm">
-                            {review.avatar}
-                          </span>
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-base font-bold text-slate-900 group-hover:text-primary-700 transition-colors duration-300">
-                          {review.name}
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <svg
-                            className="w-3 h-3 text-slate-400"
-                            fill="currentColor"
-                            viewBox="0 0 20 20"
-                          >
-                            <path
-                              fillRule="evenodd"
-                              d="M5.05 4.05a7 7 0 119.9 9.9L10 18.9l-4.95-4.95a7 7 0 010-9.9zM10 11a2 2 0 100-4 2 2 0 000 4z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                          <p className="text-xs text-slate-600 font-medium">
-                            {review.location}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Verified badge */}
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-green-50 to-emerald-50 rounded-full border border-green-200/50 shadow-sm">
-                      <svg
-                        className="w-3.5 h-3.5 text-green-600"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                      <span className="text-xs font-bold text-green-800">
-                        Verified
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Hover effect overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-primary-500/5 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"></div>
-              </div>
-            ))}
-          </div>
-
-          {/* Mobile: Slider */}
-          <div className="lg:hidden relative">
-            <div className="relative h-[400px] isolate">
-              {allReviews.map((review, index) => (
-                <div
-                  key={review.id}
-                  className={`absolute inset-0 transition-[opacity,transform] duration-700 ease-in-out transform ${
-                    index === currentReview
-                      ? "opacity-100 translate-x-0 scale-100"
-                      : index < currentReview
-                        ? "opacity-0 -translate-x-full scale-95"
-                        : "opacity-0 translate-x-full scale-95"
-                  }`}
-                >
-                  <div className="bg-white/80 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/20 p-8 h-full flex flex-col justify-between">
-                    {/* Quote icon */}
-                    <div className="flex items-start justify-between mb-6">
-                      <div className="w-16 h-16 bg-primary-500 rounded-2xl flex items-center justify-center shadow-lg">
-                        <svg
-                          className="w-8 h-8 text-white"
-                          fill="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z" />
-                        </svg>
-                      </div>
-
-                      {/* Rating */}
-                      <div className="flex items-center gap-1">
-                        {[...Array(5)].map((_, i) => (
-                          <svg
-                            key={i}
-                            className={`w-5 h-5 ${
-                              i < review.rating
-                                ? "text-primary-500"
-                                : "text-gray-300"
-                            }`}
-                            fill="currentColor"
-                            viewBox="0 0 20 20"
-                          >
-                            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                          </svg>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Review text */}
-                    <div className="flex-1 mb-8">
-                      <p className="text-lg md:text-xl text-slate-700 leading-relaxed font-medium">
-                        <span className="text-black">"</span>
-                        {review.text}
-                        <span className="text-black">"</span>
-                      </p>
-                    </div>
-
-                    {/* Author info */}
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 bg-gradient-to-br from-slate-200 to-slate-300 rounded-full flex items-center justify-center">
-                          <span className="text-slate-600 font-semibold text-sm">
-                            {review.avatar}
-                          </span>
-                        </div>
-                        <div>
-                          <div className="text-lg font-semibold text-slate-900">
-                            {review.name}
-                          </div>
-                          <p className="text-sm text-slate-600">
-                            {review.location}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Verified badge */}
-                      <div className="flex items-center gap-2 px-3 py-1 bg-green-100 rounded-full">
-                        <svg
-                          className="w-4 h-4 text-green-600"
-                          fill="currentColor"
-                          viewBox="0 0 20 20"
-                        >
-                          <path
-                            fillRule="evenodd"
-                            d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
-                            clipRule="evenodd"
-                          />
-                        </svg>
-                        <span className="text-xs font-medium text-green-800">
-                          Verified
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
+        <div className="lg:hidden">
+          <ReviewCard review={allReviews[activeIndex]} />
+          {allReviews.length > 1 && (
+            <div className="mt-5 flex items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() =>
-                  setCurrentReview(
-                    (prev) =>
-                      (prev - 1 + allReviews.length) % allReviews.length,
-                  )
-                }
-                className="absolute left-2 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow-lg backdrop-blur-sm transition-transform duration-200 hover:scale-105 hover:bg-white hover:shadow-xl group"
                 aria-label="Previous review"
+                onClick={() => setCurrentReview((index) => (index + allReviews.length - 1) % allReviews.length)}
+                className="rounded-full border border-slate-200 bg-white p-2 text-slate-700"
               >
-                <svg
-                  className="h-6 w-6 text-slate-600 transition-colors group-hover:text-slate-900"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M15 19l-7-7 7-7"
-                  />
-                </svg>
+                <ChevronLeft aria-hidden="true" className="h-5 w-5" />
               </button>
+              <div className="flex flex-wrap justify-center gap-1">
+                {allReviews.map((review, index) => (
+                  <button
+                    key={review._id ?? review.id}
+                    type="button"
+                    aria-label={`Go to review ${index + 1}`}
+                    aria-pressed={index === activeIndex}
+                    onClick={() => setCurrentReview(index)}
+                    className="grid h-8 w-6 place-items-center"
+                  >
+                    <span aria-hidden="true" className={`h-2 rounded-full ${index === activeIndex ? "w-5 bg-primary-500" : "w-2 bg-slate-300"}`} />
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
-                onClick={() =>
-                  setCurrentReview((prev) => (prev + 1) % allReviews.length)
-                }
-                className="absolute right-2 top-1/2 z-20 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/80 shadow-lg backdrop-blur-sm transition-transform duration-200 hover:scale-105 hover:bg-white hover:shadow-xl group"
                 aria-label="Next review"
+                onClick={() => setCurrentReview((index) => (index + 1) % allReviews.length)}
+                className="rounded-full border border-slate-200 bg-white p-2 text-slate-700"
               >
-                <svg
-                  className="h-6 w-6 text-slate-600 transition-colors group-hover:text-slate-900"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M9 5l7 7-7 7"
-                  />
-                </svg>
+                <ChevronRight aria-hidden="true" className="h-5 w-5" />
               </button>
             </div>
-
-            {/* Mobile Navigation dots — fixed hit target; pill uses transform (no layout width jump) */}
-            <div className="mt-8 flex justify-center gap-3">
-              {allReviews.map((_, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => setCurrentReview(index)}
-                  className="flex h-3 w-12 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
-                  aria-label={`Go to review ${index + 1}`}
-                >
-                  <span
-                    className={`block h-3 w-3 origin-center rounded-full transition-[transform,background-color] duration-300 ease-out ${
-                      index === currentReview
-                        ? "scale-x-[4] bg-gradient-to-r from-primary-500 to-primary-600 shadow-lg shadow-primary-500/25"
-                        : "scale-x-100 bg-slate-300 hover:bg-slate-400"
-                    }`}
-                    aria-hidden
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Add Review Button */}
+        </>
+        )}
         <div className="text-center mt-12">
           {token ? (
             <button
@@ -468,6 +206,7 @@ const CustomerReview = () => {
         </div>
 
         {/* Stats */}
+        {reviewCount > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16 max-w-4xl mx-auto">
           <div className="text-center">
             <div className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
@@ -488,6 +227,7 @@ const CustomerReview = () => {
             <div className="text-sm text-slate-600">Satisfaction Rate</div>
           </div>
         </div>
+        )}
       </div>
 
       {/* Review Form Modal */}

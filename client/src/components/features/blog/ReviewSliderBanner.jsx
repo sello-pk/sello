@@ -1,19 +1,21 @@
-import React, { useMemo, useState } from "react";
-import { customerReviews } from "../../../assets/blogs/blogAssets";
-import { FaArrowLeft, FaArrowRight, FaStar } from "react-icons/fa";
-import { HiLocationMarker } from "react-icons/hi";
+import { useMemo, useState } from "react";
+import { useGetTestimonialsQuery } from "../../../redux/services/api";
+import { FaArrowLeft, FaArrowRight } from "react-icons/fa";
+import ReviewCard from "../../reviews/ReviewCard";
 
 const ReviewSliderBanner = () => {
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedIndex, setCurrentIndex] = useState(0);
+  const { data: customerReviews = [] } = useGetTestimonialsQuery({ placement: "blog" });
 
-  const total = customerReviews?.length || 0;
+  const total = customerReviews.length;
+  const currentIndex = Math.min(selectedIndex, Math.max(0, total - 1));
 
   const nextSlide = () => {
-    setCurrentIndex((prev) => (prev === total - 1 ? 0 : prev + 1));
+    setCurrentIndex((currentIndex + 1) % total);
   };
 
   const prevSlide = () => {
-    setCurrentIndex((prev) => (prev === 0 ? total - 1 : prev - 1));
+    setCurrentIndex((currentIndex + total - 1) % total);
   };
 
   const review = customerReviews?.[currentIndex];
@@ -52,59 +54,8 @@ const ReviewSliderBanner = () => {
             </p>
           </div>
 
-          <div className="max-w-full mx-auto">
-            <div className="group relative bg-white rounded-2xl md:rounded-3xl p-6 md:p-8 shadow-lg border border-gray-100 hover:border-primary-200 hover:shadow-2xl transition-shadow duration-500 overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-br from-primary-50/60 to-transparent rounded-2xl md:rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-              <div className="relative">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {review.image ? (
-                      <img
-                        src={review.image}
-                        alt={review.name}
-                        className="w-12 h-12 rounded-full object-cover border border-gray-200 shrink-0"
-                        loading="lazy"
-                        onError={(e) => {
-                          e.currentTarget.style.display = "none";
-                        }}
-                      />
-                    ) : (
-                      <div className="w-12 h-12 rounded-full bg-primary-500 text-white font-semibold flex items-center justify-center shrink-0">
-                        {(review.name || "U").slice(0, 1).toUpperCase()}
-                      </div>
-                    )}
-
-                    <div className="min-w-0">
-                      <p className="font-semibold text-gray-900 truncate">
-                        {review.name}
-                      </p>
-                      <p className="text-sm text-gray-600 flex items-center gap-1.5">
-                        <HiLocationMarker
-                          className="text-primary-500"
-                          aria-hidden
-                        />
-                        <span className="truncate">{review.country}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 text-amber-400 shrink-0">
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <FaStar key={i} className="text-sm" aria-hidden />
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-4 sm:mt-5">
-                  <p
-                    key={review.id ?? currentIndex}
-                    className="text-sm sm:text-base md:text-lg text-gray-700 leading-relaxed"
-                  >
-                    <span className="text-gray-400 font-semibold mr-1">“</span>
-                    {review.review}
-                    <span className="text-gray-400 font-semibold ml-1">”</span>
-                  </p>
-                </div>
+          <div className="mx-auto max-w-3xl">
+            <ReviewCard key={review._id} review={review} />
 
                 <div className="mt-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                   <div className="flex items-center justify-center sm:justify-start gap-1.5">
@@ -142,8 +93,6 @@ const ReviewSliderBanner = () => {
                     </button>
                   </div>
                 </div>
-              </div>
-            </div>
           </div>
         </div>
       </div>

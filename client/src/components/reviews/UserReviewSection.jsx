@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FiStar, FiUser, FiCheckCircle, FiFlag } from "react-icons/fi";
+import { FiStar, FiUser, FiFlag } from "react-icons/fi";
 import {
   useGetUserReviewsQuery,
   useAddUserReviewMutation,
@@ -7,6 +7,7 @@ import {
 } from "../../redux/services/api";
 import toast from "react-hot-toast";
 import { Spinner } from "../ui/Loading";
+import ReviewCard from "./ReviewCard";
 
 const UserReviewSection = ({ userId, carId, sellerName }) => {
   const [showReviewForm, setShowReviewForm] = useState(false);
@@ -115,66 +116,27 @@ const UserReviewSection = ({ userId, carId, sellerName }) => {
         </div>
       ) : (
         <div className="space-y-4">
-          {(reviews || []).slice(0, 5).map((review) => (
-            <div
-              key={review._id}
-              className="border-b border-gray-100 pb-4 last:border-0"
-            >
-              <div className="flex items-start justify-between mb-2">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center">
-                    {review.reviewer?.avatar ? (
-                      <img
-                        src={review.reviewer.avatar}
-                        alt={review.reviewer.name}
-                        className="w-full h-full rounded-full object-cover"
-                      />
-                    ) : (
-                      <FiUser className="text-primary-500" size={20} />
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-gray-900">
-                        {review.reviewer?.name || "Anonymous"}
-                      </span>
-                      {review.isApproved && (
-                        <FiCheckCircle
-                          className="text-green-500"
-                          size={16}
-                          title="Verified Review"
-                        />
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 mt-1">
-                      {[...Array(5)].map((_, i) => (
-                        <FiStar
-                          key={i}
-                          className={`${
-                            i < review.rating
-                              ? "text-yellow-400 fill-yellow-400"
-                              : "text-gray-300"
-                          }`}
-                          size={14}
-                        />
-                      ))}
-                      <span className="text-xs text-gray-500 ml-2">
-                        {new Date(review.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              <p className="text-gray-700 mt-2 leading-relaxed">
-                {review.comment}
-              </p>
-              {review.transaction && (
-                <p className="text-xs text-gray-500 mt-2">
-                  Review for: {review.transaction?.title || "Transaction"}
-                </p>
-              )}
-            </div>
-          ))}
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {(reviews || []).slice(0, 5).map((review) => (
+              <ReviewCard
+                key={review._id}
+                review={{
+                  name: review.reviewer?.name || "Anonymous",
+                  image: review.reviewer?.avatar,
+                  rating: review.rating,
+                  text: review.comment,
+                  role: new Date(review.createdAt).toLocaleDateString(),
+                  verified: review.isApproved,
+                }}
+              >
+                {review.transaction && (
+                  <p className="mt-2 text-xs text-gray-500">
+                    Review for: {review.transaction.title || "Transaction"}
+                  </p>
+                )}
+              </ReviewCard>
+            ))}
+          </div>
           {(reviews || []).length > 5 && (
             <button className="w-full py-2 text-primary-500 hover:text-primary-500 font-medium">
               View All {(reviews || []).length} Reviews

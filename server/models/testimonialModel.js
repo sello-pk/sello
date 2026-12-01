@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 
+export const testimonialPages = ["home", "about", "blog", "vehicle-details", "my-listings"];
+
 const testimonialSchema = new mongoose.Schema({
     name: {
         type: String,
@@ -38,6 +40,10 @@ const testimonialSchema = new mongoose.Schema({
     order: {
         type: Number,
         default: 0
+    },
+    placements: {
+        type: [{ type: String, enum: testimonialPages }],
+        default: ["home"]
     },
     featured: {
         type: Boolean,

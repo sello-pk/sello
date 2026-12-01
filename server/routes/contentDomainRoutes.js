@@ -9,6 +9,7 @@ import {
   updateBanner,
   deleteBanner,
   getAllTestimonials,
+  getPublicTestimonials,
   getTestimonialById,
   createTestimonial,
   updateTestimonial,
@@ -63,6 +64,7 @@ router.delete(
 
 /* ------------------------------ TESTIMONIALS ------------------------------ */
 router.get("/testimonials", getAllTestimonials);
+router.get("/testimonials/public", getPublicTestimonials);
 router.get("/testimonials/:testimonialId", getTestimonialById);
 router.post("/testimonials", auth, upload.single("image"), createPublicReview); // Public submission
 router.post(
