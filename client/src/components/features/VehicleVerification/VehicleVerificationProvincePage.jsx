@@ -139,7 +139,7 @@ const VehicleVerificationProvincePage = () => {
       />
       <VehicleVerificationProvinceSchema guide={guide} />
 
-      <section className="relative w-full overflow-hidden min-h-[54vh] sm:min-h-[56vh] bg-gray-200">
+      <section className="relative w-full overflow-hidden bg-gray-200">
         <img
           src={heroImage}
           alt={heroTitle}
@@ -150,10 +150,10 @@ const VehicleVerificationProvincePage = () => {
           height="400"
         />
         <div className="absolute inset-0 bg-black/60" />
-        <div className="relative z-10 flex min-h-[56vh] sm:min-h-[58vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-14">
+        <div className="relative z-10 mx-auto w-full max-w-8xl px-3 py-5 sm:px-4 sm:py-7 md:px-6 lg:px-8">
           <div className="text-left w-full min-w-0 max-w-3xl lg:max-w-5xl">
             <nav
-              className="mb-5 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75"
+              className="mb-3 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75"
               aria-label="Breadcrumb"
             >
               <Link to="/" className="hover:text-white transition-colors">
@@ -173,11 +173,13 @@ const VehicleVerificationProvincePage = () => {
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight text-balance">
               {heroTitle}
             </h1>
-            <p className="text-sm sm:text-base lg:text-base text-gray-100 mb-4 sm:mb-6 text-pretty whitespace-pre-line max-w-xl lg:max-w-2xl">
-              {heroDescription}
-            </p>
+            <div className="mb-4 max-w-xl space-y-2 text-pretty text-sm leading-snug text-gray-100 sm:text-base sm:leading-snug lg:max-w-3xl">
+              {heroDescription.split(/\r?\n\s*\r?\n/).map((paragraph) => (
+                <p key={paragraph} className="whitespace-pre-line">{paragraph}</p>
+              ))}
+            </div>
 
-            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-4 sm:mb-8 max-w-xl lg:max-w-2xl">
+            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-3 sm:mb-4 max-w-xl lg:max-w-2xl">
               <a
                 href={guide.officialPortalUrl}
                 target="_blank"
