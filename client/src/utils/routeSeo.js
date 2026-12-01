@@ -215,9 +215,9 @@ const routeSeoConfigs = [
   {
     path: "/vehicle-verification/azad-kashmir",
     seo: {
-      title: "Azad Kashmir Vehicle Verification Online | AJK IRD – Sello.pk",
+      title: "Azad Kashmir Vehicle Verification Online – Check AJK Vehicle Records",
       description:
-        "Verify Azad Kashmir vehicle token tax / registration-related details via official AJK IRD. Guide on Sello, verification on the government portal.",
+        "Check out Azad Kashmir vehicle verification online at the official AJK Inland Revenue portal. Use CNIC or vehicle number to check registration info and also get info on token tax and vehicle history.",
       canonical: "https://sello.pk/vehicle-verification/azad-kashmir",
     },
   },

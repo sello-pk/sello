@@ -84,7 +84,8 @@ const VehicleVerificationProvincePage = () => {
   const otherGuides = VEHICLE_VERIFICATION_GUIDES.filter((g) => g.slug !== slug);
   const checkHalf = Math.ceil((guide.whatYouCanCheck?.length || 0) / 2);
   const copy = guide.pageCopy || {};
-  const registrationServices = copy.registrationServices;
+  const registrationTopics = copy.registrationTopics ||
+    (copy.registrationServices ? [copy.registrationServices] : []);
   const overviewCards = [
     copy.portalOverview,
     { title: guide.overviewTitle, content: guide.overviewContent, image: guide.overviewImage },
@@ -226,7 +227,7 @@ const VehicleVerificationProvincePage = () => {
             </p>
           </div>
           <div className={`grid grid-cols-1 gap-4 mx-auto ${
-            guide.cnicPortalUrl ? "max-w-5xl md:grid-cols-3" : "max-w-3xl sm:grid-cols-2"
+            guide.actionLinks.length > 2 ? "max-w-5xl md:grid-cols-3" : "max-w-3xl sm:grid-cols-2"
           }`}>
             {(guide.actionLinks || []).map((link, i) => (
               <a
@@ -434,7 +435,7 @@ const VehicleVerificationProvincePage = () => {
               {copy.recordsTitle || "Information You Can Verify"}
             </h2>
             {copy.recordsIntro && (
-              <p className="mb-5 text-sm text-slate-600">{copy.recordsIntro}</p>
+              <p className="mb-5 whitespace-pre-line text-sm text-slate-600">{copy.recordsIntro}</p>
             )}
             <div className="grid lg:grid-cols-[1fr_1fr_minmax(220px,280px)] gap-8 items-start">
               <div className="space-y-3">
@@ -481,32 +482,36 @@ const VehicleVerificationProvincePage = () => {
         </div>
       </section>
 
-      {registrationServices && (
+      {registrationTopics.length > 0 && (
         <section className="border-t border-slate-100 bg-white py-12 sm:py-16">
-          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-            <div className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6 text-slate-600 sm:p-8">
-              <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-                {registrationServices.title}
-              </h2>
-              {registrationServices.paragraphs.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
-              ))}
-              <div className="flex flex-wrap gap-3">
-                {registrationServices.links.map(({ url, label }) => (
-                  <a
-                    key={url}
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:opacity-90"
-                  >
-                    {label}
-                    <ExternalLink className="h-4 w-4 shrink-0" />
-                  </a>
+          <div className="mx-auto max-w-5xl space-y-5 px-4 sm:px-6 lg:px-8">
+            {registrationTopics.map((topic) => (
+              <div key={topic.title} className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6 text-slate-600 sm:p-8">
+                <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                  {topic.title}
+                </h2>
+                {topic.paragraphs.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
                 ))}
+                {topic.links?.length > 0 && (
+                  <div className="flex flex-wrap gap-3">
+                    {topic.links.map(({ url, label }) => (
+                      <a
+                        key={url}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:opacity-90"
+                      >
+                        {label}
+                        <ExternalLink className="h-4 w-4 shrink-0" />
+                      </a>
+                    ))}
+                  </div>
+                )}
+                {topic.closingNote && <p>{topic.closingNote}</p>}
               </div>
-              <p>{registrationServices.closingNote}</p>
-            </div>
+            ))}
           </div>
         </section>
       )}
@@ -516,6 +521,11 @@ const VehicleVerificationProvincePage = () => {
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 text-center mb-10">
             {copy.tipsTitle || "Before You Buy or Sell"}
           </h2>
+          {copy.tipsIntro && (
+            <p className="mx-auto mb-5 max-w-5xl text-sm leading-relaxed text-slate-600">
+              {copy.tipsIntro}
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-5xl mx-auto">
             {(guide.tips || []).map((tip, i) => (
               <div
@@ -545,6 +555,9 @@ const VehicleVerificationProvincePage = () => {
       {guide.faqs?.length ? (
         <section className="py-12 sm:py-16 bg-white">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            {copy.faqIntro && (
+              <p className="mb-2 text-sm font-semibold text-slate-600">{copy.faqIntro}</p>
+            )}
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-8">
               {guide.faqTitle || "Frequently Asked Questions"}
             </h2>

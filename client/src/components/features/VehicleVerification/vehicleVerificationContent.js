@@ -127,6 +127,7 @@ const buildGuide = ({
   seoDescription,
   actionNotes = {},
   cnicPortalUrl,
+  extraActions = [],
   lastVerifiedAt = LAST_VERIFIED_AT,
   pageCopy,
 }) => {
@@ -175,12 +176,14 @@ const buildGuide = ({
           actionNotes.portal ||
           "Official department website / services hub",
       },
+      ...extraActions,
     ],
     sourceUrls: [
       ...new Set([
         officialPortalUrl,
         homeUrl,
         cnicPortalUrl,
+        ...extraActions.map(({ url }) => url),
         ...(pageCopy?.registrationServices?.links.map(({ url }) => url) || []),
       ].filter(Boolean)),
     ],
@@ -851,94 +854,133 @@ export const VEHICLE_VERIFICATION_GUIDES = [
   buildGuide({
     slug: "azad-kashmir",
     name: "Azad Kashmir",
-    heroTitle: "Access Azad Kashmir's Official Vehicle Verification Portal",
-    heroDescription:
-      "Check AJK vehicle registration details with SELLO. Learn how to verify vehicle records through official government resources. SELLO provides guidance only and does not collect personal information.",
+    heroTitle: "Azad Kashmir Vehicle Verification Online",
+    heroDescription: "In the province of Azad Jammu and Kashmir (AJK) in Pakistan which vehicle registration details you are after? At SELLO we have put together guides to help you with the vehicle verification  Azad Kashmir and also to access the IRD verification portal.\n\nThe official AJK online motor vehicle verification service which allows you to search through vehicle records using your CNIC or motor vehicle registration number. You may look over the info which is returned by the government system and compare it to the vehicle’s original registration documents.\n\nFollow the steps below to get to the official verification service. At no point does SELLO collect your CNIC or vehicle registration number from this page. Also all vehicle searches are done on the official government portal.",
     heroImage: ajkHeroImg,
-    overviewTitle:
-      "How to Check Vehicle Registration Before Buying a Used Car in Azad Kashmir",
-    overviewContent:
-      "Before purchasing a used car or motorcycle in Azad Jammu & Kashmir, it is important to check its available registration and ownership records. Visit the official AJK government vehicle verification service and follow the instructions to access available vehicle information. Compare the government record with the vehicle’s original registration documents, including its engine and chassis numbers. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    overviewTitle: "How to Check Vehicle Registration Before Buying a Used Car in Azad Kashmir",
+    overviewContent: "Before you buy a used car or motorcycle in Azad Jammu and Kashmir check the available registration info through the official AJK vehicle verification service.\n\nGo to the government portal and choose the right search option. You can search by vehicle registration number or CNIC whichever has the info you are looking for. Carefully go over the results and compare the provided details with the vehicle’s original registration documents.\n\nWhether you are in the market for a used car in Mirpur, Muzaffarabad or Kotli do not put your faith in what you see online. Go over the vehicle in person, check the engine and chassis numbers, do a full condition check and also verify the seller’s ownership and transfer documents before you pay.",
     overviewImage: howToCheckAjkImg,
     shortDescription: "Access Azad Kashmir vehicle verification services",
     authorityName: "Azad Jammu & Kashmir IRD",
     officialPortalUrl: "https://ird.ajk.gov.pk/tokentax/verification.php",
     portalHomeUrl: "https://ird.ajk.gov.pk/",
     actionNotes: {
-      verify: "Official AJK IRD online MV / token tax verification",
-      portal: "AJK Inland Revenue Department website",
+      verify: "Search out AJK vehicle registration info by choosing the search type and input the required CNIC or vehicle registration number.",
+      portal: "Visit the official department site for your vehicle registration info, token tax resources, forms and departmental updates.",
     },
-    introduction:
-      "Before purchasing a used car or motorcycle in Azad Jammu & Kashmir, it is important to check its available registration and ownership records. Visit the official AJK government vehicle verification service and follow the instructions to access available vehicle information. Compare the government record with the vehicle’s original registration documents, including its engine and chassis numbers. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
-    howToVerify: [
-      "Open the official AJK IRD online MV verification page from this guide.",
-      "Enter CNIC or MV registration number as requested on the government form.",
-      "Review the verification response carefully.",
-      "Confirm documents and vehicle identification numbers in person before purchase.",
+    extraActions: [
+      {
+        key: "forms",
+        label: "Vehicle Registration and History Forms",
+        url: "https://ird.ajk.gov.pk/ministry-posts/vehicle-forms/",
+        note: "The department issues out forms for vehicle registration, ownership transfer, duplicate documents and application of a Certificate of Vehicle History.",
+      },
     ],
-    faqTitle:
-      "Frequently Asked Questions About Azad Jammu & Kashmir (AJK) Vehicle Verification",
+    introduction: "Before you buy a used car or motorcycle in Azad Jammu and Kashmir check the available registration info through the official AJK vehicle verification service.",
+    howToVerify: [
+      "Open the AJK Online Motor Vehicle Verification Service by clicking the action button at the top.",
+      "Select what type of search you would like to do.",
+      "Enter your information precisely and hit submit.",
+      "Review the government records. Go over the info with the vehicle’s registration documents and seller’s details before you buy.",
+    ],
+    whatYouCanCheck: [
+      "Vehicle registration information",
+      "Vehicles associated with a searched CNIC",
+      "Registration info by vehicle ID.",
+      "Available to you is the department’s record of vehicle info.",
+    ],
+    tips: [
+      "Use the AJK government vehicle verification service. Do not input your CNIC or vehicle info into unauthentic sites or forms.",
+      "Compare your vehicle’s info with what is in the registration book and the physical vehicle. Pay close attention to the engine and frame numbers.",
+      "Request the original registration documents and to verify the seller’s identity. Also check that the person selling the vehicle has the authority to carry out the transfer.",
+      "Confirm with the appropriate AJK Inland Revenue office the transfer requirements. Do not base the completion of the ownership transfer on an online verification result or a signed sale agreement.",
+    ],
+    faqTitle: "Frequently Asked Questions About Azad Kashmir Vehicle Verification",
     faqs: [
       {
-        question:
-          "How can I check vehicle registration online in Azad Kashmir?",
-        answer:
-          "You can check vehicle registration through the official AJK Inland Revenue Department’s Online Motor Vehicle Verification portal. Select the registration number search option, enter the required details and submit your search to view available vehicle records.",
+        question: "How can I do vehicle verification in Azad Kashmir?",
+        answer: "Open up the AJK Online Motor Vehicle Verification Service. Choose between the CNIC or motor vehicle registration number search options, input the required info and submit the search to see the government records.",
       },
       {
-        question: "What is AJK Vehicle Verification?",
-        answer:
-          "AJK Vehicle Verification is an online service provided by the Department of Inland Revenue, Government of Azad Jammu & Kashmir. It allows users to access available vehicle registration records through the official government system.",
+        question: "Can I use MTMIS to check an AJK-registered vehicle?",
+        answer: "AJK has its own separate Inland Revenue Department motor vehicle verification service. Use the AJK government portal instead of the assumption that provincial MTMIS service covers AJK registered vehicles.",
       },
       {
         question: "Can I check AJK vehicle ownership using a CNIC number?",
-        answer:
-          "Yes. The official AJK verification portal provides a CNIC-based search option. Enter the registered owner’s CNIC in the required format to check available vehicles associated with that CNIC. Only use someone else’s CNIC with their permission.",
+        answer: "The official AJK site has a feature to look up vehicles by CNIC. Use this only on the official government site. Go back to the original documents and check the seller’s identity before you buy.",
       },
       {
-        question: "Can I verify an AJK vehicle using its registration number?",
-        answer:
-          "Yes. Select the MV Reg. No. search option on the official portal and enter the vehicle registration number as shown on its registration documents. Submit the search to view the available vehicle information.",
+        question: "Is online vehicle verification available in Azad Kashmir?",
+        answer: "Yes. The Inland Revenue Department, AJK provides a service of online motor vehicle verification. We have CNIC or motor vehicle registration number search options as per your need.",
       },
       {
-        question: "Is AJK online vehicle verification free?",
-        answer:
-          "The official portal provides an online vehicle search facility. Check the government website for any applicable charges related to additional services, such as vehicle registration, transfer or documentation.",
-      },
-      {
-        question:
-          "What information can I find through AJK vehicle verification?",
-        answer:
-          "Depending on the available government records, vehicle information may include registration number, make, model, engine number, chassis number, ownership details and motor vehicle tax information.",
-      },
-      {
-        question:
-          "Can I check vehicle ownership before buying a used car in Azad Kashmir?",
-        answer:
-          "Yes. You can use the official AJK vehicle verification portal to review available registration and ownership information. Compare the results with the seller’s original registration documents and physically check the engine and chassis numbers before purchasing.",
-      },
-      {
-        question:
-          "What should I do if the AJK vehicle verification portal shows no record?",
-        answer:
-          "First, check that you selected the correct search option and entered the CNIC or registration number accurately. If the vehicle record still does not appear, contact the relevant AJK Inland Revenue or Excise office for assistance.",
-      },
-      {
-        question: "Can I check AJK vehicle token tax information online?",
-        answer:
-          "You can use the official AJK Inland Revenue vehicle verification service to review available vehicle and tax-related information. For outstanding dues, payment procedures or updated tax details, consult the official department.",
-      },
-      {
-        question:
-          "Can I verify an AJK-registered vehicle from another city in Pakistan?",
-        answer:
-          "Yes. You can access the online AJK vehicle verification portal from anywhere with an internet connection. This is useful when checking an AJK-registered car or motorcycle before purchasing it in another city or province.",
+        question: "How can I get an official record of a vehicle's history in AJK?",
+        answer: "The AJK Inland Revenue Department issues a form for Vehicle History. Contact the department to confirm the application process, what documents are required and any associated charges.",
       },
     ],
-    seoTitle:
-      "Azad Kashmir Vehicle Verification Online | AJK IRD – Sello.pk",
-    seoDescription:
-      "Verify Azad Kashmir vehicle token tax / registration-related details via official AJK IRD. Guide on Sello, verification on the government portal.",
+    seoTitle: "Azad Kashmir Vehicle Verification Online – Check AJK Vehicle Records",
+    seoDescription: "Check out Azad Kashmir vehicle verification online at the official AJK Inland Revenue portal. Use CNIC or vehicle number to check registration info and also get info on token tax and vehicle history.",
+    lastVerifiedAt: "2026-11-26",
+    pageCopy: {
+      expandOverview: true,
+      openPortalOverview: true,
+      heroPortalLabel: "Verify on the official portal",
+      heroActionsLabel: "Official actions",
+      trustLabels: ["Official actions", "Government records", "No CNIC collected by SELLO"],
+      regionTitle: "Explore vehicle verification guides",
+      actionsTitle: "Official Actions",
+      actionsDescription: "These links will take you out of SELLO and into Azad Kashmir government services. Vehicle check is done through the Inland Revenue Department system.",
+      actionSubtitles: { verify: "Official AJK Online Motor Vehicle Verification Service", portal: "Azad Jammu and Kashmir Inland Revenue Department", forms: "Official AJK vehicle forms" },
+      processLinkLabel: "View the step-by-step process",
+      stepsTitle: "How Azad Kashmir Vehicle Verification Works",
+      stepsDescription: "Follow these steps to check out vehicle registration info at the AJK portal.",
+      recordsIntro: "The official AJK Inland Revenue Department verification service has access to motor vehicle records. What is returned is based on the search type and the info in the government database.\n\nBased on the record we may also have services that check:",
+      recordsNote: "For more information, such as a formal certificate of vehicle history AJK, contact the Inland Revenue Department and apply as per their official procedure. The online verification report is not a vehicle history certificate.",
+      officialOnly: "Official only",
+      officialOnlyNote: "Enter your CNIC or vehicle registration number only on the official AJK government verification site. SELLO does not run the government database or issue verification results.",
+      registrationTopics: [
+        {
+          title: "AJK Inland Revenue Vehicle Registration",
+          paragraphs: [
+            "In Azad Jammu and Kashmir the AJK Inland Revenue Department is the body which handles motor vehicle registration and related revenue services. Also they run a website which is a resource for vehicle registration info, tax details, forms and online services.",
+            "For vehicle registration, ownership transfer, number plate issues, or other departmental requests go to the appropriate forms and also reach out to the department for clarification.",
+            "If you are in the market for a car in Muzaffarabad, Mirpur or any other AJK district, see to it that the registration papers are in order and that the seller is able to carry out the official transfer of ownership.",
+          ],
+        },
+        {
+          title: "AJK Vehicle Token Tax and Registration",
+          paragraphs: [
+            "Vehicle owners are to keep their applicable AJK vehicle token tax current. The Inland Revenue Department posts vehicle registration and tax info on their website.",
+            "To check vehicle info use the online verification portal. For present tax rates, outstanding dues, payment info or registration charges go to the department’s current info instead of old fee tables.",
+            "Also note that we distinguish between checking out a vehicle’s registration status and completing a tax payment or a transfer of ownership. These are different processes and may have different requirements.",
+          ],
+        },
+        {
+          title: "AJK Number Plate Verification and Vehicle History",
+          paragraphs: [
+            "If you are to check a number plate or confirm vehicle information go to the official AJK vehicle verification portal. Check the registration number against the provided record at the site.",
+            "If you need a formal certificate of vehicle history  AJK, the Inland Revenue Department issues a set of official vehicle forms for this purpose. Go to the department to get the details of what is required in terms of documents, the fee and the application process.",
+            "Do not assume that an online registration search will provide a full history of past owners, accidents, legal issues or other vehicle records.",
+          ],
+        },
+      ],
+      tipsTitle: "Before You Buy or Sell a Vehicle in Azad Kashmir",
+      tipsIntro: "When it comes to buying used cars in Azad Kashmir or selling your vehicle do the following.",
+      tipTitles: ["Use the official verification page.", "Identify the vehicle info.", "Check out the seller’s documents.", "Finalize the transfer."],
+      tipsNote: "If you are to put your car up for sale online in Pakistan, present accurate info on the vehicle, clear photos of it and also that you are honest about its condition. Also allow for potential buyers to check the car out for themselves and to verify the documents.",
+      faqIntro: "Commonly Asked Questions on Azad Kashmir Vehicle Verification.",
+      relatedTitle: "Other Regions",
+      relatedDescription: "Looking for info on vehicle verification in a different part of Pakistan? We have regional guides on SELLO which will point you to the right government service.",
+      related: {
+        "punjab": { description: "Check Punjab vehicle registration records." },
+        "islamabad": { description: "Explore Islamabad vehicle verification services." },
+        "sindh": { description: "Check Sindh vehicle registration details." },
+        "kpk": { description: "Access KPK vehicle verification services." },
+        "balochistan": { description: "Open Balochistan vehicle verification guidance." },
+        "gilgit-baltistan": { description: "Check Gilgit-Baltistan vehicle registration details." },
+      },
+      disclaimer: "SELLO. PK provides info only. Vehicle verification done through government agencies. What is displayed is based on the records we have with the relevant department. Online search is a supplement to physical inspection, legal ownership verification, a formal vehicle history report or the official transfer process.\n\nAlways check the records against the vehicle and original documents. For clarification approach the AJK Inland Revenue Department. While buying or selling a vehicle.",
+    },
   }),
 ];
 
