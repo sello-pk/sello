@@ -1,5 +1,5 @@
 import React from "react";
-import { footerData, images } from "../assets/assets";
+import { footerData } from "../assets/assets";
 import { Link } from "react-router-dom";
 import { apple, android, facebook, instagram } from "../assets/assets";
 import { trackContact } from "../utils/metaPixel.js";
@@ -278,16 +278,6 @@ const Footer = () => {
         {/* Copyright & Legal */}
         <div className="border-t border-white/10 pt-8 pb-20 md:pb-24 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-4">
-            <Link to="/" aria-label="Sello home" className="flex-shrink-0">
-              <img
-                src={images.logo}
-                alt="Sello logo"
-                width="120"
-                height="40"
-                decoding="async"
-                className="h-9 w-auto object-contain"
-              />
-            </Link>
             <p className="text-sm text-gray-400 text-center sm:text-left">
               &copy; {new Date().getFullYear()}{" "}
               <a
@@ -296,7 +286,7 @@ const Footer = () => {
                 rel="noopener noreferrer"
                 className="text-primary-500 hover:text-primary-400 transition-colors duration-200 font-medium"
               >
-                Sello.pk
+                SELLO AUTOMOTIVE (PRIVATE) LIMITED
               </a>
               . All rights reserved.
             </p>
