@@ -120,24 +120,13 @@ const ContactForm = () => {
   };
 
   return (
-    <section className="bg-gradient-to-br from-gray-50 via-white to-gray-50 py-12 md:py-20">
-      <div className="w-full px-4 sm:px-6 lg:px-8">
-        {/* Hero Section */}
-        <div className="text-center mb-12">
-          <h1 className="text-4xl md:text-5xl font-bold text-gray-900 mb-4">
-            We’re Here to Help
-          </h1>
-          <p className="text-lg md:text-xl text-gray-600 max-w-2xl mx-auto">
-            For information on buying or selling a car please get in touch with
-            us. We will get back to you right away.
-          </p>
-        </div>
-
+    <section aria-labelledby="contact-form-title">
+      <div className="w-full">
         <div className="flex flex-col gap-8 lg:gap-12">
           {/* Contact Form - Top */}
-          <div className="bg-white rounded-2xl shadow-xl p-8 md:p-10 border border-gray-100">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 lg:p-10">
             <div className="mb-8">
-              <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">
+              <h2 id="contact-form-title" className="mb-2 text-2xl font-bold text-slate-900 md:text-3xl">
                 Send us a Message
               </h2>
               <p className="text-gray-600">
@@ -314,7 +303,7 @@ const ContactForm = () => {
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full bg-primary-500 text-white font-semibold py-4 px-6 rounded-lg hover:opacity-90 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transform hover:-translate-y-0.5"
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary-500 px-6 py-3 font-semibold text-slate-950 transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               >
                 {isSubmitting ? (
                   <>

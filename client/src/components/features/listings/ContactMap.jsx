@@ -1,9 +1,8 @@
-import React from "react";
 import { FiPhone, FiMail, FiMapPin, FiClock } from "react-icons/fi";
 
 const ContactCard = ({ contact }) => (
-  <div className="bg-white rounded-xl shadow-2xl p-6 max-w-sm">
-    <h2 className="text-2xl font-bold text-gray-900 mb-2">{contact.title}</h2>
+  <div className="min-w-0 max-w-sm rounded-xl bg-white p-6 shadow-2xl">
+    <h2 id="office-location-title" className="mb-2 text-2xl font-bold text-slate-900">{contact.title}</h2>
     <p className="text-sm text-gray-600 mb-6">{contact.subtitle}</p>
 
     {/* Phone */}
@@ -38,7 +37,7 @@ const ContactCard = ({ contact }) => (
       </div>
       <ul className="text-sm text-gray-600 space-y-1.5">
         {contact.hours.map((h) => (
-          <li key={h.day} className="flex justify-between">
+          <li key={h.day} className="flex flex-wrap justify-between gap-x-3">
             <span>{h.day}:</span>
             <span className="font-medium text-gray-900">{h.hours}</span>
           </li>
@@ -65,18 +64,18 @@ const ContactMap = () => {
   };
 
   return (
-    <section className="relative w-full h-[70vh] md:h-[80vh] overflow-hidden shadow-2xl">
-      {/* Map */}
+    <section
+      aria-labelledby="office-location-title"
+      className="relative isolate flex min-h-[70vh] w-full items-start justify-end px-4 py-6 md:min-h-[80vh] md:px-16 md:py-16"
+    >
       <iframe
         title="Sello.pk Office Location"
         src={contact.mapUrl}
-        className="absolute inset-0 w-full h-full border-0"
+        className="absolute inset-0 h-full w-full border-0"
         loading="lazy"
         allowFullScreen
       />
-
-      {/* Card Overlay */}
-      <div className="absolute right-4 top-6 md:right-16 md:top-16 z-10">
+      <div className="relative z-10 min-w-0 max-w-full">
         <ContactCard contact={contact} />
       </div>
     </section>
