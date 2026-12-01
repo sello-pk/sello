@@ -4,7 +4,7 @@ import {
 } from "../redux/services/api";
 import { useNavigate } from "react-router-dom";
 import { AiFillHeart } from "react-icons/ai";
-import { IoIosArrowRoundUp } from "react-icons/io";
+import ListingActions from "../components/common/ListingActions";
 import { Image as LazyImage } from "../components/ui/Image";
 import { images } from "../assets/assets";
 import toast from "react-hot-toast";
@@ -196,14 +196,11 @@ const SavedCars = () => {
                       </span>
                     </div>
 
-                    <div className="mt-auto flex items-center justify-between gap-3 pt-3">
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
                       <p className="text-lg font-bold text-gray-900 truncate">
                         PKR {carPrice}
                       </p>
-                      <span className="text-primary-500 font-semibold text-sm flex items-center gap-0.5 shrink-0">
-                        View Details
-                        <IoIosArrowRoundUp className="text-base rotate-[43deg]" />
-                      </span>
+                      <ListingActions car={car} />
                     </div>
                   </div>
                 </div>

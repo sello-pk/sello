@@ -682,11 +682,26 @@ export const createSavedSearch = async (req, res) => {
 export const addReview = async (req, res) => {
   try {
     const { targetUserId, rating, comment, carId } = req.body;
-    const review = await Review.create({ reviewer: req.user._id, targetUser: targetUserId, rating, comment, transaction: carId || null });
+    const cleanComment = typeof comment === "string" ? comment.trim() : "";
+    if (typeof targetUserId !== "string" || !mongoose.isObjectIdOrHexString(targetUserId) ||
+        String(req.user._id) === targetUserId.toLowerCase() ||
+        !Number.isInteger(rating) || rating < 1 || rating > 5 ||
+        !cleanComment || cleanComment.length > 500) {
+      return res.status(400).json({ success: false, message: "Choose a rating and enter a valid seller review of up to 500 characters." });
+    }
+    if (carId) {
+      if (typeof carId !== "string" || !mongoose.isObjectIdOrHexString(carId) ||
+          !(await Car.exists({ _id: carId, postedBy: targetUserId }))) {
+        return res.status(400).json({ success: false, message: "This listing does not belong to the seller being reviewed." });
+      }
+    } else if (!(await User.exists({ _id: targetUserId }))) {
+      return res.status(404).json({ success: false, message: "Seller not found." });
+    }
+    const review = await Review.create({ reviewer: req.user._id, targetUser: targetUserId, rating, comment: cleanComment, transaction: carId || null });
     
     // Update Avg Rating
     const stats = await Review.aggregate([
-      { $match: { targetUser: new mongoose.Types.ObjectId(targetUserId) } },
+      { $match: { targetUser: new mongoose.Types.ObjectId(targetUserId), isApproved: true } },
       { $group: { _id: "$targetUser", avgRating: { $avg: "$rating" }, count: { $sum: 1 } } }
     ]);
     if (stats.length > 0) {
@@ -694,6 +709,7 @@ export const addReview = async (req, res) => {
     }
     return res.status(201).json({ success: true, data: review });
   } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ success: false, message: "You’ve already reviewed this seller for this listing." });
     Logger.error("addReview error", error);
     return res.status(500).json({ success: false, message: "Failed to add review" });
   }

@@ -3,7 +3,7 @@ import HeaderLogo from "../../components/utils/HeaderLogo";
 import AuthFooter from "../../components/utils/AuthFooter";
 import { images } from "../../assets/assets";
 import { FaRegEye, FaRegEyeSlash } from "react-icons/fa";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
 import toast from "react-hot-toast";
 import {
@@ -26,6 +26,9 @@ const Login = () => {
   });
 
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const reviewListing = typeof state?.reviewListing === "string" && /^[a-f0-9]{24}$/i.test(state.reviewListing)
+    ? state.reviewListing : null;
   const [loginUser, { isLoading }] = useLoginUserMutation();
   const [googleLogin] = useGoogleLoginMutation();
 
@@ -67,6 +70,7 @@ const Login = () => {
 
       // Persist session + reset RTK caches so getMe/Navbar show this user, not previous account
       applyLoginSession(token, user);
+      if (reviewListing) return navigate(`/cars/${reviewListing}#vehicle-reviews`, { replace: true });
 
       toast.success("Login successful");
 
@@ -135,6 +139,7 @@ const Login = () => {
       }
 
       applyLoginSession(responseToken, responseUser);
+      if (reviewListing) return navigate(`/cars/${reviewListing}#vehicle-reviews`, { replace: true });
 
       toast.success("Google login successful");
 

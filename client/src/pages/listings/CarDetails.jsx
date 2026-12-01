@@ -15,7 +15,7 @@ import Breadcrumb from "../../components/common/Breadcrumb";
 import ListingCompareControl from "../../components/common/ListingCompareControl";
 import SimilarListings from "../../components/sections/carDetails/SimilarListings";
 import RecentlyViewed from "../../components/sections/carDetails/RecentlyViewed";
-import UserReviewSection from "../../components/reviews/UserReviewSection";
+import ListingReviews from "../../components/reviews/ListingReviews";
 import SEO from "../../components/common/SEO";
 import StructuredData from "../../components/common/StructuredData";
 import { extractCarIdFromSlug, buildCarUrl } from "../../utils/urlBuilders";
@@ -339,15 +339,8 @@ const CarDetails = () => {
       {/* Main Content */}
       <CarDetailsEtc />
 
-      {/* Seller Reviews */}
-      {car?.postedBy && (
-        <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <UserReviewSection
-            userId={car.postedBy?._id || car.postedBy}
-            carId={routeParam}
-            sellerName={car.postedBy?.name}
-          />
-        </div>
+      {car?._id && car.isApproved !== false && ["active", "sold"].includes(car.status) && (
+        <ListingReviews key={car._id} car={car} />
       )}
 
       {/* Customer Reviews */}

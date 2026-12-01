@@ -13,6 +13,7 @@ const UserReviewSection = ({ userId, carId, sellerName }) => {
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
+  const [showAllReviews, setShowAllReviews] = useState(false);
   const {
     data: reviews,
     isLoading,
@@ -66,7 +67,7 @@ const UserReviewSection = ({ userId, carId, sellerName }) => {
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-2xl font-bold text-gray-900">Seller Reviews</h3>
           {reviews?.length > 0 && (
@@ -96,7 +97,7 @@ const UserReviewSection = ({ userId, carId, sellerName }) => {
             onClick={() => setShowReviewForm(true)}
             className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:opacity-90 transition-colors font-medium"
           >
-            Write Review
+            Review seller
           </button>
         )}
       </div>
@@ -117,7 +118,7 @@ const UserReviewSection = ({ userId, carId, sellerName }) => {
       ) : (
         <div className="space-y-4">
           <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {(reviews || []).slice(0, 5).map((review) => (
+            {(showAllReviews ? reviews || [] : (reviews || []).slice(0, 5)).map((review) => (
               <ReviewCard
                 key={review._id}
                 review={{
@@ -138,8 +139,8 @@ const UserReviewSection = ({ userId, carId, sellerName }) => {
             ))}
           </div>
           {(reviews || []).length > 5 && (
-            <button className="w-full py-2 text-primary-500 hover:text-primary-500 font-medium">
-              View All {(reviews || []).length} Reviews
+            <button type="button" aria-expanded={showAllReviews} onClick={() => setShowAllReviews(!showAllReviews)} className="w-full py-2 font-medium text-slate-700 hover:underline">
+              {showAllReviews ? "Show fewer reviews" : `View all ${reviews.length} reviews`}
             </button>
           )}
         </div>
@@ -193,6 +194,7 @@ const UserReviewSection = ({ userId, carId, sellerName }) => {
                 </label>
                 <textarea
                   value={comment}
+                  maxLength={500}
                   onChange={(e) => setComment(e.target.value)}
                   required
                   rows={5}

@@ -6,6 +6,7 @@ import { images } from "../../../assets/assets";
 import { FaCar } from "react-icons/fa6";
 import { formatPrice } from "../../../utils";
 import { buildCarUrl } from "../../../utils/urlBuilders";
+import ListingActions from "../../common/ListingActions";
 
 const RecentlyViewedCars = () => {
   const navigate = useNavigate();
@@ -230,6 +231,7 @@ const RecentlyViewedCars = () => {
                     <h3 className="font-semibold text-gray-900 mb-2 line-clamp-1 text-lg group-hover:text-primary-600 transition-colors">
                       {carTitle}
                     </h3>
+                    <ListingActions car={car} />
 
                     <div className="flex items-center gap-4 mb-3 text-sm text-gray-600">
                       {car.year && (

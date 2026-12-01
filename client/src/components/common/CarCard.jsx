@@ -1,7 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
-import { IoIosArrowRoundUp } from "react-icons/io";
+import ListingActions from "./ListingActions";
 import { FaPhone, FaWhatsapp } from "react-icons/fa";
 import { Image as LazyImage } from "../ui/Image";
 import { IoFlashOutline as Zap } from "react-icons/io5";import {
@@ -340,13 +340,7 @@ const CarCard = ({
                     </a>
                   )}
                 </div>
-                {showViewCta && (
-                  <span className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg bg-primary-500 text-gray-950 text-xs sm:text-sm font-bold hover:bg-primary-600 transition-colors shrink-0">
-                    <span className="sr-only">{`View ${displayTitle}`}</span>
-                    <span aria-hidden>VIEW</span>
-                    <IoIosArrowRoundUp className="w-3 h-3 sm:w-4 sm:h-4 rotate-[43deg]" aria-hidden />
-                  </span>
-                )}
+                {showViewCta && <ListingActions car={car} />}
               </div>
             )}
           </div>
@@ -520,7 +514,7 @@ const CarCard = ({
           )}
         </div>
 
-        <div className="mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 flex items-center justify-between gap-1 border-t border-[#e5e7eb]">
+        <div className="mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[#e5e7eb]">
           <div className="flex items-center gap-1">
             {showPhone && (
               <a
@@ -550,12 +544,7 @@ const CarCard = ({
               </a>
             )}
           </div>
-          {showViewCta && (
-            <span className="inline-flex items-center gap-0.5 text-neutral-900 font-semibold text-xs underline-offset-2 group-hover:underline shrink-0">
-              <span>View</span>
-              <IoIosArrowRoundUp className="w-3 h-3 rotate-[43deg]" aria-hidden />
-            </span>
-          )}
+          {showViewCta && <ListingActions car={car} />}
         </div>
         <ListingCompareControl car={car} label={displayTitle} />
         {actions && (

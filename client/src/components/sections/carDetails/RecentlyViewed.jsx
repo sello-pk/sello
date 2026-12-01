@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useGetRecentlyViewedQuery } from "../../../redux/services/api";
 import { Link } from "react-router-dom";
+import ListingActions from "../../common/ListingActions";
 import { FaCalendarAlt } from "react-icons/fa";
 import { Image as LazyImage } from "../../ui/Image";
 import { buildCarUrl } from "../../../utils/urlBuilders";
@@ -115,11 +116,11 @@ const RecentlyViewed = () => {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
         {visibleItems.map((car) => (
-          <Link
+          <article
             key={car._id}
-            to={buildCarUrl(car)}
             className="bg-white rounded-lg shadow-sm hover:shadow-lg border border-gray-200 transition-all duration-300 overflow-hidden group transform hover:-translate-y-1"
           >
+            <Link to={buildCarUrl(car)} className="block">
             <div className="relative h-32 overflow-hidden">
               <LazyImage
                 src={car.images?.[0] || "/placeholder-car.jpg"}
@@ -140,7 +141,9 @@ const RecentlyViewed = () => {
                 PKR {car.price?.toLocaleString() || "0"}
               </span>
             </div>
-          </Link>
+            </Link>
+            <div className="px-3 pb-2"><ListingActions car={car} /></div>
+          </article>
         ))}
       </div>
 

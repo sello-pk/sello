@@ -522,6 +522,7 @@ export const api = createApi({
     "Notification",
     "Blog",
     "Testimonial",
+    "ListingReview",
     "Cars",
     "Boost",
     "Auction",
@@ -1331,6 +1332,17 @@ export const api = createApi({
     }),
 
     // Testimonials/Reviews
+    getListingReviews: builder.query({
+      query: ({ listingId, page }) => ({ url: `/listing-feedback/${listingId}/reviews`, params: { page } }),
+      providesTags: (_result, _error, { listingId }) => [{ type: "ListingReview", id: listingId }],
+    }),
+    saveListingReview: builder.mutation({
+      query: ({ listingId, ...body }) => ({ url: `/listing-feedback/${listingId}/reviews/me`, method: "PUT", body }),
+      invalidatesTags: (_result, error, { listingId }) => error ? [] : [{ type: "ListingReview", id: listingId }],
+    }),
+    reportListing: builder.mutation({
+      query: ({ listingId, ...body }) => ({ url: `/listing-feedback/${listingId}/reports`, method: "POST", body }),
+    }),
     getTestimonials: builder.query({
       query: (params = {}) => {
         if (params.placement) {
@@ -2159,6 +2171,9 @@ export const {
   useGetCategoriesQuery,
   useGetBannersQuery,
   useGetTestimonialsQuery,
+  useGetListingReviewsQuery,
+  useSaveListingReviewMutation,
+  useReportListingMutation,
   useSubmitReviewMutation,
   useSubscribeNewsletterMutation,
   useUnsubscribeNewsletterMutation,

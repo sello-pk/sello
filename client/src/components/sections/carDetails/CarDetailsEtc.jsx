@@ -4,8 +4,10 @@ import {
   useGetSingleCarQuery,
   useGetMeQuery,
   useMarkCarAsSoldMutation,
+  useGetUserReviewsQuery,
 } from "../../../redux/services/api";
 import CarChatWidget from "../../carChat/CarChatWidget";
+import UserReviewSection from "../../reviews/UserReviewSection";
 
 // Lazy load MapLocation only when needed
 const MapLocation = lazy(() => import("./MapLocation"));
@@ -43,8 +45,15 @@ const CarDetailsEtc = () => {
     skip: !extractedCarId,
   });
   const [markCarAsSold] = useMarkCarAsSoldMutation();
+  const sellerId = car?.postedBy?._id || car?.postedBy;
+  const { data: sellerReviews, isError: sellerReviewsError } = useGetUserReviewsQuery(sellerId, { skip: !sellerId });
+  const reviewCount = sellerReviews?.length || 0;
+  const sellerRating = reviewCount
+    ? (sellerReviews.reduce((total, review) => total + review.rating, 0) / reviewCount).toFixed(1)
+    : null;
   const [showMore, setShowMore] = useState(false);
   const [showChat, setShowChat] = useState(false);
+  const [showSellerReviews, setShowSellerReviews] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
   if (isLoading) {
@@ -294,15 +303,13 @@ const CarDetailsEtc = () => {
                       )}
                   </div>
 
-                  <div className="flex items-center gap-1 text-sm text-gray-600 mb-2">
-                    <FaStar className="text-yellow-500" size={12} />
-                    <span className="font-semibold">
-                      {car.postedBy?.sellerRating?.toFixed(1) || "0.0"}
-                    </span>
-                    <span className="text-gray-400">
-                      ({car.postedBy?.reviewCount || 0} reviews)
-                    </span>
-                  </div>
+                  {sellerId && (
+                    <button type="button" aria-expanded={showSellerReviews} onClick={() => setShowSellerReviews((open) => !open)} className="mb-2 inline-flex items-center gap-1.5 text-left text-sm text-slate-700 underline underline-offset-2">
+                      <FaStar aria-hidden="true" className="text-primary-500" size={12} />
+                      {sellerRating && <span className="font-semibold">{sellerRating}</span>}
+                      <span>{sellerReviewsError ? "View seller reviews" : !sellerReviews ? "Loading seller reviews…" : reviewCount ? `(${reviewCount} ${reviewCount === 1 ? "review" : "reviews"})` : "No seller reviews yet"}</span>
+                    </button>
+                  )}
 
                   {car.postedBy?.role === "dealer" &&
                     car.postedBy?.dealerInfo && (
@@ -358,6 +365,12 @@ const CarDetailsEtc = () => {
                     )}
                   </div>
                 )}
+
+              {sellerId && showSellerReviews && (
+                <div className="mt-5">
+                  <UserReviewSection key={car._id} userId={sellerId} carId={car._id} sellerName={car.postedBy?.name} />
+                </div>
+              )}
 
               {/* Owner Actions */}
               {currentUser &&

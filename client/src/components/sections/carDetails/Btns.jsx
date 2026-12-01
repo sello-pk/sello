@@ -10,12 +10,14 @@ import {
   useCreateReportMutation,
 } from "../../../redux/services/api";
 import CarChatWidget from "../../carChat/CarChatWidget";
+import ListingReviews from "../../reviews/ListingReviews";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "../../../utils/errorHandler";
 import {
   FaHeart,
   FaRegHeart,
   FaShareAlt,
+  FaRegStar,
   FaPhone,
   FaCommentDots,
   FaWhatsapp,
@@ -49,6 +51,7 @@ const Btns = () => {
   const [createReport, { isLoading: isReporting }] = useCreateReportMutation();
   const [showChat, setShowChat] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reportDescription, setReportDescription] = useState("");
 
@@ -254,6 +257,16 @@ const Btns = () => {
             >
               {isReporting ? "Submitting..." : "Report"}
             </button>
+            {car?._id && car.isApproved !== false && ["active", "sold"].includes(car.status) && (
+              <button
+                type="button"
+                onClick={() => setShowReviewModal(true)}
+                className="flex items-center gap-2 rounded-lg bg-primary-100 px-6 py-3 font-semibold text-primary-500 transition-colors hover:bg-primary-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500"
+              >
+                <FaRegStar aria-hidden="true" />
+                Review
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -265,6 +278,10 @@ const Btns = () => {
           carTitle={car.title || `${car.make} ${car.model} ${car.year} ${car.condition || ""} for sale`}
           onClose={() => setShowChat(false)}
         />
+      )}
+
+      {showReviewModal && car?._id && (
+        <ListingReviews car={car} dialogOnly onClose={() => setShowReviewModal(false)} />
       )}
 
       {/* Report Modal */}
