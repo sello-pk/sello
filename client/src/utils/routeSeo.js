@@ -186,9 +186,9 @@ const routeSeoConfigs = [
   {
     path: "/vehicle-verification/kpk",
     seo: {
-      title: "KPK Vehicle Verification Online | Excise MV Records – Sello.pk",
+      title: "KPK Vehicle Verification Online – Check Car & Bike Registration",
       description:
-        "Verify Khyber Pakhtunkhwa vehicle registration via official KP Excise MV records. Read the guide on Sello, then open the government portal.",
+        "Check out KPK vehicle verification online at the official Excise portal. See how to verify car and bike registration, ownership details and token tax info.",
       canonical: "https://sello.pk/vehicle-verification/kpk",
     },
   },

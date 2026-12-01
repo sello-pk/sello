@@ -84,6 +84,7 @@ const VehicleVerificationProvincePage = () => {
   const otherGuides = VEHICLE_VERIFICATION_GUIDES.filter((g) => g.slug !== slug);
   const checkHalf = Math.ceil((guide.whatYouCanCheck?.length || 0) / 2);
   const copy = guide.pageCopy || {};
+  const registrationServices = copy.registrationServices;
   const overviewCards = [
     copy.portalOverview,
     { title: guide.overviewTitle, content: guide.overviewContent, image: guide.overviewImage },
@@ -477,6 +478,31 @@ const VehicleVerificationProvincePage = () => {
           </div>
         </div>
       </section>
+
+      {registrationServices && (
+        <section className="border-t border-slate-100 bg-white py-12 sm:py-16">
+          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+            <div className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6 text-slate-600 sm:p-8">
+              <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+                {registrationServices.title}
+              </h2>
+              {registrationServices.paragraphs.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+              <a
+                href={registrationServices.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:opacity-90"
+              >
+                {registrationServices.linkLabel}
+                <ExternalLink className="h-4 w-4 shrink-0" />
+              </a>
+              <p>{registrationServices.transferNote}</p>
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="py-12 sm:py-16 bg-slate-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

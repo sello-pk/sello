@@ -176,7 +176,9 @@ const buildGuide = ({
           "Official department website / services hub",
       },
     ],
-    sourceUrls: [...new Set([officialPortalUrl, homeUrl, cnicPortalUrl].filter(Boolean))],
+    sourceUrls: [
+      ...new Set([officialPortalUrl, homeUrl, cnicPortalUrl, pageCopy?.registrationServices?.url].filter(Boolean)),
+    ],
     faqs,
     seoTitle,
     seoDescription,
@@ -508,97 +510,124 @@ export const VEHICLE_VERIFICATION_GUIDES = [
   buildGuide({
     slug: "kpk",
     name: "Khyber Pakhtunkhwa",
-    heroTitle:
-      "Access Khyber Pakhtunkhwa's Official Vehicle Verification Portal",
-    heroDescription:
-      "Check KPK vehicle registration details with SELLO. Learn how to verify cars, motorcycles and other vehicles through the official KP Excise portal. SELLO provides guidance only and does not collect personal information.",
+    heroTitle: "KPK Vehicle Verification Online – Check Vehicle Registration Through the Official Excise Portal",
+    heroDescription: "Looking to check out vehicle registration info in Khyber Pakhtunkhwa, Pakistan? SELLO has put together a guide to help you through the KPK vehicle verification process and access the official KP Excise  Taxation Department website. Whether you are looking at a car, motorcycle or any other registered vehicle you can use the government’s online vehicle info service to view available registration records.\n\nLearn how to check out vehicle history, look at ownership info and review tax records before you buy a used car. Go through the steps below to access the official government site.\n\nSELLO we only provide you guidance and do not collect your CNIC or vehicle registration number on this page.",
     heroImage: kpkHeroImg,
-    overviewTitle:
-      "How to Check Vehicle Registration Before Buying a Used Car in Khyber Pakhtunkhwa",
-    overviewContent:
-      "Before purchasing a used car or motorcycle in Khyber Pakhtunkhwa, it is important to check its available registration and ownership records. Visit the official KP Excise Department website and use its Online Vehicle Information service to check the available vehicle details. Compare the information with the vehicle and its original registration documents, including the engine and chassis numbers. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    overviewTitle: "How to Check Vehicle Registration Before Buying a Used Car in Khyber Pakhtunkhwa",
+    overviewContent: "Before you buy a used car or motorcycle in KPK check out its registration and ownership info through the official Excise system. Also an online KPK vehicle ownership check is a good idea to go over the government records against what the seller is telling you.\n\nOpen up the official KP Excise vehicle info page and fill out the form as instructed. The registration book info service has you choose the appropriate options and put in the vehicle registration number.\n\nFor a KPK car registration check pay close attention to the registration number, make, model, engine number and chassis number where that info is provided. If you are checking a motorcycle go ahead and do the same process with its correct registration details.\n\nOnline verification is a must do first step but we must also do a physical inspection and independent legal checks. From the seller, get the original documents and check that the vehicle’s identification numbers match before you pay.",
     overviewImage: howToCheckKpkImg,
     shortDescription: "Access KPK vehicle verification services",
-    authorityName: "Khyber Pakhtunkhwa Excise & Taxation",
-    officialPortalUrl: "https://www.kpexcise.gov.pk/mvrecords/",
-    portalHomeUrl: "https://www.kpexcise.gov.pk/new/",
+    authorityName: "KP Excise & Taxation",
+    officialPortalUrl: "https://www.kpexcise.gov.pk/mvregbooks/",
+    portalHomeUrl: "https://www.kpexcise.gov.pk/",
     actionNotes: {
-      verify: "KP Excise MV records / Vehicle Verification service",
-      portal: "KP Excise department website (e-Services)",
+      verify: "Access the official vehicle info service to check out what registration details you can use which the government form requests.",
+      portal: "Visit the official department site for vehicle verification, registration book info, motor vehicle taxes and also other e-services.",
     },
-    introduction:
-      "Before purchasing a used car or motorcycle in Khyber Pakhtunkhwa, it is important to check its available registration and ownership records. Visit the official KP Excise Department website and use its Online Vehicle Information service to check the available vehicle details. Compare the information with the vehicle and its original registration documents, including the engine and chassis numbers. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    introduction: "The Excise, Taxation and Narcotics Control Department in Khyber Pakhtunkhwa issues vehicle registration and related motor vehicle tax services.",
     howToVerify: [
-      "Open the official KP Excise MV records / Vehicle Verification link from the action button.",
-      "If the form asks for a district, select the registration district, then enter the registration number.",
-      "If the old MV records page redirects, use e-Services → Vehicle Verification on the KP Excise site.",
-      "Compare portal data with documents and physical identification numbers on the vehicle.",
+      "Visit the Khyber Pakhtunkhwa Excise  Taxation Department’s website which is provided at the top.",
+      "In the department’s e-Services section choose the Vehicle Verification or related Motor Vehicle Records service.",
+      "Follow the given instructions on the live form. For some services you may have to choose from the options which include registration district and also to put in the vehicle registration number.",
+      "Submit the form and see what the official system reports. If the old MV records link is broken or doesn’t work, go to the department site and find the present Vehicle Verification or Registration Book Information service.",
+      "Compare the original registration book or smart card with the present record, engine number and chassis number which are also physically marked on the vehicle.",
     ],
-    faqTitle:
-      "Frequently Asked Questions About Khyber Pakhtunkhwa Vehicle Verification",
+    whatYouCanCheck: [
+      "Vehicle registration number and registration details",
+      "Registration district or city, where published",
+      "Vehicle make, model and body type",
+      "Engine and chassis details, where available",
+      "Registration date and available ownership information",
+      "Token fees or tax info where available in the service.",
+    ],
+    tips: [
+      "For in Peshawar and other KPK districts the issue of your vehicle’s verification go to the official KP Excise website which we recommend over the unofficial forms and third party websites.",
+      "Check the engine and chassis numbers in the records against what is physically stamped on the vehicle.",
+      "Request the original registration document or smart card. Before paying out, compare the ownership info with the seller’s identity documents.",
+      "Check out the available tax info at the official site. Go to the Excise Department for any past due payments.",
+      "If the info on registration, ownership or identification numbers is not a match, stop the transaction and report to the appropriate Excise office for more info.",
+    ],
+    faqTitle: "Frequently Asked Questions About KPK Vehicle Verification",
     faqs: [
       {
-        question:
-          "How can I check vehicle registration online in Khyber Pakhtunkhwa?",
-        answer:
-          "You can check available vehicle registration information through the official Khyber Pakhtunkhwa Excise, Taxation & Narcotics Control Department website. Visit the Online Vehicle Info service and follow the instructions to search for vehicle records.",
+        question: "How can I check vehicle registration online in KPK?",
+        answer: "Visit the KP Excise and Taxation Department’s website and go to the Vehicle Verification or Motor Vehicle Records service. Fill out the forms as instructed, put in the required registration info and go over the info of the vehicle which is put forth.",
       },
       {
-        question: "What is KP Vehicle Verification?",
-        answer:
-          "KP Vehicle Verification is an online facility that helps users access available registration information for vehicles registered in Khyber Pakhtunkhwa, Pakistan.",
+        question: "Can I check a car or motorcycle registration online in Khyber Pakhtunkhwa?",
+        answer: "Yes. You can access the official KP Excise vehicle info service to check out which vehicle records we have for registered cars. Follow the portal’s instructions and input the right registration info.",
       },
       {
-        question:
-          "Can I check car and motorcycle registration online in KP?",
-        answer:
-          "Yes. The official KP Excise Department provides an Online Vehicle Info service for accessing vehicle information. Check the portal for the available vehicle categories and search options.",
+        question: "How can I check a car owner's name by number in KPK?",
+        answer: "Use the official vehicle verification service to check the information which is put out by the government record. The info may be limited. Do not go to unofficial sites which claim to provide private owner details.",
       },
       {
-        question: "Is Khyber Pakhtunkhwa vehicle verification free?",
-        answer:
-          "You can access the official government website to check the available online vehicle information service. Any applicable charges for other services, such as registration or transfer, should be confirmed through the official department.",
+        question: "How can I check a car's token tax status in KPK?",
+        answer: "Visit the official KP Excise site and use its vehicle info or motor vehicle tax services. Go over the info which is available and see any outstanding dues through the department before you pay.",
       },
       {
-        question:
-          "What information can I find through KP vehicle verification?",
-        answer:
-          "Depending on the available government records, information may include the vehicle registration number, make, model, engine number, chassis number and other registration details.",
-      },
-      {
-        question:
-          "Can I check vehicle ownership before buying a used car in KP?",
-        answer:
-          "Yes. You can review the available vehicle registration information through the official KP Excise portal. Compare the details with the original registration documents and physically check the engine and chassis numbers before purchasing.",
-      },
-      {
-        question:
-          "Can I verify a Khyber Pakhtunkhwa vehicle using its registration number?",
-        answer:
-          "The official Online Vehicle Info service provides access to vehicle records. Follow the current portal instructions and enter the required registration information in the requested format.",
-      },
-      {
-        question:
-          "Can I check token tax information for a vehicle registered in KP?",
-        answer:
-          "The KP Excise Department provides motor vehicle tax information and related services. Visit its official website to check the available tax details and applicable payment procedures.",
-      },
-      {
-        question:
-          "What should I do if vehicle details do not match the official records?",
-        answer:
-          "Do not proceed with the purchase until the discrepancy is clarified. Compare the vehicle’s registration documents, engine number and chassis number with the available government records. Contact the KP Excise Department for assistance.",
-      },
-      {
-        question:
-          "Can I verify vehicles registered in other provinces through the KP vehicle verification portal?",
-        answer:
-          "The KP Excise vehicle information service is intended for vehicles registered in Khyber Pakhtunkhwa. For vehicles registered in Punjab, Sindh, Islamabad or Balochistan, use the relevant government’s official verification portal.",
+        question: "Can I verify a vehicle registered in another province using MTMIS KPK?",
+        answer: "No. Vehicle registration records are kept by the proper provincial authorities. The KP Excise portal is for KPK vehicle records. For a vehicle registered in Punjab, Sindh, Islamabad or a different area use the appropriate official verification service.",
       },
     ],
-    seoTitle: "KPK Vehicle Verification Online | Excise MV Records – Sello.pk",
-    seoDescription:
-      "Verify Khyber Pakhtunkhwa vehicle registration via official KP Excise MV records. Read the guide on Sello, then open the government portal.",
+    seoTitle: "KPK Vehicle Verification Online – Check Car & Bike Registration",
+    seoDescription: "Check out KPK vehicle verification online at the official Excise portal. See how to verify car and bike registration, ownership details and token tax info.",
+    lastVerifiedAt: "2026-12-01",
+    pageCopy: {
+      expandOverview: true,
+      portalOverview: {
+        title: "Khyber Pakhtunkhwa Excise & Taxation – Vehicle Verification",
+        content: "The Excise, Taxation and Narcotics Control Department in Khyber Pakhtunkhwa issues vehicle registration and related motor vehicle tax services.\n\nIts official site has online vehicle info and registration book services. These include government records for vehicles registered in KPK which owners and buyers may access.\n\nIf you are looking for MTMIS KPK or MTMIS Peshawar online verification use the official KP Excise vehicle info service. The department’s portal is the right place to check KPK registered vehicle records.\n\nThe information available may differ based on the vehicle record and service used. We recommend that you compare online results with the original registration documents and the physical vehicle.",
+        image: kpkHeroImg,
+      },
+      heroPortalLabel: "Verify on Official Portal",
+      heroActionsLabel: "Official Actions",
+      trustLabels: ["Secure Guidance", "Official Government Sources", "No CNIC Collected by SELLO"],
+      regionTitle: "Vehicle Verification Guides",
+      actionsTitle: "Official Actions",
+      actionsDescription: "These buttons take you to Khyber Pakhtunkhwa government services. For vehicle checks go only to official government portals.",
+      actionSubtitles: { verify: "KP Excise – Motor Vehicle Records", portal: "Khyber Pakhtunkhwa Excise & Taxation Department" },
+      stepsTitle: "How Khyber Pakhtunkhwa Vehicle Verification Works",
+      stepsDescription: "Follow these steps to check out vehicle registration info at the KP Excise website.",
+      stepTitles: [
+        "Visit the Official KP Excise Website.",
+        "Open Vehicle File or MV Records.",
+        "Enter your Registration Information.",
+        "Check out the Available Information.",
+        "Match up the Info to the Vehicle.",
+      ],
+      recordsTitle: "Information You May Be Able to Verify",
+      recordsIntro: "The information that is put forward is based on the official service and what is available in the vehicle’s record. This may include:",
+      officialOnly: "Official Only",
+      officialOnlyNote: "Enter your vehicle details only at the official KP Excise website. SELLO does not run a government vehicle database or collect private registration info.",
+      registrationServices: {
+        title: "KPK Vehicle Token Tax and Registration Services",
+        paragraphs: [
+          "The Khyber Pakhtunkhwa Excise and Tax Department also issues out info on motor vehicle taxes and registration fees.",
+          "If you wish to check KPK vehicle tax information online go to the official department’s tax and vehicle services. While the info may be present in your vehicle’s record which may include tax details, go to the official site to check out any outstanding dues and payment status.",
+          "The department also reports on registration fees and number plate charges. These costs which may vary by vehicle type, engine size, vehicle value and which also fall under certain government regulations.",
+          "For the latest on KPK vehicle registration fee, KPK number plate fee, token tax and other motor vehicle charges go to:",
+        ],
+        url: "https://kpexcise.gov.pk/new/mvtax/",
+        linkLabel: "KP Excise Motor Vehicle Tax",
+        transferNote: "For a KPK vehicle transfer of ownership contact the appropriate Excise office or check out the present official transfer process and fee requirements before you apply.",
+      },
+      tipsTitle: "Before You Buy or Sell a Vehicle in KPK",
+      tipTitles: ["Use the Government Website.", "Compare VIN numbers.", "Request for Original Registration Documents.", "Confirm Tax Token and Other Fees.", "Settle Issues First Before Payment."],
+      relatedTitle: "Other Regions",
+      relatedDescription: "Need to check a vehicle registered out of Khyber Pakhtunkhwa? Go to the other SELLO guide which has the info for that region’s government portal.",
+      related: {
+        "punjab": { description: "Check Punjab vehicle registration in the MTMIS system." },
+        "islamabad": { description: "Check out Islamabad vehicle registration and info." },
+        "sindh": { description: "Check out how to get that Sindh vehicle registration info online." },
+        "balochistan": { description: "Access to Balochistan vehicle registration and Excise records." },
+        "gilgit-baltistan": { description: "Find out about checking Gilgit-Baltistan vehicle registration." },
+        "azad-kashmir": { description: "Examine vehicle verification in Azad Kashmir." },
+      },
+      disclaimer: "SELLO. PK issues information which is not related to the Khyber Pakhtunkhwa Excise, Taxation  Narcotics Control Department. Vehicle verification, registration records and tax services are run by the relevant government authorities. Use only official government portals for these services and verify online results against the vehicle and original documents before you buy or sell.",
+      moreTitle: "Explore More on SELLO",
+      allGuidesLabel: "All Vehicle Verification Guides",
+    },
   }),
   buildGuide({
     slug: "balochistan",
