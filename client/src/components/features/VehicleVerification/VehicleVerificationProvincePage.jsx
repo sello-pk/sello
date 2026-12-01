@@ -45,6 +45,44 @@ const provinceDisplayName = (slug, fallback) => {
   return slug.charAt(0).toUpperCase() + slug.slice(1);
 };
 
+const RegistrationTopics = ({ topics }) => {
+  if (!topics?.length) return null;
+
+  return (
+    <section className="border-t border-slate-100 bg-white py-12 sm:py-16">
+      <div className="mx-auto max-w-5xl space-y-5 px-4 sm:px-6 lg:px-8">
+        {topics.map((topic) => (
+          <div key={topic.title} className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6 text-slate-600 sm:p-8">
+            <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
+              {topic.title}
+            </h2>
+            {topic.paragraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+            {topic.links?.length > 0 && (
+              <div className="flex flex-wrap gap-3">
+                {topic.links.map(({ url, label }) => (
+                  <a
+                    key={url}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:opacity-90"
+                  >
+                    {label}
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                  </a>
+                ))}
+              </div>
+            )}
+            {topic.closingNote && <p>{topic.closingNote}</p>}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+};
+
 const VehicleVerificationProvincePage = () => {
   const { provinceSlug } = useParams();
   const slug = String(provinceSlug || "").toLowerCase();
@@ -482,39 +520,7 @@ const VehicleVerificationProvincePage = () => {
         </div>
       </section>
 
-      {registrationTopics.length > 0 && (
-        <section className="border-t border-slate-100 bg-white py-12 sm:py-16">
-          <div className="mx-auto max-w-5xl space-y-5 px-4 sm:px-6 lg:px-8">
-            {registrationTopics.map((topic) => (
-              <div key={topic.title} className="space-y-4 rounded-3xl border border-slate-200 bg-slate-50 p-6 text-slate-600 sm:p-8">
-                <h2 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-                  {topic.title}
-                </h2>
-                {topic.paragraphs.map((paragraph) => (
-                  <p key={paragraph}>{paragraph}</p>
-                ))}
-                {topic.links?.length > 0 && (
-                  <div className="flex flex-wrap gap-3">
-                    {topic.links.map(({ url, label }) => (
-                      <a
-                        key={url}
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:opacity-90"
-                      >
-                        {label}
-                        <ExternalLink className="h-4 w-4 shrink-0" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-                {topic.closingNote && <p>{topic.closingNote}</p>}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <RegistrationTopics topics={registrationTopics} />
 
       <section className="py-12 sm:py-16 bg-slate-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -551,6 +557,8 @@ const VehicleVerificationProvincePage = () => {
           )}
         </div>
       </section>
+
+      <RegistrationTopics topics={copy.registrationTopicsAfterTips} />
 
       {guide.faqs?.length ? (
         <section className="py-12 sm:py-16 bg-white">

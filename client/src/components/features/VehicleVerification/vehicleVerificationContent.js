@@ -759,97 +759,122 @@ export const VEHICLE_VERIFICATION_GUIDES = [
   buildGuide({
     slug: "gilgit-baltistan",
     name: "Gilgit-Baltistan",
-    heroTitle: "Access Gilgit-Baltistan's Official Vehicle Verification Portal",
-    heroDescription:
-      "Check Gilgit-Baltistan vehicle registration details with SELLO. Learn how to search vehicle records through the official Excise portal. SELLO provides guidance only and does not collect personal information.",
+    heroTitle: "Gilgit Baltistan Vehicle Verification Online",
+    heroDescription: "Looking to get information on vehicle registration in Gilgit-Baltistan, Pakistan? SELLO has put together a guide to help you through the Gilgit Baltistan vehicle verification process and access the official Excise and Taxation Department site.\n\nThe portal may show registration details, engine and chassis info, and tax validity as per what is available in the record.\n\nFollow the steps below to access the government verification service. At no point will SELLO collect your CNIC or vehicle registration number from you at this page. Vehicle checks are performed on the official government portal.",
     heroImage: gbHeroImg,
-    overviewTitle:
-      "How to Check Vehicle Registration Before Buying a Used Car in Gilgit-Baltistan",
-    overviewContent:
-      "Before purchasing a used car or motorcycle in Gilgit-Baltistan, it is important to check its available registration records. Visit the official GB Excise vehicle verification portal, select the vehicle’s registration district and enter its registration number and original registration date as requested. Compare the available government record with the vehicle and its original registration documents, including the engine and chassis numbers. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    overviewTitle: "How to Check Vehicle Registration Before Buying a Used Car in Gilgit-Baltistan",
+    overviewContent: "Before you buy a used car or motorcycle do check out its registration record at the official Gilgit Baltistan Excise vehicle verification portal. This is a very important step when it comes to the purchase of used cars in Gilgit, Skardu or the rest of the region.\n\nOpen up the official GB Excise website, go to the vehicle’s registration district, and input the registration number and original registration date as you see in the request. Go over the record which shows up and check that the details match what is in the vehicle’s original registration documents.\n\nPay great attention to the engine and chassis numbers. What is put forth online should match the documents and the car itself. Online check is a good first step but it does not take the place of a physical inspection or confirmation of legal ownership and transfer requirements.",
     overviewImage: howToCheckGbImg,
-    shortDescription: "Check Gilgit-Baltistan vehicle registration details",
-    authorityName: "Gilgit-Baltistan Excise",
+    shortDescription: "Access Gilgit-Baltistan vehicle verification services",
+    authorityName: "Gilgit-Baltistan Excise & Taxation",
     officialPortalUrl: "https://gbexcise.gov.pk/vehsearch/vehicle-search.php",
     portalHomeUrl: "https://gbexcise.gov.pk/",
     actionNotes: {
-      verify: "Official GB Excise vehicle search form",
-      portal: "Gilgit-Baltistan Excise department website",
+      verify: "Search out vehicle registration records by the required district, registration number and registration date.",
+      portal: "Visit the department’s site for vehicle registration info, online services and also to see the latest from the department.",
     },
-    introduction:
-      "Before purchasing a used car or motorcycle in Gilgit-Baltistan, it is important to check its available registration records. Visit the official GB Excise vehicle verification portal, select the vehicle’s registration district and enter its registration number and original registration date as requested. Compare the available government record with the vehicle and its original registration documents, including the engine and chassis numbers. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
-    howToVerify: [
-      "Open the official GB Excise vehicle search from the action button.",
-      "Select the registration district and enter the registration number and date from the book.",
-      "Review available results from the government database.",
-      "Match the result with chassis, engine and paperwork before paying.",
+    extraActions: [
+      {
+        key: "permit",
+        label: "Route Permit Verification",
+        url: "https://gbexcise.gov.pk/vehsearch/route-permit-search.php",
+        note: "Check out the available route permits which require you to give the district and vehicle or permit details.",
+      },
     ],
-    faqTitle:
-      "Frequently Asked Questions About Gilgit-Baltistan Vehicle Verification",
+    introduction: "Before you buy a used car or motorcycle do check out its registration record at the official Gilgit Baltistan Excise vehicle verification portal. This is a very important step when it comes to the purchase of used cars in Gilgit, Skardu or the rest of the region.",
+    howToVerify: [
+      "Open the official GB Excise vehicle verification site using the button above.",
+      "From the given options select the vehicle’s registration district.",
+      "Enter the registration and issue date as they appear in the registration documents.",
+      "Submit the search and review the available data. If a record comes up, compare it to the vehicle and original documents before making payment.",
+    ],
+    whatYouCanCheck: [
+      "Vehicle registration details and registration number",
+      "Registration district",
+      "Engine and chassis information",
+      "Token tax validity",
+      "Other details of registration in the departmental record.",
+    ],
+    tips: [
+      "Check out your vehicle’s registration record at the official GB Excise site. Don’t put forward your personal or vehicle info to non official websites.",
+      "Compare the serial numbers of the engine, chassis and registration of the vehicle with that which is in the records and the original registration documents.",
+      "Request the original registration document from the seller as well as any related registration papers. Also verify the seller’s identity and check into the transfer requirements with the relevant Excise office.",
+      "Have your vehicle looked at by a professional mechanic. Check for accident damage, signs of tampering and that the vehicle’s in fact what is presented in the documents.",
+      "If the record is not present online or the information does not match, get in touch with the appropriate GB Excise office before you proceed with the purchase.",
+    ],
+    faqTitle: "Frequently Asked Questions About Gilgit-Baltistan Vehicle Verification",
     faqs: [
       {
-        question:
-          "How can I check vehicle registration online in Gilgit-Baltistan?",
-        answer:
-          "You can check vehicle registration through the official Gilgit-Baltistan Excise and Taxation Department portal. Select the registration district, enter the vehicle registration number and registration date, then submit your search to view available records.",
+        question: "Can I check a Gilgit-Baltistan vehicle's registration online?",
+        answer: "Yes. You can use the official GB Excise vehicle verification site to look up registration records. For that you will need to provide the vehicle’s registration district, registration number and original registration date.",
       },
       {
-        question: "What is Gilgit-Baltistan Vehicle Verification?",
-        answer:
-          "Gilgit-Baltistan Vehicle Verification is an online service provided by the Excise and Taxation Department, Government of Gilgit-Baltistan. It allows users to check available vehicle registration records through the department’s MVRTMS database.",
+        question: "What information is required for GB vehicle verification?",
+        answer: "You will have to select the registration district and enter the vehicle registration number and original registration date as the official portal requires. Also see to it that the details match what is on the registration documents.",
       },
       {
-        question:
-          "What information is required to verify a vehicle in Gilgit-Baltistan?",
-        answer:
-          "You generally need three details: Vehicle registration district, vehicle registration number, and original vehicle registration date. Make sure the information matches the vehicle’s registration documents.",
+        question: "What information can I find through Gilgit-Baltistan vehicle verification?",
+        answer: "In our departmental records the portal may display vehicle registration details, engine and chassis info, and tax validity. Also that info may vary by record.",
       },
       {
         question: "Is Gilgit-Baltistan vehicle verification free?",
-        answer:
-          "The official portal provides an online vehicle search facility. Check the government website or contact the Excise Department for confirmation of any applicable charges related to additional services.",
+        answer: "The official portal has online vehicle search. Go to the live government site for present charges and any extra requirements. Also note that other services like registration and ownership transfer are not free.",
       },
       {
-        question:
-          "What information can I find through GB vehicle verification?",
-        answer:
-          "Depending on the available government records, the portal may display vehicle registration details, chassis number, engine information and token tax validity.",
-      },
-      {
-        question:
-          "Can I check vehicle ownership before buying a used car in Gilgit-Baltistan?",
-        answer:
-          "Yes. You can review available registration records through the official GB Excise portal. Compare the information with the original registration book and physically check the vehicle’s engine and chassis numbers before purchasing.",
-      },
-      {
-        question:
-          "Can I verify a Gilgit-Baltistan vehicle using only its registration number?",
-        answer:
-          "No. The official vehicle search requires additional information, including the registration district and registration date. Keep the original vehicle registration documents available before starting the search.",
-      },
-      {
-        question:
-          "Why does the GB vehicle verification portal show no vehicle record found?",
-        answer:
-          "This may happen if the registration district, vehicle number or registration date is incorrect. Check all three details against the original registration documents. If the problem continues, contact the relevant district Excise office for assistance.",
-      },
-      {
-        question:
-          "Can I check route permit details through the Gilgit-Baltistan Excise portal?",
-        answer:
-          "Yes. The official portal provides a separate Route Permit Verification service. You can search available permit information using the required district and vehicle or permit details.",
-      },
-      {
-        question:
-          "Can I verify vehicles registered in other provinces through the GB vehicle verification portal?",
-        answer:
-          "No. The Gilgit-Baltistan portal is intended for vehicles registered in the region. For vehicles registered in Punjab, Sindh, Islamabad, Khyber Pakhtunkhwa or Balochistan, use the relevant government’s official vehicle verification service.",
+        question: "What should I do if the GB vehicle verification portal shows no record found?",
+        answer: "First, make sure you have chosen the right registration district and that the registration number and original registration date are correct. If the issue is not resolved, contact the relevant GB Excise office to confirm the record before you buy or sell the vehicle.",
       },
     ],
-    seoTitle:
-      "Gilgit-Baltistan Vehicle Verification | GB Excise Search – Sello.pk",
-    seoDescription:
-      "Verify Gilgit-Baltistan vehicle registration via official GB Excise vehicle search. Read the Sello guide, then open the government portal.",
+    seoTitle: "Gilgit Baltistan Vehicle Verification Online – Check GB Vehicle Records",
+    seoDescription: "Check out the online vehicle verification facility in Gilgit Baltistan at the official GB Excise portal. We also go over how to check into car and bike registration, token tax and route permit details.",
+    lastVerifiedAt: "2026-11-26",
+    pageCopy: {
+      expandOverview: true,
+      openPortalOverview: true,
+      heroPortalLabel: "Verify on the official portal",
+      trustLabels: ["Secure search", "Official government source", "No CNIC collected by SELLO"],
+      regionTitle: "Explore vehicle verification guides",
+      actionsTitle: "Official Actions",
+      actionsDescription: "These links will take you out of the SELLO site and into the Gilgit-Baltistan government services. On the official Excise portal vehicle and route permit checks are done.",
+      actionSubtitles: { verify: "Official GB Excise vehicle search", portal: "Gilgit-Baltistan Excise and Taxation Department", permit: "Official route permit search" },
+      processLinkLabel: "View the step-by-step process",
+      stepsTitle: "How Gilgit-Baltistan Vehicle Verification Works",
+      stepsDescription: "Here are the steps to check a vehicle’s available registration details online.",
+      recordsIntro: "The official GB vehicle verification service has access to the MVRTMS database which may present you with:",
+      recordsNote: "The portal also has a separate tool for permit verification. This in turn allows users to check out available permit validity, route and expiry info for vehicles that have route permits.",
+      officialOnly: "Official only",
+      officialOnlyNote: "Enter your vehicle details on the official GB Excise website. SELLO does not run the government verification database or issue out results.",
+      registrationTopicsAfterTips: [
+        {
+          title: "Gilgit Baltistan Excise and Taxation Department",
+          paragraphs: [
+            "The Gilgit Baltistan Excise and Taxation Department issues and registers vehicles and is in charge of related departmental services in the region. Also its website gives out info on vehicle registration, token tax and online verification.",
+            "The department reports that it has its Motor Vehicle Registration section which serves all districts of Gilgit-Baltistan and that at present we are collecting token taxes. For the latest registration requirements, applicable charges and payment info see the department’s site or contact the department.",
+          ],
+        },
+        {
+          title: "Gilgit Baltistan Token Tax",
+          paragraphs: [
+            "Vehicle owners are to keep their Gilgit Baltistan token tax status current. The official vehicle verification site includes token tax validity among the details which may be found in a vehicle record.",
+            "To check the status of your vehicle’s registration open the official GB Excise vehicle search engine and input the relevant info. For payment info, past due amounts or the current due amount, check the department’s website or the Excise office. Do not use out of date information as government fees and processes may change.",
+          ],
+        },
+      ],
+      tipsTitle: "Before You Buy or Sell a Vehicle in Gilgit-Baltistan",
+      tipsIntro: "When it comes to buying a car in Gilgit or in the market of used cars in Skardu take time out to check the documents and vehicle condition before paying.",
+      tipTitles: ["Use the official verification page.", "Identify the vehicle info.", "Check out the seller’s documents.", "Conduct a physical inspection.", "Settle any differences before payment."],
+      relatedTitle: "Other Regions",
+      relatedDescription: "Looking for info on vehicle verification in a different part of Pakistan? We have regional guides on SELLO which will point you to the right government service.",
+      related: {
+        "punjab": { description: "Check Punjab vehicle registration records." },
+        "islamabad": { description: "Explore Islamabad vehicle verification services." },
+        "sindh": { description: "Check Sindh vehicle registration details." },
+        "kpk": { description: "Access KPK vehicle verification services." },
+        "balochistan": { description: "Open Balochistan vehicle verification guidance." },
+        "azad-kashmir": { description: "Explore Azad Kashmir vehicle verification services." },
+      },
+      disclaimer: "SELLO. PK provides info only. Vehicle check is done through government portals, what is displayed is based on the available records with the relevant department. Online check is a supplement to physical inspection, legal ownership verification or the official transfer process. Before you finalize a deal always check vehicle details and documents with the relevant Excise office.",
+    },
   }),
   buildGuide({
     slug: "azad-kashmir",

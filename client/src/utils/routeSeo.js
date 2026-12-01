@@ -206,9 +206,9 @@ const routeSeoConfigs = [
     path: "/vehicle-verification/gilgit-baltistan",
     seo: {
       title:
-        "Gilgit-Baltistan Vehicle Verification | GB Excise Search – Sello.pk",
+        "Gilgit Baltistan Vehicle Verification Online – Check GB Vehicle Records",
       description:
-        "Verify Gilgit-Baltistan vehicle registration via official GB Excise vehicle search. Read the Sello guide, then open the government portal.",
+        "Check out the online vehicle verification facility in Gilgit Baltistan at the official GB Excise portal. We also go over how to check into car and bike registration, token tax and route permit details.",
       canonical: "https://sello.pk/vehicle-verification/gilgit-baltistan",
     },
   },
