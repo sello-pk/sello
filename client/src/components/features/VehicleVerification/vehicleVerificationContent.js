@@ -126,6 +126,7 @@ const buildGuide = ({
   seoTitle,
   seoDescription,
   actionNotes = {},
+  cnicPortalUrl,
   lastVerifiedAt = LAST_VERIFIED_AT,
   pageCopy,
 }) => {
@@ -143,6 +144,7 @@ const buildGuide = ({
     shortDescription,
     authorityName,
     officialPortalUrl,
+    cnicPortalUrl,
     portalHomeUrl: homeUrl,
     introduction,
     howToVerify,
@@ -157,6 +159,14 @@ const buildGuide = ({
           actionNotes.verify ||
           "Leaves Sello and opens the official verification form",
       },
+      ...(cnicPortalUrl
+        ? [{
+            key: "cnic",
+            label: "Verify Vehicles by CNIC",
+            url: cnicPortalUrl,
+            note: actionNotes.cnic,
+          }]
+        : []),
       {
         key: "portal",
         label: "Visit Official Portal",
@@ -166,7 +176,7 @@ const buildGuide = ({
           "Official department website / services hub",
       },
     ],
-    sourceUrls: [...new Set([officialPortalUrl, homeUrl])],
+    sourceUrls: [...new Set([officialPortalUrl, homeUrl, cnicPortalUrl].filter(Boolean))],
     faqs,
     seoTitle,
     seoDescription,
@@ -393,95 +403,107 @@ export const VEHICLE_VERIFICATION_GUIDES = [
   buildGuide({
     slug: "sindh",
     name: "Sindh",
-    heroTitle: "Access Sindh's Official Vehicle Verification Portal",
-    heroDescription:
-      "Check Sindh vehicle registration details with SELLO. Learn how to verify car and motorcycle records online through the official Sindh Excise portal. SELLO provides guidance only and does not collect personal information.",
+    heroTitle: "Sindh Vehicle Verification Online – Check Vehicle Registration Through the Official Excise Portal",
+    heroDescription: "Looking to check out vehicle registration in Sindh, Pakistan? SELLO has put together resources to help you through the Sindh vehicle verification process and to access the official Sindh Excise portal. Whether you are looking to check a car, motorcycle or any other registered vehicle you can choose the vehicle category and put in the registration number on the government website which will in turn display the info you require.\n\nYou also have access to the separate official CNIC based vehicle verification service which is for vehicles registered against a CNIC. Go through the steps below to see both options and which government service is right for you.\n\nSELLO does not request your CNIC or vehicle registration number at this stage. All verification checks to be done through the official Sindh Excise website.",
     heroImage: sindhHeroImg,
-    overviewTitle:
-      "How to Check Vehicle Registration Before Buying a Used Car in Sindh",
-    overviewContent:
-      "Before purchasing a used car or motorcycle in Sindh, it is important to check its available registration and ownership records. Visit the official Sindh Excise vehicle verification portal, select the vehicle category and enter its registration number as shown on the number plate. Compare the information displayed with the vehicle and its original registration documents. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    overviewTitle: "How to Check Vehicle Registration Before Buying a Used Car in Sindh",
+    overviewContent: "Before you buy a used car or motorcycle in Sindh check out its past registration and ownership records at the official Excise department. A Karachi registration check or a vehicle search in any other Sindh city’s records will help you to see that the government information matches up with what the seller is telling you.\n\nVisit the Sindh Excise vehicle verification site, choose the right vehicle category and put in the registration number which is as it appears on the number plate. Go over the info which is put forth and check it with what is in the original registration book or smart card.\n\nFor car registration check Sindh note down the registration number, make, model, engine number and chassis number if they are shown. If you are registering a motorcycle go to the Two Wheelers option before putting in its registration number.\n\nOnline verification is a start but it does not do away with the need for a physical inspection, document checks or separate theft and legal status checks. Confirm everything before making payment.",
     overviewImage: howToCheckSindhImg,
-    shortDescription: "Check Sindh vehicle registration details",
+    shortDescription: "Verify Sindh vehicle registration records",
     authorityName: "Sindh Excise, Taxation & Narcotics Control",
-    officialPortalUrl: "https://excise.gos.pk/vehicle/vehicle_search",
+    officialPortalUrl: "https://excise.gos.pk/online-services/vehicle-verification",
+    cnicPortalUrl: "https://excise.gos.pk/online-services/vehicle-verification-by-cnic",
     portalHomeUrl: "https://excise.gos.pk/",
     actionNotes: {
-      verify: "Official Sindh Excise online vehicle search",
-      portal: "Sindh Excise department website",
+      verify: "Check out registration info by choosing Four Wheelers or Two Wheelers and input the vehicle registration number which appears on the number plate.",
+      cnic: "Use the government database to find out which vehicles are registered to a CNIC. Choose the vehicle type and put in the CNIC on the official government site.",
+      portal: "Access to official vehicle verification, tax payment, number plate tracking and other departmental services.",
     },
-    introduction:
-      "Before purchasing a used car or motorcycle in Sindh, it is important to check its available registration and ownership records. Visit the official Sindh Excise vehicle verification portal, select the vehicle category and enter its registration number as shown on the number plate. Compare the information displayed with the vehicle and its original registration documents. Online verification is an important first step, but always arrange a proper physical inspection before making your final purchase decision.",
+    introduction: "The Government of Sindh’s Excise, Taxation  Narcotics Control Department which is also in charge of vehicle registration and related services in the province. Also they run a website which puts out online services like that of checking vehicle records, finding which vehicles are registered to a CNIC, tracking number plates and tax related services.",
     howToVerify: [
-      "Open the official Sindh Excise vehicle search page from this guide.",
-      "Choose Four Wheelers or Two Wheelers, then enter the registration number exactly as on the plate.",
-      "Review registration details returned by the portal.",
-      "Cross-check engine and chassis numbers on the vehicle against the book and portal result.",
+      "Open the Vehicle Verification by CNIC page.",
+      "Select Four Wheelers or Two Wheelers.",
+      "Enter your 13 digit CNIC number as requested by the form.",
+      "Submit the search and go over the results of the vehicle records.",
+    ],
+    whatYouCanCheck: [
+      "Vehicle registration number",
+      "Vehicle category, including four-wheelers and two-wheelers",
+      "Report of make, model and body type, where published.",
+      "Engine and chassis details, where available",
+      "Registration date and available ownership information",
+      "Tax status of vehicle or token tax which is shown.",
+    ],
+    tips: [
+      "For online vehicle verification in Karachi or any Sindh city use the official Excise portal. Do not go to unverified websites which claim to have government records.",
+      "Compare the information of the engine and chassis numbers in the records to that which is physically stamped on the vehicle.",
+      "Request the original registration book or smart card from the seller. Also check the seller’s identity documents against the ownership information before you pay.",
+      "If the vehicle information does not match the official records or original documents stop the transaction and report to the appropriate Sindh Excise office for clarification.",
+      "A successful Excise registration search is not proof that a vehicle is stolen or part of a legal dispute. Do check with the proper authorities before you buy.",
     ],
     faqTitle: "Frequently Asked Questions About Sindh Vehicle Verification",
     faqs: [
       {
-        question:
-          "How can I check vehicle registration online in Sindh?",
-        answer:
-          "You can check vehicle registration through the official Sindh Excise website. Select the vehicle category, enter the registration number exactly as shown on the number plate, complete the security check and view the available record.",
+        question: "How can I check vehicle registration online in Sindh?",
+        answer: "Visit the official Sindh Excise site and go to Online Vehicle Verification. Choose between Four Wheelers or Two Wheelers, enter the registration number as it appears on the number plate, pass any security check if present and submit the request.",
       },
       {
-        question: "What is Sindh Vehicle Verification?",
-        answer:
-          "Sindh Vehicle Verification is an online service provided by the Excise, Taxation & Narcotics Control Department, Government of Sindh. It allows users to access available motor vehicle registration records.",
+        question: "Can I check car and motorcycle registration online in Sindh?",
+        answer: "Visit the official Sindh Excise site and go to Online Vehicle Verification. Choose between Four Wheelers or Two Wheelers, enter the registration number as it appears on the number plate, pass any security check if present and submit the request.",
       },
       {
-        question:
-          "Can I check car and motorcycle registration online in Sindh?",
-        answer:
-          "Yes. The official portal provides separate options for Four Wheelers and Two Wheelers. Select the correct category before entering the vehicle registration number.",
+        question: "Can I check vehicles registered against my CNIC in Sindh?",
+        answer: "Yes. Sindh Excise also has a separate Vehicle Verification by CNIC service. Choose your vehicle type and put in your 13 digit CNIC on the government’s official page. Do not post your CNIC on any unofficial site.",
       },
       {
         question: "Is Sindh online vehicle verification free?",
-        answer:
-          "The official portal provides an online vehicle record search facility. Check the government website for any charges associated with other services, such as registration, transfer or tax payments.",
+        answer: "The official website has an online vehicle search feature. Go to the live government portal for service terms or charges before you proceed. Do not use third party websites that ask for payment or personal info without first confirmation.",
       },
       {
-        question:
-          "What information can I find through Sindh vehicle verification?",
-        answer:
-          "Depending on the available government record, vehicle information may include registration number, make, model, engine number, chassis number and other registration details.",
-      },
-      {
-        question:
-          "Can I check vehicle ownership before buying a used car in Sindh?",
-        answer:
-          "Yes. You can review the available registration record through the official Sindh Excise portal. Compare the details with the original vehicle documents and check that the engine and chassis numbers match the physical vehicle before purchasing.",
-      },
-      {
-        question:
-          "Can I verify a Sindh vehicle using its number plate?",
-        answer:
-          "Yes. Select Four Wheelers or Two Wheelers on the official portal and enter the registration number exactly as printed on the number plate. Complete the security check to view the available record.",
-      },
-      {
-        question:
-          "Can I check vehicles registered against my CNIC in Sindh?",
-        answer:
-          "Yes. The Sindh Excise Department provides a separate Vehicle Verification by CNIC service. Use the official government portal and follow its instructions to check available vehicle records associated with your CNIC.",
-      },
-      {
-        question:
-          "What should I do if a vehicle's details do not match the official record?",
-        answer:
-          "Do not proceed with the purchase until the discrepancy is resolved. Compare the registration documents, engine number and chassis number with the available official records. Contact the Sindh Excise Department for further assistance.",
-      },
-      {
-        question:
-          "Can I verify vehicles registered in other provinces through Sindh's vehicle verification portal?",
-        answer:
-          "Sindh's vehicle verification service is intended for vehicles registered in Sindh. For vehicles registered in Punjab, Islamabad, Khyber Pakhtunkhwa or Balochistan, use the relevant government's official vehicle verification portal.",
+        question: "What should I do if a vehicle's details do not match the official record?",
+        answer: "Do not finalize the purchase until the issue is resolved. Compare the registration number, engine and chassis numbers with the original documents and physical vehicle. Contact the related Sindh Excise office for clarification and arrange for any additional checks which may be required.",
       },
     ],
-    seoTitle: "Sindh Vehicle Verification Online | Excise Search – Sello.pk",
-    seoDescription:
-      "Verify Sindh vehicle registration details on the official Excise vehicle search. Follow the Sello guide, then continue to the government portal.",
+    seoTitle: "Sindh Vehicle Verification Online – Check Car & Bike Registration",
+    seoDescription: "Check out the online vehicle verification for Sindh through the official Excise portal. Also you can verify car and bike registration info by number plate or do CNIC verification.",
+    lastVerifiedAt: "2026-12-01",
+    pageCopy: {
+      expandOverview: true,
+      portalOverview: {
+        title: "Sindh Excise, Taxation & Narcotics Control",
+        content: "The Government of Sindh’s Excise, Taxation  Narcotics Control Department which is also in charge of vehicle registration and related services in the province. Also they run a website which puts out online services like that of checking vehicle records, finding which vehicles are registered to a CNIC, tracking number plates and tax related services.\n\nFor online vehicle verification Sindh, what we have is a choice of Four Wheelers and Two Wheelers which users may select from before putting in the vehicle’s number plate. The site then presents you with the available info.\n\nIf you wish to check vehicles registered to your own CNIC, go for the separate CNIC based verification service. These services are distinct so pick the one which best fits what you wish to check.",
+        image: sindhHeroImg,
+      },
+      heroPortalLabel: "Verify on Official Portal",
+      heroActionsLabel: "Official Actions",
+      trustLabels: ["Secure Guidance", "Official Government Sources", "No CNIC Collected by SELLO"],
+      regionTitle: "Vehicle Verification Guides",
+      actionsTitle: "Official Actions",
+      actionsDescription: "These buttons take you to Sindh government services. Only vehicle checks on the official portals.",
+      actionSubtitles: { verify: "Official Sindh Excise Online Vehicle Search", cnic: "Official Sindh Excise CNIC-Based Vehicle Search", portal: "Excise, Taxation & Narcotics Control Department, Government of Sindh" },
+      stepsTitle: "How to Check Vehicles Registered Against a CNIC in Sindh",
+      stepsIntro: "The Sindh Excise Department also has a separate Vehicle Verification by CNIC service. We have put in a system which allows users to check out vehicle records related to their CNIC.",
+      stepsDescription: "Follow these steps:",
+      stepsNote: "Only fill in your CNIC on the official Sindh Excise website. At no time does SELLO ask for, collect or store your CNIC for this service.",
+      recordsIntro: "In the Sindh Excise system what you see may vary per vehicle record and service type. We also see which details are put out.",
+      officialOnly: "Official Only",
+      officialOnlyNote: "Enter your vehicle registration details or CNIC info only in the official Sindh Excise forms. Stay away from unofficial sites which request that info.",
+      tipsTitle: "Before You Buy or Sell a Vehicle in Sindh",
+      tipTitles: ["Use the Official Vehicle Search", "Identify the VINs.", "Review Original Registration Papers.", "Fix Any Difference.", "Full Separate Safety Assessments."],
+      relatedTitle: "Other Regions",
+      relatedDescription: "Need to check out a vehicle registered in a different province or territory? Go to the appropriate SELLO guide which will walk you through access to their official government vehicle verification service.",
+      related: {
+        "punjab": { description: "Learn how to access Punjab vehicle registration records in the MTMIS system." },
+        "islamabad": { description: "Find out about Islamabad vehicle registration and ownership records." },
+        "kpk": { description: "Access info for KPK vehicle registration." },
+        "balochistan": { description: "Learn to access Balochistan’s vehicle registration and Excise services." },
+        "gilgit-baltistan": { description: "Find out about checking Gilgit-Baltistan vehicle registration." },
+        "azad-kashmir": { description: "Examine vehicle verification in Azad Kashmir." },
+      },
+      disclaimer: "SELLO. PK issues out information related materials only and is not related to the Excise, Taxation  Narcotics Control Department of the Government of Sindh. Vehicle registration and verification is done by the respective government bodies. For all transactions use official government portals, compare online results with the original documents and inspect the vehicle before you buy or sell.",
+      moreTitle: "Explore More on SELLO",
+      allGuidesLabel: "All Vehicle Verification Guides",
+    },
   }),
   buildGuide({
     slug: "kpk",

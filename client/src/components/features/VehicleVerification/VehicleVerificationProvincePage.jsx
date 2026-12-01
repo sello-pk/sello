@@ -224,7 +224,9 @@ const VehicleVerificationProvincePage = () => {
                 `These buttons leave Sello and open ${name} government services. Vehicle checks happen only on official portals.`}
             </p>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-3xl mx-auto">
+          <div className={`grid grid-cols-1 gap-4 mx-auto ${
+            guide.cnicPortalUrl ? "max-w-5xl md:grid-cols-3" : "max-w-3xl sm:grid-cols-2"
+          }`}>
             {(guide.actionLinks || []).map((link, i) => (
               <a
                 key={`${link.key}-${link.url}`}
@@ -356,6 +358,9 @@ const VehicleVerificationProvincePage = () => {
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-3">
               {copy.stepsTitle || `How ${name} Verification Works`}
             </h2>
+            {copy.stepsIntro && (
+              <p className="mx-auto mb-3 max-w-2xl text-slate-600">{copy.stepsIntro}</p>
+            )}
             <p className="text-slate-600 max-w-2xl mx-auto">
               {copy.stepsDescription ||
                 "Follow these steps, then open the official portal to complete the check."}
@@ -387,14 +392,21 @@ const VehicleVerificationProvincePage = () => {
             ))}
           </div>
 
+          {copy.stepsNote && (
+            <p className="mx-auto mt-6 max-w-2xl text-center text-sm leading-relaxed text-slate-600">
+              {copy.stepsNote}
+            </p>
+          )}
           <div className="mt-10 flex justify-center">
             <a
-              href={guide.officialPortalUrl}
+              href={guide.cnicPortalUrl || guide.officialPortalUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-8 py-3.5 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
             >
-              Open {PORTAL_LABELS[slug] || "official portal"}
+              {guide.cnicPortalUrl
+                ? "Open Official CNIC Verification"
+                : `Open ${PORTAL_LABELS[slug] || "official portal"}`}
               <ExternalLink className="w-4 h-4" />
             </a>
           </div>

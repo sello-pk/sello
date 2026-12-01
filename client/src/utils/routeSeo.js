@@ -177,9 +177,9 @@ const routeSeoConfigs = [
   {
     path: "/vehicle-verification/sindh",
     seo: {
-      title: "Sindh Vehicle Verification Online | Excise Search – Sello.pk",
+      title: "Sindh Vehicle Verification Online – Check Car & Bike Registration",
       description:
-        "Verify Sindh vehicle registration details on the official Excise vehicle search. Follow the Sello guide, then continue to the government portal.",
+        "Check out the online vehicle verification for Sindh through the official Excise portal. Also you can verify car and bike registration info by number plate or do CNIC verification.",
       canonical: "https://sello.pk/vehicle-verification/sindh",
     },
   },
