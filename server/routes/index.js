@@ -9,6 +9,7 @@ import adminDomainRoutes from "./adminDomainRoutes.js";
 import userDomainRoutes from "./userDomainRoutes.js";
 import inventoryDomainRoutes from "./inventoryDomainRoutes.js";
 import billingDomainRoutes from "./billingDomainRoutes.js";
+import featuredRoutes from "./featuredRoutes.js";
 import utilityDomainRoutes from "./utilityDomainRoutes.js";
 import auctionRoutes, { inspectionRouter } from "./auctionRoutes.js";
 import escrowRoutes from "./escrowRoutes.js";
@@ -24,6 +25,7 @@ router.use("/", adminDomainRoutes); // /admin, /roles, /settings
 router.use("/", userDomainRoutes); // /users, /notifications, /verification, /account-deletion, /saved-searches, /reviews
 router.use("/", inventoryDomainRoutes); // /cars, /valuations, /vehicle-attributes
 router.use("/", billingDomainRoutes); // /billing, /subscription-plans
+router.use("/", featuredRoutes);
 router.use("/", utilityDomainRoutes); // /utility (analytics, maps, upload, seo)
 router.use("/auctions", auctionRoutes); // /auctions (live auction system)
 router.use("/escrow", escrowRoutes);   // /escrow/:id, /escrow/pay (winner escrow payment)

@@ -201,6 +201,7 @@ app.use(
       "Content-Type",
       "Authorization",
       "X-Requested-With",
+      "Idempotency-Key",
       "email",
     ],
     optionsSuccessStatus: 200,

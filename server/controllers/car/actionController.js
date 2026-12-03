@@ -169,8 +169,7 @@ const scrubVehicleData = (vehicleType, data) => {
     "autoDeleteDate",
     "expiryDate",
     "actualSalePrice",
-    "views",
-    "featured"
+    "views"
   ]);
 
   const scrubbed = {};
