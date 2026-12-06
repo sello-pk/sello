@@ -187,7 +187,12 @@ function ComparisonResults({ cars }) {
           These listings have the same values for all comparable fields.
         </p>
       )}
-      <p id="compare-table-hint" className={`text-xs text-slate-600 ${cars.length === 2 ? "min-[370px]:hidden" : "min-[530px]:hidden"}`}>Swipe across the table to see more.</p>
+      <p
+        id="compare-table-hint"
+        className={`text-xs text-slate-600 ${cars.length === 2 ? "min-[370px]:hidden" : "min-[530px]:hidden"}`}
+      >
+        Swipe across the table to see more.
+      </p>
       <div
         role="region"
         aria-label="Vehicle comparison table"
@@ -237,33 +242,45 @@ function ComparisonResults({ cars }) {
               {rows.map(({ label, key, values }) => {
                 const highlight = key === "price" || key === "mileage";
                 return (
-                <tr key={key} className={highlight ? "bg-primary-50" : "odd:bg-slate-50"}>
-                  <th
-                    scope="row"
-                    className={`sticky left-0 z-10 break-words border-b border-r border-slate-200 px-2 py-2.5 font-semibold text-[#050B20] sm:px-4 ${highlight ? "bg-primary-50" : "bg-slate-50"}`}
+                  <tr
+                    key={key}
+                    className={highlight ? "bg-primary-50" : "odd:bg-slate-50"}
                   >
-                    {label}
-                  </th>
-                  {values.map((value, index) => (
-                    <td
-                      key={cars[index]._id}
-                      className={`break-words border-b border-slate-200 px-2 py-2.5 tabular-nums sm:px-4 ${value === null ? "text-slate-500" : highlight ? "font-bold text-[#050B20]" : "text-slate-800"}`}
+                    <th
+                      scope="row"
+                      className={`sticky left-0 z-10 break-words border-b border-r border-slate-200 px-2 py-2.5 font-semibold text-[#050B20] sm:px-4 ${highlight ? "bg-primary-50" : "bg-slate-50"}`}
                     >
-                      {value ?? missing}
-                    </td>
-                  ))}
-                </tr>
+                      {label}
+                    </th>
+                    {values.map((value, index) => (
+                      <td
+                        key={cars[index]._id}
+                        className={`break-words border-b border-slate-200 px-2 py-2.5 tabular-nums sm:px-4 ${value === null ? "text-slate-500" : highlight ? "font-bold text-[#050B20]" : "text-slate-800"}`}
+                      >
+                        {value ?? missing}
+                      </td>
+                    ))}
+                  </tr>
                 );
               })}
             </tbody>
           ))}
           <tfoot className="bg-[#050B20] text-white">
             <tr>
-              <th scope="row" className="sticky left-0 z-10 border-r border-white/15 bg-[#050B20] px-2 py-3 sm:px-4">Listings</th>
+              <th
+                scope="row"
+                className="sticky left-0 z-10 border-r border-white/15 bg-[#050B20] px-2 py-3 sm:px-4"
+              >
+                Listings
+              </th>
               {cars.map((car) => (
                 <td key={car._id} className="px-2 py-3 sm:px-4">
-                  <Link to={buildCarUrl(car)} className="inline-flex min-h-9 items-center rounded-md border border-white/25 px-2 py-1.5 font-semibold hover:border-primary-500 hover:text-primary-300 sm:px-3">
-                    View listing<span className="sr-only"> for {getName(car)}</span>
+                  <Link
+                    to={buildCarUrl(car)}
+                    className="inline-flex min-h-9 items-center rounded-md border border-white/25 px-2 py-1.5 font-semibold hover:border-primary-500 hover:text-primary-300 sm:px-3"
+                  >
+                    View listing
+                    <span className="sr-only"> for {getName(car)}</span>
                   </Link>
                 </td>
               ))}
@@ -298,7 +315,9 @@ function ListingSummary({ car }) {
     <span className="block min-w-0 space-y-1 break-words text-left text-xs sm:text-sm">
       <span className="block font-semibold text-gray-950">{getName(car)}</span>
       {details && <span className="block text-gray-600">{details}</span>}
-      <span className="block font-semibold tabular-nums text-gray-950">{getPrice(car)}</span>
+      <span className="block font-semibold tabular-nums text-gray-950">
+        {getPrice(car)}
+      </span>
     </span>
   );
 }
@@ -401,7 +420,10 @@ function VehiclePicker({ slot, ids, onSelect, onClose }) {
                 onClick={() => onSelect(car._id)}
                 className="flex w-full items-center gap-3 p-3 text-left hover:bg-gray-50 disabled:bg-amber-50"
               >
-                <ListingImage car={car} className="h-12 w-16 shrink-0 sm:h-16 sm:w-24" />
+                <ListingImage
+                  car={car}
+                  className="h-12 w-16 shrink-0 sm:h-16 sm:w-24"
+                />
                 <ListingSummary car={car} />
                 <span className="ml-auto text-sm font-semibold">
                   {ids.includes(car._id) ? "Selected" : "Select"}
@@ -478,12 +500,14 @@ export default function CarCompare() {
         />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/95 via-[#050B20]/75 to-[#050B20]/30" />
         <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-10 md:px-8">
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-            {carCompareHeading}
-          </h1>
-          <p className="mt-3 max-w-3xl leading-relaxed text-slate-100">
-            {carCompareIntroduction}
-          </p>
+          <div className="w-full flex items-center flex-col">
+            <h1 className="text-center text-2xl font-bold text-white sm:text-2xl lg:text-4xl max-w-2xl">
+              {carCompareHeading}
+            </h1>
+            <p className="text-center mt-3 max-w-3xl leading-relaxed text-slate-100">
+              {carCompareIntroduction}
+            </p>
+          </div>
         </div>
       </header>
       <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-8">

@@ -2,7 +2,7 @@ export const carCompareHeading =
   "Compare Cars in Pakistan – Prices, Mileage & Specifications";
 
 export const carCompareIntroduction =
-  "Looking to compare cars in Pakistan before making a purchase? SELLO Car Compare lets you select two or three actual vehicle listings available on SELLO and compare their asking prices, mileage, specifications and other available details side by side. Review listing information in one place to understand the differences and make a more informed used-car buying decision.";
+  "Compare 2 or 3 cars listed on SELLO side by side, review prices, mileage and specifications, and choose the right car with confidence.";
 
 export const carCompareTopics = [
   {
