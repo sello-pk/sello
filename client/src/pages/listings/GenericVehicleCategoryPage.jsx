@@ -128,8 +128,8 @@ const GenericVehicleCategoryPage = () => {
       />
       <StructuredData.ItemListSchema cars={cars} />
       {/* Content-driven height keeps every category readable on short and narrow screens. */}
-      <header aria-labelledby="category-hero-title" className="min-h-[48vh] w-full bg-primary-500 text-white">
-        <div className="mx-auto w-full max-w-8xl px-3 py-3 sm:px-4 sm:py-4 md:px-6 xl:px-8">
+      <header aria-labelledby="category-hero-title" className="flex min-h-[48vh] w-full items-center bg-primary-500 text-white">
+        <div className="mx-auto w-full max-w-7xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
           <Link
             to="/listings"
             className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-md text-sm font-medium text-white transition hover:text-white/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:text-base"
@@ -141,7 +141,7 @@ const GenericVehicleCategoryPage = () => {
             <div className="mb-2 inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 sm:h-14 sm:w-14">
               <Icon className="text-2xl text-white drop-shadow-md sm:text-3xl" aria-hidden="true" />
             </div>
-            <h1 id="category-hero-title" className="mb-2 max-w-full break-words text-xl font-bold leading-tight text-white sm:text-2xl lg:text-3xl">
+            <h1 id="category-hero-title" className="mb-2 max-w-full break-words text-balance text-xl font-bold leading-tight tracking-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl">
               {config.title}
             </h1>
             <p className="max-w-full break-words text-sm leading-relaxed text-white/90 sm:text-sm lg:text-base">

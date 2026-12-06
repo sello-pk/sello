@@ -103,14 +103,14 @@ const AllBrands = () => {
           fetchpriority="high"
         />
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/80 via-[#050B20]/60 to-[#050B20]/30" />
-        <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-          <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+        <div className="mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+          <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center justify-center gap-2 text-center text-sm text-slate-300">
             <Link to="/" className="hover:text-white hover:underline">Home</Link>
             <span aria-hidden="true">/</span>
             <span aria-current="page" className="text-white">Vehicle Brands</span>
           </nav>
-          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{heading}</h1>
-          <p className="mt-2 max-w-2xl text-slate-200">{subtitle}</p>
+          <h1 className="mx-auto mb-2 max-w-3xl text-center text-balance text-xl font-bold leading-tight tracking-tight sm:mb-3 sm:text-2xl lg:text-3xl">{heading}</h1>
+          <p className="mx-auto mb-5 max-w-3xl text-center text-sm leading-relaxed text-slate-200 sm:mb-8 sm:text-sm lg:text-base">{subtitle}</p>
         </div>
       </section>
 

@@ -7,25 +7,25 @@ const UserListingHero = () => {
 
   return (
     <section className="relative bg-[#050B20] min-h-[48vh] overflow-hidden min-w-0">
-      <div className="max-w-8xl mx-auto w-full min-w-0 h-full pl-3 pr-3 sm:pl-4 sm:pr-4 md:pl-6 md:pr-6 lg:pl-8 lg:pr-8">
+      <div className="mx-auto h-full w-full min-w-0 max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="h-full flex flex-col md:flex-row items-center min-w-0">
           {/* Left Side */}
-          <div className="w-full min-w-0 md:w-[60%] py-10 md:py-0 md:pr-6 lg:pr-10">
+          <div className="w-full min-w-0 py-5 text-center md:w-[60%] md:py-0 md:pr-6 lg:pr-10">
             <div>
-              <h1 className="text-xl sm:text-2xl lg:text-3xl mb-8 font-bold text-white">
+              <h1 className="mb-2 max-w-3xl text-balance text-xl font-bold leading-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl">
                 My Listings
               </h1>
-              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
+              <p className="mb-3 text-sm leading-relaxed text-gray-300 sm:text-sm lg:text-base">
                 Manage all your vehicle listings in one place. Track views, edit
                 details, and monitor the performance of your posted cars.
               </p>
-              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
+              <p className="mb-5 text-sm leading-relaxed text-gray-300 sm:mb-8 sm:text-sm lg:text-base">
                 Whether you're selling multiple vehicles or just one, our
                 dashboard gives you complete control over your listings with
                 real-time updates and insights.
               </p>
             </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center flex-wrap my-7 gap-3 sm:gap-5">
+            <div className="my-5 flex flex-col flex-wrap items-center justify-center gap-3 sm:my-8 sm:flex-row sm:gap-3">
               <button
                 onClick={() => navigate("/create-post")}
                 className="px-6 w-full sm:w-48 py-3 rounded-lg border-[1px] flex items-center justify-center gap-3 bg-primary text-white border-transparent hover:bg-white hover:text-black transition-all ease-in"

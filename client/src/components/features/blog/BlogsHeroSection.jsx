@@ -8,26 +8,26 @@ const BlogsHeroSection = () => {
 
   return (
     <section className="relative bg-[#050B20] min-h-[48vh] overflow-hidden">
-      <div className="max-w-8xl mx-auto w-full h-full pl-3 pr-3 sm:pl-4 sm:pr-4 md:pl-6 md:pr-6 lg:pl-8 lg:pr-8">
+      <div className="mx-auto h-full w-full max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="h-full flex flex-col md:flex-row items-center">
           {/* Left Side */}
-          <div className="w-full md:w-[60%] py-10 md:py-0 md:pr-6 lg:pr-10">
+          <div className="w-full py-5 text-center md:w-[60%] md:py-0 md:pr-6 lg:pr-10">
             <div>
-              <h1 className="text-xl sm:text-2xl lg:text-3xl mb-8 font-bold text-white">
+              <h1 className="mb-2 max-w-3xl text-balance text-xl font-bold leading-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl">
                 Insights, Reviews & Automotive Updates
               </h1>
-              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
+              <p className="mb-3 text-sm leading-relaxed text-gray-300 sm:text-sm lg:text-base">
                 Explore practical car buying guides, ownership tips, industry
                 trends, and expert comparisons crafted for drivers across
                 Pakistan.
               </p>
-              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
+              <p className="mb-5 text-sm leading-relaxed text-gray-300 sm:mb-8 sm:text-sm lg:text-base">
                 From understanding total ownership costs to choosing the right
                 model for your needs, our blog helps you make informed decisions
                 with confidence.
               </p>
             </div>
-            <div className="flex items-center flex-wrap my-7 gap-5">
+            <div className="my-5 flex flex-wrap items-center justify-center gap-3 sm:my-8">
               <button
                 onClick={() => navigate("/blog/all")}
                 className="px-6 w-48 py-3 rounded-lg border-[1px] flex items-center justify-center gap-3 bg-primary text-white border-transparent hover:bg-white hover:text-black transition-colors ease-in"

@@ -154,7 +154,7 @@ const CategoryPage = () => {
     <div className="min-h-screen bg-gray-50">
       {/* Hero Section */}
       <div
-        className="relative flex min-h-[48vh] items-center bg-gradient-to-br from-primary-500 to-primary-500 text-white py-12 sm:py-16"
+        className="relative flex min-h-[48vh] items-center bg-gradient-to-br from-primary-500 to-primary-500 text-white py-5 sm:py-7"
         style={{
           backgroundImage: `url(${isShowingAllCategories ? "/assets/categories/carCat.webp" : categoryBackgrounds[currentCategory?.name] || "/assets/categories/carCat.webp"})`,
           backgroundSize: "cover",
@@ -167,16 +167,16 @@ const CategoryPage = () => {
           <div className="absolute inset-0 bg-gradient-to-br from-primary-500/90 via-primary-500/70 to-primary-500/50"></div>
         </div>
 
-        <div className="relative z-10 max-w-8xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Link
             to="/listings"
-            className="inline-flex items-center gap-2 mb-8 text-white/80 hover:text-white transition transform hover:scale-105"
+            className="mb-5 inline-flex items-center gap-2 text-white/80 transition transform hover:scale-105 sm:mb-7"
           >
             <HiOutlineArrowLeft /> Back to All Listings
           </Link>
-          <div className="text-center max-w-4xl mx-auto">
+          <div className="mx-auto max-w-3xl text-center">
             {/* Icon */}
-            <div className="mb-8">
+            <div className="mb-3">
               <div className="inline-flex items-center justify-center w-24 h-24 bg-white/10 backdrop-blur-sm rounded-2xl border-2 border-white/20 shadow-2xl">
                 {isShowingAllCategories ? (
                   <FaCar className="text-5xl text-white" />
@@ -190,14 +190,14 @@ const CategoryPage = () => {
             </div>
 
             {/* Title */}
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold mb-3 text-white drop-shadow-lg">
+            <h1 className="mb-2 max-w-3xl text-balance text-xl font-bold leading-tight text-white drop-shadow-lg sm:mb-3 sm:text-2xl lg:text-3xl">
               {isShowingAllCategories
                 ? "All Vehicle Categories"
                 : `${currentCategory?.name}s`}
             </h1>
 
             {/* Description */}
-            <p className="text-sm lg:text-base text-white/90 mb-6 max-w-3xl mx-auto leading-relaxed">
+            <p className="mb-5 max-w-3xl text-sm leading-relaxed text-white/90 sm:mb-8 sm:text-sm lg:text-base">
               {isShowingAllCategories
                 ? "Browse vehicles by category or view all listings"
                 : `Browse all ${currentCategory?.name?.toLowerCase()} listings`}

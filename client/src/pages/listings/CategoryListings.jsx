@@ -237,18 +237,18 @@ const CategoryListings = () => {
 
           {/* Main Content - glassmorphism card centered */}
           <div className="flex justify-center items-center w-full max-w-full">
-            <div className="text-center w-full max-w-2xl mx-auto px-6 sm:px-8 py-5 sm:py-6 shrink-0">
+            <div className="text-center w-full max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-7 shrink-0">
               <div className="mb-4">
                 <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl">
                   <Icon className="text-4xl text-white drop-shadow-md" />
                 </div>
               </div>
 
-              <h1 className="text-4xl md:text-5xl font-bold mb-3 text-white drop-shadow-lg">
+              <h1 className="mb-2 text-balance text-xl font-bold leading-tight text-white drop-shadow-lg sm:mb-3 sm:text-2xl lg:text-3xl">
                 {title}
               </h1>
 
-              <p className="text-base md:text-lg text-white/90 mb-5 max-w-xl mx-auto leading-relaxed drop-shadow-lg">
+              <p className="mb-5 max-w-3xl text-sm leading-relaxed text-white/90 drop-shadow-lg sm:mb-8 sm:text-sm lg:text-base">
                 {description}
               </p>
 

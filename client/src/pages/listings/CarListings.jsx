@@ -116,21 +116,21 @@ const CarListings = () => {
 
         <div className="overlay absolute inset-0 bg-[#050B20]/50"></div>
 
-        <div className="relative z-10 flex min-h-[48vh] w-full max-w-8xl items-center mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
-          <div className="flex w-full flex-col items-center justify-center gap-3 sm:gap-4 max-w-full">
-            <h1 className="text-center text-xl font-bold text-white sm:text-2xl lg:text-3xl max-w-2xl">
+        <div className="relative z-10 flex min-h-[48vh] w-full max-w-7xl items-center mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+          <div className="mx-auto flex w-full max-w-3xl flex-col items-center justify-center text-center">
+            <h1 className="mb-2 max-w-3xl text-balance text-center text-xl font-bold leading-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl">
               Find the Best Cars for Sale in Pakistan with{" "}
               <span className="text-primary-500">Verified Listings</span> &
               Great Details
             </h1>
 
-            <p className="text-sm lg:text-base text-gray-100 max-w-3xl text-pretty leading-relaxed">
+            <p className="mb-5 max-w-3xl text-sm leading-relaxed text-gray-100 sm:mb-8 sm:text-sm lg:text-base">
               Filter by make, model, city, and price — then contact sellers
               directly.
             </p>
 
             {/* Trust Badges */}
-            <div className="flex flex-wrap justify-center gap-4 sm:gap-8 text-xs sm:text-sm text-gray-200">
+            <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 text-[10px] text-gray-200 sm:gap-3 sm:text-sm">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-primary-500" />
                 <span className="hidden sm:inline">Verified Listins</span>

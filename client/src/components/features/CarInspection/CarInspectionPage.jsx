@@ -154,21 +154,21 @@ const CarInspectionPage = () => {
       {/* Hero */}
       <section className="relative min-h-[48vh] bg-gradient-to-br from-[#0B1437] via-[#111d45] to-[#0B1437] overflow-hidden">
         <div className="absolute inset-0 opacity-50" style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.02'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E\")" }} />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-24">
-          <div className="grid md:grid-cols-2 gap-10 items-center">
-            <div className="space-y-6">
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white leading-tight">
+        <div className="relative mx-auto max-w-7xl px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+          <div className="grid items-center gap-6 md:grid-cols-2 sm:gap-8">
+            <div className="text-center">
+              <h1 className="mb-2 max-w-3xl text-balance text-xl font-bold leading-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl">
                 Professional Car <br />
                 <span className="text-[#FFA602]">Inspection Service</span>
               </h1>
-              <p className="text-gray-400 text-sm lg:text-base leading-relaxed max-w-md">
+              <p className="mb-5 max-w-3xl text-sm leading-relaxed text-gray-400 sm:mb-8 sm:text-sm lg:text-base">
                 Buy with confidence through Sello car inspection. Get in-depth vehicle condition assessment before you purchase any used car in Pakistan.
               </p>
-              <div className="flex flex-wrap gap-3">
-                <button className="bg-[#FFA602] text-white px-7 py-3.5 rounded-xl font-semibold flex items-center gap-2 hover:bg-[#e69500] transition-all shadow-lg shadow-[#FFA602]/25 hover:shadow-[#FFA602]/40 hover:-translate-y-0.5">
+              <div className="flex flex-wrap justify-center gap-2.5 sm:gap-3">
+                <button className="bg-[#FFA602] text-white px-6 py-2 rounded-xl text-base font-semibold flex items-center gap-2 hover:bg-[#e69500] transition-all shadow-lg shadow-[#FFA602]/25 hover:shadow-[#FFA602]/40 hover:-translate-y-0.5">
                   <FaSearch /> Book Inspection
                 </button>
-                <button className="bg-white/5 backdrop-blur-sm border border-white/10 text-white px-7 py-3.5 rounded-xl font-semibold hover:bg-white/10 transition-all hover:-translate-y-0.5">
+                <button className="bg-white/5 backdrop-blur-sm border border-white/10 text-white px-6 py-2 rounded-xl text-base font-semibold hover:bg-white/10 transition-all hover:-translate-y-0.5">
                   Learn More
                 </button>
               </div>
@@ -198,7 +198,7 @@ const CarInspectionPage = () => {
         </div>
         <div className="border-t border-white/5 bg-white/[0.02]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <div className="flex flex-wrap justify-center gap-8 text-sm text-gray-400">
+            <div className="flex flex-wrap justify-center gap-3 text-[10px] text-gray-400 sm:gap-3 sm:text-sm">
               <div className="flex items-center gap-2"><FiShield className="text-green-400" /> <span className="text-gray-300">Certified Inspectors</span></div>
               <div className="flex items-center gap-2"><FaIndustry className="text-green-400" /> <span className="text-gray-300">Detailed Reports</span></div>
               <div className="flex items-center gap-2"><FiClock className="text-green-400" /> <span className="text-gray-300">Fast Turnaround</span></div>

@@ -185,7 +185,7 @@ By participating in our auctions, you acknowledge and accept these limitations.`
             decoding="async"
           />
           <div className="absolute inset-0 bg-[#050B20]/70" aria-hidden />
-          <div className="relative z-10 w-full max-w-3xl mx-auto px-4 sm:px-6 md:px-8 py-8 sm:py-10 md:py-12 flex flex-col items-center text-center gap-2 sm:gap-3">
+          <div className="relative z-10 mx-auto flex w-full max-w-3xl flex-col items-center gap-2 px-4 py-5 text-center sm:gap-3 sm:px-6 sm:py-7 md:px-8">
             <div className="bg-primary-500 p-2.5 sm:p-3 rounded-full shadow-lg ring-4 ring-white/10">
               <FileText
                 className="h-6 w-6 sm:h-7 sm:w-7 text-white shrink-0"

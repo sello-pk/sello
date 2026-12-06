@@ -388,7 +388,7 @@ const BlogDetails = () => {
                 />
               )}
               <div className="absolute inset-0 bg-black/35" aria-hidden />
-              <div className="absolute top-6 left-6 right-6 flex flex-wrap items-center justify-between gap-3">
+              <div className="absolute top-6 left-6 right-6 flex flex-wrap items-center justify-center gap-3">
                 {currentBlog.category?._id ? (
                   <Link
                     to={`/blog/all?category=${currentBlog.category._id}`}
@@ -408,7 +408,7 @@ const BlogDetails = () => {
                 </span>
               </div>
               <div className="absolute bottom-6 left-6 right-6">
-                <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white drop-shadow-lg leading-tight">
+                <h1 className="mx-auto max-w-3xl text-center text-balance text-xl font-bold leading-tight text-white drop-shadow-lg sm:text-2xl lg:text-3xl">
                   {safeTitle}
                 </h1>
               </div>

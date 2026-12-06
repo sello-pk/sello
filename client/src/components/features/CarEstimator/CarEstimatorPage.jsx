@@ -1016,13 +1016,13 @@ const CarEstimatorPage = ({ initialGuideId }) => {
             sizes="(max-width: 768px) 100vw, 1200px"
           />
           <div className="absolute inset-0 bg-slate-900/70" />
-          <div className="relative z-10 flex min-h-[48vh] flex-col justify-center max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 md:py-10">
-            <div className="text-center">
+          <div className="relative z-10 mx-auto flex min-h-[48vh] w-full max-w-7xl flex-col justify-center px-4 py-5 sm:px-6 sm:py-7 lg:px-8">
+            <div className="mx-auto w-full max-w-3xl text-center">
               <motion.h1
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.1 }}
-                className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-3"
+                className="mb-2 text-balance text-xl font-bold leading-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl"
               >
                 Get Your Car's True Value
               </motion.h1>
@@ -1031,7 +1031,7 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.2 }}
-                className="text-sm lg:text-base leading-relaxed text-gray-100 max-w-3xl mx-auto mb-6 px-4"
+                className="mx-auto mb-5 max-w-3xl px-0 text-sm leading-relaxed text-gray-100 sm:mb-8 sm:text-sm lg:text-base"
               >
                 PKR ranges are built from similar active listings on Sello,
                 standard depreciation rules, and an AI-driven refinement tuned
