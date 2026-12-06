@@ -489,13 +489,6 @@ const InspectionMarketplace = () => {
         eyebrow="Approved inspection providers"
         title="Book a vehicle inspection"
         description="Compare approved inspection providers, choose a time, and access your report from your SELLO account."
-        primaryAction={{ label: "Browse providers", href: "#providers-heading" }}
-        secondaryAction={{ label: "How it works", href: "#inspection-information" }}
-        trustItems={[
-          { label: "Approved providers" },
-          { label: "Choose an appointment" },
-          { label: "Access your report" },
-        ]}
       >
           <form
             className="mt-7 rounded-2xl border border-white/25 bg-white/10 p-4 shadow-lg backdrop-blur-md sm:p-5"
