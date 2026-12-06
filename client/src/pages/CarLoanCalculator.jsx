@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useGetSingleCarQuery } from "../redux/services/api";
 import GuideCards from "../components/common/GuideCards";
-import loanHeroImage from "../assets/images/ThirdPartyCarInsuranceExplained.webp";
+import loanHeroImage from "../assets/images/loanHeroImage.webp";
 import PageHero from "../components/common/PageHero";
 import alfalahLogo from "../assets/banks_logo/bank-alfalah-sello.png";
 import faysalLogo from "../assets/banks_logo/faysal-bank-sello.png";
@@ -337,7 +337,10 @@ export default function CarLoanCalculator() {
         eyebrow="Plan your car financing"
         title="Car Loan Calculator Pakistan"
         description="Estimate your monthly car instalment, compare financing scenarios, and see how much you would pay upfront."
-        primaryAction={{ label: "Calculate installments", href: "#loan-inputs" }}
+        primaryAction={{
+          label: "Calculate installments",
+          href: "#loan-inputs",
+        }}
         secondaryAction={{ label: "Compare banks", href: "#loan-banks" }}
         trustItems={[
           { label: "Compare financing scenarios" },
@@ -502,7 +505,10 @@ export default function CarLoanCalculator() {
 
           <section className={panel} aria-labelledby="loan-result">
             <div className="rounded-xl bg-[#050B20] p-5 text-white">
-              <h2 id="loan-result" className="text-sm font-semibold text-slate-200">
+              <h2
+                id="loan-result"
+                className="text-sm font-semibold text-slate-200"
+              >
                 {islamic
                   ? "Quoted monthly payment"
                   : "Estimated monthly instalment"}
