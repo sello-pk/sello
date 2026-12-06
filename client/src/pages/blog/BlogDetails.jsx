@@ -408,7 +408,7 @@ const BlogDetails = () => {
                 </span>
               </div>
               <div className="absolute bottom-6 left-6 right-6">
-                <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white drop-shadow-lg leading-tight">
+                <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white drop-shadow-lg leading-tight">
                   {safeTitle}
                 </h1>
               </div>

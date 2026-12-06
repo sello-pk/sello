@@ -12,14 +12,14 @@ const UserListingHero = () => {
           {/* Left Side */}
           <div className="w-full min-w-0 md:w-[60%] py-10 md:py-0 md:pr-6 lg:pr-10">
             <div>
-              <h1 className="md:text-5xl mb-16 text-3xl font-bold text-white">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl mb-8 font-bold text-white">
                 My Listings
               </h1>
-              <p className="text-lg text-gray-300 my-4">
+              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
                 Manage all your vehicle listings in one place. Track views, edit
                 details, and monitor the performance of your posted cars.
               </p>
-              <p className="text-lg text-gray-300 my-4">
+              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
                 Whether you're selling multiple vehicles or just one, our
                 dashboard gives you complete control over your listings with
                 real-time updates and insights.

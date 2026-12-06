@@ -192,10 +192,10 @@ export default function AuctionSchedule() {
                   aria-hidden
                 />
               </div>
-              <h1 className="text-white text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight leading-tight">
+              <h1 className="text-white text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight leading-tight">
                 Auction Schedule
               </h1>
-              <p className="text-white/90 text-sm sm:text-base md:text-lg max-w-xl mx-auto leading-relaxed">
+              <p className="text-white/90 text-sm lg:text-base max-w-xl mx-auto leading-relaxed">
                 Browse upcoming, live, and past auctions
               </p>
             </div>

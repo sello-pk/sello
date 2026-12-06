@@ -190,14 +190,14 @@ const CategoryPage = () => {
             </div>
 
             {/* Title */}
-            <h1 className="text-5xl md:text-6xl font-bold mb-4 text-white drop-shadow-lg">
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold mb-3 text-white drop-shadow-lg">
               {isShowingAllCategories
                 ? "All Vehicle Categories"
                 : `${currentCategory?.name}s`}
             </h1>
 
             {/* Description */}
-            <p className="text-xl md:text-2xl text-white/90 mb-8 max-w-3xl mx-auto leading-relaxed">
+            <p className="text-sm lg:text-base text-white/90 mb-6 max-w-3xl mx-auto leading-relaxed">
               {isShowingAllCategories
                 ? "Browse vehicles by category or view all listings"
                 : `Browse all ${currentCategory?.name?.toLowerCase()} listings`}

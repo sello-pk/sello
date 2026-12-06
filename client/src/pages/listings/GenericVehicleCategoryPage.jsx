@@ -141,10 +141,10 @@ const GenericVehicleCategoryPage = () => {
             <div className="mb-2 inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 sm:h-14 sm:w-14">
               <Icon className="text-2xl text-white drop-shadow-md sm:text-3xl" aria-hidden="true" />
             </div>
-            <h1 id="category-hero-title" className="mb-2 max-w-full break-words text-2xl font-bold leading-tight text-white sm:text-3xl lg:text-4xl">
+            <h1 id="category-hero-title" className="mb-2 max-w-full break-words text-xl font-bold leading-tight text-white sm:text-2xl lg:text-3xl">
               {config.title}
             </h1>
-            <p className="max-w-full break-words text-sm leading-relaxed text-white/90 sm:text-base lg:text-lg">
+            <p className="max-w-full break-words text-sm leading-relaxed text-white/90 sm:text-sm lg:text-base">
               {config.description}
             </p>
           </div>

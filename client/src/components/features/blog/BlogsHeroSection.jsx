@@ -13,15 +13,15 @@ const BlogsHeroSection = () => {
           {/* Left Side */}
           <div className="w-full md:w-[60%] py-10 md:py-0 md:pr-6 lg:pr-10">
             <div>
-              <h1 className="md:text-5xl mb-16 text-3xl font-bold text-white">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl mb-8 font-bold text-white">
                 Insights, Reviews & Automotive Updates
               </h1>
-              <p className="text-lg text-gray-300 my-4">
+              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
                 Explore practical car buying guides, ownership tips, industry
                 trends, and expert comparisons crafted for drivers across
                 Pakistan.
               </p>
-              <p className="text-lg text-gray-300 my-4">
+              <p className="text-sm lg:text-base leading-relaxed text-gray-300 my-4">
                 From understanding total ownership costs to choosing the right
                 model for your needs, our blog helps you make informed decisions
                 with confidence.
