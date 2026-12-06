@@ -298,6 +298,11 @@ const carSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    paidFeatured: {
+      order: { type: mongoose.Schema.Types.ObjectId, ref: "PaymentOrder", select: false },
+      expiresAt: Date,
+      placements: { type: [String], default: undefined },
+    },
     // Duplicate detection flags
     isPotentialDuplicate: {
       type: Boolean,
@@ -321,6 +326,7 @@ carSchema.index({
   createdAt: -1,
 });
 carSchema.index({ postedBy: 1 });
+carSchema.index({ "paidFeatured.placements": 1, "paidFeatured.expiresAt": 1 }, { sparse: true });
 carSchema.index({ isSold: 1, isApproved: 1 });
 carSchema.index({ status: 1, autoDeleteDate: 1, isAutoDeleted: 1 });
 carSchema.index({ vehicleType: 1, status: 1, isApproved: 1 });

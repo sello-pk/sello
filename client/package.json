@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:featured-sandbox": "vite --mode sandbox --port 5173",
     "build": "vite build && node scripts/render-static-html.js && node scripts/render-seo-shells.js && node scripts/generate-sitemap.js",
     "build:spa": "vite build",
     "build:static": "vite build && node scripts/render-static-html.js && node scripts/render-seo-shells.js",

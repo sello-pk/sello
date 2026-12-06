@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "nodemon server.js",
+    "dev:featured-sandbox": "node scripts/startFeaturedSandbox.js",
+    "seed:featured-sandbox": "node scripts/seedFeaturedPackages.js",
     "start": "node server.js",
     "start:prod": "NODE_ENV=production node ./scripts/startProduction.js",
     "check:prod": "NODE_ENV=production node ./scripts/checkProduction.js",

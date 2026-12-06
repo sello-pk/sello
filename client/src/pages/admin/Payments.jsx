@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import {
+  adminApi,
   useGetAllPaymentsQuery,
   useGetAllSubscriptionsQuery,
   useAdminUpdateSubscriptionMutation,
@@ -29,8 +31,74 @@ import {
   FiDollarSign, FiSettings, FiFileText, FiSearch, FiArrowUp, FiArrowDown,
 } from "react-icons/fi";
 import ConfirmModal from "../../components/features/admin/ConfirmModal";
+import FeaturedPackagesSection from "../../components/features/admin/FeaturedPackagesSection";
+import FeaturedOrdersSection from "../../components/features/admin/FeaturedOrdersSection";
 
 const formatPrice = (p) => `PKR ${(p || 0).toLocaleString()}`;
+
+function PaymentOrderExport() {
+  const [load, { isFetching }] = adminApi.useLazyGetPaymentOrderExportQuery();
+  const [summary, setSummary] = useState(null);
+  const download = async (event) => {
+    event.preventDefault();
+    const filters = Object.fromEntries(new FormData(event.currentTarget));
+    const shouldExport = event.nativeEvent.submitter?.value === "export";
+    setSummary(null);
+    try {
+      const { data, summary } = await load(filters).unwrap();
+      setSummary(summary);
+      if (!shouldExport) return;
+      if (!data.length) return toast.error("No financial records match these filters.");
+      const rows = data.map((row) => Object.fromEntries(Object.entries(row).map(([key, value]) => [
+        key, typeof value === "string" && /^[\s=+@-]/.test(value) ? "'" + value : value,
+      ])));
+      const headers = [...new Set(rows.flatMap(Object.keys))];
+      exportToCSV(rows, headers, "financial-records");
+    } catch (error) {
+      toast.error(error?.data?.message || "Unable to download payment orders.");
+    }
+  };
+  return (
+    <form onSubmit={download} className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border p-4">
+      <label className="grid gap-1">From (PKT)<input type="date" name="from" required /></label>
+      <label className="grid gap-1">To (PKT)<input type="date" name="to" required /></label>
+      <label className="grid gap-1">Transaction type<select name="type">
+        <option value="">All transaction types</option>
+        {["featured_listing", "business_membership", "auction_membership", "inspection_booking", "wallet_ledger",
+          "wallet_deposit", "wallet_refund", "auction_token", "auction_escrow"].map((type) =>
+          <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}
+      </select></label>
+      <label className="grid gap-1">Payment method<select name="method">
+        <option value="">All payment methods</option>
+        {["safepay", "jazzcash", "easypaisa", "bank_transfer", "stripe", "cash_office", "other"].map((method) =>
+          <option key={method} value={method}>{method.replaceAll("_", " ")}</option>)}
+      </select></label>
+      <label className="grid gap-1">User or business owner ID<input name="owner" pattern="[0-9a-fA-F]{24}" /></label>
+      <label className="grid gap-1">Exact transaction reference<input name="reference" maxLength={128} /></label>
+      <label className="grid gap-1">Status<select name="status">
+        <option value="">All statuses</option>
+        {["draft", "awaiting_payment", "manual_review", "pending", "approved", "rejected", "paid", "verified",
+          "completed", "processed", "failed", "cancelled", "expired", "in_escrow", "released", "refunded", "disputed", "penalized"].map((status) => (
+          <option key={status} value={status}>{status.replaceAll("_", " ")}</option>
+        ))}
+      </select></label>
+      <button type="submit" className="rounded border px-3 py-2" disabled={isFetching}>View financial totals</button>
+      <button type="submit" value="export" className="rounded border px-3 py-2" disabled={isFetching}>Export financial records CSV</button>
+      {summary && <div className="w-full space-y-1">
+        <p className="font-semibold">Payment order totals for the selected dates and status</p>
+        <dl className="grid gap-2 sm:grid-cols-2">
+          {Object.entries({
+            verifiedGrossPaisas: "Verified gross receipts", fullRefundsPaisas: "Full payment refunds",
+            externalRefundsPaisas: "Verified external refunds",
+            pendingPaisas: "Pending order value", inspectionCommissionPaisas: "Inspection commission",
+            recordedPayoutsPaisas: "Recorded provider payouts", outstandingProviderPaisas: "Unpaid provider portion",
+          }).map(([field, label]) => <div key={field}><dt>{label}</dt><dd>{formatPrice(summary[field] / 100)}</dd></div>)}
+        </dl>
+        <p>{summary.ordersWithFailedAttempts} orders with failed attempts. {summary.ordersRequiringReconciliation} orders with partial refunds or disputes to reconcile.</p>
+      </div>}
+    </form>
+  );
+}
 const formatDate = (d) => d ? new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "N/A";
 
 const statusBadge = (status) => {
@@ -61,6 +129,8 @@ const mainTabs = [
   { id: "settings", label: "Platform Settings", icon: FiSettings },
   { id: "audit", label: "Audit Log", icon: FiFileText },
   { id: "payments", label: "Subscriptions", icon: FiCreditCard },
+  { id: "featured", label: "Featured Packages", icon: FiSettings },
+  { id: "featured-orders", label: "Featured Orders", icon: FiFileText },
 ];
 
 const Payments = () => {
@@ -244,6 +314,11 @@ const Payments = () => {
         </div>
 
         {/* ═══════════════════════ WALLETS ═══════════════════════ */}
+        {activeTab === "featured" && <FeaturedPackagesSection />}
+        {activeTab === "featured-orders" && <FeaturedOrdersSection />}
+        {activeTab === "payments" && <PaymentOrderExport />}
+        {activeTab === "payments" && <Link to="/admin/business-membership" className="my-3 inline-block font-semibold underline">Manage Business Membership</Link>}
+        {activeTab === "payments" && <Link to="/admin/auction-membership" className="mx-3 inline-block font-semibold underline">Manage Auction Membership</Link>}
         {activeTab === "wallets" && (
           <div className="space-y-4">
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">

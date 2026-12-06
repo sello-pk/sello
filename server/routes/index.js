@@ -10,6 +10,10 @@ import userDomainRoutes from "./userDomainRoutes.js";
 import inventoryDomainRoutes from "./inventoryDomainRoutes.js";
 import billingDomainRoutes from "./billingDomainRoutes.js";
 import featuredRoutes from "./featuredRoutes.js";
+import inspectionMarketplaceRoutes from "./inspectionMarketplaceRoutes.js";
+import businessMembershipRoutes from "./businessMembershipRoutes.js";
+import auctionMembershipRoutes from "./auctionMembershipRoutes.js";
+import profileVerificationRoutes from "./profileVerificationRoutes.js";
 import utilityDomainRoutes from "./utilityDomainRoutes.js";
 import auctionRoutes, { inspectionRouter } from "./auctionRoutes.js";
 import escrowRoutes from "./escrowRoutes.js";
@@ -26,6 +30,10 @@ router.use("/", userDomainRoutes); // /users, /notifications, /verification, /ac
 router.use("/", inventoryDomainRoutes); // /cars, /valuations, /vehicle-attributes
 router.use("/", billingDomainRoutes); // /billing, /subscription-plans
 router.use("/", featuredRoutes);
+router.use("/", inspectionMarketplaceRoutes);
+router.use("/", businessMembershipRoutes);
+router.use("/", auctionMembershipRoutes);
+router.use("/", profileVerificationRoutes);
 router.use("/", utilityDomainRoutes); // /utility (analytics, maps, upload, seo)
 router.use("/auctions", auctionRoutes); // /auctions (live auction system)
 router.use("/escrow", escrowRoutes);   // /escrow/:id, /escrow/pay (winner escrow payment)

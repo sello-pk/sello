@@ -1,0 +1,387 @@
+import express from "express";
+import mongoose from "mongoose";
+import rateLimit from "express-rate-limit";
+import multer from "multer";
+import { auth, authorize } from "../middlewares/authMiddleware.js";
+import { hasPermission } from "../middlewares/permissionMiddleware.js";
+import { createAuditLog } from "../utils/helpers.js";
+import User from "../models/userModel.js";
+import PaymentOrder from "../models/paymentOrderModel.js";
+import { BusinessCustomer, BusinessMembership, BusinessMembershipPlan as Plan } from "../models/businessMembershipModel.js";
+import { businessVerificationTransitions, hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
+import { fulfillBusinessMembership } from "../services/businessMembership.js";
+import { getSafepayConfig } from "../services/safepayCheckout.js";
+import { hostedMembershipCheckout } from "../services/membershipCheckout.js";
+import { reconcilePendingFeaturedCheckout } from "../services/featuredSafepayStatus.js";
+import { calculateResaleValue } from "../controllers/valuationController.js";
+import Car from "../models/carModel.js";
+import { uploadCloudinary } from "../utils/cloudinary.js";
+import { getIdentityImageType } from "../services/profileVerificationRules.js";
+
+const router = express.Router();
+const admin = [auth, authorize("admin"), hasPermission("managePayments")];
+const limiter = rateLimit({ windowMs: 60000, limit: 20 });
+const garageUploadLimit = rateLimit({ windowMs: 60000, limit: 4 });
+const inspectionEvidenceLimit = rateLimit({ windowMs: 60000, limit: 4, keyGenerator: (req) => String(req.user._id) });
+const garageUpload = multer({ limits: { files: 6, fields: 0, fileSize: 2 * 1024 * 1024 } })
+  .fields([{ name: "logo", maxCount: 1 }, { name: "photos", maxCount: 5 }]);
+const inspectionEvidenceUpload = multer({
+  limits: { files: 3, fields: 5, fileSize: 6 * 1024 * 1024, fieldSize: 1024 },
+}).fields([{ name: "proof", maxCount: 1 }, { name: "video", maxCount: 1 }, { name: "support", maxCount: 1 }]);
+const idValid = mongoose.isObjectIdOrHexString;
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
+const handle = (callback) => (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  Promise.resolve(callback(req, res)).catch((error) => {
+    const status = error.status || (error.name === "ValidationError" ? 400 :
+      error.code === 11000 || error.name === "VersionError" ? 409 : 0);
+    if (status) return res.status(status).json({ success: false, message: status === 409 && !error.status ? "Record changed. Reload and try again." : error.message });
+    next(error);
+  });
+};
+const paymentQuery = { type: "business_membership" };
+const memberView = (record) => ({
+  id: record.id, name: record.name, kind: record.kind, verification: record.verification,
+  membership: record.membership, startsAt: record.startsAt, expiresAt: record.expiresAt,
+  graceUntil: record.graceUntil, planSnapshot: record.planSnapshot, badge: hasActiveBusinessMembership(record),
+  profile: record.profile, garageMedia: record.kind === "garage" ? record.garageMedia : undefined,
+  inspectionApplication: record.inspectionApplication?.submittedAt ? {
+    path: record.inspectionApplication.path,
+    representative: record.inspectionApplication.representative,
+    submittedAt: record.inspectionApplication.submittedAt,
+    requestedDocuments: record.inspectionApplication.requestedDocuments,
+  } : undefined,
+});
+const requireActive = async (owner) => {
+  const business = await BusinessMembership.findOne({ owner });
+  if (!hasActiveBusinessMembership(business)) fail(403, "An active, approved Business Membership is required.");
+  return business;
+};
+const activeOnly = handle(async (req, res) => {
+  await requireActive(req.user._id);
+  const { currentValue, years, make } = req.body ?? {};
+  if (!Number.isSafeInteger(currentValue) || currentValue < 1 || !Number.isInteger(years) || years < 1 || years > 30 ||
+      typeof make !== "string" || !make.trim() || make.length > 80) fail(400, "Enter a valid resale estimate request.");
+  return calculateResaleValue(req, res);
+});
+router.post("/business-membership/tools/resale", auth, limiter, activeOnly);
+
+router.get("/business-membership/tools/overview", auth, handle(async (req, res) => {
+  const business = await requireActive(req.user._id);
+  const [inventory, customers] = await Promise.all([
+    Car.aggregate([{ $match: { postedBy: req.user._id, status: { $ne: "deleted" } } },
+      { $group: { _id: "$status", listings: { $sum: 1 }, views: { $sum: "$views" } } }]),
+    BusinessCustomer.countDocuments({ business: business._id }),
+  ]);
+  send(res, { inventory, customers });
+}));
+
+router.get("/business-membership/tools/pricing", auth, handle(async (req, res) => {
+  await requireActive(req.user._id);
+  const inventory = await Car.find({ postedBy: req.user._id, status: { $ne: "deleted" } })
+    .select("make model year condition price city status views").sort({ updatedAt: -1, _id: -1 }).limit(101).lean();
+  if (!req.query.listing) return send(res, { inventory: inventory.slice(0, 100), limited: inventory.length > 100 });
+  if (!idValid(req.query.listing)) fail(400, "Choose a valid listing.");
+  const listing = inventory.slice(0, 100).find((vehicle) => String(vehicle._id) === req.query.listing);
+  if (!listing) fail(404, "Inventory listing unavailable.");
+  const [market] = await Car.aggregate([
+    { $match: { make: listing.make, model: listing.model, year: listing.year, condition: listing.condition,
+      postedBy: { $ne: req.user._id }, status: "active", listingType: { $in: ["normal", null] },
+      isApproved: { $in: [true, null] }, isAutoDeleted: { $ne: true }, price: { $gt: 0 },
+      $or: [{ expiryDate: null }, { expiryDate: { $gt: new Date() } }] } },
+    { $group: { _id: null, count: { $sum: 1 }, minimum: { $min: "$price" }, maximum: { $max: "$price" }, average: { $avg: "$price" } } },
+    { $project: { _id: 0 } },
+  ]).option({ maxTimeMS: 5000 });
+  send(res, { listing, market: market || null });
+}));
+
+router.get("/business-membership/tools/customers", auth, handle(async (req, res) => {
+  const business = await requireActive(req.user._id);
+  send(res, await BusinessCustomer.find({ business: business._id }).sort("-updatedAt").limit(100));
+}));
+
+router.post("/business-membership/tools/customers", auth, limiter, handle(async (req, res) => {
+  const business = await requireActive(req.user._id);
+  const { id, name, contact = "", vehicle = "", note = "" } = req.body ?? {};
+  if ((id && !idValid(id)) || typeof name !== "string" || !name.trim() || name.length > 120 ||
+      [contact, vehicle, note].some((v) => typeof v !== "string") || contact.length > 120 || vehicle.length > 150 || note.length > 1000) fail(400, "Enter valid customer details.");
+  const record = id ? await BusinessCustomer.findOne({ _id: id, business: business._id }) : new BusinessCustomer({ business: business._id });
+  if (!record) fail(404, "Customer unavailable.");
+  record.set({ name, contact, vehicle });
+  if (note.trim()) record.notes.push({ text: note.trim(), at: new Date() });
+  await record.save();
+  send(res, record, id ? 200 : 201);
+}));
+
+router.get("/business-membership/plans", handle(async (_req, res) => {
+  send(res, await Plan.find({ active: true, archivedAt: { $exists: false } }).sort("durationDays").lean());
+}));
+
+router.get("/business-membership/me", auth, handle(async (req, res) => {
+  const record = await BusinessMembership.findOne({ owner: req.user._id });
+  const orders = record ? await PaymentOrder.find({ ...paymentQuery, target: record._id, buyer: req.user._id })
+    .select("status amountPaisas currency productSnapshot payment.verifiedAt fulfillment createdAt")
+    .sort({ createdAt: -1 }).limit(30).lean() : [];
+  send(res, { business: record ? memberView(record) : null, orders });
+}));
+
+router.get("/businesses/:id", handle(async (req, res) => {
+  if (!idValid(req.params.id)) fail(400, "Invalid business.");
+  const business = await BusinessMembership.findById(req.params.id);
+  if (!hasActiveBusinessMembership(business)) fail(404, "Business profile unavailable.");
+  const owner = await User.findOne({ _id: business.owner, status: "active" }).select("avatar dealerInfo").lean();
+  if (!owner) fail(404, "Business profile unavailable.");
+  const info = owner.dealerInfo;
+  send(res, {
+    name: business.name, kind: business.kind, badge: true, avatar: business.garageMedia?.logo || owner.avatar,
+    description: business.profile?.description || info?.description, city: business.profile?.city || info?.city,
+    address: business.profile?.address || info?.address, contact: business.profile?.contact,
+    photos: business.kind === "garage" ? business.garageMedia?.photos || [] : info?.showroomImages || [],
+    services: business.profile?.services?.length ? business.profile.services : info?.services || [],
+  });
+}));
+
+router.get("/business-membership/public-badge/:owner", handle(async (req, res) => {
+  if (!idValid(req.params.owner)) fail(400, "Invalid seller.");
+  const record = await BusinessMembership.findOne({ owner: req.params.owner });
+  const active = hasActiveBusinessMembership(record) && await User.exists({ _id: req.params.owner, status: "active" });
+  send(res, active ? { id: record.id, expiresAt: record.expiresAt } : null);
+}));
+
+router.patch("/business-membership/profile", auth, handle(async (req, res) => {
+  const record = await BusinessMembership.findOne({ owner: req.user._id });
+  if (!record) fail(404, "Business unavailable.");
+  const profile = {};
+  for (const [field, length] of Object.entries({ description: 1500, city: 100, address: 250, contact: 40 })) {
+    const value = req.body?.[field];
+    if (typeof value !== "string" || value.length > length) fail(400, "Enter valid business profile details.");
+    profile[field] = value.trim();
+  }
+  const services = req.body?.services;
+  if (!Array.isArray(services) || services.length > 20 || services.some((value) => typeof value !== "string" || value.length > 100)) {
+    fail(400, "Enter up to 20 services.");
+  }
+  record.profile = { ...profile, services: services.map((value) => value.trim()).filter(Boolean) };
+  await record.save();
+  send(res, memberView(record));
+}));
+
+router.put("/business-membership/garage-media", auth, garageUploadLimit, (req, res, next) => {
+  garageUpload(req, res, (error) => {
+    if (error instanceof multer.MulterError) return res.status(400).json({ message: "Upload up to five photos and one logo, each under 2 MB." });
+    next(error);
+  });
+}, handle(async (req, res) => {
+  const garage = await BusinessMembership.findOne({ owner: req.user._id, kind: "garage" });
+  if (!hasActiveBusinessMembership(garage)) fail(403, "An active Garage Membership is required.");
+  const [logo] = req.files?.logo || [];
+  const photos = req.files?.photos || [];
+  const images = logo ? [logo, ...photos] : photos;
+  if (!images.length || images.some((file) => !getIdentityImageType(file.buffer))) fail(400, "Choose valid JPEG or PNG images.");
+  const urls = await Promise.all(images.map((file) => uploadCloudinary(file.buffer, {
+    folder: "garage-profiles", quality: 80, removeExif: true,
+  })));
+  if (urls.some((url) => !url)) fail(502, "Image storage could not complete the upload.");
+  if (logo) garage.set("garageMedia.logo", urls[0]);
+  if (photos.length) garage.set("garageMedia.photos", logo ? urls.slice(1) : urls);
+  await garage.save();
+  send(res, memberView(garage));
+}));
+
+router.post("/business-membership/application", auth, limiter, handle(async (req, res) => {
+  const { kind, name } = req.body ?? {};
+  if (!["dealer", "garage"].includes(kind) || typeof name !== "string" || !name.trim() || name.length > 120) fail(400, "Enter a business name and type.");
+  if ((kind === "dealer" && req.user.role !== "dealer") ||
+      (kind === "garage" && !["dealer", "individual"].includes(req.user.role))) fail(403, "This account cannot apply for that business type.");
+  await BusinessMembership.init();
+  const record = await BusinessMembership.findOneAndUpdate({ owner: req.user._id }, {
+    $setOnInsert: { owner: req.user._id, kind, name, history: [{ action: "application", actor: req.user._id, at: new Date() }] },
+  }, { upsert: true, new: true, runValidators: true });
+  if (record.kind !== kind) fail(409, "This account already has a different business type.");
+  send(res, memberView(record));
+}));
+
+router.put("/business-membership/inspection-evidence", auth, inspectionEvidenceLimit, (req, res, next) => {
+  inspectionEvidenceUpload(req, res, (error) => {
+    if (error) return res.status(400).json({ success: false, message: "Upload at most three files, each up to 6 MB." });
+    next();
+  });
+}, handle(async (req, res) => {
+  const { path, representative, city, address, contact } = req.body;
+  const fields = [[representative, 120], [city, 100], [address, 250], [contact, 40]];
+  if (!["secp", "fbr", "unregistered"].includes(path) ||
+      fields.some(([value, max]) => typeof value !== "string" || !value.trim() || value.trim().length > max)) {
+    fail(400, "Fill in the verification path, representative, city, address, and contact.");
+  }
+  if (!req.files?.proof?.length || (path === "unregistered" && !req.files?.video?.length)) {
+    fail(400, "Attach your registration or identity proof, and a business video for the unregistered path.");
+  }
+  const evidence = Object.entries(req.files).map(([kind, [file]]) => {
+    const bytes = file.buffer;
+    const contentType = kind === "video"
+      ? (bytes.subarray(4, 8).toString() === "ftyp" && file.mimetype === "video/mp4" ? "video/mp4" : null)
+      : bytes.subarray(0, 5).toString() === "%PDF-" ? "application/pdf" : getIdentityImageType(bytes);
+    if (!contentType) fail(400, "Use PDF, PNG, or JPG for documents and MP4 for the video.");
+    return { kind, contentType, bytes };
+  });
+  if (evidence.reduce((sum, item) => sum + item.bytes.length, 0) > 10 * 1024 * 1024) fail(400, "Limit total evidence to 10 MB.");
+  const business = await BusinessMembership.findOne({ owner: req.user._id });
+  if (!business || !["pending", "rejected"].includes(business.verification)) fail(409, "An open business application is required.");
+  business.set({
+    verification: "pending",
+    "inspectionApplication.path": path,
+    "inspectionApplication.representative": representative.trim(),
+    "inspectionApplication.submittedAt": new Date(),
+    "inspectionApplication.requestedDocuments": undefined,
+    "inspectionApplication.evidence": evidence,
+    "profile.city": city.trim(), "profile.address": address.trim(), "profile.contact": contact.trim(),
+  });
+  business.history.push({ action: "inspection_evidence_submitted", actor: req.user._id, at: new Date() });
+  await business.save();
+  send(res, memberView(business));
+}));
+
+router.get("/admin/business-membership/:id/inspection-evidence/:kind", ...admin, handle(async (req, res) => {
+  if (!idValid(req.params.id)) fail(404, "Evidence unavailable.");
+  const business = await BusinessMembership.findById(req.params.id).select("+inspectionApplication.evidence");
+  const file = business?.inspectionApplication?.evidence?.find(({ kind }) => kind === req.params.kind);
+  if (!file) fail(404, "Evidence unavailable.");
+  res.set("X-Content-Type-Options", "nosniff").type(file.contentType).send(file.bytes);
+}));
+
+router.post("/admin/business-membership/:id/request-inspection-evidence", ...admin, handle(async (req, res) => {
+  const reason = req.body?.reason?.trim?.();
+  if (!idValid(req.params.id) || !reason || reason.length > 500) fail(400, "Describe the evidence needed.");
+  const business = await BusinessMembership.findOne({ _id: req.params.id, verification: "pending", "inspectionApplication.submittedAt": { $exists: true } });
+  if (!business) fail(409, "Only an inspection application awaiting approval can be returned for documents.");
+  business.set("inspectionApplication.requestedDocuments", reason);
+  business.history.push({ action: "inspection_evidence_requested", actor: req.user._id, reason, at: new Date() });
+  await business.save();
+  send(res, memberView(business));
+}));
+
+router.post("/business-membership/checkout", auth, limiter, handle(async (req, res) => {
+  const config = getSafepayConfig();
+  if (!config?.webhookSecret) fail(503, "Business membership checkout is unavailable.");
+  const planId = req.body?.planId;
+  const key = req.get("Idempotency-Key");
+  if (!idValid(planId) || !key || key.length > 128) fail(400, "Choose a plan and supply a checkout key.");
+  const business = await BusinessMembership.findOne({ owner: req.user._id, membership: "enabled" });
+  if (!business || ["rejected", "revoked", "suspended"].includes(business.verification)) fail(409, "Your business is not eligible to purchase a membership.");
+  await PaymentOrder.init();
+  const match = { ...paymentQuery, buyer: req.user._id, target: business._id };
+  const lookup = { ...match, idempotencyKey: key };
+  let order = await PaymentOrder.findOne(lookup).select("+safepayTracker");
+  if (!order) {
+    order = await PaymentOrder.findOne({ ...match, checkoutReserved: true }).select("+safepayTracker");
+    if (order?.status === "awaiting_payment") order = await reconcilePendingFeaturedCheckout(order);
+    if (order && ["expired", "cancelled"].includes(order.status)) order = null;
+  }
+  if (!order) {
+    const plan = await Plan.findOne({ _id: planId, active: true, archivedAt: { $exists: false } });
+    if (!plan) fail(404, "This membership plan is unavailable.");
+    order = await PaymentOrder.create({
+      ...lookup, checkoutReserved: true, product: plan._id,
+      amountPaisas: plan.pricePaisas - plan.discountPaisas,
+      productSnapshot: { name: plan.name, period: plan.period, durationDays: plan.durationDays,
+        graceDays: plan.graceDays, pricePaisas: plan.pricePaisas, discountPaisas: plan.discountPaisas, benefits: plan.benefits },
+    });
+  }
+  if (!order.product.equals(planId)) fail(409, "A different membership order is already pending.");
+  if (!["draft", "awaiting_payment"].includes(order.status)) fail(409, "This order can no longer be paid.");
+  if (order.status === "draft" && !await Plan.exists({ _id: planId, active: true, archivedAt: { $exists: false } })) {
+    await PaymentOrder.updateOne({ _id: order._id, status: "draft", checkoutClaimedAt: { $exists: false } },
+      { $set: { status: "cancelled" }, $unset: { checkoutReserved: 1 } });
+    fail(409, "This membership plan is unavailable.");
+  }
+  const url = await hostedMembershipCheckout(order, config, "/business-membership");
+  send(res, { url, amountPaisas: order.amountPaisas });
+}));
+
+router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
+  const { kind, verification, membership, planId } = req.query;
+  const filter = {};
+  if (["dealer", "garage"].includes(kind)) filter.kind = kind;
+  if (Object.hasOwn(businessVerificationTransitions, verification || "")) filter.verification = verification;
+  if (["enabled", "suspended", "cancelled"].includes(membership)) filter.membership = membership;
+  if (membership === "expired") filter.expiresAt = { $lte: new Date() };
+  if (typeof req.query.search === "string" && req.query.search.trim()) {
+    filter.name = { $regex: req.query.search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+  }
+  if (idValid(planId)) filter._id = { $in: await PaymentOrder.find({ ...paymentQuery, product: planId }).distinct("target") };
+  const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
+  const [plans, records, total] = await Promise.all([
+    Plan.find().sort("-createdAt").lean(),
+    BusinessMembership.find(filter).populate("owner", "name email role dealerInfo.verified")
+      .sort("-updatedAt").skip((page - 1) * 25).limit(25),
+    BusinessMembership.countDocuments(filter),
+  ]);
+  const orders = await PaymentOrder.find({ ...paymentQuery, target: { $in: records.map((record) => record._id) } })
+    .select("target amountPaisas currency status productSnapshot payment.verifiedAt fulfillment createdAt +safepayTracker")
+    .sort("-createdAt").limit(500).lean();
+  send(res, { plans, total, records: records.map((record) => ({
+    ...memberView(record), owner: record.owner, history: record.history,
+    orders: orders.filter((order) => order.target.equals(record._id)),
+  })) });
+}));
+
+router.post("/admin/business-membership/plans", ...admin, handle(async (req, res) => {
+  const { id } = req.body ?? {};
+  if (id && !idValid(id)) fail(400, "Invalid plan.");
+  const plan = id ? await Plan.findOne({ _id: id, archivedAt: { $exists: false } }) : new Plan();
+  if (!plan) fail(404, "Plan unavailable.");
+  for (const field of ["name", "period", "pricePaisas", "discountPaisas", "durationDays", "graceDays", "benefits", "active"]) {
+    if (Object.hasOwn(req.body ?? {}, field)) plan[field] = req.body[field];
+  }
+  await plan.save();
+  await createAuditLog(req.user, "settings_changed", { operation: "business_membership_plan_saved", plan: plan.id }, null, req);
+  send(res, plan, id ? 200 : 201);
+}));
+
+router.delete("/admin/business-membership/plans/:id", ...admin, handle(async (req, res) => {
+  if (!idValid(req.params.id)) fail(400, "Invalid plan.");
+  const archivedAt = new Date();
+  const plan = await Plan.findOneAndUpdate({ _id: req.params.id, archivedAt: { $exists: false } }, {
+    $set: { active: false, archivedAt }, $inc: { __v: 1 },
+  });
+  if (!plan) fail(404, "Plan unavailable.");
+  await PaymentOrder.updateMany({ ...paymentQuery, product: plan._id, status: "draft", checkoutClaimedAt: { $exists: false } },
+    { $set: { status: "cancelled" }, $unset: { checkoutReserved: 1 } });
+  await createAuditLog(req.user, "settings_changed", { operation: "business_membership_plan_archived", plan: plan.id }, null, req);
+  send(res, { id: plan.id });
+}));
+
+router.patch("/admin/business-membership/:id", ...admin, handle(async (req, res) => {
+  const { verification, membership, reason } = req.body ?? {};
+  if (!idValid(req.params.id) || Boolean(verification) === Boolean(membership) ||
+      typeof reason !== "string" || !reason.trim() || reason.length > 500) fail(400, "Choose one action and enter a reason.");
+  const record = await BusinessMembership.findById(req.params.id);
+  if (!record) fail(404, "Business unavailable.");
+  if (verification) {
+    if (!businessVerificationTransitions[record.verification]?.includes(verification)) fail(409, "Invalid verification transition.");
+    if (verification === "approved" && record.inspectionApplication?.requestedDocuments) {
+      fail(409, "Wait for the requested inspection evidence before approving.");
+    }
+    if (verification === "approved" && record.kind === "dealer" &&
+        !await User.exists({ _id: record.owner, role: "dealer", status: "active", "dealerInfo.verified": true })) {
+      fail(409, "Complete the existing Dealer verification first.");
+    }
+    record.verification = verification;
+  } else {
+    if (!["enabled", "suspended", "cancelled"].includes(membership) || record.membership === membership) fail(409, "Invalid membership transition.");
+    record.membership = membership;
+    if (membership === "cancelled") record.set({ startsAt: undefined, expiresAt: undefined, graceUntil: undefined });
+  }
+  const action = verification ? `verification_${verification}` : `membership_${membership}`;
+  record.history.push({ action, actor: req.user._id, reason: reason.trim(), at: new Date() });
+  await record.save();
+  if (record.verification === "approved" && record.membership === "enabled") {
+    const orders = await PaymentOrder.find({ ...paymentQuery, buyer: record.owner, target: record._id, status: "paid", "fulfillment.status": { $exists: false } })
+      .sort("createdAt").select("_id").lean();
+    for (const order of orders) await fulfillBusinessMembership(order._id);
+  }
+  send(res, memberView(await BusinessMembership.findById(record._id)));
+}));
+
+export default router;

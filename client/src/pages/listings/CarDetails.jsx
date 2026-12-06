@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
-import { useGetSingleCarQuery, useGetLiveAuctionByCarIdQuery } from "../../redux/services/api";
+import { useGetSingleCarQuery, useGetLiveAuctionByCarIdQuery, useGetMeQuery } from "../../redux/services/api";
+import { getAccessToken } from "../../utils/tokenRefresh";
+import FeaturedListingOffer, { featuredCheckoutEnabled } from "../../components/features/listings/FeaturedListingOffer";
 import { useRecentlyViewedCars } from "../../hooks/useRecentlyViewedCars";
 import CarDetailsHeroSection from "../../components/sections/carDetails/CarDetailsHeroSection";
 import CarDetailsGallerySection from "../../components/sections/carDetails/CarDetailsGallerySection";
@@ -27,6 +29,9 @@ const CarDetails = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const extractedCarId = extractCarIdFromSlug(routeParam);
+  const { data: viewer } = useGetMeQuery(undefined, {
+    skip: !featuredCheckoutEnabled || !getAccessToken(),
+  });
 
   // Call all hooks at the top before any conditional logic
   const {
@@ -60,8 +65,11 @@ const CarDetails = () => {
     const isLegacyDetails = location.pathname.startsWith("/car-details/");
     const isCarsPath = location.pathname.startsWith("/cars/");
     if (!isLegacyDetails && !isCarsPath) return;
-    navigate(`${canonicalPath}${location.search || ""}${location.hash || ""}`, { replace: true });
-  }, [car, location.pathname, location.search, location.hash, navigate]);
+    navigate(`${canonicalPath}${location.search || ""}${location.hash || ""}`, {
+      replace: true,
+      state: location.state,
+    });
+  }, [car, location.pathname, location.search, location.hash, location.state, navigate]);
 
   useEffect(() => {
     if (!car?._id) return;
@@ -329,6 +337,16 @@ const CarDetails = () => {
 
       {/* Hero Section */}
       <CarDetailsHeroSection key={`hero-${routeParam}`} />
+      {featuredCheckoutEnabled && viewer?._id && viewer._id === (car.postedBy?._id ?? car.postedBy) &&
+        car.status === "active" && car.isApproved !== false && !car.isSold && !car.featured && (
+        <div className="mx-auto max-w-7xl px-4 py-4 md:px-20">
+          <FeaturedListingOffer
+            key={car._id}
+            car={car}
+            initiallyOpen={location.state?.openFeaturedPackages === true}
+          />
+        </div>
+      )}
 
       {/* Gallery Section */}
       <CarDetailsGallerySection key={`gallery-${routeParam}`} />

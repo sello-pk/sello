@@ -89,6 +89,7 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    profileIdentityVerified: { type: Boolean, default: false },
     // Seller Reputation
     sellerRating: {
       type: Number,

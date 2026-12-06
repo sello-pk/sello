@@ -126,6 +126,13 @@ function main() {
   now();
   console.log(`base sitemap: ${existingLocs.size} URLs from public/sitemap.xml`);
 
+  const inspectionUrl = sitemapLocation(`${SITE_URL}/car-inspection`);
+  const inspectionBlocks = [];
+  if (inspectionUrl && !existingLocs.has(inspectionUrl.href)) {
+    existingLocs.add(inspectionUrl.href);
+    inspectionBlocks.push(urlBlock(inspectionUrl.href, { changefreq: "weekly", priority: "0.8" }));
+  }
+
   const articleBlocks = [];
   if (MANIFEST_PATH && fs.existsSync(MANIFEST_PATH)) {
     const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
@@ -153,6 +160,8 @@ function main() {
   console.log(`make/model landings added: ${makeModelBlocks.length}`);
 
   const out = `${baseXml.replace(/<\/urlset>\s*$/, "")}${
+    inspectionBlocks.length ? `\n\n  <!-- INSPECTION MARKETPLACE (generated) -->\n` : ""
+  }${inspectionBlocks.join("\n")}${
     makeModelBlocks.length
       ? `\n\n  <!-- MAKE / MODEL LANDINGS (generated) -->\n`
       : ""

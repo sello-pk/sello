@@ -345,6 +345,9 @@ const CarCard = ({
             )}
           </div>
           <ListingCompareControl car={car} label={displayTitle} />
+          {car.postedBy?.role === "individual" && car.postedBy.profileIdentityVerified && (
+            <p className="mt-2 text-xs font-semibold text-blue-700">✓ Verified Seller</p>
+          )}
           {actions && (
             <div className="mt-3 pt-3 border-t border-[#e5e7eb]" onClick={(e) => e.stopPropagation()}>
               {actions}
@@ -547,6 +550,9 @@ const CarCard = ({
           {showViewCta && <ListingActions car={car} />}
         </div>
         <ListingCompareControl car={car} label={displayTitle} />
+        {car.postedBy?.role === "individual" && car.postedBy.profileIdentityVerified && (
+          <p className="mt-2 text-xs font-semibold text-blue-700">✓ Verified Seller</p>
+        )}
         {actions && (
           <div className="mt-3 pt-3 border-t border-[#e5e7eb]" onClick={(e) => e.stopPropagation()}>
             {actions}

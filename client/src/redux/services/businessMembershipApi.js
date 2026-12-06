@@ -1,0 +1,44 @@
+import { api } from "./api";
+
+const unwrap = (response) => response.data;
+export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["BusinessMembership"] }).injectEndpoints({
+  endpoints: (builder) => ({
+    businessOverview: builder.query({ query: () => "/business-membership/tools/overview", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    businessPricing: builder.query({
+      query: (listing) => ({ url: "/business-membership/tools/pricing", params: listing ? { listing } : undefined }),
+      transformResponse: unwrap, providesTags: ["BusinessMembership"],
+    }),
+    businessCustomers: builder.query({ query: () => "/business-membership/tools/customers", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    saveBusinessCustomer: builder.mutation({ query: (body) => ({ url: "/business-membership/tools/customers", method: "POST", body }), invalidatesTags: ["BusinessMembership"] }),
+    businessPlans: builder.query({ query: () => "/business-membership/plans", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    myBusinessMembership: builder.query({ query: () => "/business-membership/me", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    publicBusinessMembership: builder.query({ query: (id) => `/businesses/${id}`, transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    publicBusinessBadge: builder.query({ query: (owner) => `/business-membership/public-badge/${owner}`, transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    applyBusinessMembership: builder.mutation({ query: (body) => ({ url: "/business-membership/application", method: "POST", body }), invalidatesTags: ["BusinessMembership"] }),
+    submitInspectionEvidence: builder.mutation({
+      query: (body) => ({ url: "/business-membership/inspection-evidence", method: "PUT", body }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
+    requestInspectionEvidence: builder.mutation({
+      query: ({ id, reason }) => ({ url: `/admin/business-membership/${id}/request-inspection-evidence`, method: "POST", body: { reason } }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
+    updateBusinessProfile: builder.mutation({ query: (body) => ({ url: "/business-membership/profile", method: "PATCH", body }), invalidatesTags: ["BusinessMembership"] }),
+    uploadGarageMedia: builder.mutation({ query: (body) => ({ url: "/business-membership/garage-media", method: "PUT", body }), invalidatesTags: ["BusinessMembership"] }),
+    businessCheckout: builder.mutation({
+      query: ({ planId, key }) => ({ url: "/business-membership/checkout", method: "POST", headers: { "Idempotency-Key": key }, body: { planId } }),
+      transformResponse: unwrap,
+    }),
+    businessResale: builder.mutation({
+      query: (body) => ({ url: "/business-membership/tools/resale", method: "POST", body }),
+      transformResponse: unwrap,
+    }),
+    adminBusinessMemberships: builder.query({ query: (params) => ({ url: "/admin/business-membership", params }), transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    saveBusinessPlan: builder.mutation({ query: (body) => ({ url: "/admin/business-membership/plans", method: "POST", body }), invalidatesTags: ["BusinessMembership"] }),
+    archiveBusinessPlan: builder.mutation({ query: (id) => ({ url: `/admin/business-membership/plans/${id}`, method: "DELETE" }), invalidatesTags: ["BusinessMembership"] }),
+    reviewBusinessMembership: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
+  }),
+});

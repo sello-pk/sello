@@ -3,7 +3,7 @@ import HeaderLogo from "../../components/utils/HeaderLogo";
 import AuthFooter from "../../components/utils/AuthFooter";
 import { images } from "../../assets/assets";
 import { FaRegEye, FaRegEyeSlash } from "react-icons/fa";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import GoogleAuthButton from "../../components/auth/GoogleAuthButton";
 import {
@@ -18,6 +18,7 @@ import SEO from "../../components/common/SEO";
 const hasGoogleClientId = !!import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 const SignUp = () => {
+  const { state } = useLocation();
   const [showPassword, setShowPassword] = useState(false);
   const [showRepeatPassword, setShowRepeatPassword] = useState(false);
   const [avatar, setAvatar] = useState(null);
@@ -85,7 +86,7 @@ const SignUp = () => {
       toast.success(res.message || "Registered successfully!");
       setData({ name: "", email: "", password: "", repeatPassword: "" });
       setAvatar(null);
-      navigate("/login");
+      navigate("/login", { state });
     } catch (err) {
       toast.error(err?.data?.message || "Registration failed");
     } finally {
@@ -119,6 +120,7 @@ const SignUp = () => {
       applyLoginSession(responseToken, responseUser);
 
       toast.success("Google sign-up successful!");
+      if (state?.inspectionBooking === true) return navigate("/car-inspection", { replace: true });
       
       // Redirect based on user role
       if (responseUser?.role === "admin") {

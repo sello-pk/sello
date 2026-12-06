@@ -11,6 +11,7 @@ const walletSchema = new mongoose.Schema(
       index: true,
     },
     balance: { type: Number, default: 0, min: 0 },
+    inspectionBalancePaisas: { type: Number, default: 0, validate: Number.isSafeInteger },
     totalDeposited: { type: Number, default: 0 },
     totalWithdrawn: { type: Number, default: 0 },
     totalBidHeld: { type: Number, default: 0 },

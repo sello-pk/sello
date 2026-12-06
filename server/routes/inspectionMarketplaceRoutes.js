@@ -1,0 +1,787 @@
+import express from "express";
+import mongoose from "mongoose";
+import multer from "multer";
+import { auth, authorize } from "../middlewares/authMiddleware.js";
+import { hasPermission } from "../middlewares/permissionMiddleware.js";
+import { createAuditLog } from "../utils/helpers.js";
+import User from "../models/userModel.js";
+import { BusinessMembership } from "../models/businessMembershipModel.js";
+import Car from "../models/carModel.js";
+import PaymentOrder from "../models/paymentOrderModel.js";
+import { Wallet } from "../models/paymentModel.js";
+import { WalletTransaction } from "../models/auctionModel.js";
+import { InspectionProvider, InspectionReportPhoto, MarketplaceInspectionBooking as Booking } from "../models/inspectionMarketplaceModel.js";
+import { getIdentityImageType } from "../services/profileVerificationRules.js";
+import { hasInspectionCapacity, inspectionPrice, inspectionWindow, listInspectionSlots } from "../services/inspectionAvailability.js";
+import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
+import { notifyInspection } from "../services/inspectionNotifications.js";
+import { fetchOrderTracker, safepayAdjustmentStates } from "../services/featuredSafepayStatus.js";
+import { reconcileInspectionRefund } from "../services/inspectionPayment.js";
+import { eligibleInspectionOwnerIds, isEligibleInspectionProvider as isEligible } from "../services/inspectionProviderEligibility.js";
+import { creditInspectionWallet } from "../services/inspectionWallet.js";
+
+const router = express.Router();
+const admin = [auth, authorize("admin"), hasPermission("managePlatformSettings")];
+const objectId = mongoose.isObjectIdOrHexString;
+const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+const handle = (callback) => (req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  Promise.resolve(callback(req, res)).catch((error) => {
+    const status = error.status || (error.name === "ValidationError" ? 400 : error.name === "VersionError" || error.code === 11000 ? 409 : 0);
+    if (error.code === 11000) return res.status(409).json({ success: false, message: "This transaction reference is already recorded." });
+    if (status) return res.status(status).json({ success: false, message: error.message });
+    next(error);
+  });
+};
+const activeBookings = (provider, now) => ({
+  provider,
+  $or: [{ status: { $in: ["confirmed", "in_progress", "completed"] } }, { status: "held", holdUntil: { $gt: now } }],
+});
+const publicService = (provider, service) => ({
+  id: service.id, name: service.name, durationMinutes: service.durationMinutes,
+  options: service.modes.filter((mode) => mode !== "mobile" || (
+    provider.mobileRadiusKm && Number.isFinite(provider.latitude) && Number.isFinite(provider.longitude)
+  )).map((mode) => ({ mode, totalPaisas: inspectionPrice(provider, service, mode).totalPaisas })),
+});
+const distance = (lat, lng, provider, precise = false) => {
+  if (![lat, lng, provider.latitude, provider.longitude].every(Number.isFinite)) return null;
+  const radians = (value) => value * Math.PI / 180;
+  const a = Math.sin(radians(provider.latitude - lat) / 2) ** 2 +
+    Math.cos(radians(lat)) * Math.cos(radians(provider.latitude)) * Math.sin(radians(provider.longitude - lng) / 2) ** 2;
+  const km = 6371 * 2 * Math.asin(Math.sqrt(Math.min(a, 1)));
+  return precise ? km : Math.round(km * 10) / 10;
+};
+const customerBooking = (booking) => ({
+  id: booking.id, provider: booking.provider, service: booking.service, serviceName: booking.serviceName, vehicle: booking.vehicle,
+  mode: booking.mode, startsAt: booking.startsAt, endsAt: booking.endsAt, holdUntil: booking.holdUntil,
+  totalPaisas: booking.totalPaisas, order: booking.order?._id ?? booking.order,
+  paymentStatus: booking.populated("order") ? booking.order?.status : undefined,
+  location: booking.mode === "mobile" ? booking.visitAddress : booking.providerAddress,
+  providerDecision: booking.providerDecision,
+  rescheduleProposal: booking.rescheduleProposal,
+  refundRequired: booking.cancellation?.refundRequired || false,
+  status: booking.status === "held" && booking.holdUntil <= new Date() ? "expired" : booking.status,
+});
+
+router.get("/inspection-marketplace/providers", handle(async (req, res) => {
+  const now = new Date();
+  const city = typeof req.query.city === "string" ? req.query.city.trim().slice(0, 100) : "";
+  const location = typeof req.query.location === "string" ? req.query.location.trim().slice(0, 100) : "";
+  const locationMatch = location ? new RegExp(location.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null;
+  const lat = Number(req.query.latitude);
+  const lng = Number(req.query.longitude);
+  const [dealerIds, garageIds] = await Promise.all([
+    eligibleInspectionOwnerIds(now, "dealer"), eligibleInspectionOwnerIds(now, "garage"),
+  ]);
+  const active = await User.find({ _id: { $in: [...dealerIds, ...garageIds] }, status: "active" }).distinct("_id");
+  const activeOwners = new Set(active.map(String));
+  const providers = await InspectionProvider.find({
+    status: "approved", "services.active": true,
+    $or: [{ kind: "okara_office" },
+      { kind: "dealer", owner: { $in: dealerIds.filter((id) => activeOwners.has(String(id))) } },
+      { kind: "garage", owner: { $in: garageIds.filter((id) => activeOwners.has(String(id))) } }],
+    ...(city ? { city } : {}),
+    ...(locationMatch ? { $and: [{ $or: [{ city: locationMatch }, { address: locationMatch }] }] } : {}),
+  }).collation({ locale: "en", strength: 2 }).sort("name").limit(100);
+  const owners = providers.flatMap((provider) => provider.owner ? [provider.owner] : []);
+  const [accounts, profiles] = await Promise.all([
+    User.find({ _id: { $in: owners }, status: "active" }).select("avatar sellerRating reviewCount").lean(),
+    BusinessMembership.find({ owner: { $in: owners }, verification: "approved", membership: "enabled",
+      startsAt: { $lte: now }, expiresAt: { $gt: now } }).select("owner garageMedia.logo").lean(),
+  ]);
+  const accountById = new Map(accounts.map((account) => [String(account._id), account]));
+  const profileByOwner = new Map(profiles.map((profile) => [String(profile.owner), profile]));
+  const results = await Promise.all(providers.map(async (provider) => {
+    const account = accountById.get(String(provider.owner));
+    const profile = profileByOwner.get(String(provider.owner));
+    const rows = await Booking.find({ ...activeBookings(provider._id, now), occupiedUntil: { $gt: now } })
+      .select("startsAt occupiedUntil").lean();
+    return {
+      id: provider.id, name: provider.name, kind: provider.kind, city: provider.city, address: provider.address,
+      distanceKm: distance(lat, lng, provider),
+      latitude: provider.latitude, longitude: provider.longitude,
+      mobileRadiusKm: provider.mobileRadiusKm,
+      avatar: profile?.garageMedia?.logo || account?.avatar,
+      verifiedBusiness: Boolean(profile),
+      sellerRating: account?.reviewCount > 0 ? account.sellerRating : undefined,
+      sellerReviewCount: account?.reviewCount || 0,
+      services: provider.services.filter((service) => service.active).map((service) => ({
+        ...publicService(provider, service), nextAppointment: listInspectionSlots(provider, service, rows, now)[0] || null,
+      })),
+    };
+  }));
+  send(res, results.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity)));
+}));
+
+router.get("/inspection-marketplace/providers/:id/slots", handle(async (req, res) => {
+  const { id } = req.params;
+  if (!objectId(id) || !objectId(req.query.service)) fail(400, "Choose a provider and service.");
+  const now = new Date();
+  const provider = await InspectionProvider.findOne({ _id: id, status: "approved" });
+  const service = provider?.services.id(req.query.service);
+  if (!service?.active || !await isEligible(provider, now)) fail(404, "Inspection service unavailable.");
+  const rows = await Booking.find({ ...activeBookings(provider._id, now), occupiedUntil: { $gt: now } })
+    .select("startsAt occupiedUntil").lean();
+  send(res, listInspectionSlots(provider, service, rows, now));
+}));
+
+router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) => {
+  const { providerId, serviceId, mode, start, listingId, savedBookingId, vehicle, visitAddress, visitCoordinates, contact, notes } = req.body ?? {};
+  const key = req.get("Idempotency-Key");
+  if (![providerId, serviceId].every(objectId) || !["onsite", "mobile"].includes(mode) ||
+      typeof start !== "string" || !key || key.length > 128) fail(400, "Invalid booking details.");
+  const startsAt = new Date(start);
+  if (!Number.isFinite(+startsAt)) fail(400, "Invalid appointment date.");
+  const trim = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
+  const address = trim(visitAddress, 250);
+  if (mode === "mobile" && (!address || !Number.isFinite(visitCoordinates?.latitude) ||
+      !Number.isFinite(visitCoordinates?.longitude) || Math.abs(visitCoordinates.latitude) > 90 ||
+      Math.abs(visitCoordinates.longitude) > 180)) fail(400, "Enter the inspection address and pin the visit location.");
+  let details;
+  if (listingId) {
+    if (!objectId(listingId)) fail(400, "Invalid vehicle listing.");
+    const car = await Car.findOne({ _id: listingId, postedBy: req.user._id, status: { $ne: "deleted" } })
+      .select("make model variant year mileage").lean();
+    if (!car) fail(404, "Your vehicle listing was not found.");
+    details = { listing: car._id, make: car.make, model: car.model, variant: car.variant, year: car.year, mileage: car.mileage,
+      registration: trim(vehicle?.registration, 40) };
+  } else if (savedBookingId) {
+    if (!objectId(savedBookingId)) fail(400, "Choose a valid saved vehicle.");
+    const saved = await Booking.findOne({ _id: savedBookingId, customer: req.user._id }).select("vehicle").lean();
+    if (!saved?.vehicle?.make || !saved.vehicle.model || !saved.vehicle.year) fail(404, "Saved vehicle unavailable.");
+    const { make, model, variant, year, mileage, registration, vin } = saved.vehicle;
+    details = { make, model, variant, year, mileage, registration: trim(vehicle?.registration, 40) || registration, vin };
+  } else {
+    details = { make: trim(vehicle?.make, 80), model: trim(vehicle?.model, 80), variant: trim(vehicle?.variant, 100), year: Number(vehicle?.year),
+      registration: trim(vehicle?.registration, 40), vin: trim(vehicle?.vin, 40), mileage: Number(vehicle?.mileage || 0) };
+    if (!details.make || !details.model || !Number.isInteger(details.year) || details.year < 1900 ||
+        details.year > new Date().getFullYear() + 1 || !Number.isSafeInteger(details.mileage) || details.mileage < 0) {
+      fail(400, "Enter a valid vehicle make, model, year and mileage.");
+    }
+  }
+  await Promise.all([Booking.init(), PaymentOrder.init()]);
+  const lookup = { customer: req.user._id, idempotencyKey: key };
+  const booking = await mongoose.connection.transaction(async (session) => {
+    const existing = await Booking.findOne(lookup).session(session);
+    if (existing) {
+      if (!existing.provider.equals(providerId) || !existing.service.equals(serviceId) ||
+          +existing.startsAt !== +startsAt || existing.mode !== mode) fail(409, "This booking key has already been used.");
+      return existing;
+    }
+    const now = new Date();
+    if (startsAt <= now || +startsAt - +now > 14 * 86400000) fail(400, "Choose a future appointment within 14 days.");
+    const provider = await InspectionProvider.findOneAndUpdate({ _id: providerId, status: "approved" }, {
+      $inc: { scheduleVersion: 1, __v: 1 },
+    }, { session, new: true });
+    const service = provider?.services.id(serviceId);
+    if (!service?.active || !service.modes.includes(mode) || !await isEligible(provider, now, session)) {
+      fail(409, "This inspection service is unavailable.");
+    }
+    if (mode === "mobile") {
+      const km = distance(visitCoordinates.latitude, visitCoordinates.longitude, provider, true);
+      if (km == null || !provider.mobileRadiusKm || km > provider.mobileRadiusKm) {
+        fail(409, "This visit location is outside the provider’s service area.");
+      }
+    }
+    const window = inspectionWindow(provider, service, startsAt);
+    if (!window) fail(409, "That appointment falls outside the provider’s schedule.");
+    const rows = await Booking.find({
+      ...activeBookings(provider._id, now), startsAt: { $lt: window.occupiedUntil }, occupiedUntil: { $gt: startsAt },
+    }).session(session).lean();
+    if (!hasInspectionCapacity(rows, startsAt, window.occupiedUntil, provider.capacity)) fail(409, "That appointment is full.");
+    const price = inspectionPrice(provider, service, mode);
+    const record = new Booking({ ...lookup, ...window, ...price, provider: provider._id, service: service._id,
+      serviceName: service.name, startsAt, mode, vehicle: details, visitAddress: mode === "mobile" ? address : undefined,
+      visitCoordinates: mode === "mobile" ? { latitude: visitCoordinates.latitude, longitude: visitCoordinates.longitude } : undefined,
+      providerAddress: [provider.address, provider.city].filter(Boolean).join(", "),
+      contact: { name: trim(contact?.name, 120), phone: trim(contact?.phone, 40) }, notes: trim(notes, 500),
+      providerDecision: provider.kind === "okara_office" ? undefined : { status: "pending" },
+      cancellationHours: provider.cancellationHours, status: price.totalPaisas ? "held" : "confirmed",
+      holdUntil: price.totalPaisas ? new Date(Math.min(+startsAt, +now + provider.holdMinutes * 60000)) : undefined,
+    });
+    if (price.totalPaisas) {
+      const [order] = await PaymentOrder.create([{
+        buyer: req.user._id, type: "inspection_booking", target: record._id, product: service._id,
+        amountPaisas: price.totalPaisas, idempotencyKey: `inspection:${record.id}`, productSnapshot: { serviceName: service.name },
+      }], { session });
+      record.order = order._id;
+    }
+    await record.save({ session });
+    if (record.status === "confirmed") await notifyInspection(record, "Inspection confirmed", "Your free SELLO Okara inspection is confirmed.", session);
+    return record;
+  });
+  send(res, customerBooking(booking), 201);
+}));
+
+router.get("/inspection-marketplace/my-bookings", auth, handle(async (req, res) => {
+  const records = await Booking.find({ customer: req.user._id }).sort({ startsAt: -1 }).limit(100).populate("order", "status");
+  const accepted = records.filter((row) => row.providerDecision?.status === "accepted" && row.status !== "cancelled");
+  const providers = await InspectionProvider.find({ _id: { $in: accepted.map((row) => row.provider) } }).select("owner name").lean();
+  const profiles = await BusinessMembership.find({ owner: { $in: providers.map((row) => row.owner).filter(Boolean) } }).select("owner profile.contact").lean();
+  const contactByOwner = new Map(profiles.map((row) => [String(row.owner), row.profile?.contact]));
+  const providerById = new Map(providers.map((row) => [String(row._id), row]));
+  send(res, records.map((row) => {
+    const provider = row.status !== "cancelled" && row.providerDecision?.status === "accepted" && providerById.get(String(row.provider));
+    return { ...customerBooking(row), acceptedProvider: provider ? { name: provider.name, contact: contactByOwner.get(String(provider.owner)) } : undefined };
+  }));
+}));
+
+router.patch("/inspection-marketplace/bookings/:id/cancel", auth, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const booking = await mongoose.connection.transaction(async (session) => {
+    const record = await Booking.findOne({ _id: req.params.id, customer: req.user._id }).session(session);
+    if (!record) fail(404, "Booking not found.");
+    if (record.status === "cancelled") return record;
+    const needsReplacement = record.status === "needs_reschedule";
+    if (!["held", "confirmed", "needs_reschedule"].includes(record.status) ||
+        (record.status === "confirmed" && +record.startsAt - Date.now() < record.cancellationHours * 3600000)) {
+      fail(409, "This appointment is outside the cancellation window.");
+    }
+    if (record.order && record.status === "held") {
+      const result = await PaymentOrder.updateOne({ _id: record.order, status: "draft", checkoutClaimedAt: { $exists: false } },
+        { $set: { status: "cancelled" } }, { session });
+      if (!result.modifiedCount) fail(409, "This payment is already in progress. Check its status before cancelling.");
+    }
+    if (needsReplacement && !await PaymentOrder.exists({
+      _id: record.order, type: "inspection_booking", target: record._id, buyer: record.customer,
+      status: "paid", "fulfillment.status": "needs_review",
+    }).session(session)) fail(409, "Payment requires review before a refund can be requested.");
+    await InspectionProvider.updateOne({ _id: record.provider }, { $inc: { scheduleVersion: 1, __v: 1 } }, { session });
+    record.cancellation = { at: new Date(), refundRequired: (needsReplacement || record.status === "confirmed") && record.totalPaisas > 0 };
+    record.status = "cancelled";
+    await record.save({ session });
+    await notifyInspection(record, "Inspection cancelled", record.cancellation.refundRequired
+      ? "Your refund request is pending SELLO review." : "The inspection appointment was cancelled.", session);
+    return record;
+  });
+  send(res, customerBooking(booking));
+}));
+
+router.patch("/inspection-marketplace/bookings/:id/reschedule", auth, handle(async (req, res) => {
+  const startsAt = new Date(req.body?.start);
+  if (!objectId(req.params.id) || typeof req.body?.start !== "string" || !Number.isFinite(+startsAt)) fail(400, "Choose a valid appointment.");
+  const booking = await mongoose.connection.transaction(async (session) => {
+    const now = new Date();
+    if (startsAt <= now || +startsAt - +now > 14 * 86400000) fail(400, "Choose a future appointment within 14 days.");
+    const record = await Booking.findOne({ _id: req.params.id, customer: req.user._id }).session(session);
+    if (!record) fail(404, "Booking not found.");
+    const providerProposed = +record.rescheduleProposal?.startsAt === +startsAt;
+    if (!["confirmed", "needs_reschedule"].includes(record.status) ||
+        (record.status === "confirmed" && !providerProposed && +record.startsAt - +now < record.cancellationHours * 3600000)) fail(409, "The booking is outside the rescheduling window.");
+    const provider = await InspectionProvider.findOneAndUpdate({ _id: record.provider, status: "approved" }, {
+      $inc: { scheduleVersion: 1, __v: 1 },
+    }, { new: true, session });
+    const service = provider?.services.id(record.service);
+    if (!service?.active || !service.modes.includes(record.mode) || !await isEligible(provider, now, session)) fail(409, "This service is unavailable.");
+    const window = inspectionWindow(provider, service, startsAt);
+    if (!window) fail(409, "Choose an available appointment.");
+    const rows = await Booking.find({ ...activeBookings(provider._id, now), _id: { $ne: record._id },
+      startsAt: { $lt: window.occupiedUntil }, occupiedUntil: { $gt: startsAt },
+    }).session(session).lean();
+    if (!hasInspectionCapacity(rows, startsAt, window.occupiedUntil, provider.capacity)) fail(409, "That appointment is full.");
+    if (record.status === "needs_reschedule") {
+      const updated = await PaymentOrder.updateOne({ _id: record.order, status: "paid", "fulfillment.status": "needs_review" },
+        { $set: { fulfillment: { status: "active", activatedAt: now } } }, { session });
+      if (!updated.modifiedCount) fail(409, "Payment requires review before rescheduling.");
+    }
+    record.set({ ...window, startsAt, status: "confirmed" });
+    record.rescheduleProposal = undefined;
+    await record.save({ session });
+    await notifyInspection(record, "Inspection rescheduled", "A new appointment was confirmed.", session);
+    return record;
+  });
+  send(res, customerBooking(booking));
+}));
+
+router.post("/inspection-marketplace/bookings/:id/checkout", auth, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const config = getSafepayConfig();
+  if (!config?.webhookSecret) fail(503, "Inspection checkout is unavailable.");
+  const booking = await Booking.findOne({
+    _id: req.params.id, customer: req.user._id, status: "held", holdUntil: { $gt: new Date() },
+  });
+  if (!booking) fail(409, "No active payment hold. Choose another appointment.");
+  const match = { _id: booking.order, buyer: req.user._id, type: "inspection_booking" };
+  const order = await PaymentOrder.findOne(match).select("+safepayTracker");
+  if (!order || !["draft", "awaiting_payment"].includes(order.status)) fail(409, "This order is no longer payable.");
+  const checkout = createSafepayCheckout(config);
+  let tracker = order.safepayTracker;
+  if (!tracker) {
+    const now = new Date();
+    const result = await PaymentOrder.updateOne({
+      ...match, status: "draft",
+      $or: [{ checkoutClaimedAt: { $exists: false } }, { checkoutClaimedAt: { $lt: new Date(+now - 60000) } }],
+    }, { $set: { checkoutClaimedAt: now } });
+    if (!result.modifiedCount) fail(409, "Checkout is being prepared. Try again shortly.");
+    const claim = { ...match, status: "draft", checkoutClaimedAt: now };
+    try {
+      tracker = await checkout.createTracker(order);
+    } catch {
+      await PaymentOrder.updateOne(claim, { $unset: { checkoutClaimedAt: 1 } });
+      fail(502, "Safepay could not prepare checkout.");
+    }
+    const saved = await PaymentOrder.updateOne(claim, {
+      $set: { safepayTracker: tracker, safepayEnvironment: config.environment, status: "awaiting_payment" },
+      $unset: { checkoutClaimedAt: 1 },
+    });
+    if (!saved.modifiedCount) fail(409, "Checkout changed. Reload your booking.");
+  } else if (order.safepayEnvironment !== config.environment) {
+    fail(409, "This order belongs to another payment environment.");
+  }
+  let url;
+  try { url = await checkout.getHostedUrl(order, tracker, "/car-inspection"); }
+  catch { fail(502, "Safepay checkout is unavailable."); }
+  send(res, { url });
+}));
+
+router.get("/inspection-marketplace/provider/wallet", auth, handle(async (req, res) => {
+  const user = req.user._id;
+  const providers = await InspectionProvider.find({ owner: user }).distinct("_id");
+  const [wallet, pending, transactions] = await Promise.all([
+    Wallet.findOne({ user }).select("inspectionBalancePaisas").lean(),
+    Booking.aggregate([
+      { $match: { provider: { $in: providers }, status: { $in: ["confirmed", "in_progress"] }, providerPayablePaisas: { $gt: 0 } } },
+      { $lookup: { from: PaymentOrder.collection.name, localField: "order", foreignField: "_id", as: "payment" } },
+      { $match: { payment: { $elemMatch: { type: "inspection_booking", status: "paid", "fulfillment.status": "active", "adjustment.state": { $exists: false } } } } },
+      { $group: { _id: null, amount: { $sum: "$providerPayablePaisas" } } },
+    ]),
+    WalletTransaction.find({ user, type: { $in: ["inspection_credit", "inspection_reversal", "inspection_withdrawal"] } })
+      .sort("-createdAt").limit(100).lean(),
+  ]);
+  send(res, { availablePaisas: Math.max(0, wallet?.inspectionBalancePaisas || 0), pendingPaisas: pending[0]?.amount || 0, transactions });
+}));
+
+router.post("/inspection-marketplace/provider/withdrawals", auth, handle(async (req, res) => {
+  const user = req.user._id;
+  const amount = req.body?.amountPaisas;
+  const destination = typeof req.body?.destination === "string" ? req.body.destination.trim() : "";
+  const key = req.get("Idempotency-Key");
+  if (!Number.isSafeInteger(amount) || amount < 1 || amount > 100000000 || !destination || destination.length > 120 || !key || key.length > 128) {
+    fail(400, "Enter a withdrawal amount and payout destination.");
+  }
+  await WalletTransaction.init();
+  const transaction = await mongoose.connection.transaction(async (session) => {
+    const match = { user, type: "inspection_withdrawal", "inspectionPayout.key": key };
+    const existing = await WalletTransaction.findOne(match).select("+inspectionPayout.destination").session(session);
+    if (existing) {
+      if (Math.round(-existing.amount * 100) !== amount || existing.inspectionPayout.destination !== destination) {
+        fail(409, "This withdrawal key has already been used with different details.");
+      }
+      return existing;
+    }
+    const wallet = await Wallet.findOneAndUpdate({ user, inspectionBalancePaisas: { $gte: amount }, isActive: true }, {
+      $inc: { inspectionBalancePaisas: -amount },
+      $set: { lastTransactionAt: new Date() },
+    }, { new: true, session });
+    if (!wallet) fail(409, "Insufficient available inspection earnings.");
+    const [record] = await WalletTransaction.create([{
+      user, type: "inspection_withdrawal", amount: -amount / 100, balance: wallet.inspectionBalancePaisas / 100,
+      status: "pending", description: "Inspection earnings withdrawal",
+      inspectionPayout: { key, state: "requested", destination },
+    }], { session });
+    return record;
+  });
+  send(res, transaction, 201);
+}));
+
+router.get("/admin/inspection-marketplace/withdrawals", ...admin, handle(async (req, res) => {
+  const rows = await WalletTransaction.find({ type: "inspection_withdrawal" })
+    .select("+inspectionPayout.destination").populate("user", "name email").sort("-createdAt").limit(100).lean();
+  send(res, rows);
+}));
+
+router.patch("/admin/inspection-marketplace/withdrawals/:id", ...admin, handle(async (req, res) => {
+  const { action } = req.body ?? {};
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
+  if (!objectId(req.params.id) || !["approved", "rejected", "paid"].includes(action) ||
+      (action === "paid" && (!reference || reference.length > 120)) ||
+      (action === "rejected" && (!reason || reason.length > 500))) fail(400, "Enter a valid payout decision and supporting details.");
+  await WalletTransaction.init();
+  const result = await mongoose.connection.transaction(async (session) => {
+    const row = await WalletTransaction.findOne({ _id: req.params.id, type: "inspection_withdrawal" }).session(session);
+    if (!row) fail(404, "Withdrawal unavailable.");
+    const payout = row.inspectionPayout;
+    if (payout.state === action && (action !== "paid" || payout.reference === reference)) return row;
+    if (action === "paid" ? payout.state !== "approved" :
+        payout.state !== "requested" && !(action === "rejected" && payout.state === "approved")) {
+      fail(409, "This withdrawal cannot transition to that state.");
+    }
+    const now = new Date();
+    const wallet = await Wallet.findOneAndUpdate({
+      user: row.user,
+      ...(action !== "rejected" ? { isActive: true, inspectionBalancePaisas: { $gte: 0 } } : {}),
+    }, {
+      $set: { lastTransactionAt: now },
+      ...(action === "rejected" ? { $inc: { inspectionBalancePaisas: Math.round(-row.amount * 100) } } : {}),
+    }, { new: true, session });
+    if (!wallet) fail(409, "The provider wallet requires review before payout.");
+    payout.state = action;
+    if (action === "paid") {
+      payout.reference = reference;
+      payout.paidAt = now;
+      payout.paidBy = req.user._id;
+      row.status = "completed";
+    } else {
+      payout.reviewedAt = now;
+      payout.reviewedBy = req.user._id;
+      if (action === "rejected") {
+        payout.reason = reason;
+        row.status = "failed";
+      }
+    }
+    await row.save({ session });
+    return row;
+  });
+  send(res, result);
+}));
+
+router.get("/inspection-marketplace/provider/bookings", auth, handle(async (req, res) => {
+  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  const bookings = await Booking.find({ provider: { $in: providers }, status: { $nin: ["held", "needs_reschedule"] } })
+    .populate("customer", "name email").populate("provider", "reportTemplate").sort({ startsAt: -1 }).limit(100).lean();
+  send(res, bookings.map((booking) => {
+    if (!["pending", "rejected"].includes(booking.providerDecision?.status)) return booking;
+    const { listing, make, model, year } = booking.vehicle || {};
+    return { ...booking, customer: undefined, contact: undefined, visitAddress: undefined, visitCoordinates: undefined, notes: undefined,
+      vehicle: { listing, make, model, year } };
+  }));
+}));
+
+router.patch("/inspection-marketplace/provider/bookings/:id/decision", auth, handle(async (req, res) => {
+  const { action } = req.body ?? {};
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!objectId(req.params.id) || !["accepted", "rejected"].includes(action) ||
+    (action === "rejected" && (!reason || reason.length > 500))) fail(400, "Choose a decision and enter a reason when rejecting.");
+  await mongoose.connection.transaction(async (session) => {
+    const booking = await Booking.findOne({ _id: req.params.id, status: "confirmed", "providerDecision.status": "pending" }).session(session);
+    if (!booking) fail(409, "This booking is no longer awaiting acceptance.");
+    const provider = await InspectionProvider.findOneAndUpdate({ _id: booking.provider, owner: req.user._id }, {
+      $inc: { scheduleVersion: 1, __v: 1 },
+    }, { session, new: true });
+    if (!provider) fail(404, "Booking not available to this provider.");
+    if (action === "accepted" && (provider.status !== "approved" || !await isEligible(provider, new Date(), session))) {
+      fail(409, "This provider is no longer eligible to accept bookings.");
+    }
+    booking.providerDecision = { status: action, reason, at: new Date() };
+    if (action === "rejected") {
+      booking.status = "cancelled";
+      booking.cancellation = { at: new Date(), refundRequired: booking.totalPaisas > 0 };
+    }
+    await booking.save({ session });
+    await notifyInspection(booking, action === "accepted" ? "Inspection accepted" : "Inspection declined",
+      action === "accepted" ? "Your provider accepted the appointment." : booking.totalPaisas > 0
+        ? "Your provider declined the appointment. SELLO will review your refund." : "Your provider declined the appointment.", session);
+  });
+  send(res, { status: action });
+}));
+
+router.patch("/inspection-marketplace/provider/bookings/:id/progress", auth, handle(async (req, res) => {
+  const status = req.body?.status;
+  if (!objectId(req.params.id) || status !== "in_progress") fail(400, "Invalid inspection status.");
+  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  const booking = await Booking.findOneAndUpdate({
+    _id: req.params.id, provider: { $in: providers },
+    status: "confirmed", "providerDecision.status": { $nin: ["pending", "rejected"] },
+  }, { $set: { status } }, { new: true });
+  if (!booking) fail(409, "The booking is unavailable or has changed.");
+  send(res, booking);
+}));
+
+router.patch("/inspection-marketplace/provider/bookings/:id/propose-reschedule", auth, handle(async (req, res) => {
+  const start = new Date(req.body?.start);
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  const now = new Date();
+  if (!objectId(req.params.id) || typeof req.body?.start !== "string" || !Number.isFinite(+start) ||
+      start <= now || +start - +now > 14 * 86400000 || !reason || reason.length > 500) {
+    fail(400, "Choose a future appointment within 14 days and enter a reason.");
+  }
+  await mongoose.connection.transaction(async (session) => {
+    const providers = await InspectionProvider.find({ owner: req.user._id }).session(session);
+    const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: providers.map((row) => row._id) },
+      status: "confirmed", "providerDecision.status": "accepted" }).session(session);
+    if (!booking) fail(404, "Accepted booking not available to this provider.");
+    const provider = providers.find((row) => row._id.equals(booking.provider));
+    const service = provider.services.id(booking.service);
+    const window = service?.active && inspectionWindow(provider, service, start);
+    if (!window || !await isEligible(provider, now, session)) fail(409, "Choose an appointment within your availability.");
+    const rows = await Booking.find({ ...activeBookings(provider._id, now), _id: { $ne: booking._id },
+      startsAt: { $lt: window.occupiedUntil }, occupiedUntil: { $gt: start } }).session(session).lean();
+    if (!hasInspectionCapacity(rows, start, window.occupiedUntil, provider.capacity)) fail(409, "That appointment is full.");
+    booking.rescheduleProposal = { startsAt: start, requestedAt: now, reason };
+    await booking.save({ session });
+    await notifyInspection(booking, "Inspection reschedule proposed", "Review the proposed new appointment in My Inspections.", session);
+  });
+  send(res, { startsAt: start });
+}));
+
+const reportTextFields = ["inspector", "mechanical", "body", "tyres", "electrical", "interior", "remarks", "overall"];
+const documentationFields = ["biometricVerification", "smartCardAvailable", "tokenTaxPaid"];
+const reportDraftScope = async (req) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  return { _id: req.params.id, provider: { $in: providers }, status: "in_progress" };
+};
+router.get("/inspection-marketplace/provider/bookings/:id/report-draft", auth, handle(async (req, res) => {
+  const record = await Booking.findOne(await reportDraftScope(req)).select("+reportDraft").lean();
+  if (!record) fail(404, "Inspection draft unavailable.");
+  send(res, record.reportDraft || {});
+}));
+router.put("/inspection-marketplace/provider/bookings/:id/report-draft", auth, handle(async (req, res) => {
+  const draft = {};
+  for (const field of reportTextFields) {
+    if (typeof req.body?.[field] === "string") draft[field] = req.body[field].slice(0, field === "inspector" ? 120 : 2000);
+  }
+  for (const field of documentationFields) {
+    if (["yes", "no"].includes(req.body?.[field])) draft[field] = req.body[field];
+  }
+  const record = await Booking.updateOne(await reportDraftScope(req), { $set: { reportDraft: draft } });
+  if (!record.matchedCount) fail(404, "Inspection draft unavailable.");
+  send(res, draft);
+}));
+
+const uploadPhotos = multer({ limits: { fileSize: 2 * 1024 * 1024, files: 5, fields: 1, fieldSize: 32 * 1024 } }).array("photos", 5);
+router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, res, next) => {
+  uploadPhotos(req, res, (error) => error
+    ? res.status(400).json({ success: false, message: "Upload up to five JPG or PNG photos, each up to 2 MB." })
+    : next());
+}, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  let input = req.body ?? {};
+  if (req.is("multipart/form-data")) {
+    try { input = JSON.parse(input.report); } catch { fail(400, "Invalid inspection report."); }
+  }
+  const photos = (req.files || []).map((file) => {
+    const contentType = getIdentityImageType(file.buffer);
+    if (!contentType || file.mimetype !== contentType) fail(400, "Upload valid JPG or PNG inspection photos.");
+    return { contentType, bytes: file.buffer };
+  });
+  const report = {};
+  for (const field of reportTextFields) {
+    const limit = field === "inspector" ? 120 : 2000;
+    if (typeof input[field] !== "string" || !input[field].trim() || input[field].length > limit) fail(400, "Complete every report section.");
+    report[field] = input[field].trim();
+  }
+  report.documentation = {};
+  for (const field of documentationFields) {
+    if (typeof input.documentation?.[field] !== "boolean") fail(400, "Complete all three documentation checks.");
+    report.documentation[field] = input.documentation[field];
+  }
+  const candidates = await InspectionProvider.find({ owner: req.user._id }).select("name reportTemplate");
+  const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: candidates.map((p) => p._id) }, status: "in_progress" });
+  if (!booking) fail(409, "This inspection is unavailable or already completed.");
+  const provider = candidates.find((candidate) => candidate._id.equals(booking.provider));
+  if (provider.reportTemplate?.requirePhotos && !photos.length) fail(400, "This report requires at least one inspection photo.");
+  report.providerName = provider.name;
+  report.template = provider.reportTemplate;
+  report.completedAt = new Date();
+  if (photos.length) await InspectionReportPhoto.init();
+  await mongoose.connection.transaction(async (session) => {
+    if (photos.length) {
+      const stored = await InspectionReportPhoto.create(photos.map((photo) => ({ ...photo, booking: booking._id })), { session, ordered: true });
+      report.photos = stored.map((photo) => photo._id);
+    }
+    const current = await Booking.findOne({ _id: booking._id, status: "in_progress" }).session(session);
+    if (!current) fail(409, "This inspection has already changed.");
+    const credited = await creditInspectionWallet(current, req.user._id, session);
+    const result = await Booking.updateOne({ _id: booking._id, status: "in_progress" }, { $set: {
+      status: "completed", report, ...(credited ? { walletCredit: { owner: req.user._id, creditedAt: report.completedAt } } : {}),
+    }, $unset: { reportDraft: 1 } }, { session });
+    if (!result.modifiedCount) fail(409, "This inspection has already changed.");
+    await notifyInspection(booking, "Inspection report ready", "Download your report from My Inspections.", session);
+  });
+  send(res, { id: booking.id, status: "completed" });
+}));
+
+const sendReport = async (req, res, scope) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const booking = await Booking.findOne({ _id: req.params.id, status: "completed", ...scope }).select("vehicle report").lean();
+  if (!booking?.report?.completedAt) fail(404, "Report unavailable.");
+  const photos = await InspectionReportPhoto.find({ booking: booking._id, _id: { $in: booking.report.photos || [] } })
+    .select("contentType +bytes");
+  send(res, { id: booking._id, vehicle: booking.vehicle, ...booking.report,
+    photos: photos.map((photo) => ({ contentType: photo.contentType, base64: photo.bytes.toString("base64") })),
+  });
+};
+router.get("/inspection-marketplace/bookings/:id/report", auth, handle(async (req, res) => {
+  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  await sendReport(req, res, { $or: [{ customer: req.user._id }, { provider: { $in: providers } }] });
+}));
+router.get("/admin/inspection-marketplace/bookings/:id/report", ...admin, handle((req, res) => sendReport(req, res, {})));
+
+router.get("/admin/inspection-marketplace", ...admin, handle(async (req, res) => {
+  const { provider, status } = req.query;
+  if ((provider && !objectId(provider)) ||
+    (status && !Booking.schema.path("status").enumValues.includes(status))) fail(400, "Choose a valid provider and booking status.");
+  const filter = { ...(provider && { provider }), ...(status && { status }) };
+  const [providers, bookings] = await Promise.all([InspectionProvider.find().sort("name").limit(100),
+    Booking.find(filter).sort({ "cancellation.refundRequired": -1, startsAt: -1 }).limit(100)
+      .populate("order", "status payment.verifiedAt adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt")]);
+  send(res, { providers, bookings });
+}));
+
+router.post("/admin/inspection-marketplace/bookings/:id/refund-status", ...admin, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const booking = await Booking.findById(req.params.id);
+  if (!booking?.order) fail(404, "Inspection payment not found.");
+  const order = await PaymentOrder.findOne({ _id: booking.order, target: booking._id, type: "inspection_booking" })
+    .select("+safepayTracker");
+  if (!order) fail(404, "Inspection payment not found.");
+  if (order.status === "refunded") return send(res, { status: order.status });
+  if (!["paid", "disputed"].includes(order.status)) fail(409, "This payment cannot be reconciled.");
+  const tracker = await fetchOrderTracker(order).catch(() => fail(502, "Safepay status is currently unavailable."));
+  const state = safepayAdjustmentStates[tracker?.state];
+  if (!state) fail(409, "Safepay has not reported a refund or dispute.");
+  if (order.adjustment?.state !== state) {
+    await reconcileInspectionRefund(order._id, state, tracker.token);
+    await createAuditLog(req.user, "settings_changed", { operation: "inspection_payment_reconciled", bookingId: booking.id, state }, null, req);
+  }
+  send(res, { status: (await PaymentOrder.findById(order._id).select("status")).status });
+}));
+
+router.post("/admin/inspection-marketplace/bookings/:id/refund", ...admin, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const booking = await Booking.findOne({ _id: req.params.id, status: "cancelled", "cancellation.refundRequired": true });
+  if (!booking?.order) fail(409, "This booking has no approved cancellation awaiting a refund.");
+  const order = await PaymentOrder.findOne({ _id: booking.order, target: booking.id, type: "inspection_booking", status: "paid" })
+    .select("+safepayTracker");
+  const config = getSafepayConfig();
+  if (!order?.safepayTracker || !config || config.environment !== order.safepayEnvironment) fail(409, "Use Safepay dashboard reconciliation for this payment.");
+  if (order.inspectionRefund?.requestedAt || order.adjustment?.state) fail(409, "A refund or adjustment already needs reconciliation.");
+  const tracker = await fetchOrderTracker(order).catch(() => fail(502, "Could not verify the original Safepay payment."));
+  if (tracker?.state !== "TRACKER_ENDED") fail(409, "Safepay does not report an unadjusted captured payment.");
+  const claim = await PaymentOrder.updateOne({
+    _id: order._id, status: "paid", "adjustment.state": { $exists: false },
+    "inspectionRefund.requestedAt": { $exists: false },
+  }, { $set: { inspectionRefund: { requestedAt: new Date(), requestedBy: req.user._id, amountPaisas: order.amountPaisas, status: "pending" } } });
+  if (!claim.modifiedCount) fail(409, "This payment has a refund or adjustment already in progress.");
+  try {
+    await createSafepayCheckout(config).requestFullRefund(order);
+  } catch {
+    await PaymentOrder.updateOne({ _id: order._id, "inspectionRefund.status": "pending" }, { $set: { "inspectionRefund.status": "needs_review" } });
+    fail(502, "The refund result is uncertain. Check Safepay before attempting any refund outside SELLO.");
+  }
+  send(res, { status: "pending" }, 202);
+}));
+
+router.put("/admin/inspection-marketplace/bookings/:id/manual-refund", ...admin, handle(async (req, res) => {
+  const { action } = req.body ?? {};
+  const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
+  if (!objectId(req.params.id) || !["record", "verify"].includes(action) ||
+      (action === "record" && (!reference || reference.length > 120))) fail(400, "Enter a valid refund action and transfer reference.");
+  try {
+    await mongoose.connection.transaction(async (session) => {
+      const booking = await Booking.findOne({ _id: req.params.id, status: "cancelled", "cancellation.refundRequired": true }).session(session);
+      if (!booking?.order) fail(409, "This booking is not awaiting a refund.");
+      const order = await PaymentOrder.findOne({ _id: booking.order, target: booking._id, type: "inspection_booking", status: "paid" }).session(session);
+      if (!order || order.adjustment?.state) fail(409, "An eligible, unadjusted payment is required.");
+      const existing = order.inspectionRefund;
+      if (action === "record") {
+        if (existing?.requestedAt) fail(409, "An existing refund request must be reconciled first.");
+        order.inspectionRefund = {
+          manualReference: reference, requestedAt: new Date(), requestedBy: req.user._id,
+          amountPaisas: order.amountPaisas, status: "needs_review",
+        };
+      } else {
+        if (!existing?.manualReference || existing.status !== "needs_review") fail(409, "There is no manual refund awaiting review.");
+        if (existing.requestedBy?.equals(req.user._id)) fail(403, "A different Admin must verify the external transfer.");
+        order.set({ "inspectionRefund.manualReviewedAt": new Date(), "inspectionRefund.manualReviewedBy": req.user._id,
+          "inspectionRefund.status": "completed" });
+        order.set("fulfillment.status", "revoked");
+        booking.set("cancellation.refundRequired", false);
+        await booking.save({ session });
+        await notifyInspection(booking, "Inspection refund reviewed", "SELLO verified the external refund transfer.", session);
+      }
+      await order.save({ session });
+    });
+  } catch (error) {
+    if (error.code === 11000) fail(409, "That external transfer reference is already recorded.");
+    throw error;
+  }
+  await createAuditLog(req.user, "settings_changed", { operation: "inspection_manual_refund", bookingId: req.params.id, action }, null, req);
+  send(res, { status: action === "record" ? "needs_review" : "completed" });
+}));
+
+router.post("/admin/inspection-marketplace/bookings/:id/settlement", ...admin, handle(async (req, res) => {
+  const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
+  if (!objectId(req.params.id) || !reference || reference.length > 120) fail(400, "Enter a valid payout reference.");
+  let booking;
+  try {
+    booking = await mongoose.connection.transaction(async (session) => {
+      const record = await Booking.findById(req.params.id).session(session);
+      if (!record) fail(404, "Booking not found.");
+      if (record.settlement?.reference === reference) return record;
+      if (record.settlement?.reference) fail(409, "A payout has already been recorded.");
+      if (record.walletCredit?.creditedAt) fail(409, "These earnings are handled through the provider wallet.");
+      if (record.status !== "completed" || !(record.providerPayablePaisas > 0) || record.cancellation?.refundRequired) {
+        fail(409, "This inspection is not eligible for settlement.");
+      }
+      const order = await PaymentOrder.findOne({
+        _id: record.order, target: record._id, buyer: record.customer, type: "inspection_booking",
+        status: "paid", "fulfillment.status": "active",
+      }).session(session);
+      if (!order || order.adjustment?.state) fail(409, "The payment requires review before settlement.");
+      record.settlement = { reference, amountPaisas: record.providerPayablePaisas, recordedAt: new Date(), recordedBy: req.user._id };
+      await record.save({ session });
+      return record;
+    });
+  } catch (error) {
+    if (error.code === 11000) fail(409, "That payout reference is already recorded.");
+    throw error;
+  }
+  send(res, booking.settlement);
+}));
+
+router.post("/admin/inspection-marketplace/providers", ...admin, handle(async (req, res) => {
+  const fields = ["kind", "owner", "name", "city", "address", "latitude", "longitude", "mobileRadiusKm", "status", "statusReason", "capacity", "slotMinutes",
+    "bufferMinutes", "holdMinutes", "cancellationHours", "commissionBasisPoints", "commissionFixedPaisas", "taxBasisPoints",
+    "hours", "blockedDates", "services", "reportTemplate"];
+  const input = Object.fromEntries(fields.filter((field) => Object.hasOwn(req.body ?? {}, field)).map((field) => [field, req.body[field]]));
+  const id = req.body?.id;
+  if (id && !objectId(id)) fail(400, "Invalid provider.");
+  const provider = id ? await InspectionProvider.findById(id) : new InspectionProvider();
+  if (!provider) fail(404, "Provider not found.");
+  if (id && ["kind", "owner"].some((field) => Object.hasOwn(input, field) && String(input[field]) !== String(provider[field] ?? ""))) {
+    fail(400, "Provider ownership and business type cannot change.");
+  }
+  if (["suspended", "revoked"].includes(input.status) &&
+      (typeof input.statusReason !== "string" || !input.statusReason.trim())) {
+    fail(400, "Enter a reason when suspending or revoking a provider.");
+  }
+  if (Object.hasOwn(input, "reportTemplate")) {
+    const { instructions, requirePhotos } = input.reportTemplate ?? {};
+    if (typeof instructions !== "string" || instructions.length > 1500 || typeof requirePhotos !== "boolean") {
+      fail(400, "Enter report template instructions and specify whether photos are required.");
+    }
+    input.reportTemplate = { instructions, requirePhotos };
+  }
+  provider.set(input);
+  await provider.validate();
+  if (provider.kind === "okara_office" && (provider.city.toLowerCase() !== "okara" ||
+      provider.services.some((service) => service.modes.some((mode) => mode !== "onsite")))) fail(400, "The free SELLO office offers onsite inspections in Okara only.");
+  if (provider.kind !== "okara_office" && !provider.owner) fail(400, "Select a business account.");
+  if (provider.status === "approved" && !await isEligible(provider, new Date())) fail(400, "The business must be verified and actively subscribed.");
+  if (provider.status === "approved" && provider.kind !== "okara_office" &&
+      (!Number.isFinite(provider.latitude) || !Number.isFinite(provider.longitude) ||
+      !provider.services.some((service) => service.active))) fail(400, "Approved partners need map coordinates and an active service.");
+  if (provider.services.some((service) => service.active && service.modes.includes("mobile")) &&
+      (!provider.mobileRadiusKm || !Number.isFinite(provider.latitude) || !Number.isFinite(provider.longitude))) {
+    fail(400, "Set valid coordinates and a service radius for home inspections.");
+  }
+  if (!provider.hours.length || new Set(provider.hours.map((row) => row.weekday)).size !== provider.hours.length ||
+      provider.hours.some((row) => row.closes <= row.opens) ||
+      provider.blockedDates.some((date) => !/^\d{4}-\d{2}-\d{2}$/.test(date))) fail(400, "Enter valid working hours and blocked dates.");
+  for (const service of provider.services) {
+    if (!service.modes.length || new Set(service.modes).size !== service.modes.length) fail(400, "Select valid service locations.");
+    for (const mode of service.modes) {
+      try { inspectionPrice(provider, service, mode); } catch (error) { fail(400, error.message); }
+    }
+  }
+  await provider.save();
+  await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_saved", providerId: provider.id,
+    status: provider.status, reason: provider.statusReason }, null, req);
+  send(res, provider, id ? 200 : 201);
+}));
+
+export default router;

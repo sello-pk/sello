@@ -6,7 +6,7 @@
 
 import dotenv from "dotenv";
 import crypto from "crypto";
-dotenv.config();
+if (process.env.SELLO_FEATURED_SANDBOX !== "true") dotenv.config();
 
 const PAYMENT_GATEWAY = process.env.PAYMENT_GATEWAY || "stripe"; // stripe only
 

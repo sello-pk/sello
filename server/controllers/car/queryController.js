@@ -5,11 +5,12 @@ import Logger from "../../utils/logger.js";
 import mongoose from "mongoose";
 import { getPriceAnalysis } from "../../utils/valuationHelper.js";
 import { escapeRegex } from "../../utils/helpers.js";
+import { hasPaidFeatured } from "../../services/featuredPlacement.js";
 
 export const getAllCars = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 12;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.max(1, parseInt(req.query.limit) || 12);
     const skip = (page - 1) * limit;
     const now = new Date();
 
@@ -49,6 +50,7 @@ export const getAllCars = async (req, res) => {
 
     try {
       const { filter: advancedFilter } = buildCarQuery(req.query);
+      delete advancedFilter.featured;
       if (advancedFilter && Object.keys(advancedFilter).length > 0) {
         query = { $and: [query, advancedFilter] };
       }
@@ -56,15 +58,48 @@ export const getAllCars = async (req, res) => {
       Logger.warn("Error building car query filters", filterError);
     }
 
-    const carsDocuments = await Car.find(query)
-      .select(
-        "title make model year price images city location status featured condition fuelType transmission mileage postedBy createdAt views geoLocation vehicleType features carDoors horsepower engineCapacity contactNumber whatsappNumber isSold listingType batteryRange motorPower",
-      )
-      .skip(skip)
-      .limit(limit)
-      .populate("postedBy", "name email role sellerRating isVerified dealerInfo")
-      .sort({ featured: -1, status: 1, createdAt: -1 })
-      .lean();
+    const placement = req.query.featuredPlacement === "homepage"
+      ? "homepage"
+      : req.query.vehicleType && !req.query.search ? "category" : "search";
+    const paidPlacement = {
+      status: "active",
+      isSold: { $ne: true },
+      "paidFeatured.expiresAt": { $gt: now },
+      "paidFeatured.placements": placement,
+    };
+    if (req.query.featured === "true") {
+      query = { $and: [query, { $or: [{ featured: true }, paidPlacement] }] };
+    }
+
+    const fields = "title make model year price images city location status featured condition fuelType transmission mileage postedBy createdAt views geoLocation vehicleType features carDoors horsepower engineCapacity contactNumber whatsappNumber isSold listingType batteryRange motorPower";
+    const nextPaidExpiry = await Car.findOne({ $and: [query, paidPlacement] })
+      .sort({ "paidFeatured.expiresAt": 1 }).select("paidFeatured.expiresAt").lean();
+    let carsDocuments;
+    if (nextPaidExpiry) {
+      res.locals.cacheExpiresAt = nextPaidExpiry.paidFeatured.expiresAt;
+      const projection = Object.fromEntries(fields.split(" ").map((field) => [field, 1]));
+      carsDocuments = await Car.aggregate([
+        { $match: query },
+        { $set: { featured: { $or: [
+          { $eq: ["$featured", true] },
+          { $and: [
+            { $eq: ["$status", "active"] },
+            { $ne: [{ $ifNull: ["$isSold", false] }, true] },
+            { $gt: ["$paidFeatured.expiresAt", now] },
+            { $in: [placement, { $ifNull: ["$paidFeatured.placements", []] }] },
+          ] },
+        ] } } },
+        { $sort: { featured: -1, status: 1, createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limit },
+        { $project: projection },
+      ]);
+      await Car.populate(carsDocuments, { path: "postedBy", select: "name email role sellerRating isVerified profileIdentityVerified dealerInfo" });
+    } else {
+      carsDocuments = await Car.find(query).select(fields).skip(skip).limit(limit)
+        .populate("postedBy", "name email role sellerRating isVerified profileIdentityVerified dealerInfo")
+        .sort({ featured: -1, status: 1, createdAt: -1 }).lean();
+    }
 
     // Enrichment: For auction-flagged items, join minimal auction data (timer/bid)
     const cars = await Promise.all(
@@ -133,7 +168,7 @@ export const getSingleCar = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid ID" });
     }
 
-    const car = await Car.findById(id).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified createdAt");
+    const car = await Car.findById(id).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
     // AI Price Analysis
@@ -149,6 +184,10 @@ export const getSingleCar = async (req, res) => {
     await car.save();
 
     const carData = car.toObject();
+    const paidFeatured = hasPaidFeatured(carData);
+    if (paidFeatured) res.locals.cacheExpiresAt = carData.paidFeatured.expiresAt;
+    carData.featured = carData.featured || paidFeatured;
+    delete carData.paidFeatured;
 
     // Enrichment: For auction-flagged items, join minimal auction data (timer/bid)
     if (carData.listingType === "auction") {
@@ -274,7 +313,7 @@ export const getMyCars = async (req, res) => {
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
-      .populate("postedBy", "name email");
+      .populate("postedBy", "name email role profileIdentityVerified");
 
     const [total, statsRows] = await Promise.all([
       Car.countDocuments(query),
@@ -292,7 +331,14 @@ export const getMyCars = async (req, res) => {
     return res.status(200).json({ 
       success: true, 
       data: { 
-        cars, 
+        cars: cars.map((car) => {
+          const data = car.toObject();
+          const paidFeatured = hasPaidFeatured(data);
+          if (paidFeatured) data.featuredExpiresAt = data.paidFeatured.expiresAt;
+          data.featured = data.featured || paidFeatured;
+          delete data.paidFeatured;
+          return data;
+        }),
         total,
         page,
         pages: Math.ceil(total / limit),

@@ -21,6 +21,9 @@ export default function BuyerDashboard() {
             payments.
           </p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">
+            <Link className="bg-white border border-slate-200 rounded-xl p-4 hover:shadow" to="/auction-membership">
+              Auction Membership
+            </Link>
             <Link
               className="bg-white border border-slate-200 rounded-xl p-4 hover:shadow"
               to="/auctions/live"

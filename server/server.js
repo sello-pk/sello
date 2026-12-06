@@ -7,11 +7,23 @@ import Logger from "./utils/logger.js";
 import mongoose from "mongoose";
 import validateEnvVars from "./utils/envValidator.js";
 import { SERVER_CONFIG, LOG_CONFIG } from "./config/index.js";
+import { expireInspectionPaymentHolds } from "./services/inspectionHoldExpiry.js";
 
 // Validate environment variables before starting server
 validateEnvVars({ strict: process.env.NODE_ENV === "production" });
 
 let server;
+let inspectionHoldExpiryTimer;
+
+const startInspectionHoldExpiry = () => {
+  if (inspectionHoldExpiryTimer || mongoose.connection.readyState !== 1) return;
+  const run = () => expireInspectionPaymentHolds().catch((error) => {
+    Logger.error("Inspection payment hold expiry failed", error);
+  });
+  void run();
+  inspectionHoldExpiryTimer = setInterval(run, 60_000);
+  inspectionHoldExpiryTimer.unref?.();
+};
 
 // Global error handlers to prevent server crashes
 process.on("uncaughtException", (error) => {
@@ -35,6 +47,7 @@ const shutdown = async (signal) => {
     });
   }
   try {
+    if (inspectionHoldExpiryTimer) clearInterval(inspectionHoldExpiryTimer);
     await mongoose.disconnect();
     Logger.info("MongoDB disconnected");
   } catch (err) {
@@ -60,6 +73,8 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
           "./scripts/subscriptionExpirationJob.js"
         );
         await runSubscriptionExpiration(); // Actually execute the function
+        const { sendBusinessMembershipNotices } = await import("./services/businessMembershipNotifications.js");
+        await sendBusinessMembershipNotices();
         Logger.info("Subscription expiration job completed");
       } catch (error) {
         Logger.error("Subscription expiration cron job failed", error);
@@ -187,7 +202,7 @@ const startServer = () => {
 
     // Notification routes are already registered in app.js
 
-    server.listen(PORT, () => {
+    server.listen(PORT, process.env.SELLO_FEATURED_SANDBOX === "true" ? "127.0.0.1" : undefined, () => {
       Logger.info(`🚀 Server running on PORT:${PORT}`);
       Logger.info(`📡 API available at http://localhost:${PORT}/api`);
       Logger.info(`🌍 Environment: ${SERVER_CONFIG.NODE_ENV}`);
@@ -234,6 +249,7 @@ connectDB()
   .then(() => {
     // Initialize default roles only if DB is connected
     if (mongoose.connection.readyState === 1) {
+      startInspectionHoldExpiry();
       try {
         initializeRoles();
         Logger.info("🔐 Database roles initialized");

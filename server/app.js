@@ -30,9 +30,11 @@ import requestIdMiddleware from "./middlewares/requestIdMiddleware.js";
 import { requestTimeout } from "./middlewares/requestTimeout.js";
 import { sanitizeInput } from "./middlewares/sanitizeMiddleware.js";
 import { apiLimiter } from "./middlewares/securityMiddleware.js";
+import { safepayWebhook } from "./controllers/safepayWebhookController.js";
+import { sandboxImageDirectory } from "./services/featuredSandboxImages.js";
 import { INDEXNOW_KEY } from "./utils/indexNow.js";
 
-dotenv.config();
+if (process.env.SELLO_FEATURED_SANDBOX !== "true") dotenv.config();
 
 export const app = express();
 
@@ -161,6 +163,7 @@ app.use(compression());
 app.use(requestIdMiddleware);
 app.use(requestTimeout(60000)); // 60s
 app.use(cookieParser());
+app.post("/api/billing/webhook/safepay", express.raw({ type: "application/json", limit: "64kb" }), safepayWebhook);
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
@@ -239,6 +242,9 @@ app.use(checkMaintenanceMode);
 
 /* ----------------------------- ROUTES ----------------------------- */
 app.use(feedRoutes);
+if (process.env.SELLO_FEATURED_SANDBOX === "true") {
+  app.use("/api/sandbox-listing-images", express.static(sandboxImageDirectory, { index: false }));
+}
 app.use("/api", apiLimiter, apiRoutes);
 
 /* ---------------------- HEALTH & INFO ---------------------- */

@@ -1,5 +1,6 @@
 import React from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { businessMembershipApi } from "../../../redux/services/businessMembershipApi";
 import { useGetSingleCarQuery } from "../../../redux/services/api";
 import { FaCheckCircle, FaStar, FaMapMarkerAlt } from "react-icons/fa";
 import { FiZap } from "react-icons/fi";
@@ -11,6 +12,9 @@ const CarDetailsHeroSection = () => {
   const { data: car, isLoading } = useGetSingleCarQuery(extractedCarId, {
     skip: !extractedCarId,
     refetchOnMountOrArgChange: true,
+  });
+  const { currentData: businessBadge, isError: badgeError } = businessMembershipApi.usePublicBusinessBadgeQuery(car?.postedBy?._id, {
+    skip: !car?.postedBy?._id, refetchOnMountOrArgChange: true, pollingInterval: 30000,
   });
 
   if (isLoading || !car) {
@@ -55,7 +59,7 @@ const CarDetailsHeroSection = () => {
                   </div>
                 </>
               )}
-              {car.postedBy?.isVerified && (
+              {(car.postedBy?.role === "individual" ? car.postedBy.profileIdentityVerified : car.postedBy?.isVerified) && (
                 <>
                   <span className="text-gray-400">•</span>
                   <div className="flex items-center gap-1 text-green-600">
@@ -63,6 +67,11 @@ const CarDetailsHeroSection = () => {
                     <span className="font-medium">Verified Seller</span>
                   </div>
                 </>
+              )}
+              {!badgeError && businessBadge && new Date(businessBadge.expiresAt) > new Date() && (
+                <Link to={`/businesses/${businessBadge.id}`} className="inline-flex items-center gap-1 font-medium text-blue-700">
+                  <FaCheckCircle size={14} /> Verified Business
+                </Link>
               )}
               {car.postedBy?.role === "dealer" &&
                 car.postedBy?.dealerInfo?.verified && (

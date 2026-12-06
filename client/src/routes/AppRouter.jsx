@@ -46,6 +46,13 @@ const DrivingLicenceProvincePage = lazyImport(
 const FuelPrices = lazyImport(() => import("../pages/FuelPrices.jsx"));
 const CarCompare = lazyImport(() => import("../pages/CarCompare.jsx"));
 const CarInsurance = lazyImport(() => import("../pages/CarInsurance.jsx"));
+const InspectionMarketplace = lazyImport(() => import("../pages/features/InspectionMarketplace.jsx"));
+const InspectionMarketplaceAdmin = lazyImport(() => import("../pages/admin/InspectionMarketplaceAdmin.jsx"));
+const BusinessMembership = lazyImport(() => import("../pages/features/BusinessMembership.jsx"));
+const AuctionMembership = lazyImport(() => import("../pages/features/auctions/AuctionMembership.jsx"));
+const AuctionMembershipAdmin = lazyImport(async () => ({ default: (await import("../pages/features/auctions/AuctionMembership.jsx")).AuctionMembershipAdmin }));
+const PublicBusinessMembership = lazyImport(async () => ({ default: (await import("../pages/features/BusinessMembership.jsx")).PublicBusinessMembership }));
+const BusinessMembershipAdmin = lazyImport(() => import("../pages/admin/BusinessMembershipAdmin.jsx"));
 
 const CarLoanCalculator = lazyImport(() => import("../pages/CarLoanCalculator.jsx"));
 const OurPrivacyPolicy = lazyImport(() => import("../pages/ourPages/OurPrivacyPolicy.jsx"));
@@ -177,6 +184,9 @@ const BlogMediaLibrary = lazyImport(
 
 // Google OAuth provider — lazy-loaded to prevent gsi/client (97 KiB) from loading on every page
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+if (import.meta.env.DEV) {
+  console.info("[Google sign-in] Client ID prefix:", googleClientId?.trim().slice(0, 20) || "(not configured)");
+}
 const LazyGoogleOAuthProvider = lazy(() =>
   import("@react-oauth/google").then((m) => ({ default: m.GoogleOAuthProvider }))
 );
@@ -232,6 +242,8 @@ const AppRouter = () => {
           element={<CarEstimator />}
         />
         <Route path="/vehicle-verification" element={<VehicleVerification />} />
+        <Route path="/car-inspection" element={<InspectionMarketplace />} />
+        <Route path="/businesses/:id" element={<PublicBusinessMembership />} />
         <Route
           path="/vehicle-verification/:provinceSlug"
           element={<VehicleVerificationProvincePage />}
@@ -278,6 +290,9 @@ const AppRouter = () => {
           <Route path="/edit-auction-car/:id" element={<EditAuctionCar />} />
           <Route path="/my-listings" element={<UserListingPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/business-membership" element={<BusinessMembership />} />
+          <Route path="/auction-membership" element={<AuctionMembership />} />
+          <Route path="/garage/dashboard" element={<BusinessMembership garage />} />
           <Route path="/saved-cars" element={<SavedCars />} />
           <Route path="/my-chats" element={<MyChats />} />
           <Route path="/seller/chats" element={<SellerChats />} />
@@ -314,6 +329,9 @@ const AppRouter = () => {
           <Route path="/admin/promotions" element={<AdminPromotions />} />
           <Route path="/admin/notifications" element={<AdminNotifications />} />
           <Route path="/admin/payments" element={<AdminPayments />} />
+          <Route path="/admin/inspection-marketplace" element={<InspectionMarketplaceAdmin />} />
+          <Route path="/admin/business-membership" element={<BusinessMembershipAdmin />} />
+          <Route path="/admin/auction-membership" element={<AuctionMembershipAdmin />} />
           <Route path="/admin/analytics" element={<AdminReports />} />
           <Route path="/admin/activity-log" element={<ActivityLog />} />
           <Route

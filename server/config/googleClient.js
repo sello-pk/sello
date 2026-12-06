@@ -1,3 +1,4 @@
+import "./index.js";
 import { OAuth2Client } from "google-auth-library";
 import Logger from "../utils/logger.js";
 

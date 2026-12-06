@@ -52,7 +52,7 @@ export const adminApi = createApi({
 
       // Handle 401 errors - try to refresh token
       if (baseResult.error && baseResult.error.status === 401) {
-        const url = args?.url || "";
+        const url = typeof args === "string" ? args : args?.url || "";
 
         // Try to refresh token (stored in httpOnly cookie) if this isn't an auth endpoint
         if (shouldRefreshToken(401, url)) {
@@ -193,6 +193,9 @@ export const adminApi = createApi({
     "Roles",
     "Invites",
     "SubscriptionPlans",
+    "FeaturedPackages",
+    "FeaturedOrders",
+    "FeaturedPaymentMethods",
     "Valuations",
     "Auctions",
     "AuditLogs",
@@ -203,6 +206,10 @@ export const adminApi = createApi({
   ],
   endpoints: (builder) => ({
     // Dashboard
+    getPaymentOrderExport: builder.query({
+      query: (params) => ({ url: "/billing/admin/order-export", params }),
+      keepUnusedDataFor: 0,
+    }),
     getDashboardStats: builder.query({
       query: () => "/admin/dashboard",
       providesTags: ["Admin"],
@@ -1025,6 +1032,41 @@ export const adminApi = createApi({
     }),
 
     // Subscription Plans Management
+    getAdminFeaturedPackages: builder.query({
+      query: () => "/billing/admin/featured-packages",
+      transformResponse: (response) => response.data,
+      providesTags: ["FeaturedPackages"],
+    }),
+    getFeaturedPaymentMethods: builder.query({
+      query: () => "/billing/admin/featured-payment-methods",
+      transformResponse: (response) => response.data,
+      providesTags: ["FeaturedPaymentMethods"],
+    }),
+    saveFeaturedPaymentMethods: builder.mutation({
+      query: (body) => ({ url: "/billing/admin/featured-payment-methods", method: "PUT", body }),
+      invalidatesTags: ["FeaturedPaymentMethods"],
+    }),
+    getAdminFeaturedOrders: builder.query({
+      query: (params) => ({ url: "/billing/admin/featured-orders", params }),
+      transformResponse: (response) => response.data,
+      providesTags: ["FeaturedOrders"],
+    }),
+    reviewFeaturedOrder: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/billing/admin/featured-orders/${id}/review`, method: "PATCH", body }),
+      invalidatesTags: ["FeaturedOrders"],
+    }),
+    reconcileFeaturedOrder: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/billing/admin/featured-orders/${id}/adjustment`, method: "PATCH", body }),
+      invalidatesTags: ["FeaturedOrders"],
+    }),
+    saveFeaturedPackage: builder.mutation({
+      query: ({ id, ...body }) => ({
+        url: id ? `/billing/admin/featured-packages/${id}` : "/billing/admin/featured-packages",
+        method: id ? "PATCH" : "POST",
+        body,
+      }),
+      invalidatesTags: (_result, error) => error ? [] : ["FeaturedPackages"],
+    }),
     getAllSubscriptionPlans: builder.query({
       query: (params = {}) => {
         const searchParams = new URLSearchParams(params).toString();
@@ -1502,6 +1544,13 @@ export const {
   useAdminUpdateSubscriptionMutation,
   useAdminCancelSubscriptionMutation,
   useGetAllSubscriptionPlansQuery,
+  useGetAdminFeaturedPackagesQuery,
+  useGetFeaturedPaymentMethodsQuery,
+  useSaveFeaturedPaymentMethodsMutation,
+  useGetAdminFeaturedOrdersQuery,
+  useReviewFeaturedOrderMutation,
+  useReconcileFeaturedOrderMutation,
+  useSaveFeaturedPackageMutation,
   useGetSubscriptionPlanByIdQuery,
   useCreateSubscriptionPlanMutation,
   useUpdateSubscriptionPlanMutation,

@@ -8,6 +8,7 @@ import toast from "react-hot-toast";
 import { API_BASE_URL } from "../../../redux/config";
 import SortAndViewOptions from "../../listings/SortAndViewOptions";
 import CarCard from "../../common/CarCard";
+import FeaturedListingOffer from "./FeaturedListingOffer";
 
 const sortCars = (cars, sortBy) => {
   if (!cars?.length) return cars;
@@ -165,6 +166,12 @@ const UserListings = () => {
               showViewCta={false}
               actions={
                 <div className="space-y-2">
+                  <FeaturedListingOffer car={car} />
+                  {car.featuredExpiresAt && (
+                    <p className="text-sm font-medium text-amber-800">
+                      Featured until {new Date(car.featuredExpiresAt).toLocaleString()}
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"

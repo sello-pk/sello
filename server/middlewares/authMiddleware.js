@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import User from '../models/userModel.js';
 import Logger from '../utils/logger.js';
 import { evaluateAuctionBidAccess } from "../utils/auctionAccess.js";
+import { passesAuctionMembershipGate } from "../services/auctionMembership.js";
 
 /**
  * Authentication Middleware
@@ -175,7 +176,7 @@ export const optionalAuth = async (req, res, next) => {
  * Auction Bid Access Middleware
  * Centralized capability + verification enforcement for bidding APIs.
  */
-export const requireAuctionBidAccess = (req, res, next) => {
+export const requireAuctionBidAccess = async (req, res, next) => {
     try {
         if (!req.user) {
             return res.status(401).json({
@@ -206,6 +207,10 @@ export const requireAuctionBidAccess = (req, res, next) => {
             });
         }
 
+        if (!await passesAuctionMembershipGate(req.user)) {
+            return res.status(403).json({ success: false, code: "AUCTION_MEMBERSHIP_REQUIRED",
+                message: "An active Auction Membership and approved dealer eligibility are required." });
+        }
         if (access.warning) {
             res.setHeader("x-auction-access-warning", access.warning);
         }

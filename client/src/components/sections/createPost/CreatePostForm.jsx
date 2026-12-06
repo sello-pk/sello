@@ -6,6 +6,8 @@ import { useCreateCarMutation } from "../../../redux/services/api";
 import { api } from "../../../redux/services/api";
 import { capitalize } from "../../../utils/formatters";
 import { getErrorMessage } from "../../../utils/errorHandler";
+import { buildCarUrl } from "../../../utils/urlBuilders";
+import { featuredCheckoutEnabled } from "../../features/listings/FeaturedListingOffer";
 
 import ImagesUpload from "../createPost/ImagesUpload";
 import Input from "../../utils/filter/Input";
@@ -60,6 +62,15 @@ const CreatePostForm = ({ initialPrefill = null }) => {
   const [availableYears, setAvailableYears] = useState([]);
   const [showDuplicateWarning, setShowDuplicateWarning] = useState(false);
   const [duplicateInfo, setDuplicateInfo] = useState(null);
+  const [reviewFeatured, setReviewFeatured] = useState(false);
+
+  const goToPostedListing = (car) => {
+    if (featuredCheckoutEnabled && reviewFeatured && car?._id) {
+      navigate(buildCarUrl(car), { state: { openFeaturedPackages: true } });
+      return;
+    }
+    navigate("/my-listings");
+  };
 
   const [formData, setFormData] = useState({
     description: "",
@@ -485,7 +496,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
       // Ensure listing pages get fresh data before route change.
       dispatch(api.util.invalidateTags(["Cars"]));
       dispatch(api.util.prefetch("getMyCars", {}, { force: true }));
-      navigate(`/my-listings`);
+      goToPostedListing(res.data);
     } catch (err) {
       if (err?.status === 401) {
         toast.error("Please sign in again to continue.");
@@ -634,7 +645,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
       // Ensure listing pages get fresh data before route change.
       dispatch(api.util.invalidateTags(["Cars"]));
       dispatch(api.util.prefetch("getMyCars", {}, { force: true }));
-      navigate(`/my-listings`);
+      goToPostedListing(res.data);
     } catch (err) {
       // Handle duplicate warning (409 Conflict) – let modal handle it
       if (err.status === 409 && err.data?.duplicateWarning) {
@@ -1199,6 +1210,17 @@ const CreatePostForm = ({ initialPrefill = null }) => {
         </div>
 
         <div className="p-3 sm:p-6">
+          {featuredCheckoutEnabled && (
+            <label className="mb-4 flex items-center gap-2 text-sm text-gray-800">
+              <input
+                type="checkbox"
+                checked={reviewFeatured}
+                disabled={isLoading}
+                onChange={(event) => setReviewFeatured(event.target.checked)}
+              />
+              View paid Featured packages after posting for free
+            </label>
+          )}
           <button
             type="submit"
             disabled={isLoading}

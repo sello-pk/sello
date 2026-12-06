@@ -1,0 +1,115 @@
+import { api } from "./api";
+
+export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBookings", "InspectionProviders", "InspectionWallet"] }).injectEndpoints({
+  endpoints: (builder) => ({
+    inspectionProviders: builder.query({
+      query: (params) => ({ url: "/inspection-marketplace/providers", params }),
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionProviders"],
+    }),
+    inspectionSlots: builder.query({
+      query: ({ provider, service }) => ({ url: `/inspection-marketplace/providers/${provider}/slots`, params: { service } }),
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionBookings"],
+    }),
+    bookInspectionVisit: builder.mutation({
+      query: ({ key, ...body }) => ({ url: "/inspection-marketplace/bookings", method: "POST", headers: { "Idempotency-Key": key }, body }),
+      transformResponse: (response) => response.data,
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    startInspectionCheckout: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/checkout`, method: "POST" }),
+      transformResponse: (response) => response.data,
+    }),
+    myInspectionVisits: builder.query({
+      query: () => "/inspection-marketplace/my-bookings",
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionBookings"],
+    }),
+    cancelInspectionVisit: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/cancel`, method: "PATCH" }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    rescheduleInspectionVisit: builder.mutation({
+      query: ({ id, start }) => ({ url: `/inspection-marketplace/bookings/${id}/reschedule`, method: "PATCH", body: { start } }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    inspectionProviderBookings: builder.query({
+      query: () => "/inspection-marketplace/provider/bookings",
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionBookings"],
+    }),
+    inspectionWallet: builder.query({
+      query: () => "/inspection-marketplace/provider/wallet",
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionWallet"],
+    }),
+    requestInspectionWithdrawal: builder.mutation({
+      query: ({ key, ...body }) => ({ url: "/inspection-marketplace/provider/withdrawals", method: "POST", headers: { "Idempotency-Key": key }, body }),
+      invalidatesTags: ["InspectionWallet"],
+    }),
+    adminInspectionWithdrawals: builder.query({
+      query: () => "/admin/inspection-marketplace/withdrawals",
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionWallet"],
+    }),
+    reviewInspectionWithdrawal: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/admin/inspection-marketplace/withdrawals/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["InspectionWallet"],
+    }),
+    updateInspectionProgress: builder.mutation({
+      query: ({ id, status }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/progress`, method: "PATCH", body: { status } }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    proposeInspectionReschedule: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/propose-reschedule`, method: "PATCH", body }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    decideInspectionBooking: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/decision`, method: "PATCH", body }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    completeInspectionReport: builder.mutation({
+      query: ({ id, body }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/report`, method: "PUT", body }),
+      invalidatesTags: ["InspectionBookings", "InspectionProviders", "InspectionWallet"],
+    }),
+    inspectionReportDraft: builder.query({
+      query: (id) => `/inspection-marketplace/provider/bookings/${id}/report-draft`,
+      transformResponse: (response) => response.data,
+      keepUnusedDataFor: 0,
+    }),
+    saveInspectionReportDraft: builder.mutation({
+      query: ({ id, draft }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/report-draft`, method: "PUT", body: draft }),
+    }),
+    inspectionReport: builder.query({
+      query: ({ id, admin }) => admin ? `/admin/inspection-marketplace/bookings/${id}/report` : `/inspection-marketplace/bookings/${id}/report`,
+      transformResponse: (response) => response.data,
+      keepUnusedDataFor: 0,
+    }),
+    inspectionAdminRecords: builder.query({
+      query: (params) => ({ url: "/admin/inspection-marketplace", params }),
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionProviders"],
+    }),
+    refreshInspectionRefund: builder.mutation({
+      query: (id) => ({ url: `/admin/inspection-marketplace/bookings/${id}/refund-status`, method: "POST" }),
+      invalidatesTags: ["InspectionProviders", "InspectionBookings"],
+    }),
+    requestInspectionRefund: builder.mutation({
+      query: (id) => ({ url: `/admin/inspection-marketplace/bookings/${id}/refund`, method: "POST" }),
+      invalidatesTags: ["InspectionProviders", "InspectionBookings"],
+    }),
+    reviewManualInspectionRefund: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/admin/inspection-marketplace/bookings/${id}/manual-refund`, method: "PUT", body }),
+      invalidatesTags: ["InspectionProviders", "InspectionBookings"],
+    }),
+    saveInspectionProvider: builder.mutation({
+      query: (body) => ({ url: "/admin/inspection-marketplace/providers", method: "POST", body }),
+      invalidatesTags: ["InspectionProviders"],
+    }),
+    recordInspectionSettlement: builder.mutation({
+      query: ({ id, reference }) => ({ url: `/admin/inspection-marketplace/bookings/${id}/settlement`, method: "POST", body: { reference } }),
+      invalidatesTags: ["InspectionProviders"],
+    }),
+  }),
+});

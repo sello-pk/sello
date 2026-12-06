@@ -4,7 +4,7 @@ import GoogleStrategy from "passport-google-oauth20";
 import User from "../models/User.js";
 import dotenv from "dotenv";
 
-dotenv.config();
+if (process.env.SELLO_FEATURED_SANDBOX !== "true") dotenv.config();
 
 passport.use(
   new GoogleStrategy(

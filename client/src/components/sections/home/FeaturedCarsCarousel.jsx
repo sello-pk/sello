@@ -14,6 +14,7 @@ const FeaturedCarsCarousel = () => {
     page,
     limit: 36,
     featured: "true",
+    featuredPlacement: "homepage",
   });
 
   // Filter featured cars

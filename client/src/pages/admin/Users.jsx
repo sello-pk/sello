@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import AdminLayout from "../../components/features/admin/AdminLayout";
+import ProfileVerificationQueue from "../../components/features/admin/ProfileVerificationQueue";
 import { ROUTES } from "../../routes";
 import { usePolling } from "../../hooks/usePolling";
 import {
@@ -18,7 +19,7 @@ import Tooltip from "../../components/features/admin/Tooltip";
 import { exportToCSV, formatDateForExport } from "../../utils/exportUtils";
 import { notifyActionSuccess, notifyActionError, notifyError } from "../../utils/notifications";
 import toast from "react-hot-toast";
-import { FiSearch, FiEdit2, FiTrash2, FiX, FiSave, FiDownload } from "react-icons/fi";
+import { FiSearch, FiEdit2, FiTrash2, FiX, FiSave, FiDownload, FiEye, FiEyeOff } from "react-icons/fi";
 import { MdBlock, MdCheckCircle } from "react-icons/md";
 import ConfirmModal from "../../components/features/admin/ConfirmModal";
 
@@ -26,6 +27,7 @@ const Users = () => {
     const { userId } = useParams();
     const navigate = useNavigate();
     const [page, setPage] = useState(1);
+    const [visibleUserId, setVisibleUserId] = useState(null);
     const [search, setSearch] = useState("");
     const [roleFilter, setRoleFilter] = useState("");
     const [statusFilter, setStatusFilter] = useState("");
@@ -66,7 +68,7 @@ const Users = () => {
         ...(advancedFilters.emailVerified && { emailVerified: advancedFilters.emailVerified === 'yes' })
     }), [page, search, roleFilter, statusFilter, advancedFilters]);
     
-    const { data, isLoading, refetch } = useGetAllUsersQuery(queryParams);
+    const { data, isLoading, isError, error, refetch } = useGetAllUsersQuery(queryParams);
     const [updateUser] = useUpdateUserMutation();
     const [deleteUser] = useDeleteUserMutation();
 
@@ -211,6 +213,7 @@ const Users = () => {
     return (
         <AdminLayout>
             <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
+                <ProfileVerificationQueue />
                 {/* Header */}
                 <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
@@ -316,6 +319,10 @@ const Users = () => {
                 {/* User Table */}
                 {isLoading ? (
                     <TableSkeleton rows={10} columns={7} />
+                ) : isError ? (
+                    <p role="alert" className="rounded-lg border border-red-200 p-4 text-red-700 dark:text-red-300">
+                        {error?.data?.message || "Unable to load users. Refresh the page to try again."}
+                    </p>
                 ) : (
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
                         <div className="overflow-x-auto admin-table-scroll">
@@ -358,6 +365,31 @@ const Users = () => {
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="text-sm font-medium text-gray-900 dark:text-white">
                                                     {user.name || "N/A"}
+                                                </div>
+                                                <div className="mt-1 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+                                                    <span>User ID <code>{visibleUserId === user._id ? user._id : "••••••••"}</code></span>
+                                                    <button
+                                                        type="button"
+                                                        className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700"
+                                                        aria-label={visibleUserId === user._id ? "Hide user ID" : "Show user ID"}
+                                                        onClick={() => setVisibleUserId(current => current === user._id ? null : user._id)}
+                                                    >
+                                                        {visibleUserId === user._id ? <FiEyeOff size={16} /> : <FiEye size={16} />}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        className="font-medium underline underline-offset-2"
+                                                        onClick={async () => {
+                                                            try {
+                                                                await navigator.clipboard.writeText(user._id);
+                                                                toast.success("User ID copied");
+                                                            } catch {
+                                                                notifyError("Could not copy the user ID. Select and copy it manually.");
+                                                            }
+                                                        }}
+                                                    >
+                                                        Copy ID
+                                                    </button>
                                                 </div>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">

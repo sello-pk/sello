@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
@@ -9,8 +9,13 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: "/",
+  define: mode === "sandbox" ? {
+    "import.meta.env.VITE_API_URL": JSON.stringify("/api"),
+    "import.meta.env.VITE_FEATURED_SANDBOX_CHECKOUT": JSON.stringify("true"),
+    "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify(loadEnv(mode, __dirname).VITE_GOOGLE_SANDBOX_CLIENT_ID?.trim() || ""),
+  } : {},
   plugins: [
     react(),
 
@@ -93,13 +98,24 @@ export default defineConfig({
     // Allow Google OAuth popup to use window.closed (avoids COOP console noise)
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
+      "Cross-Origin-Embedder-Policy": "unsafe-none",
     },
     // /api traffic defaults to production unless VITE_PROXY_TARGET points local.
     proxy: {
-      "/api": {
-        target: process.env.VITE_PROXY_TARGET || "https://api.sello.pk",
+      "^/(?:api(?:/|$)|socket\\.io(?:/|$))": {
+        target: mode === "sandbox" ? "http://127.0.0.1:4100" : loadEnv(mode, __dirname).VITE_PROXY_TARGET || "https://api.sello.pk",
         changeOrigin: true,
         secure: true,
+        ws: true,
+        configure(proxy, options) {
+          proxy.on("error", (error, request) => {
+            console.error("[Vite /api proxy]", request.method, request.url?.split("?")[0], {
+              target: options.target,
+              code: error.code,
+              message: error.message,
+            });
+          });
+        },
       },
     },
   },
@@ -162,4 +178,4 @@ export default defineConfig({
     // Profile loads this dependency through a lazy route. Prebundle it at startup.
     include: ["date-fns"],
   },
-});
+}));

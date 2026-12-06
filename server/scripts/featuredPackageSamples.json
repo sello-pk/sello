@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Featured – 7 Days",
+    "pricePaisas": 100000,
+    "discountPaisas": 0,
+    "durationDays": 7,
+    "placements": ["homepage", "search", "category"],
+    "active": true
+  },
+  {
+    "name": "Featured – 15 Days",
+    "pricePaisas": 200000,
+    "discountPaisas": 0,
+    "durationDays": 15,
+    "placements": ["homepage", "search", "category"],
+    "active": true
+  },
+  {
+    "name": "Featured – 30 Days",
+    "pricePaisas": 350000,
+    "discountPaisas": 0,
+    "durationDays": 30,
+    "placements": ["homepage", "search", "category"],
+    "active": true
+  }
+]

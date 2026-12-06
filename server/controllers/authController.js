@@ -490,36 +490,79 @@ const verifyGoogleAccessToken = async (accessToken) => {
         email: profile.email,
         name: profile.name || profile.given_name || fallbackName,
         picture: profile.picture || "",
+        email_verified: true,
     };
 };
 
 export const googleLogin = async (req, res) => {
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
+    const tokenType = req.body?.tokenType;
+    if (!token || (tokenType != null && !["id", "access"].includes(tokenType))) {
+        return res.status(400).json({ success: false, message: "A valid Google credential is required." });
+    }
+    if (!clientId) {
+        return res.status(503).json({ success: false, message: "Google sign-in is not configured for this environment." });
+    }
+    if (tokenType !== "access" && !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) {
+        return res.status(401).json({ success: false, message: "Google returned an invalid sign-in credential." });
+    }
+    let profile;
     try {
-        const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
-        if (!token) {
-            return res.status(400).json({ success: false, message: "Google login failed" });
-        }
-
-        // Desktop button: ID token. Phone button: access token (tokenType "access").
-        const profile = req.body?.tokenType === "access"
+        profile = tokenType === "access"
             ? await verifyGoogleAccessToken(token)
-            : (await client.verifyIdToken({ idToken: token, audience: process.env.GOOGLE_CLIENT_ID })).getPayload();
-        const { email, name, picture } = profile;
-        if (!email) {
-            return res.status(401).json({ success: false, message: "Google login failed" });
+            : (await client.verifyIdToken({ idToken: token, audience: clientId })).getPayload();
+    } catch (error) {
+        const message = String(error?.message || "Unknown verification error")
+            .replaceAll(token, "[credential redacted]")
+            .split(/[\r\n{]/, 1)[0]
+            .slice(0, 200);
+        Logger.warn("Google credential verification failed", { message });
+        if (message.startsWith("Failed to retrieve verification certificates")) {
+            return res.status(502).json({ success: false, message: "SELLO could not reach Google to verify your sign-in. Please try again." });
         }
+        return res.status(401).json({ success: false, message: "Google could not verify this credential for SELLO. Try signing in again." });
+    }
+    const email = typeof profile?.email === "string" ? profile.email.trim().toLowerCase() : "";
+    if (!isValidEmail(email) || profile.email_verified !== true) {
+        return res.status(401).json({ success: false, message: "Sign in with a Google account that has a verified email address." });
+    }
+    if (mongoose.connection.readyState !== 1) {
+        return res.status(503).json({ success: false, message: "The account database is unavailable. Please try again when it reconnects." });
+    }
 
-        let user = await User.findOne({ email: email.toLowerCase() });
-        if (!user) {
-            user = await User.create({ name, email: email.toLowerCase(), avatar: picture, password: crypto.randomBytes(32).toString("hex"), isEmailVerified: true, status: "active", role: "individual" });
+    try {
+        let user = await User.findOne({ email });
+        if (!user && req.app?.get("existing Google accounts only")) {
+            return res.status(403).json({ success: false, message: "Use an existing SELLO account for this login check." });
         }
-        
+        if (!user) {
+            const name = typeof profile.name === "string" ? profile.name.trim().slice(0, 50) : "";
+            const fallback = email.split("@")[0].slice(0, 50);
+            const avatar = typeof profile.picture === "string" && profile.picture.startsWith("https://") ? profile.picture : undefined;
+            try {
+                user = await User.create({ name: name.length >= 2 ? name : fallback.length >= 2 ? fallback : "Google user",
+                    email, avatar, password: crypto.randomBytes(32).toString("hex"), isEmailVerified: true, status: "active", role: "individual" });
+            } catch (error) {
+                if (error.code !== 11000) throw error;
+                user = await User.findOne({ email });
+                if (!user) throw error;
+            }
+        }
+        if (["inactive", "suspended"].includes(user.status)) {
+            return res.status(403).json({ success: false, message: "This account is inactive or suspended." });
+        }
         const { accessToken, refreshToken, ttlDays } = await AuthService.generateTokens(user._id, user.email, req.headers["user-agent"], req.ip);
         setAuthCookies(res, accessToken, refreshToken, ttlDays);
-        return res.status(200).json({ success: true, data: { user, token: accessToken, accessToken } });
+        return res.status(200).json({ success: true, data: {
+            user: { _id: user._id, name: user.name, email: user.email, avatar: user.avatar, status: user.status,
+                role: user.role, adminRole: user.adminRole, roleId: user.roleId, permissions: user.permissions,
+                dealerInfo: { verified: user.dealerInfo?.verified === true } },
+            token: accessToken, accessToken,
+        } });
     } catch (error) {
-        Logger.error("Google Login Error", error);
-        return res.status(500).json({ success: false, message: "Google login failed" });
+        Logger.error("Google sign-in account or session error", { name: error.name, code: error.code });
+        return res.status(503).json({ success: false, message: "SELLO could not start your session. Please try again shortly." });
     }
 };
 

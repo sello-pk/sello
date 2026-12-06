@@ -145,6 +145,12 @@ const routeSeoConfigs = [
   { path: "/car-estimator", seo: corePageSeo.estimator },
   { path: "/car-compare", seo: corePageSeo.compare },
   { path: "/car-insurance", seo: corePageSeo.insurance },
+  { path: "/car-inspection", seo: {
+    exactTitle: true,
+    title: "Car Inspection Services in Pakistan | SELLO",
+    description: "Find eligible inspection providers in the locations they serve. Compare available services, prices and appointments, then book a car inspection online with SELLO.",
+    canonical: "https://sello.pk/car-inspection",
+  } },
   {
     path: "/vehicle-verification",
     seo: {

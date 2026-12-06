@@ -7,8 +7,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Load .env from the server directory (not config directory)
-const envPath = path.join(__dirname, "..", ".env");
-dotenv.config({ path: envPath });
+const envPath = process.env.SELLO_FEATURED_SANDBOX === "true"
+  ? path.join(__dirname, "..", ".env.sandbox")
+  : path.join(__dirname, "..", ".env");
+if (process.env.SELLO_FEATURED_SANDBOX !== "true") dotenv.config({ path: envPath });
 
 // Debug: only in development (avoid noise and path leakage in production)
 if (process.env.NODE_ENV !== "production") {

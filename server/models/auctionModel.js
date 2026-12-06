@@ -294,14 +294,20 @@ const walletTransactionSchema = new mongoose.Schema(
         "auction_payment", "seller_payout",
         "withdrawal", "refund",
         "admin_credit", "admin_debit",
-        "penalty", "dealer_commission", "inspection_fee",
+        "penalty", "dealer_commission", "inspection_fee", "inspection_credit", "inspection_reversal", "inspection_withdrawal",
       ],
       required: true,
     },
     amount: { type: Number, required: true },
     balance: { type: Number, required: true },
     reference: { type: mongoose.Schema.Types.ObjectId, refPath: "referenceModel" },
-    referenceModel: { type: String, enum: ["TokenPayment", "Escrow", "Auction", "AuctionCar", "Deposit", "RefundRequest", "Wallet", "Bid"] },
+    referenceModel: { type: String, enum: ["TokenPayment", "Escrow", "Auction", "AuctionCar", "Deposit", "RefundRequest", "Wallet", "Bid", "MarketplaceInspectionBooking"] },
+    inspectionPayout: {
+      key: String, state: { type: String, enum: ["requested", "approved", "rejected", "paid"] },
+      destination: { type: String, select: false }, reference: String, reason: String,
+      reviewedBy: mongoose.Schema.Types.ObjectId, paidBy: mongoose.Schema.Types.ObjectId,
+      reviewedAt: Date, paidAt: Date,
+    },
     description: { type: String, default: "" },
     status: {
       type: String,
@@ -314,6 +320,20 @@ const walletTransactionSchema = new mongoose.Schema(
 
 walletTransactionSchema.index({ user: 1, createdAt: -1 });
 walletTransactionSchema.index({ type: 1, status: 1 });
+walletTransactionSchema.index({ reference: 1 }, {
+  unique: true,
+  partialFilterExpression: { type: "inspection_credit", referenceModel: "MarketplaceInspectionBooking" },
+});
+walletTransactionSchema.index({ reference: 1 }, {
+  unique: true,
+  partialFilterExpression: { type: "inspection_reversal", referenceModel: "MarketplaceInspectionBooking" },
+});
+walletTransactionSchema.index({ user: 1, "inspectionPayout.key": 1 }, {
+  unique: true, partialFilterExpression: { type: "inspection_withdrawal", "inspectionPayout.key": { $type: "string" } },
+});
+walletTransactionSchema.index({ "inspectionPayout.reference": 1 }, {
+  unique: true, partialFilterExpression: { type: "inspection_withdrawal", "inspectionPayout.reference": { $type: "string" } },
+});
 
 // ─── Auction Settings (singleton, admin-editable) ───────────────────────────
 const auctionSettingsSchema = new mongoose.Schema(

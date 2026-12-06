@@ -21,6 +21,7 @@ import {
   FiStar,
   FiMail,
   FiActivity,
+  FiTool,
 } from "react-icons/fi";
 import { images } from "../../../assets/assets";
 import { useGetMeQuery, useLogoutMutation } from "../../../redux/services/api";
@@ -133,6 +134,7 @@ const AdminLayout = ({ children }) => {
     { path: "/admin/payments", icon: FiCreditCard, label: "Payments" },
     { path: "/admin/notifications", icon: FiBell, label: "Notifications" },
     { path: "/admin/auctions", icon: FiActivity, label: "Auction Management" },
+    { path: "/admin/inspection-marketplace", icon: FiTool, label: "Inspection Marketplace" },
     { path: "/admin/settings", icon: FiSettings, label: "Settings" },
   ];
 

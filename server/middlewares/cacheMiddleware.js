@@ -47,8 +47,10 @@ export const cache = (ttl = 3600, keyGenerator = null) => {
           storable = null;
         }
 
-        if (storable !== null) {
-          dbCache.set(cacheKey, storable, ttl).catch((err) => {
+        const expiresAt = res.locals.cacheExpiresAt;
+        const responseTtl = expiresAt ? Math.min(ttl, Math.floor((expiresAt - Date.now()) / 1000)) : ttl;
+        if (storable !== null && responseTtl > 0) {
+          dbCache.set(cacheKey, storable, responseTtl).catch((err) => {
             Logger.error("Cache set error", err, { cacheKey });
           });
         }

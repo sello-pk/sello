@@ -1,7 +1,6 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import {
   getAccessToken,
-  setAccessToken,
   clearTokens,
   refreshAccessToken,
   shouldRefreshToken,
@@ -323,7 +322,7 @@ export const api = createApi({
       const baseResult = await fetchBaseQuery({
         baseUrl,
         credentials: "include",
-        prepareHeaders: (headers, { extra, endpoint }) => {
+        prepareHeaders: (headers) => {
           const token = getAccessToken();
           if (token) {
             headers.set("Authorization", `Bearer ${token}`);
@@ -444,7 +443,6 @@ export const api = createApi({
           baseResult.error.status === 413)
       ) {
         logApiErrorSafely("http_413", baseResult.error, args);
-        const uploadAttempt = isMultipartDocumentUpload(args);
         const uploadMessage = getUpload413Message(args?.url || "");
         return {
           error: {
@@ -523,6 +521,7 @@ export const api = createApi({
     "Blog",
     "Testimonial",
     "ListingReview",
+    "FeaturedPackages",
     "Cars",
     "Boost",
     "Auction",
@@ -632,23 +631,17 @@ export const api = createApi({
         // Unexpected Google login response structure
         return response;
       },
-      transformErrorResponse: (response, meta, arg) => {
-        // Backend error format: { success: false, message: "...", error: "..." }
-        // RTK Query wraps it in response.data
-        const errorData = response?.data || response;
-
-        // Return a consistent error structure
+      transformErrorResponse: (response) => {
+        const status = response?.originalStatus ?? response?.status ?? "FETCH_ERROR";
+        const detail = response?.data?.message || response?.data?.error;
         return {
-          status: response?.status || "FETCH_ERROR",
+          status,
           data: {
-            message:
-              errorData?.message ||
-              errorData?.error ||
-              "Google login failed. Please try again.",
-            error: errorData?.error,
+            message: typeof detail === "string" ? detail : status === "FETCH_ERROR"
+              ? "Could not reach SELLO. Check your connection and try again."
+              : "Google sign-in failed. Please try again.",
             success: false,
           },
-          originalStatus: response?.status,
         };
       },
     }),
@@ -695,7 +688,7 @@ export const api = createApi({
         // Fallback if response is already the user object
         return response;
       },
-      transformErrorResponse: (response, meta, arg) => {
+      transformErrorResponse: (response) => {
         // Handle error responses
         const errorData = response?.data || response;
         return {
@@ -990,7 +983,7 @@ export const api = createApi({
             return { error: result.error };
           }
           return { data: result.data };
-        } catch (err) {
+        } catch {
           // Catch any unexpected errors
           return {
             error: {
@@ -1492,6 +1485,43 @@ export const api = createApi({
       transformResponse: (response) => response?.data || response,
     }),
 
+    getFeaturedPackages: builder.query({
+      async queryFn(_arg, _api, _extraOptions, baseQuery) {
+        const result = await baseQuery("/featured/packages");
+        if (result.error) return { error: result.error };
+        const response = result.data;
+        if (!Array.isArray(response?.data) ||
+            (response.paymentMethods !== undefined && !Array.isArray(response.paymentMethods))) {
+          return { error: { status: "CUSTOM_ERROR", error: "Unexpected Featured catalog response" } };
+        }
+        return { data: { packages: response.data, paymentMethods: response.paymentMethods || [] } };
+      },
+      providesTags: ["FeaturedPackages"],
+    }),
+    createFeaturedOrder: builder.mutation({
+      query: ({ carId, packageId, idempotencyKey }) => ({
+        url: "/featured/orders",
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: { carId, packageId },
+      }),
+      transformResponse: (response) => response.data,
+    }),
+    startFeaturedCheckout: builder.mutation({
+      query: (orderId) => ({
+        url: `/featured/orders/${orderId}/checkout`,
+        method: "POST",
+      }),
+      transformResponse: (response) => response.data,
+    }),
+    getFeaturedOrder: builder.query({
+      query: (orderId) => `/featured/orders/${orderId}`,
+      transformResponse: (response) => response.data,
+    }),
+    submitFeaturedReceipt: builder.mutation({
+      query: ({ orderId, body }) => ({ url: `/featured/orders/${orderId}/receipt`, method: "POST", body }),
+    }),
+
     // Boost endpoints
     boostPost: builder.mutation({
       query: ({ carId, duration, useCredits = true }) => ({
@@ -1976,7 +2006,7 @@ export const api = createApi({
               return { error: result.error };
             }
             return { data: result.data };
-          } catch (err) {
+          } catch {
             return {
               error: {
                 status: 500,
@@ -2182,6 +2212,11 @@ export const {
   useTrackRecentlyViewedMutation,
   useGetRecommendedListingsQuery,
   useBoostPostMutation,
+  useGetFeaturedPackagesQuery,
+  useCreateFeaturedOrderMutation,
+  useStartFeaturedCheckoutMutation,
+  useGetFeaturedOrderQuery,
+  useSubmitFeaturedReceiptMutation,
   useGetBoostStatusQuery,
   useRemoveBoostMutation,
   usePurchaseCreditsMutation,

@@ -55,7 +55,7 @@ export const getSimilarListings = async (req, res) => {
                 }
             ]
         })
-        .populate("postedBy", "name email role sellerRating reviewCount isVerified")
+        .populate("postedBy", "name email role sellerRating reviewCount isVerified profileIdentityVerified")
         .limit(limit)
         .sort({ isBoosted: -1, boostPriority: -1, createdAt: -1 });
 
@@ -183,7 +183,7 @@ export const getRecommendedListings = async (req, res) => {
                     { isBoosted: true }
                 ]
             })
-            .populate("postedBy", "name email role sellerRating reviewCount isVerified")
+            .populate("postedBy", "name email role sellerRating reviewCount isVerified profileIdentityVerified")
             .limit(limit)
             .sort({ featured: -1, isBoosted: -1, boostPriority: -1, createdAt: -1 });
 
@@ -228,7 +228,7 @@ export const getRecommendedListings = async (req, res) => {
                 }
             ]
         })
-        .populate("postedBy", "name email role sellerRating reviewCount isVerified")
+        .populate("postedBy", "name email role sellerRating reviewCount isVerified profileIdentityVerified")
         .limit(limit)
         .sort({ isBoosted: -1, boostPriority: -1, createdAt: -1 });
 

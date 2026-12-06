@@ -162,6 +162,7 @@ const Navbar = () => {
   const moreLinks = [
     { path: ROUTES.carCompare, name: "Car Compare" },
     { path: "/vehicle-verification", name: "Vehicle Verification" },
+    { path: "/car-inspection", name: "Vehicle Inspection" },
     { path: "/driving-licence", name: "Driving License" },
     { path: "/fuel-prices", name: "Fuel Prices" },
     { path: "/car-loan-calculator", name: "Car Loan Calculator" },

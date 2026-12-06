@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import HeaderLogo from "../../components/utils/HeaderLogo";
 import AuthFooter from "../../components/utils/AuthFooter";
 import { images } from "../../assets/assets";
@@ -31,6 +31,8 @@ const Login = () => {
     ? state.reviewListing : null;
   const [loginUser, { isLoading }] = useLoginUserMutation();
   const [googleLogin] = useGoogleLoginMutation();
+  const googleRequest = useRef(false);
+  const [googleError, setGoogleError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -70,6 +72,7 @@ const Login = () => {
 
       // Persist session + reset RTK caches so getMe/Navbar show this user, not previous account
       applyLoginSession(token, user);
+      if (state?.inspectionBooking === true) return navigate("/car-inspection", { replace: true });
       if (reviewListing) return navigate(`/cars/${reviewListing}#vehicle-reviews`, { replace: true });
 
       toast.success("Login successful");
@@ -116,6 +119,9 @@ const Login = () => {
   };
 
   const handleGoogleLoginSuccess = async (credentialResponse) => {
+    if (googleRequest.current) return;
+    googleRequest.current = true;
+    setGoogleError("");
     try {
       const idToken = credentialResponse?.credential;
       const googleAccessToken = credentialResponse?.accessToken;
@@ -132,13 +138,11 @@ const Login = () => {
       const responseUser = res?.user || res?.data?.user;
 
       if (!responseToken || !responseUser) {
-        console.error("Invalid Google login response structure", {
-          response: res,
-        });
         throw new Error("Invalid response from server. Please try again.");
       }
 
       applyLoginSession(responseToken, responseUser);
+      if (state?.inspectionBooking === true) return navigate("/car-inspection", { replace: true });
       if (reviewListing) return navigate(`/cars/${reviewListing}#vehicle-reviews`, { replace: true });
 
       toast.success("Google login successful");
@@ -183,59 +187,11 @@ const Login = () => {
         }
       }, 100);
     } catch (err) {
-      console.error("Google login error", err, {
-        status: err?.status,
-        data: err?.data,
-        message: err?.message,
-        originalStatus: err?.originalStatus,
-        error: err?.error,
-        serverMessage: err?.data?.message || err?.data?.error || err?.message,
-      });
-
-      let errorMessage = "Google login failed. Please try again.";
-
-      // Handle RTK Query errors - check nested data structure
-      const errorData = err?.data || err;
-
-      // Prioritize server error message
-      if (errorData?.message) {
-        errorMessage = errorData.message;
-      } else if (errorData?.error) {
-        errorMessage =
-          typeof errorData.error === "string"
-            ? errorData.error
-            : errorData.error?.message || "Server error occurred";
-      } else if (err?.message) {
-        errorMessage = err.message;
-      } else if (err?.status === 401 || err?.originalStatus === 401) {
-        errorMessage = "Authentication failed. Please try logging in again.";
-      } else if (err?.status === 403 || err?.originalStatus === 403) {
-        errorMessage = "Access denied. Please contact support.";
-      } else if (err?.status === 500 || err?.originalStatus === 500) {
-        // Show server error message if available, otherwise generic message
-        errorMessage =
-          errorData?.message ||
-          errorData?.error ||
-          "Server error. Please check server logs for details.";
-        console.error("Server error details", { errorData });
-      } else if (
-        err?.status === "FETCH_ERROR" ||
-        err?.status === "PARSING_ERROR" ||
-        err?.message?.includes("Failed to fetch")
-      ) {
-        errorMessage =
-          "Request couldn't complete. Check your connection and try again.";
-      } else if (
-        err?.error === "TypeError: Failed to fetch" ||
-        err?.data?.error === "TypeError: Failed to fetch"
-      ) {
-        errorMessage =
-          "Server connection failed. Please check if the backend server is running on port 4000.";
-      }
-
-      toast.error(errorMessage);
+      const detail = err?.data?.message || err?.data?.error || err?.error || err?.message;
+      const message = typeof detail === "string" ? detail : "Google sign-in failed. Please try again.";
+      setGoogleError(message);
     } finally {
-      // no-op
+      googleRequest.current = false;
     }
   };
 
@@ -359,6 +315,7 @@ const Login = () => {
                 </div>
               </div>
 
+              {googleError && <p role="alert" className="mt-3 text-sm text-red-700">{googleError}</p>}
               {/* Google Sign In Button */}
               <div className="mb-4 w-full">
                 <GoogleAuthButton

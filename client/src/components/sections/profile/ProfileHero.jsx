@@ -48,6 +48,7 @@ import { useSupportChat } from "../../../contexts/SupportChatContext";
 import NotificationsSection from "./NotificationsSection";
 import StructuredData from "../../common/StructuredData";
 import DealerRequestForm from "../../features/profile/DealerRequestForm";
+import { ProfileVerificationBadge, ProfileVerificationSection } from "../../features/profile/ProfileVerification";
 import SubscriptionManagement from "../../subscriptions/SubscriptionManagement";
 import DealerProfileEditSection from "./DealerProfileEditSection";
 import AccountDeletionRequest from "../../features/profile/AccountDeletionRequest";
@@ -486,6 +487,7 @@ const ProfileHero = () => {
                   {user?.name || "User"}
                 </h2>
                 {isVerifiedAccount && <VerifiedDealerIcon className="flex-shrink-0" />}
+                {user?.role === "individual" && <ProfileVerificationBadge />}
               </div>
               <p className="text-gray-500 text-sm mb-4">{user?.email || ""}</p>
 
@@ -583,6 +585,8 @@ const ProfileHero = () => {
           <div className="min-w-0 space-y-6 lg:col-span-3">
             {activeSection === "overview" && (
               <>
+                {user?.role === "individual" && <ProfileVerificationSection />}
+                {user?.role === "individual" && <a href="/garage/dashboard" className="inline-block rounded-lg border px-4 py-2 font-semibold">Garage Dashboard</a>}
                 {/* Account Information Cards - Different for Dealers vs Individuals */}
                 {user?.role === "dealer" ? (
                   <>

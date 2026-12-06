@@ -13,12 +13,13 @@ import {
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../../constants/listingUpload.js";
 import { onListingSeoChange } from "../../utils/listingSeoNotify.js";
+import { saveSandboxListingImages } from "../../services/featuredSandboxImages.js";
 
 /**
  * Upload listing images with size check + bounded Cloudinary concurrency
  * (15 parallel uploads cause 502 / timeout — see uploadListingImagesToCloudinary).
  */
-async function uploadCarImagesToCloudinary(files) {
+async function uploadCarImages(files) {
   if (!files || files.length === 0) return [];
   const totalBytes = files.reduce((sum, f) => sum + (f.buffer?.length || 0), 0);
   if (totalBytes > LISTING_MAX_TOTAL_BYTES) {
@@ -26,6 +27,7 @@ async function uploadCarImagesToCloudinary(files) {
     err.statusCode = 400;
     throw err;
   }
+  if (process.env.SELLO_FEATURED_SANDBOX === "true") return saveSandboxListingImages(files);
   try {
     return await uploadListingImagesToCloudinary(files, {
       folder: "sello_cars",
@@ -174,6 +176,7 @@ const scrubVehicleData = (vehicleType, data) => {
 
   const scrubbed = {};
   Object.keys(data).forEach((key) => {
+    if (key === "featured" || key === "paidFeatured" || key === "featuredUntil") return;
     if (allowed.has(key)) {
       scrubbed[key] = data[key];
     }
@@ -211,7 +214,7 @@ export const createCar = async (req, res) => {
 
     let images = [];
     if (req.files && req.files.length > 0) {
-      images = await uploadCarImagesToCloudinary(req.files);
+      images = await uploadCarImages(req.files);
     }
 
     const normalizedHorsepower = parseNumericField(req.body.horsepower);
@@ -270,7 +273,7 @@ export const createCar = async (req, res) => {
       });
     }
 
-    const car = await Car.create(scrubbedData);
+    const car = await Car.create({ ...scrubbedData, featured: false });
     await User.findByIdAndUpdate(req.user._id, { $push: { carsPosted: car._id } });
 
     onListingSeoChange(car);
@@ -337,7 +340,7 @@ export const editCar = async (req, res) => {
 
     let newImageUrls = [];
     if (req.files && req.files.length > 0) {
-      newImageUrls = await uploadCarImagesToCloudinary(req.files);
+      newImageUrls = await uploadCarImages(req.files);
     }
     const newImagesFirst = req.body.newImagesFirst === "true";
     const images = newImagesFirst ? [...newImageUrls, ...existingImages] : [...existingImages, ...newImageUrls];

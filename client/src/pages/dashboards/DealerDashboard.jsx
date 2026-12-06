@@ -54,6 +54,8 @@ import toast from "react-hot-toast";
 import { Image as LazyImage } from "../../components/ui/Image";
 import { images } from "../../assets/assets";
 import AccountDeletionRequest from "../../components/features/profile/AccountDeletionRequest";
+import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
+import BusinessMembershipPanel from "../../components/features/profile/BusinessMembershipPanel";
 import SearchableSelect from "../../components/common/SearchableSelect";
 import { useCarCategories } from "../../hooks/useCarCategories";
 
@@ -927,6 +929,8 @@ const DealerDashboard = () => {
 
         {/* Content Area */}
         <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-slate-50 p-4 sm:p-5 md:p-6 lg:p-8">
+          {activeTab === "dashboard" && isVerified && <InspectionProviderBookings />}
+          {activeTab === "dashboard" && <BusinessMembershipPanel kind="dealer" />}
           {activeTab === "dashboard" && (
             <div className="space-y-6">
               {/* Stats Cards */}

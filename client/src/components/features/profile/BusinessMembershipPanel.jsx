@@ -1,0 +1,288 @@
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { FaCheckCircle } from "react-icons/fa";
+import { businessMembershipApi as api } from "../../../redux/services/businessMembershipApi";
+import { exportToCSV } from "../../../utils/exportUtils";
+
+export const businessPrice = (paisas) => `PKR ${(paisas / 100).toLocaleString("en-PK")}`;
+export const businessInput = "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900";
+export const businessButton = "rounded-lg bg-primary-500 px-4 py-2 font-semibold text-white disabled:opacity-50";
+const formatDate = (value) => new Date(value).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi" });
+
+function InspectionEvidenceForm({ business }) {
+  const [path, setPath] = useState(business.inspectionApplication?.path || "secp");
+  const [message, setMessage] = useState("");
+  const [submit, { isLoading }] = api.useSubmitInspectionEvidenceMutation();
+  return <details className="rounded-lg border p-4">
+    <summary className="cursor-pointer font-semibold">Inspection provider verification</summary>
+    {business.inspectionApplication?.requestedDocuments && <p role="status">Admin requested additional evidence. {business.inspectionApplication.requestedDocuments}</p>}
+    <form className="mt-3 grid gap-3" onSubmit={async (event) => {
+      event.preventDefault();
+      try {
+        await submit(new FormData(event.currentTarget)).unwrap();
+        setMessage("Evidence submitted for admin review.");
+      } catch (failure) {
+        setMessage(failure?.data?.message || "Could not submit inspection evidence.");
+      }
+    }}>
+      <label>Verification path
+        <select className={businessInput} name="path" value={path} onChange={(event) => setPath(event.target.value)}>
+          <option value="secp">SECP registered</option><option value="fbr">FBR registered</option>
+          <option value="unregistered">Unregistered business</option>
+        </select>
+      </label>
+      <label>Owner or authorized representative<input name="representative" className={businessInput} required maxLength={120} defaultValue={business.inspectionApplication?.representative} /></label>
+      <label>City<input name="city" className={businessInput} required maxLength={100} defaultValue={business.profile?.city} /></label>
+      <label>Business address<input name="address" className={businessInput} required maxLength={250} defaultValue={business.profile?.address} /></label>
+      <label>Business contact<input name="contact" className={businessInput} required maxLength={40} defaultValue={business.profile?.contact} /></label>
+      <label>{path === "unregistered" ? "Owner CNIC or identity document" : "Registration proof"}<input name="proof" type="file" className={businessInput} required accept=".pdf,.jpg,.jpeg,.png" /></label>
+      {path === "unregistered" && <label>Video of the business<input name="video" type="file" className={businessInput} required accept="video/mp4" /></label>}
+      <label>Supporting document, if available<input name="support" type="file" className={businessInput} accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <p>Evidence is private. Each file may be up to 6 MB, with 10 MB total.</p>
+      <button disabled={isLoading} className={businessButton}>Submit evidence</button>
+      {message && <p role="status">{message}</p>}
+    </form>
+  </details>;
+}
+
+function GarageMediaForm({ media }) {
+  const [upload, { isLoading }] = api.useUploadGarageMediaMutation();
+  const [message, setMessage] = useState("");
+  return <form className="space-y-3 rounded-lg border p-4" onSubmit={async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const body = new FormData(form);
+    for (const field of ["logo", "photos"]) {
+      if (body.getAll(field).every((file) => !file.size)) body.delete(field);
+    }
+    if (!body.has("logo") && !body.has("photos")) return setMessage("Choose at least one image.");
+    try {
+      await upload(body).unwrap();
+      form.reset();
+      setMessage("Garage images saved.");
+    } catch (failure) {
+      setMessage(failure?.data?.message || "Unable to save the images.");
+    }
+  }}>
+    <h3 className="font-semibold">Garage logo and photos</h3>
+    {media?.logo && <img src={media.logo} alt="Current garage logo" className="h-16 w-16 rounded object-cover" />}
+    <div className="flex flex-wrap gap-2">{media?.photos?.map((url) => <img key={url} src={url} alt="Current garage photo" className="h-16 w-24 rounded object-cover" />)}</div>
+    <label className="block">Replace logo<input className={businessInput} type="file" accept="image/png,image/jpeg" name="logo" /></label>
+    <label className="block">Replace photos (up to five)<input className={businessInput} type="file" accept="image/png,image/jpeg" name="photos" multiple /></label>
+    <button className={businessButton} disabled={isLoading}>Save garage images</button>
+    {message && <p role="status">{message}</p>}
+  </form>;
+}
+
+const BusinessProfileForm = ({ profile }) => {
+  const [save, { isLoading }] = api.useUpdateBusinessProfileMutation();
+  const [message, setMessage] = useState("");
+  return (
+    <details>
+      <summary className="cursor-pointer font-semibold">Edit public business details</summary>
+      <form className="mt-3 space-y-3" onSubmit={async (event) => {
+        event.preventDefault();
+        const body = Object.fromEntries(new FormData(event.currentTarget));
+        body.services = body.services.split("\n").map((value) => value.trim()).filter(Boolean);
+        try { await save(body).unwrap(); setMessage("Business profile saved."); }
+        catch (error) { setMessage(error?.data?.message || "Could not save the business profile."); }
+      }}>
+        {Object.entries({ city: "City", address: "Business address", contact: "Public contact" }).map(([field, label]) => (
+          <label key={field} className="block">{label}<input className={businessInput} name={field} defaultValue={profile?.[field] || ""} /></label>
+        ))}
+        <label className="block">Description<textarea className={businessInput} name="description" maxLength={1500} defaultValue={profile?.description || ""} /></label>
+        <label className="block">Services (one per line)<textarea className={businessInput} name="services" defaultValue={profile?.services?.join("\n") || ""} /></label>
+        <button className={businessButton} disabled={isLoading}>Save details</button>
+        {message && <p role="status">{message}</p>}
+      </form>
+    </details>
+  );
+};
+
+export function BusinessResaleTool() {
+  const [calculate, { data, isLoading, error }] = api.useBusinessResaleMutation();
+  return (
+    <form className="space-y-3 rounded-lg border p-4" onSubmit={(event) => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      calculate({ make: form.get("make"), currentValue: Number(form.get("currentValue")), years: Number(form.get("years")) });
+    }}>
+      <h3 className="font-semibold">Business Resale Value</h3>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label>Vehicle make<input required name="make" className={businessInput} /></label>
+        <label>Current value (PKR)<input required type="number" min="1" name="currentValue" className={businessInput} /></label>
+        <label>Years<input required type="number" min="1" max="30" name="years" className={businessInput} /></label>
+      </div>
+      <button className={businessButton} disabled={isLoading}>Estimate resale value</button>
+      {error && <p role="alert">{error.data?.message || "Estimate unavailable."}</p>}
+      {data && <p role="status">Estimated resale value · {businessPrice(data.finalValue * 100)}</p>}
+    </form>
+  );
+}
+
+function BusinessPricing() {
+  const [listing, selectListing] = useState("");
+  const { currentData, isError, isLoading } = api.useBusinessPricingQuery();
+  const comparison = api.useBusinessPricingQuery(listing, { skip: !listing });
+  const market = comparison.currentData?.market;
+  const askingPrice = (price) => businessPrice(Math.round(price * 100));
+  const exportInventory = () => {
+    const columns = ["make", "model", "year", "condition", "pricePKR", "city", "status", "views"];
+    const rows = currentData.inventory.map(({ price, ...vehicle }) => Object.fromEntries(columns.map((column) => {
+      const value = column === "pricePKR" ? price : vehicle[column];
+      return [column, typeof value === "string" && /^[\s=+@-]/.test(value) ? "'" + value : value];
+    })));
+    exportToCSV(rows, columns, "business-inventory");
+  };
+  return <section className="space-y-2 rounded-lg border p-4">
+    <h3 className="font-semibold">Vehicle pricing insights</h3>
+    {isLoading && <p>Loading inventory…</p>}
+    {isError && <p role="alert">Inventory pricing is unavailable.</p>}
+    {currentData?.inventory.length === 0 && <p>Add a vehicle to compare asking prices.</p>}
+    {currentData?.inventory.length > 0 && <>
+      <label className="block">Inventory vehicle
+        <select className={businessInput} value={listing} onChange={(event) => selectListing(event.target.value)}>
+          <option value="">Choose a vehicle</option>
+          {currentData.inventory.map((vehicle) => <option value={vehicle._id} key={vehicle._id}>{vehicle.year} {vehicle.make} {vehicle.model} · {askingPrice(vehicle.price)}</option>)}
+        </select>
+      </label>
+      {currentData.limited && <p>Showing and exporting the 100 most recently updated listings.</p>}
+      <button type="button" className="underline" onClick={exportInventory}>Download inventory report (CSV)</button>
+    </>}
+    {comparison.isFetching && <p role="status">Looking up comparable listings…</p>}
+    {comparison.isError && <p role="alert">Comparable listings are unavailable.</p>}
+    {comparison.currentData && !comparison.isFetching && !comparison.isError && (market
+      ? <div>
+          <p>Average asking price {askingPrice(market.average)}</p>
+          <p>Range {askingPrice(market.minimum)} to {askingPrice(market.maximum)}</p>
+          <p>{market.count} active SELLO listings with the same make, model, year, and condition.</p>
+        </div>
+      : <p>No comparable active listings were found.</p>)}
+  </section>;
+}
+
+function BusinessTools() {
+  const { currentData: overview } = api.useBusinessOverviewQuery();
+  const { currentData: customers, isError } = api.useBusinessCustomersQuery();
+  const [save, { isLoading }] = api.useSaveBusinessCustomerMutation();
+  const [selected, setSelected] = useState(null);
+  const [error, setError] = useState("");
+  return (
+    <div className="space-y-4">
+      {overview && <div className="rounded-lg border p-4">
+        <h3 className="font-semibold">Inventory performance</h3>
+        {overview.inventory.map((entry) => <p key={entry._id} className="capitalize">{entry._id} · {entry.listings} listings · {entry.views} views</p>)}
+        <p>{overview.customers} customer records</p>
+        <Link className="mr-4 underline" to="/my-listings">Manage inventory</Link>
+        <Link className="underline" to="/my-chats">Customer inquiries</Link>
+      </div>}
+      <BusinessResaleTool />
+      <BusinessPricing />
+      <details className="rounded-lg border p-4">
+        <summary className="cursor-pointer font-semibold">Customer records</summary>
+        {isError && <p role="alert">Customer records unavailable.</p>}
+        {customers?.map((customer) => <div key={customer._id} className="my-2">
+          <button className="underline" type="button" onClick={() => setSelected(customer)}>{customer.name} · {customer.vehicle}</button>
+          {selected?._id === customer._id && customer.notes.map((note) => <p key={note._id}>{new Date(note.at).toLocaleDateString()} · {note.text}</p>)}
+        </div>)}
+        <form key={selected?._id || "new"} className="mt-3 space-y-2" onSubmit={async (event) => {
+          event.preventDefault();
+          const form = event.currentTarget;
+          try {
+            await save({ ...Object.fromEntries(new FormData(form)), id: selected?._id }).unwrap();
+            setSelected(null); form.reset(); setError("");
+          } catch (failure) { setError(failure?.data?.message || "Could not save customer."); }
+        }}>
+          {Object.entries({ name: "Customer name", contact: "Contact", vehicle: "Vehicle", note: "New relationship note" }).map(([key, label]) =>
+            <label key={key} className="block">{label}<input className={businessInput} name={key} required={key === "name"} defaultValue={selected?.[key] || ""} /></label>)}
+          <button className={businessButton} disabled={isLoading}>Save customer</button>
+          {selected && <button type="button" className="ml-2 underline" onClick={() => setSelected(null)}>New customer</button>}
+        </form>
+        {error && <p role="alert">{error}</p>}
+      </details>
+    </div>
+  );
+}
+
+export default function BusinessMembershipPanel({ kind = "dealer" }) {
+  const { data, isLoading, isError, refetch } = api.useMyBusinessMembershipQuery(undefined, {
+    refetchOnMountOrArgChange: true, pollingInterval: 30000,
+  });
+  const { data: plans = [] } = api.useBusinessPlansQuery();
+  const [apply, { isLoading: applying }] = api.useApplyBusinessMembershipMutation();
+  const [checkout, { isLoading: paying }] = api.useBusinessCheckoutMutation();
+  const [error, setError] = useState("");
+  const keys = useRef(new Map());
+  const business = data?.business;
+  const pending = data?.orders.find((order) => ["draft", "awaiting_payment"].includes(order.status));
+  const paidPending = data?.orders.some((order) => order.status === "paid" && !order.fulfillment?.status);
+  const status = !business ? "No Membership" : business.membership !== "enabled" ? business.membership :
+    business.badge ? "Active" : paidPending ? "Verification Pending" : pending ? "Payment Pending" : business.expiresAt && new Date(business.expiresAt) <= new Date()
+      ? "Expired" : business.verification !== "approved" ? "Verification Pending" : "No Membership";
+  const pay = async (plan) => {
+    setError("");
+    try {
+      if (!keys.current.has(plan._id)) keys.current.set(plan._id, crypto.randomUUID());
+      const { url, amountPaisas } = await checkout({ planId: plan._id, key: keys.current.get(plan._id) }).unwrap();
+      if (amountPaisas !== plan.pricePaisas - plan.discountPaisas) throw Error("Pending order price differs from this plan. Contact SELLO before paying.");
+      const next = new URL(url);
+      if (!["https://sandbox.api.getsafepay.com", "https://api.getsafepay.com"].includes(next.origin)) throw Error("Invalid checkout URL.");
+      window.location.assign(next.href);
+    } catch (failure) {
+      if (failure?.status === 409) keys.current.delete(plan._id);
+      setError(failure?.data?.message || failure.message || "Could not start checkout.");
+    }
+  };
+  return (
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-slate-900">
+      <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+        Business Membership {business?.badge && <span className="inline-flex items-center gap-1 text-sm text-blue-700"><FaCheckCircle /> Verified Business</span>}
+      </h2>
+      {isLoading && <p role="status">Checking membership…</p>}
+      {isError && <button type="button" onClick={() => refetch()} className="underline">Could not load membership. Retry</button>}
+      {data && <p className="font-medium capitalize">{status}</p>}
+      {data && !business && (
+        <form className="space-y-3" onSubmit={async (event) => {
+          event.preventDefault();
+          const name = new FormData(event.currentTarget).get("name");
+          try { await apply({ kind, name }).unwrap(); setError(""); }
+          catch (failure) { setError(failure?.data?.message || "Could not create the application."); }
+        }}>
+          <label>Business name<input name="name" maxLength={120} required className={businessInput} /></label>
+          <button disabled={applying} className={businessButton}>Apply as {kind === "garage" ? "a garage" : "a dealer"}</button>
+        </form>
+      )}
+      {business && (
+        <>
+          <p>Business verification · {business.verification}</p>
+          {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
+          {paidPending && <p role="status">Payment verified. Membership benefits will activate once your business is approved and membership is enabled.</p>}
+          {business.planSnapshot && <p>{business.planSnapshot.name} · {businessPrice(business.planSnapshot.pricePaisas - business.planSnapshot.discountPaisas)}</p>}
+          {business.startsAt && <p>Started {formatDate(business.startsAt)} · Expires {formatDate(business.expiresAt)}</p>}
+          {business.graceUntil && business.graceUntil !== business.expiresAt && <p>Renewal grace period ends {formatDate(business.graceUntil)}</p>}
+          {business.planSnapshot?.benefits?.map((benefit) => <p key={benefit}>{benefit}</p>)}
+          <BusinessProfileForm key={business.id} profile={business.profile} />
+          {business.kind === "garage" && business.badge && <GarageMediaForm media={business.garageMedia} />}
+          {business.badge && <><Link to={`/businesses/${business.id}`} className="text-blue-700 underline">View public business profile</Link><BusinessTools /></>}
+          {!paidPending && business.membership === "enabled" && ["approved", "pending"].includes(business.verification) && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {plans.map((plan) => (
+                <article className="space-y-2 rounded-lg border p-3" key={plan._id}>
+                  <h3 className="font-semibold">{plan.name} · {plan.durationDays} days</h3>
+                  {plan.discountPaisas > 0 && <p>{businessPrice(plan.pricePaisas)} less {businessPrice(plan.discountPaisas)}</p>}
+                  <p>{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
+                  {plan.benefits.map((benefit) => <p key={benefit}>{benefit}</p>)}
+                  <button type="button" className={businessButton} disabled={paying} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
+                </article>
+              ))}
+            </div>
+          )}
+          <h3 className="font-semibold">Payment history</h3>
+          {data.orders.map((order) => <p key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status.replaceAll("_", " ")}</p>)}
+          {data.orders.length === 0 && <p>No payments yet.</p>}
+        </>
+      )}
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+    </section>
+  );
+}
