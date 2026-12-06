@@ -1,6 +1,5 @@
 import React from "react";
-import { MdEmail, MdLocationOn } from "react-icons/md";
-import { FaPhoneAlt, FaClock, FaWhatsapp } from "react-icons/fa";
+import { FaWhatsapp } from "react-icons/fa";
 import { FiMail, FiPhone, FiMapPin, FiClock } from "react-icons/fi";
 import { trackContact } from "../../../utils/metaPixel.js";
 
@@ -132,7 +131,6 @@ const ContactInformation = () => {
           })}
         </div>
       </div>
-
       {/* Quick Help Section */}
       <div className="bg-gradient-to-r from-primary-500 to-primary-400 rounded-2xl shadow-xl p-8 text-white">
         <h3 className="text-xl font-bold mb-3">24/7 Support Available</h3>
