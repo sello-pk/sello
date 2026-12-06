@@ -25,8 +25,8 @@ const Hero = () => {
         />
       </picture>
       <div className="bg-slate-900/70 absolute inset-0" />
-      <div className="relative z-10 flex w-full flex-col items-center gap-4 px-3 py-6 sm:px-6 sm:py-8 lg:gap-6 lg:py-10">
-        <h1 className="text-center text-2xl font-bold text-white sm:text-3xl lg:text-5xl">
+      <div className="relative z-10 flex w-full flex-col items-center gap-4 px-3 py-5 sm:px-6 sm:py-6 lg:gap-6 lg:py-7">
+        <h1 className="text-center text-2xl font-bold text-white sm:text-2xl lg:text-4xl">
           Buy and Sell Cars in Pakistan
         </h1>
         <HeroFilter />

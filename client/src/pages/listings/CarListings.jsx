@@ -1,6 +1,17 @@
 import { corePageSeo } from "../../utils/corePageSeo.js";
 import React from "react";
-import { ShieldCheck, SlidersHorizontal, MapPin } from "lucide-react";
+import {
+  ShieldCheck,
+  SlidersHorizontal,
+  MapPin,
+  Zap,
+  Users,
+  CheckCircle,
+  Clock,
+  Filter,
+  Map,
+  Locate,
+} from "lucide-react";
 import GetAllCarsSection from "../../components/sections/listings/GetAllCarsSection";
 import NeedInspiration from "../../components/sections/listings/NeedInspiration";
 import BlogSection from "../../components/sections/home/BlogSection";
@@ -108,11 +119,12 @@ const CarListings = () => {
 
         <div className="relative z-10 flex min-h-[320px] w-full max-w-8xl items-center mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 md:min-h-0">
           <div className="flex w-full flex-col items-center justify-center gap-3 sm:gap-4 max-w-full">
-            <p className="inline-flex w-fit items-center gap-1.5 rounded-full border border-primary px-2.5 py-1 text-[10px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-primary-500">
+            <div className="inline-flex items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-4">
+              <Zap className="w-4 h-4" />
               Sello listings
-            </p>
+            </div>
 
-            <h1 className="text-lg sm:text-xl lg:text-2xl md:text-2xl font-semibold text-white leading-snug tracking-tight text-balance pt-2.5">
+            <h1 className="text-center text-2xl font-bold text-white sm:text-2xl lg:text-4xl max-w-2xl">
               Find the Best Cars for Sale in Pakistan with{" "}
               <span className="text-primary-500">Verified Listings</span> &
               Great Details
@@ -123,20 +135,22 @@ const CarListings = () => {
               directly.
             </p>
 
-            <ul className="mt-8 flex flex-wrap gap-2">
-              <li className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] sm:text-xs font-medium text-white">
-                <ShieldCheck className="h-5 w-5 text-emerald-500 shrink-0" />
-                Verified listings
-              </li>
-              <li className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] sm:text-xs font-medium text-white">
-                <SlidersHorizontal className="h-5 w-5 text-sky-400 shrink-0" />
-                Smart filters
-              </li>
-              <li className="inline-flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] sm:text-xs font-medium text-white">
-                <MapPin className="h-5 w-5 text-white shrink-0" />
-                Cities nationwide
-              </li>
-            </ul>
+            {/* Trust Badges */}
+            <div className="flex flex-wrap justify-center gap-4 sm:gap-8 text-xs sm:text-sm text-gray-200">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-primary-500" />
+                <span className="hidden sm:inline">Verified Listins</span>
+                <span className="sm:hidden">50k+ users</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Filter className="w-4 h-4 sm:w-5 sm:h-5 text-green-500" />
+                <span>Smart Filter</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Locate className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500" />
+                <span>Updated when you run an estimate</span>
+              </div>
+            </div>
           </div>
         </div>
       </header>
