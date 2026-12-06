@@ -100,7 +100,7 @@ const HelpCenter = () => {
         canonical="https://sello.pk/help-center"
       />
       <div className="bg-slate-50">
-        <section className="relative isolate overflow-hidden bg-[#050B20] text-white">
+        <section className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
           <img
             src={helpHeroImage}
             alt=""

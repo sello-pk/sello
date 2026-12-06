@@ -128,7 +128,7 @@ const GenericVehicleCategoryPage = () => {
       />
       <StructuredData.ItemListSchema cars={cars} />
       {/* Content-driven height keeps every category readable on short and narrow screens. */}
-      <header aria-labelledby="category-hero-title" className="w-full bg-primary-500 text-white">
+      <header aria-labelledby="category-hero-title" className="min-h-[48vh] w-full bg-primary-500 text-white">
         <div className="mx-auto w-full max-w-8xl px-3 py-3 sm:px-4 sm:py-4 md:px-6 xl:px-8">
           <Link
             to="/listings"

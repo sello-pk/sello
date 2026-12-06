@@ -99,7 +99,7 @@ const CarListings = () => {
     <div className="min-h-screen min-w-0 overflow-x-hidden">
       <SEO {...corePageSeo.listings} />
 
-      <header className="relative min-h-[320px] overflow-hidden bg-[#050B20] md:h-[350px] md:min-h-0">
+      <header className="relative min-h-[48vh] overflow-hidden bg-[#050B20]">
         {/* Decorative hero background: fill the header, never render at intrinsic size */}
         <div className="absolute inset-0">
           <img
@@ -117,7 +117,7 @@ const CarListings = () => {
 
         <div className="overlay absolute inset-0 bg-[#050B20]/50"></div>
 
-        <div className="relative z-10 flex min-h-[320px] w-full max-w-8xl items-center mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7 md:min-h-0">
+        <div className="relative z-10 flex min-h-[48vh] w-full max-w-8xl items-center mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
           <div className="flex w-full flex-col items-center justify-center gap-3 sm:gap-4 max-w-full">
             <div className="inline-flex items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-4">
               <Zap className="w-4 h-4" />

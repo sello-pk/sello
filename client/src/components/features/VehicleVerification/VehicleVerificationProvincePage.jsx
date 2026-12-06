@@ -139,7 +139,7 @@ const VehicleVerificationProvincePage = () => {
       />
       <VehicleVerificationProvinceSchema guide={guide} />
 
-      <section className="relative w-full overflow-hidden bg-gray-200">
+      <section className="relative flex min-h-[48vh] w-full items-center overflow-hidden bg-gray-200">
         <img
           src={heroImage}
           alt={heroTitle}

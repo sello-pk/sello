@@ -217,7 +217,7 @@ const CategoryListings = () => {
       <StructuredData.ItemListSchema cars={cars} />
       {/* Hero Section */}
       <div
-        className="relative min-h-[48vh] md:h-[48vh] bg-gradient-to-br from-primary-500 to-primary-500 text-white overflow-hidden"
+        className="relative min-h-[48vh] bg-gradient-to-br from-primary-500 to-primary-500 text-white overflow-hidden"
         style={{
           backgroundImage: `url(${categoryBackgrounds[category] || "/assets/categories/carCat.webp"})`,
           backgroundSize: "cover",
@@ -226,7 +226,7 @@ const CategoryListings = () => {
         }}
       >
         {/* Content */}
-        <div className="relative z-10 flex min-h-[48vh] md:h-[48vh] w-full flex-col justify-center items-center px-4 sm:px-6 py-6 sm:py-8 md:py-10 bg-black/50 backdrop-blur-[2px]">
+        <div className="relative z-10 flex min-h-[48vh] w-full flex-col justify-center items-center px-4 sm:px-6 py-6 sm:py-8 md:py-10 bg-black/50 backdrop-blur-[2px]">
           <Link
             to="/listings"
             className="absolute left-4 sm:left-6 top-6 sm:top-8 z-20 inline-flex flex-wrap items-center gap-2 text-white/80 hover:text-white transition max-w-full"

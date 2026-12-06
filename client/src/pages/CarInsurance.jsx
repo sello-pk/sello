@@ -208,7 +208,7 @@ function InsuranceCompanies() {
 export default function CarInsurance() {
   return (
     <div className="bg-slate-50 text-slate-950">
-      <header className="relative isolate overflow-hidden bg-[#050B20] text-white">
+      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
         <img src={insuranceHero} alt="" fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-right" />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20] via-[#050B20]/85 to-[#050B20]/35 md:to-[#050B20]/15" />
         <div className="mx-auto max-w-7xl px-4 pb-7 pt-4 sm:px-6 sm:pb-10 sm:pt-5 md:px-8">

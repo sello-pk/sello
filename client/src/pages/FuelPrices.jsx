@@ -96,7 +96,7 @@ export default function FuelPrices() {
     <div className="min-h-screen bg-[#F6F7F9] text-stone-900">
       <SEO {...fuelPricesSeo} />
       <FAQSchema items={fuelPriceFaqs} />
-      <header className="relative isolate overflow-hidden bg-[#050B20] text-white">
+      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
         <img
           src={images.fuelPricesInPakistan}
           alt=""

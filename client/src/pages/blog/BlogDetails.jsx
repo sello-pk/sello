@@ -367,7 +367,7 @@ const BlogDetails = () => {
           </nav>
 
           <article className="bg-[#FDFBF7] rounded-3xl overflow-hidden shadow-lg border border-gray-100">
-            <div className="relative w-full h-64 md:h-80 lg:h-[440px] overflow-hidden shrink-0 bg-gray-200">
+            <div className="relative w-full min-h-[48vh] overflow-hidden shrink-0 bg-gray-200">
               {showHeroPhoto ? (
                 <img
                   src={safeFeaturedImage}

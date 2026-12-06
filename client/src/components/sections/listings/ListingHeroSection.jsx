@@ -5,7 +5,7 @@ import listingHeroMobile from "../../../assets/images/listingHeroMobile.webp";
 
 const ListingHeroSection = () => {
   return (
-    <section className="sello-hero-shell relative w-full overflow-hidden min-h-[36vh] md:min-h-[40vh] bg-gray-200">
+    <section className="sello-hero-shell relative w-full overflow-hidden min-h-[48vh] bg-gray-200">
       <picture className="absolute inset-0 block h-full w-full">
         <source media="(min-width: 768px)" srcSet={listingHero} />
         <img
@@ -20,7 +20,7 @@ const ListingHeroSection = () => {
         />
       </picture>
       <div className="absolute inset-0 bg-gradient-to-r from-slate-950/75 via-slate-900/45 to-slate-900/20" />
-      <div className="relative z-10 flex min-h-[36vh] md:min-h-[40vh] w-full items-end sm:items-center">
+      <div className="relative z-10 flex min-h-[48vh] w-full items-end sm:items-center">
         <div className="w-full max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="max-w-xl text-left">
             <p className="text-xs sm:text-sm font-semibold uppercase tracking-wide text-primary-400 mb-2">

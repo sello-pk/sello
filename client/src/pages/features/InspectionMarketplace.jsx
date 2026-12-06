@@ -490,7 +490,7 @@ const InspectionMarketplace = () => {
           <li aria-current="page">Car inspection</li>
         </ol>
       </nav>
-      <header className="relative isolate overflow-hidden bg-slate-950 text-white">
+      <header className="relative isolate min-h-[48vh] overflow-hidden bg-slate-950 text-white">
         <img
           src={vehicleInspectionHeroBanner}
           alt=""

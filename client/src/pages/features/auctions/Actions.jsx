@@ -192,7 +192,7 @@ export default function AuctionsActions() {
         {/* Hero */}
         <section
           aria-labelledby="auction-hero-title"
-          className="relative isolate overflow-hidden bg-slate-900"
+          className="relative isolate min-h-[48vh] overflow-hidden bg-slate-900"
         >
           <div className="absolute inset-0">
             <img

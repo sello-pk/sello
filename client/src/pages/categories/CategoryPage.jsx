@@ -154,7 +154,7 @@ const CategoryPage = () => {
     <div className="min-h-screen bg-gray-50">
       {/* Hero Section */}
       <div
-        className="relative bg-gradient-to-br from-primary-500 to-primary-500 text-white py-20"
+        className="relative flex min-h-[48vh] items-center bg-gradient-to-br from-primary-500 to-primary-500 text-white py-12 sm:py-16"
         style={{
           backgroundImage: `url(${isShowingAllCategories ? "/assets/categories/carCat.webp" : categoryBackgrounds[currentCategory?.name] || "/assets/categories/carCat.webp"})`,
           backgroundSize: "cover",

@@ -257,7 +257,7 @@ const DrivingLicenceLandingPage = () => {
       />
       <DrivingLicenceLandingSchema faqs={LANDING_FAQS} />
 
-      <section className="relative w-full overflow-hidden min-h-[62vh] sm:min-h-[68vh] bg-gray-200">
+      <section className="relative w-full overflow-hidden min-h-[48vh] bg-gray-200">
         <img
           src={listingHero}
           alt="Driving Licence Information & Verification in Pakistan"
@@ -268,7 +268,7 @@ const DrivingLicenceLandingPage = () => {
           height="400"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-slate-950/70 via-slate-900/40 to-transparent sm:from-slate-950/50 sm:via-slate-900/20" />
-        <div className="relative z-10 flex min-h-[62vh] sm:min-h-[68vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-5 sm:pt-6 pb-10 sm:pb-14">
+        <div className="relative z-10 flex min-h-[48vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-5 sm:pt-6 pb-10 sm:pb-14">
           <div className="text-left w-full min-w-0 max-w-xl lg:max-w-2xl">
             <div className="inline-flex max-w-full items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-3 sm:mb-5 shadow-sm">
               <Sparkles className="w-4 h-4 shrink-0" />

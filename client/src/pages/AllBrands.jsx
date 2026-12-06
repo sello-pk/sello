@@ -94,7 +94,7 @@ const AllBrands = () => {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <section className="relative isolate overflow-hidden bg-[#050B20] text-white">
+      <section className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
         <img
           src={brandsHeroImage}
           alt=""

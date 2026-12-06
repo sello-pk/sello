@@ -11,7 +11,7 @@ const Contact = () => {
     <div className="bg-slate-50">
       <StructuredData.ContactPageSchema />
       <SEO {...corePageSeo.contact} />
-      <section className="relative isolate overflow-hidden bg-[#050B20] text-white">
+      <section className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
         <img
           src={contactHeroImage}
           alt=""

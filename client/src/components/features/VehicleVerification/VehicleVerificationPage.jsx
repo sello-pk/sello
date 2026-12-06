@@ -276,7 +276,7 @@ const VehicleVerificationPage = () => {
         keywords="online vehicle verification Pakistan, car verification Pakistan, vehicle registration check, MTMIS, Punjab vehicle verification, Punjab Excise, bike registration check, Lahore vehicle verification, vehicle verification Pakistan, car verification Pakistan, online car verification, bike verification Pakistan, motorcycle verification Pakistan, vehicle registration check Pakistan, car registration check online, check vehicle details by registration number, vehicle number check Pakistan, MTMIS Pakistan, MTMIS Punjab, Punjab vehicle verification, Punjab car verification, Punjab bike verification, Lahore vehicle verification, Karachi vehicle verification, Islamabad vehicle verification, Sindh vehicle verification, KPK vehicle verification, vehicle owner details check, vehicle registration details, car ownership verification Pakistan, Excise vehicle verification, Punjab Excise vehicle chec"
       />
 
-      <section className="relative w-full overflow-hidden min-h-[52vh] bg-gray-200">
+      <section className="relative w-full overflow-hidden min-h-[48vh] bg-gray-200">
         <img
           src={listingHero}
           alt=""
@@ -287,7 +287,7 @@ const VehicleVerificationPage = () => {
           height="600"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/25 via-slate-900/40 to-slate-900/50" />
-        <div className="relative z-10 flex min-h-[52vh] flex-col justify-center w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
+        <div className="relative z-10 flex min-h-[48vh] flex-col justify-center w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
           <div className="text-center w-full min-w-0 max-w-3xl mx-auto">
             <div className="inline-flex max-w-full items-center gap-1 bg-white text-primary-500 px-3 sm:px-4 py-1 rounded-full text-xs sm:text-sm font-medium mb-2 sm:mb-3 shadow-sm">
               <Sparkles className="w-4 h-4 shrink-0" />
@@ -298,11 +298,8 @@ const VehicleVerificationPage = () => {
             </h1>
 
             <p className="text-sm sm:text-sm lg:text-base text-gray-100 mb-5 sm:mb-8 text-pretty">
-              Buying into a used car or bike is a big decision which is why it
-              is best to do your due diligence on the vehicle before you make a
-              sale. Also we have online vehicle verification which is a great
-              tool for buyers and sellers to look at that important vehicle and
-              registration info before they proceed.
+              Verify vehicle details and registration information before making
+              a deal with SELLO.
             </p>
             <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-center items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-5 sm:mb-8">
               <a
@@ -322,15 +319,15 @@ const VehicleVerificationPage = () => {
               </a>
             </div>
             <ul className="flex flex-wrap justify-center gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100">
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
+              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap px-2 sm:px-3.5 py-1 sm:py-1.5">
                 <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
                 Secure
               </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
+              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap px-2 sm:px-3.5 py-1 sm:py-1.5">
                 <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
                 Official sources
               </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
+              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap px-2 sm:px-3.5 py-1 sm:py-1.5">
                 <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
                 Confidential
               </li>

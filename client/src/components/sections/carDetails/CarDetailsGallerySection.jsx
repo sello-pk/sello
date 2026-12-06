@@ -396,7 +396,7 @@ const CarDetailsGallerySection = () => {
       <section className="px-4 md:px-20 py-12 bg-white">
         <div className="max-w-7xl mx-auto">
           <div className="animate-pulse">
-            <div className="bg-gray-200 rounded-lg h-[300px] md:h-[600px] mb-4"></div>
+            <div className="bg-gray-200 rounded-lg h-[48vh] min-h-[280px] mb-4"></div>
             <div className="flex gap-2 overflow-x-auto">
               {[...Array(5)].map((_, i) => (
                 <div
@@ -466,7 +466,7 @@ const CarDetailsGallerySection = () => {
             <div className="w-full max-w-[680px] rounded-xl overflow-hidden bg-white shadow-lg border border-gray-100">
             <div
               ref={mainImageRef}
-              className="group relative isolate h-[min(72vh,560px)] min-h-[400px] w-full cursor-zoom-in bg-neutral-50"
+              className="group relative isolate h-[48vh] min-h-[280px] w-full cursor-zoom-in bg-neutral-50"
               onClick={() => openImageModal(current)}
             >
               {/* Native img so object-fit always applies; LazyImage skeleton was forcing layout before load */}
@@ -560,7 +560,7 @@ const CarDetailsGallerySection = () => {
           {/* Main image: centered + max-width so portrait isn’t swimming in empty space */}
           <div className="relative rounded-xl overflow-hidden bg-white shadow-lg border border-gray-100 mb-4 max-w-lg mx-auto w-full">
             <div
-              className="relative isolate h-[50vh] min-h-[280px] max-h-[480px] w-full cursor-pointer bg-neutral-50"
+              className="relative isolate h-[48vh] min-h-[280px] w-full cursor-pointer bg-neutral-50"
               onClick={() => openImageModal(current)}
             >
               <img

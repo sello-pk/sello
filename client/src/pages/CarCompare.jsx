@@ -491,7 +491,7 @@ export default function CarCompare() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-950">
-      <header className="relative isolate overflow-hidden bg-[#050B20] text-white">
+      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
         <img
           src={compareHero}
           alt=""

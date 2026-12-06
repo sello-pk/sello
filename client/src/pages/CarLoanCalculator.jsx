@@ -332,7 +332,7 @@ export default function CarLoanCalculator() {
         description="Calculate your monthly car loan installment in Pakistan with SELLO. Estimate car financing, down payment and monthly payments easily."
         keywords="car loan calculator Pakistan,car installment calculator Pakistan,car finance calculator Pakistan,car financing calculator Pakistan,car loan installment calculator,monthly car installment calculator,car payment calculator Pakistan,car leasing calculator Pakistan,car loan calculator online,calculate car installment online,car financing in Pakistan,car installment plan Pakistan,monthly car payment Pakistan,car down payment calculator,car loan monthly payment calculator"
       />
-      <header className="relative isolate overflow-hidden bg-[#050B20] text-white">
+      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
         <img
           src={loanHeroImage}
           alt=""

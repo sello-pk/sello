@@ -1005,7 +1005,7 @@ const CarEstimatorPage = ({ initialGuideId }) => {
     <>
       <div className="bg-gray-50">
         {/* Hero Header */}
-        <section className="relative w-full overflow-hidden min-h-[48vh] md:h-[48vh] bg-gray-200">
+        <section className="relative w-full overflow-hidden min-h-[48vh] bg-gray-200">
           <img
             src={estimatorHero}
             alt="car estimator hero image"
@@ -1017,7 +1017,7 @@ const CarEstimatorPage = ({ initialGuideId }) => {
             sizes="(max-width: 768px) 100vw, 1200px"
           />
           <div className="absolute inset-0 bg-slate-900/70" />
-          <div className="relative z-10 flex min-h-[48vh] md:h-[48vh] flex-col justify-center max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 md:py-10">
+          <div className="relative z-10 flex min-h-[48vh] flex-col justify-center max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 md:py-10">
             <div className="text-center">
               <MotionDiv
                 initial={{ opacity: 0, y: 20 }}

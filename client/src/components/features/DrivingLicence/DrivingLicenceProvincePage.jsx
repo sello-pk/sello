@@ -160,7 +160,7 @@ const DrivingLicenceProvincePage = () => {
       />
       <DrivingLicenceProvinceSchema guide={guide} />
 
-      <section className="relative w-full overflow-hidden min-h-[54vh] sm:min-h-[56vh] bg-gray-200 h-[50vh]">
+      <section className="relative w-full overflow-hidden min-h-[48vh] bg-gray-200">
         <img
           src={guide.heroImage || listingHero}
           alt=""
@@ -171,7 +171,7 @@ const DrivingLicenceProvincePage = () => {
           height="400"
         />
         <div className="absolute inset-0 bg-black/60" />
-        <div className="relative z-10 flex min-h-[56vh] sm:min-h-[58vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-14">
+        <div className="relative z-10 flex min-h-[48vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-14">
           <div className="text-left w-full min-w-0 max-w-3xl lg:max-w-5xl">
             <nav
               className="mb-5 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75"

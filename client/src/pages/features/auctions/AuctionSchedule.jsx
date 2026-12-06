@@ -177,7 +177,7 @@ export default function AuctionSchedule() {
       />
       <div className="min-h-screen bg-slate-50">
         <header className="relative w-full overflow-hidden">
-          <div className="relative flex min-h-[200px] h-[28vh] sm:min-h-[240px] sm:h-[32vh] md:h-[34vh] lg:h-[38vh] max-h-[420px] md:max-h-none items-center justify-center">
+          <div className="relative flex min-h-[48vh] items-center justify-center">
             <img
               src={images.auctionSchedule}
               alt=""
