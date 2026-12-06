@@ -8,6 +8,7 @@ import compareHero from "../assets/images/SELLOCarCompareHeroBanner.webp";
 import CompareUsedCarPricesinPakistan from "../assets/images/CompareUsedCarPricesinPakistan.webp";
 import CompareCarMileageandSpecifications from "../assets/images/CompareCarMileageandSpecifications.webp";
 import FindtheRightUsedCaronSELLO from "../assets/images/FindtheRightUsedCaronSELLO.webp";
+import PageHero from "../components/common/PageHero";
 import { useCarCategories } from "../hooks/useCarCategories";
 import { api } from "../redux/services/api";
 import { buildCarUrl } from "../utils/urlBuilders";
@@ -491,25 +492,19 @@ export default function CarCompare() {
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-950">
-      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
-        <img
-          src={compareHero}
-          alt=""
-          fetchPriority="high"
-          className="absolute inset-0 -z-20 h-full w-full object-cover object-right"
-        />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/95 via-[#050B20]/75 to-[#050B20]/30" />
-        <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6 sm:py-10 md:px-8">
-          <div className="w-full flex items-center flex-col">
-            <h1 className="text-center text-2xl font-bold text-white sm:text-2xl lg:text-4xl max-w-2xl">
-              {carCompareHeading}
-            </h1>
-            <p className="text-center mt-3 max-w-3xl leading-relaxed text-slate-100">
-              {carCompareIntroduction}
-            </p>
-          </div>
-        </div>
-      </header>
+      <PageHero
+        backgroundImage={compareHero}
+        eyebrow="Make a confident choice"
+        title={carCompareHeading}
+        description={carCompareIntroduction}
+        primaryAction={{ label: "Compare vehicles", href: "#compare-selection" }}
+        secondaryAction={{ label: "Browse listings", to: "/listings" }}
+        trustItems={[
+          { label: "Compare specifications" },
+          { label: "Review prices and mileage" },
+          { label: "Choose side by side" },
+        ]}
+      />
       <div className="mx-auto max-w-6xl space-y-7 px-4 py-8 sm:px-8">
         <section
           aria-labelledby="compare-selection"

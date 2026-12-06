@@ -13,6 +13,7 @@ import {
 import { useGetAuctionsQuery } from "@redux/services/api";
 import { images } from "../../../assets/assets";
 import SEO from "../../../components/common/SEO";
+import PageHero from "../../../components/common/PageHero";
 
 const Badge = ({ children, className = "", ...props }) => (
   <span
@@ -176,33 +177,21 @@ export default function AuctionSchedule() {
         canonical="https://sello.pk/auctions/schedule"
       />
       <div className="min-h-screen bg-slate-50">
-        <header className="relative w-full overflow-hidden">
-          <div className="relative flex min-h-[48vh] items-center justify-center">
-            <img
-              src={images.auctionSchedule}
-              alt=""
-              className="absolute inset-0 h-full w-full object-cover object-center"
-              decoding="async"
-            />
-            <div className="absolute inset-0 bg-slate-900/65" aria-hidden />
-            <div className="relative z-10 w-full max-w-3xl mx-auto px-4 sm:px-6 md:px-8 py-8 sm:py-10 flex flex-col items-center text-center gap-2 sm:gap-3">
-              <div className="bg-primary-500 p-2.5 sm:p-3 rounded-full shadow-lg ring-4 ring-white/10">
-                <Calendar
-                  className="h-6 w-6 sm:h-7 sm:w-7 text-white shrink-0"
-                  aria-hidden
-                />
-              </div>
-              <h1 className="text-white text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight leading-tight">
-                Auction Schedule
-              </h1>
-              <p className="text-white/90 text-sm sm:text-base md:text-lg max-w-xl mx-auto leading-relaxed">
-                Browse upcoming, live, and past auctions
-              </p>
-            </div>
-          </div>
-        </header>
+        <PageHero
+          backgroundImage={images.auctionSchedule}
+          eyebrow="Plan your next bid"
+          title="Auction Schedule"
+          description="Browse upcoming, live, and past auctions with their dates, locations, and vehicle counts."
+          primaryAction={{ label: "View auction schedule", href: "#auction-schedule" }}
+          secondaryAction={{ label: "See live auctions", to: "/auctions/live" }}
+          trustItems={[
+            { label: "Upcoming and live events" },
+            { label: "Dates and locations" },
+            { label: "Vehicle counts" },
+          ]}
+        />
 
-        <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div id="auction-schedule" className="max-w-8xl mx-auto scroll-mt-24 px-4 sm:px-6 lg:px-8 py-8">
           {/* Tabs */}
           <div className="flex flex-wrap gap-2 mb-8">
             {tabs.map((tab) => (

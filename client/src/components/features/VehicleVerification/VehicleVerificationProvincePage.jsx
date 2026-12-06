@@ -2,16 +2,15 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowRight,
-  Building2,
   CheckCircle2,
   ChevronDown,
   ExternalLink,
   Info,
   Lock,
-  Search,
   Shield,
 } from "lucide-react";
 import SEO from "../../common/SEO";
+import PageHero from "../../common/PageHero";
 import GuideCards from "../../common/GuideCards";
 import NewsLatter from "../../utils/NewsLatter";
 import { AdSenseSlot } from "../../ads";
@@ -139,82 +138,30 @@ const VehicleVerificationProvincePage = () => {
       />
       <VehicleVerificationProvinceSchema guide={guide} />
 
-      <section className="relative flex min-h-[48vh] w-full items-center overflow-hidden bg-gray-200">
-        <img
-          src={heroImage}
-          alt={heroTitle}
-          className="absolute inset-0 h-full w-full object-cover object-right"
-          fetchpriority="high"
-          decoding="async"
-          width="1600"
-          height="400"
-        />
-        <div className="absolute inset-0 bg-black/60" />
-        <div className="relative z-10 mx-auto w-full max-w-8xl px-3 py-5 sm:px-4 sm:py-7 md:px-6 lg:px-8">
-          <div className="text-left w-full min-w-0 max-w-3xl lg:max-w-5xl">
-            <nav
-              className="mb-3 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75"
-              aria-label="Breadcrumb"
-            >
-              <Link to="/" className="hover:text-white transition-colors">
-                Home
-              </Link>
-              <span aria-hidden="true">/</span>
-              <Link
-                to="/vehicle-verification"
-                className="hover:text-white transition-colors"
-              >
-                Vehicle Verification
-              </Link>
-              <span aria-hidden="true">/</span>
-              <span className="text-white font-medium">{name}</span>
-            </nav>
-
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight text-balance">
-              {heroTitle}
-            </h1>
-            <div className="mb-4 max-w-xl space-y-2 text-pretty text-sm leading-snug text-gray-100 sm:text-base sm:leading-snug lg:max-w-3xl">
-              {heroDescription.split(/\r?\n\s*\r?\n/).map((paragraph) => (
-                <p key={paragraph} className="whitespace-pre-line">{paragraph}</p>
-              ))}
-            </div>
-
-            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-3 sm:mb-4 max-w-xl lg:max-w-2xl">
-              <a
-                href={guide.officialPortalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-2 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
-              >
-                <Search className="w-4 h-4 shrink-0" />
-                {copy.heroPortalLabel || (copy.regionTitle ? "Official portal" : "Visit official portal")}
-                <ExternalLink className="w-4 h-4 shrink-0" />
-              </a>
-              <a
-                href="#official-actions"
-                className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-2 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
-              >
-                {copy.heroActionsLabel || "View actions"}
-              </a>
-            </div>
-
-            <ul className="flex flex-wrap justify-start gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100 max-w-xl lg:max-w-2xl">
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
-                {copy.trustLabels?.[0] || "Secure"}
-              </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
-                {copy.trustLabels?.[1] || "Official Government Portals"}
-              </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
-                {copy.trustLabels?.[2] || "No CNIC collected"}
-              </li>
-            </ul>
+      <PageHero
+        backgroundImage={heroImage}
+        eyebrow={copy.heroEyebrow || "Official vehicle verification guidance"}
+        title={heroTitle}
+        description={
+          <div className="space-y-2">
+            {heroDescription.split(/\r?\n\s*\r?\n/).map((paragraph) => (
+              <p key={paragraph} className="whitespace-pre-line">{paragraph}</p>
+            ))}
           </div>
-        </div>
-      </section>
+        }
+        primaryAction={{
+          label: copy.heroPortalLabel || (copy.regionTitle ? "Official portal" : "Visit official portal"),
+          href: guide.officialPortalUrl,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        }}
+        secondaryAction={{ label: copy.heroActionsLabel || "View actions", href: "#official-actions" }}
+        trustItems={[
+          { label: copy.trustLabels?.[0] || "Secure" },
+          { label: copy.trustLabels?.[1] || "Official Government Portals" },
+          { label: copy.trustLabels?.[2] || "No CNIC collected" },
+        ]}
+      />
 
       {/* Province switcher */}
       <section className="border-b border-slate-100 bg-white">

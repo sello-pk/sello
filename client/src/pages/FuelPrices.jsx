@@ -1,5 +1,4 @@
-import { Link } from "react-router-dom";
-import { ChevronRight, Fuel } from "lucide-react";
+import { Fuel } from "lucide-react";
 import { images } from "../assets/assets";
 import GuideCards from "../components/common/GuideCards";
 import SEO from "../components/common/SEO";
@@ -12,6 +11,7 @@ import {
 import { fuelVerificationPosts } from "../components/features/VehicleVerification/fuelVerificationPosts.js";
 import { useGetFuelPricesQuery } from "../redux/services/api";
 import Faqs from "../components/utils/Faqs.jsx";
+import PageHero from "../components/common/PageHero";
 
 const formatPrice = new Intl.NumberFormat("en-PK", {
   minimumFractionDigits: 2,
@@ -96,34 +96,19 @@ export default function FuelPrices() {
     <div className="min-h-screen bg-[#F6F7F9] text-stone-900">
       <SEO {...fuelPricesSeo} />
       <FAQSchema items={fuelPriceFaqs} />
-      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
-        <img
-          src={images.fuelPricesInPakistan}
-          alt=""
-          className="absolute inset-0 -z-20 h-full w-full object-cover"
-        />
-        <div className="absolute inset-0 -z-10 bg-[#050B20]/75" />
-        <div className="mx-auto max-w-8xl px-3 py-8 sm:px-4 sm:py-14 md:px-6 xl:px-8">
-          <nav
-            aria-label="Breadcrumb"
-            className="flex items-center gap-2 text-sm"
-          >
-            <Link to="/" className="hover:underline">
-              Home
-            </Link>
-            <ChevronRight aria-hidden="true" className="h-4 w-4" />
-            <span aria-current="page">Fuel prices</span>
-          </nav>
-          <h1 className="mt-6 text-3xl font-bold sm:text-4xl">
-            {fuelPricesHeading}
-          </h1>
-          <p className="mt-3 max-w-xl text-white/85">
-            Check the latest published petrol price in Pakistan today and diesel
-            rates per litre. Review the effective date before using a rate to
-            plan your fuel budget.
-          </p>
-        </div>
-      </header>
+      <PageHero
+        backgroundImage={images.fuelPricesInPakistan}
+        eyebrow="Updated fuel information"
+        title={fuelPricesHeading}
+        description="Check the latest published petrol price in Pakistan and diesel rates per litre. Review the effective date before using a rate to plan your fuel budget."
+        primaryAction={{ label: "View current prices", href: "#current-fuel-prices" }}
+        secondaryAction={{ label: "Explore vehicle guides", to: "/vehicle-verification" }}
+        trustItems={[
+          { label: "Published fuel rates" },
+          { label: "Effective date shown" },
+          { label: "Plan your fuel budget" },
+        ]}
+      />
 
       <section
         className="mx-auto max-w-8xl px-3 py-8 sm:px-4 sm:py-12 md:px-6 xl:px-8"

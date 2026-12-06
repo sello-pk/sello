@@ -9,9 +9,9 @@ import {
   Lock,
   MapPinned,
   Shield,
-  Sparkles,
 } from "lucide-react";
 import SEO from "../../common/SEO";
+import PageHero from "../../common/PageHero";
 import GuideCards from "../../common/GuideCards";
 import NewsLatter from "../../utils/NewsLatter";
 import { AdSenseSlot } from "../../ads";
@@ -160,84 +160,24 @@ const DrivingLicenceProvincePage = () => {
       />
       <DrivingLicenceProvinceSchema guide={guide} />
 
-      <section className="relative w-full overflow-hidden min-h-[48vh] bg-gray-200">
-        <img
-          src={guide.heroImage || listingHero}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover object-right"
-          fetchpriority="high"
-          decoding="async"
-          width="1600"
-          height="400"
-        />
-        <div className="absolute inset-0 bg-black/60" />
-        <div className="relative z-10 flex min-h-[48vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-6 sm:pt-8 pb-12 sm:pb-14">
-          <div className="text-left w-full min-w-0 max-w-3xl lg:max-w-5xl">
-            <nav
-              className="mb-5 flex flex-wrap items-center gap-2 text-xs sm:text-sm text-white/75"
-              aria-label="Breadcrumb"
-            >
-              <Link to="/" className="hover:text-white transition-colors">
-                Home
-              </Link>
-              <span aria-hidden="true">/</span>
-              <Link
-                to="/driving-licence"
-                className="hover:text-white transition-colors"
-              >
-                Driving Licence
-              </Link>
-              <span aria-hidden="true">/</span>
-              <span className="text-white font-medium">{name}</span>
-            </nav>
-
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight lg:whitespace-nowrap">
-              {guide.pageTitle || `${name} Driving Licence Guide`}
-            </h1>
-            <p className="text-sm sm:text-base lg:text-base text-gray-100 mb-4 sm:mb-6 text-pretty whitespace-pre-line max-w-xl lg:max-w-2xl">
-              {guide.shortDescription}
-              {!guide.heroCopyComplete &&
-                " Continue to the official portal when you are ready — Sello never asks for your CNIC or licence number here."}
-            </p>
-
-            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-4 sm:mb-8 max-w-xl lg:max-w-2xl">
-              <a
-                href={guide.officialPortalUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-2 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
-              >
-                <MapPinned className="w-4 h-4 shrink-0" />
-                Visit official portal
-                <ExternalLink className="w-4 h-4 shrink-0" />
-              </a>
-              <a
-                href="#official-actions"
-                className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-2 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
-              >
-                View actions
-              </a>
-            </div>
-
-            <ul className="flex flex-wrap justify-start gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100 max-w-xl lg:max-w-2xl">
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
-                Secure
-              </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
-                {guide.heroCopyComplete
-                  ? "Official Government Portals"
-                  : "Official portals"}
-              </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
-                No CNIC collected
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
+      <PageHero
+        backgroundImage={guide.heroImage || listingHero}
+        eyebrow={`${guide.authorityName || "Official government information"} · ${name}`}
+        title={guide.pageTitle || `${name} Driving Licence Guide`}
+        description={`${guide.shortDescription}${!guide.heroCopyComplete ? " Continue to the official portal when you are ready — SELLO never asks for your CNIC or licence number here." : ""}`}
+        primaryAction={{
+          label: "Visit official portal",
+          href: guide.officialPortalUrl,
+          target: "_blank",
+          rel: "noopener noreferrer",
+        }}
+        secondaryAction={{ label: "View official actions", href: "#official-actions" }}
+        trustItems={[
+          { label: "Secure" },
+          { label: guide.heroCopyComplete ? "Official Government Portals" : "Official portals" },
+          { label: "No CNIC collected" },
+        ]}
+      />
 
       <section className="border-b border-slate-100 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">

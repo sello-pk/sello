@@ -2,19 +2,16 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight,
-  Building2,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Info,
   Lock,
-  MapPinned,
   Search,
-  Shield,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 import SEO from "../../common/SEO";
+import PageHero from "../../common/PageHero";
 import NewsLatter from "../../utils/NewsLatter";
 import { AdSenseSlot } from "../../ads";
 import { DrivingLicenceLandingSchema } from "../../common/StructuredData";
@@ -257,68 +254,19 @@ const DrivingLicenceLandingPage = () => {
       />
       <DrivingLicenceLandingSchema faqs={LANDING_FAQS} />
 
-      <section className="relative w-full overflow-hidden min-h-[48vh] bg-gray-200">
-        <img
-          src={listingHero}
-          alt="Driving Licence Information & Verification in Pakistan"
-          className="absolute inset-0 h-full w-full object-cover object-right"
-          fetchpriority="high"
-          decoding="async"
-          width="1600"
-          height="400"
-        />
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/70 via-slate-900/40 to-transparent sm:from-slate-950/50 sm:via-slate-900/20" />
-        <div className="relative z-10 flex min-h-[48vh] flex-col justify-start w-full min-w-0 max-w-8xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8 pt-5 sm:pt-6 pb-10 sm:pb-14">
-          <div className="text-left w-full min-w-0 max-w-xl lg:max-w-2xl">
-            <div className="inline-flex max-w-full items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-3 sm:mb-5 shadow-sm">
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span className="truncate">
-                Official DLIMS &amp; traffic police guides
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white mb-3 sm:mb-4 leading-tight text-balance">
-              Driving Licence Information & Verification in Pakistan
-            </h1>
-            <p className="text-sm sm:text-base lg:text-lg text-gray-100 mb-5 sm:mb-8 text-pretty">
-              Looking for driving license services, online verification or
-              application help in Pakistan? At Sello we help you out in finding
-              the right provincial driving license info which in turn will point
-              you to the government sites.
-            </p>
-            <div className="flex flex-col min-[420px]:flex-row flex-wrap justify-start items-stretch min-[420px]:items-center gap-2.5 sm:gap-3 mb-5 sm:mb-8">
-              <a
-                href="#select-province"
-                onClick={scrollToId("select-province")}
-                className="inline-flex items-center justify-center gap-2 bg-primary-500 text-white px-6 py-3 rounded-lg font-semibold hover:opacity-90 hover:-translate-y-0.5 transition-all shadow-lg shadow-primary-500/25"
-              >
-                <MapPinned className="w-4 h-4 shrink-0" />
-                Choose province
-              </a>
-              <a
-                href="#how-it-works"
-                onClick={scrollToId("how-it-works")}
-                className="inline-flex items-center justify-center gap-2 bg-white text-slate-900 px-6 py-3 rounded-lg font-semibold hover:bg-gray-100 hover:-translate-y-0.5 transition-all"
-              >
-                How it works
-              </a>
-            </div>
-            <ul className="flex flex-wrap justify-start gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100">
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
-                Secure Guidance
-              </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
-                Official Government Portals
-              </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap rounded-full bg-white/10 px-2 sm:px-3.5 py-1 sm:py-1.5 backdrop-blur-sm">
-                <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
-                No CNIC Collected
-              </li>
-            </ul>
-          </div>
-        </div>
-      </section>
+      <PageHero
+        backgroundImage={listingHero}
+        eyebrow="Official DLIMS & traffic police guides"
+        title="Driving Licence Information & Verification in Pakistan"
+        description="Find provincial driving licence information, online verification guidance, and application steps in Pakistan. SELLO helps you reach the relevant government portals."
+        primaryAction={{ label: "Choose province", href: "#select-province", onClick: scrollToId("select-province") }}
+        secondaryAction={{ label: "How it works", href: "#how-it-works", onClick: scrollToId("how-it-works") }}
+        trustItems={[
+          { label: "Secure guidance" },
+          { label: "Official government portals" },
+          { label: "No CNIC collected" },
+        ]}
+      />
 
       {/* Select Your Province */}
       <section

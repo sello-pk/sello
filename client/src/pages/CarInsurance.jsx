@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowRight, Calculator, ChevronRight, ClipboardList, ExternalLink, FileCheck2, Info, Shield, ShieldCheck } from "lucide-react";
+import { ArrowRight, Calculator, ClipboardList, ExternalLink, FileCheck2, Info, Shield, ShieldCheck } from "lucide-react";
 import insuranceHero from "../assets/images/listingHero.webp";
+import PageHero from "../components/common/PageHero";
 import GuideCards from "../components/common/GuideCards";
 import SearchableSelect from "../components/common/SearchableSelect";
 import Faqs from "../components/utils/Faqs";
@@ -208,24 +209,19 @@ function InsuranceCompanies() {
 export default function CarInsurance() {
   return (
     <div className="bg-slate-50 text-slate-950">
-      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
-        <img src={insuranceHero} alt="" fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-right" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20] via-[#050B20]/85 to-[#050B20]/35 md:to-[#050B20]/15" />
-        <div className="mx-auto max-w-7xl px-4 pb-7 pt-4 sm:px-6 sm:pb-10 sm:pt-5 md:px-8">
-          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm">
-            <Link to="/" className="hover:underline">Home</Link>
-            <ChevronRight aria-hidden="true" className="h-4 w-4" />
-            <span aria-current="page">Car Insurance</span>
-          </nav>
-          <div className="mt-5 sm:mt-7">
-            <h1 className="text-balance text-[1.75rem] font-bold leading-tight tracking-tight sm:text-3xl lg:whitespace-nowrap lg:text-[clamp(1.875rem,3vw,2.75rem)]">Car Insurance in Pakistan – Coverage, Premiums &amp; Estimates</h1>
-            <p className="mt-4 max-w-2xl text-pretty leading-relaxed text-slate-200 sm:text-lg">Explore car insurance in Pakistan with SELLO. Learn about comprehensive and third-party car insurance, understand different coverage options, and discover the factors that affect insurance premiums. Use our car insurance calculator to get an estimated premium based on your vehicle details and make more informed decisions when exploring car insurance options in Pakistan.</p>
-            <div className="mt-4 flex flex-wrap items-center gap-4">
-              <a href="#premium-calculator" className="inline-flex items-center gap-2 rounded-xl bg-primary-500 px-4 py-3 text-sm font-bold text-slate-950 hover:bg-primary-400">Open premium calculator <ArrowDown size={16} aria-hidden="true" /></a>
-            </div>
-          </div>
-        </div>
-      </header>
+      <PageHero
+        backgroundImage={insuranceHero}
+        eyebrow="Understand your coverage options"
+        title="Car Insurance in Pakistan – Coverage, Premiums & Estimates"
+        description="Explore car insurance in Pakistan with SELLO. Learn about comprehensive and third-party car insurance, understand coverage options, and estimate premiums using your vehicle details."
+        primaryAction={{ label: "Open premium calculator", href: "#premium-calculator" }}
+        secondaryAction={{ label: "Explore insurance companies", href: "#insurance-companies" }}
+        trustItems={[
+          { label: "Compare coverage options" },
+          { label: "Estimate premiums" },
+          { label: "Plan with vehicle details" },
+        ]}
+      />
 
       <div className="mx-auto max-w-8xl space-y-6 px-3 py-8 sm:space-y-8 sm:px-6 sm:py-12 md:px-8">
         <PremiumCalculator />

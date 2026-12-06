@@ -3,7 +3,6 @@ import { Link, useLocation } from "react-router-dom";
 import {
   ArrowUpRight,
   Calculator,
-  ChevronRight,
   Copy,
   Download,
   Plus,
@@ -12,6 +11,7 @@ import {
 import { useGetSingleCarQuery } from "../redux/services/api";
 import GuideCards from "../components/common/GuideCards";
 import loanHeroImage from "../assets/images/listingHero.webp";
+import PageHero from "../components/common/PageHero";
 import alfalahLogo from "../assets/banks_logo/bank-alfalah-sello.png";
 import faysalLogo from "../assets/banks_logo/faysal-bank-sello.png";
 import hblLogo from "../assets/banks_logo/HBL-sello.png";
@@ -332,35 +332,19 @@ export default function CarLoanCalculator() {
         description="Calculate your monthly car loan installment in Pakistan with SELLO. Estimate car financing, down payment and monthly payments easily."
         keywords="car loan calculator Pakistan,car installment calculator Pakistan,car finance calculator Pakistan,car financing calculator Pakistan,car loan installment calculator,monthly car installment calculator,car payment calculator Pakistan,car leasing calculator Pakistan,car loan calculator online,calculate car installment online,car financing in Pakistan,car installment plan Pakistan,monthly car payment Pakistan,car down payment calculator,car loan monthly payment calculator"
       />
-      <header className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
-        <img
-          src={loanHeroImage}
-          alt=""
-          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
-          decoding="async"
-          fetchpriority="high"
-        />
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/80 via-[#050B20]/60 to-[#050B20]/30" />
-        <div className={`${pageContainer} py-8 sm:py-12`}>
-          <nav
-            aria-label="Breadcrumb"
-            className="flex flex-wrap items-center gap-2 text-sm text-slate-300"
-          >
-            <Link to="/" className="hover:underline">
-              Home
-            </Link>
-            <ChevronRight aria-hidden="true" className="h-4 w-4" />
-            <span aria-current="page">Car Loan Calculator</span>
-          </nav>
-          <h1 className="mt-4 max-w-3xl text-3xl font-bold tracking-tight sm:text-4xl">
-            Car Loan Calculator Pakistan
-          </h1>
-          <p className="mt-2 max-w-2xl text-slate-200">
-            Estimate your monthly car instalment, compare financing scenarios,
-            and see how much you would pay upfront.
-          </p>
-        </div>
-      </header>
+      <PageHero
+        backgroundImage={loanHeroImage}
+        eyebrow="Plan your car financing"
+        title="Car Loan Calculator Pakistan"
+        description="Estimate your monthly car instalment, compare financing scenarios, and see how much you would pay upfront."
+        primaryAction={{ label: "Calculate installments", href: "#loan-inputs" }}
+        secondaryAction={{ label: "Compare banks", href: "#loan-banks" }}
+        trustItems={[
+          { label: "Compare financing scenarios" },
+          { label: "Estimate monthly payments" },
+          { label: "Plan your budget" },
+        ]}
+      />
 
       <div className={`${pageContainer} grid gap-6 py-8`}>
         <div className="grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">

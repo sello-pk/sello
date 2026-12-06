@@ -22,6 +22,7 @@ import SEO from "../../components/common/SEO";
 
 // Images Import
 import vehicleInspectionHeroBanner from "../../assets/images/vehicleInspection/vehicleInspectionHeroBanner.webp";
+import PageHero from "../../components/common/PageHero";
 
 const draftKey = "inspection-booking-draft";
 const filtersKey = "inspection-booking-filters";
@@ -483,29 +484,19 @@ const InspectionMarketplace = () => {
     <main className="bg-slate-50 text-slate-900">
       <SEO {...inspectionPageSeo} exactTitle robots="index, follow" keywords="" />
       <script type="application/ld+json">{JSON.stringify(inspectionStructuredData)}</script>
-      <nav aria-label="Breadcrumb" className="mx-auto max-w-6xl px-4 pt-3 text-sm text-slate-600 sm:px-8">
-        <ol className="flex flex-wrap items-center gap-2">
-          <li><Link to="/" className="underline">Home</Link></li>
-          <li aria-hidden="true">/</li>
-          <li aria-current="page">Car inspection</li>
-        </ol>
-      </nav>
-      <header className="relative isolate min-h-[48vh] overflow-hidden bg-slate-950 text-white">
-        <img
-          src={vehicleInspectionHeroBanner}
-          alt=""
-          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
-        />
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-slate-950/65" aria-hidden />
-        <div className="mx-auto max-w-4xl px-4 py-10 sm:px-8 sm:py-16">
-          <h1 className="text-center text-3xl font-bold tracking-tight sm:text-4xl">
-            Book a vehicle inspection
-          </h1>
-          <p className="mx-auto mt-3 max-w-xl text-center text-sm text-slate-100 sm:text-base">
-            Compare approved inspection providers, choose a time, and access
-            your report from your SELLO account.
-          </p>
-          {/* Location Search Form */}
+      <PageHero
+        backgroundImage={vehicleInspectionHeroBanner}
+        eyebrow="Approved inspection providers"
+        title="Book a vehicle inspection"
+        description="Compare approved inspection providers, choose a time, and access your report from your SELLO account."
+        primaryAction={{ label: "Browse providers", href: "#providers-heading" }}
+        secondaryAction={{ label: "How it works", href: "#inspection-information" }}
+        trustItems={[
+          { label: "Approved providers" },
+          { label: "Choose an appointment" },
+          { label: "Access your report" },
+        ]}
+      >
           <form
             className="mt-7 rounded-2xl border border-white/25 bg-white/10 p-4 shadow-lg backdrop-blur-md sm:p-5"
             onSubmit={(event) => {
@@ -561,8 +552,7 @@ const InspectionMarketplace = () => {
               </p>
             )}
           </form>
-        </div>
-      </header>
+      </PageHero>
       <div className="mx-auto max-w-6xl space-y-8 px-4 pb-12 pt-7 sm:px-8 sm:pt-10">
         <section aria-labelledby="providers-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
