@@ -176,69 +176,68 @@ export default function AuctionSchedule() {
         canonical="https://sello.pk/auctions/schedule"
       />
       <div className="min-h-screen bg-slate-50">
-      <header className="relative w-full overflow-hidden">
-        <div className="relative flex min-h-[200px] h-[28vh] sm:min-h-[240px] sm:h-[32vh] md:h-[34vh] lg:h-[38vh] max-h-[420px] md:max-h-none items-center justify-center">
-          <img
-            src={images.auctionSchedule}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover object-center"
-            decoding="async"
-          />
-          <div
-            className="absolute inset-0 bg-slate-900/65"
-            aria-hidden
-          />
-          <div className="relative z-10 w-full max-w-3xl mx-auto px-4 sm:px-6 md:px-8 py-8 sm:py-10 flex flex-col items-center text-center gap-2 sm:gap-3">
-            <div className="bg-primary-500 p-2.5 sm:p-3 rounded-full shadow-lg ring-4 ring-white/10">
-              <Calendar
-                className="h-6 w-6 sm:h-7 sm:w-7 text-white shrink-0"
-                aria-hidden
-              />
+        <header className="relative w-full overflow-hidden">
+          <div className="relative flex min-h-[200px] h-[28vh] sm:min-h-[240px] sm:h-[32vh] md:h-[34vh] lg:h-[38vh] max-h-[420px] md:max-h-none items-center justify-center">
+            <img
+              src={images.auctionSchedule}
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover object-center"
+              decoding="async"
+            />
+            <div className="absolute inset-0 bg-slate-900/65" aria-hidden />
+            <div className="relative z-10 w-full max-w-3xl mx-auto px-4 sm:px-6 md:px-8 py-8 sm:py-10 flex flex-col items-center text-center gap-2 sm:gap-3">
+              <div className="bg-primary-500 p-2.5 sm:p-3 rounded-full shadow-lg ring-4 ring-white/10">
+                <Calendar
+                  className="h-6 w-6 sm:h-7 sm:w-7 text-white shrink-0"
+                  aria-hidden
+                />
+              </div>
+              <h1 className="text-white text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight leading-tight">
+                Auction Schedule
+              </h1>
+              <p className="text-white/90 text-sm sm:text-base md:text-lg max-w-xl mx-auto leading-relaxed">
+                Browse upcoming, live, and past auctions
+              </p>
             </div>
-            <h1 className="text-white text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight leading-tight">
-              Auction Schedule
-            </h1>
-            <p className="text-white/90 text-sm sm:text-base md:text-lg max-w-xl mx-auto leading-relaxed">
-              Browse upcoming, live, and past auctions
-            </p>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-2 mb-8">
-          {tabs.map((tab) => (
-            <button
-              key={tab.value}
-              onClick={() => setStatusFilter(tab.value)}
-              className={`px-6 py-2 rounded-full text-sm font-medium transition-all ${statusFilter === tab.value ? "bg-[#FFA602] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {isLoading ? (
-          <div className="text-center py-20 text-slate-500">
-            Loading auctions...
-          </div>
-        ) : auctions.length === 0 ? (
-          <div className="text-center py-20">
-            <Calendar className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-            <h3 className="text-xl font-semibold text-slate-700 mb-2">
-              No auctions found
-            </h3>
-            <p className="text-slate-500">Check back later for new auctions</p>
-          </div>
-        ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {auctions.map((auction) => (
-              <AuctionCard key={auction._id} auction={auction} />
+        <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {/* Tabs */}
+          <div className="flex flex-wrap gap-2 mb-8">
+            {tabs.map((tab) => (
+              <button
+                key={tab.value}
+                onClick={() => setStatusFilter(tab.value)}
+                className={`px-6 py-2 rounded-full text-sm font-medium transition-all ${statusFilter === tab.value ? "bg-[#FFA602] text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}
+              >
+                {tab.label}
+              </button>
             ))}
           </div>
-        )}
-      </div>
+
+          {isLoading ? (
+            <div className="text-center py-20 text-slate-500">
+              Loading auctions...
+            </div>
+          ) : auctions.length === 0 ? (
+            <div className="text-center py-20">
+              <Calendar className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+              <h3 className="text-xl font-semibold text-slate-700 mb-2">
+                No auctions found
+              </h3>
+              <p className="text-slate-500">
+                Check back later for new auctions
+              </p>
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {auctions.map((auction) => (
+                <AuctionCard key={auction._id} auction={auction} />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </>
   );

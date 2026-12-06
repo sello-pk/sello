@@ -56,7 +56,10 @@ const CountdownTimer = ({ targetDate }) => {
         { val: time.m, label: "Mins" },
         { val: time.s, label: "Secs" },
       ].map((t) => (
-        <div key={t.label} className="min-w-0 rounded-lg bg-white/20 p-2 text-center">
+        <div
+          key={t.label}
+          className="min-w-0 rounded-lg bg-white/20 p-2 text-center"
+        >
           <div className="font-bold text-white">{pad(t.val)}</div>
           <div className="text-xs text-white/70">{t.label}</div>
         </div>
@@ -107,7 +110,7 @@ export default function AuctionsActions() {
   const { data: recentAuctions } = useGetAuctionsQuery({ limit: 6 });
   const { data: liveAuctionCars } = useGetAuctionCarsQuery(
     { auctionId: liveAuction?._id, limit: 10 },
-    { skip: !liveAuction?._id }
+    { skip: !liveAuction?._id },
   );
   const token = localStorage.getItem("token");
   const { data: user } = useGetMeQuery(undefined, { skip: !token });
@@ -186,189 +189,202 @@ export default function AuctionsActions() {
         cars={liveAuctionCars?.data || []}
       />
       <div className="min-h-screen w-full bg-slate-50">
-      {/* Hero */}
-      <section aria-labelledby="auction-hero-title" className="relative isolate overflow-hidden bg-slate-900">
-        <div className="absolute inset-0">
-          <img
-            src="https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1920"
-            alt="Luxury car"
-            width="1920"
-            height="1080"
-            decoding="async"
-            fetchpriority="high"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-slate-900/95 via-slate-900/80 to-slate-900/60" />
-        </div>
-        <div className="relative mx-auto w-full max-w-8xl px-4 py-10 sm:px-6 sm:py-12 lg:px-8 lg:py-16 xl:py-20">
-          <div className="grid min-w-0 items-center gap-8 md:gap-10 lg:grid-cols-2 lg:gap-12">
-            <div className="min-w-0">
-              {liveAuction && (
-                <Badge className="bg-red-500 text-white border-0 mb-6 animate-pulse">
-                  <Zap className="w-4 h-4 mr-1" /> Live Auction in Progress
-                </Badge>
-              )}
-              <h1 id="auction-hero-title" className="mb-4 break-words text-3xl font-bold leading-[1.12] text-white sm:text-4xl md:mb-6 lg:text-[clamp(2.25rem,3.5vw,3.5rem)]">
-                Pakistan's Largest Hybrid
-                <span className="block text-transparent bg-clip-text bg-primary">
-                  Car Auction
-                </span>
-                Platform
-              </h1>
-              <p className="text-base md:text-lg text-slate-300 mb-6 md:mb-8 max-w-xl">
-                Buy, sell, or bid on verified cars across Pakistan. Join live
-                online auctions or attend our physical auction events.
-              </p>
-              <div className="flex items-start sm:items-center gap-2 text-slate-400 mb-6 md:mb-8">
-                <MapPin className="h-5 w-5 shrink-0 text-primary" />
-                <span className="leading-snug">Serving Buyers & Sellers Across Pakistan</span>
-              </div>
-              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                <Link to="/auctions/live" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary-500 px-5 py-3 text-center text-sm font-semibold text-white shadow-lg transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-500 sm:w-auto sm:text-base">
-                  <Play className="h-5 w-5 shrink-0" aria-hidden="true" /> View Live Auction
-                </Link>
-                <Link to={registerLink} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border-2 border-white/30 bg-white/10 px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:w-auto sm:text-base">
-                  {registerLabel} <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
-                </Link>
-              </div>
-            </div>
-            <aside aria-labelledby="auction-hero-countdown" className="w-full min-w-0 lg:max-w-xl lg:justify-self-end">
-              <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-lg sm:rounded-3xl sm:p-6 xl:p-8">
-                <div className="text-center mb-6">
-                  <h2 id="auction-hero-countdown" className="mb-2 text-xl font-semibold text-white">
-                    {liveAuction ? "Auction Ends In" : "Next Auction Soon"}
-                  </h2>
-                  <p className="text-slate-400 text-sm">
-                    Auctions held every second day
-                  </p>
-                </div>
-                {liveAuction ? (
-                  <CountdownTimer targetDate={liveAuction.endTime} />
-                ) : (
-                  <div className="text-center text-slate-400 py-4">
-                    No live auction right now
-                  </div>
-                )}
-                <div className="mt-6 grid grid-cols-3 gap-2 border-t border-white/10 pt-6 text-center sm:gap-4 [&>div]:min-w-0 [&_p]:break-words">
-                  <div>
-                    <p className="text-2xl font-bold text-white">
-                      {liveAuction?.totalCars || 0}
-                    </p>
-                    <p className="text-xs text-slate-400">Cars Available</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold text-white">
-                      {liveAuction?.totalBids || 0}
-                    </p>
-                    <p className="text-xs text-slate-400">Total Bids</p>
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold text-white">
-                      {liveAuction?.totalSold || 0}
-                    </p>
-                    <p className="text-xs text-slate-400">Cars Sold</p>
-                  </div>
-                </div>
-              </div>
-            </aside>
+        {/* Hero */}
+        <section
+          aria-labelledby="auction-hero-title"
+          className="relative isolate overflow-hidden bg-slate-900"
+        >
+          <div className="absolute inset-0">
+            <img
+              src="https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1920"
+              alt="Luxury car"
+              width="1920"
+              height="1080"
+              decoding="async"
+              fetchpriority="high"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-slate-900/95 via-slate-900/80 to-slate-900/60" />
           </div>
-        </div>
-      </section>
+          <div className="relative mx-auto w-full max-w-8xl px-4 py-8 sm:px-6 sm:py-6 lg:px-8 lg:py-10 xl:py-12">
+            <div className="grid min-w-0 items-center gap-7 md:gap-8 lg:grid-cols-2 lg:gap-12">
+              <div className="min-w-0">
+                <h1
+                  id="auction-hero-title"
+                  className="mb-4 break-words text-3xl font-bold leading-10 text-white sm:text-4xl md:mb-6"
+                >
+                  Pakistan's Largest Hybrid <br />
+                  <span className="text-transparent bg-clip-text bg-primary">
+                    Car Auction
+                  </span>{" "}
+                  Platform
+                </h1>
+                <p className="text-base md:text-lg text-slate-300 mb-5 md:mb-6 max-w-xl">
+                  Buy, sell, or bid on verified cars across Pakistan. Join live
+                  online auctions or attend our physical auction events.
+                </p>
+                <div className="flex items-start sm:items-center gap-2 text-slate-400 mb-5 md:mb-6">
+                  <MapPin className="h-5 w-5 shrink-0 text-primary" />
+                  <span className="leading-snug">
+                    Serving Buyers & Sellers Across Pakistan
+                  </span>
+                </div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+                  <Link
+                    to="/auctions/live"
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary-500 px-5 py-2 text-center text-sm font-semibold text-white shadow-lg transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-500 sm:w-auto sm:text-base"
+                  >
+                    <Play className="h-5 w-5 shrink-0" aria-hidden="true" />{" "}
+                    View Live Auction
+                  </Link>
+                  <Link
+                    to={registerLink}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border-2 border-white/30 bg-white/10 px-5 py-2 text-center text-sm font-semibold text-white transition hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:w-auto sm:text-base"
+                  >
+                    {registerLabel}{" "}
+                    <ArrowRight
+                      className="h-5 w-5 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </div>
+              </div>
+              <aside
+                aria-labelledby="auction-hero-countdown"
+                className="w-full min-w-0 lg:max-w-xl lg:justify-self-end"
+              >
+                <div className="rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-md sm:rounded-3xl sm:p-6 xl:p-8">
+                  <div className="text-center mb-6">
+                    <h2 
+                      id="auction-hero-countdown"
+                      className="mb-2 text-xl font-semibold text-white"
+                    >
+                      {liveAuction ? "Auction Ends In" : "Next Auction Soon"}
+                    </h2>
+                    <p className="text-slate-400 text-sm">
+                      Auctions held every second day
+                    </p>
+                  </div>
+                  {liveAuction ? (
+                    <CountdownTimer targetDate={liveAuction.endTime} />
+                  ) : (
+                    <div className="text-center text-slate-400 py-4">
+                      No live auction right now
+                    </div>
+                  )}
+                  <div className="mt-6 grid grid-cols-3 gap-2 border-t border-white/10 pt-6 text-center sm:gap-4 [&>div]:min-w-0 [&_p]:break-words">
+                    <div>
+                      <p className="text-2xl font-bold text-white">
+                        {liveAuction?.totalCars || 0}
+                      </p>
+                      <p className="text-xs text-slate-400">Cars Available</p>
+                    </div>
+                    <div>
+                      <p className="text-2xl font-bold text-white">
+                        {liveAuction?.totalBids || 0}
+                      </p>
+                      <p className="text-xs text-slate-400">Total Bids</p>
+                    </div>
+                    <div>
+                      <p className="text-2xl font-bold text-white">
+                        {liveAuction?.totalSold || 0}
+                      </p>
+                      <p className="text-xs text-slate-400">Cars Sold</p>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
 
-      {/* Stats */}
-      <section className="bg-white border-y border-slate-200 py-8">
-        <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-5 md:gap-8">
-            {stats.map((stat, i) => (
+        {/* Stats */}
+        <section className="bg-white border-y border-slate-200 py-8">
+          <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-5 md:gap-8">
+              {stats.map((stat, i) => (
+                <div key={i} className="text-center">
+                  <stat.icon className="w-8 h-8 mx-auto mb-2 text-primary" />
+                  <p className="text-2xl md:text-3xl font-bold text-slate-900">
+                    {stat.value}
+                  </p>
+                  <p className="text-sm text-slate-500">{stat.label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Trust Badges */}
+        <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-8xl mx-auto">
+          <div className="text-center mb-10">
+            <h2 className="text-3xl md:text-4xl font-bold text-[#050B20] mb-3">
+              Why Choose Us?
+            </h2>
+            <p className="text-slate-500 max-w-2xl mx-auto">
+              Pakistan's most transparent and trusted car auction platform
+            </p>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { icon: Shield, text: "Secure Payment" },
+              { icon: Clock, text: "Fast Delivery" },
+              { icon: Users, text: "Verified Bidders" },
+              { icon: CheckCircle, text: "Quality Checked" },
+            ].map((item, i) => (
               <div
                 key={i}
-                className="text-center"
+                className="bg-white p-4 rounded-xl shadow-md text-center border border-slate-100 hover:-translate-y-1 transition-transform duration-200"
               >
-                <stat.icon className="w-8 h-8 mx-auto mb-2 text-primary" />
-                <p className="text-2xl md:text-3xl font-bold text-slate-900">
-                  {stat.value}
-                </p>
-                <p className="text-sm text-slate-500">{stat.label}</p>
+                <item.icon className="w-8 h-8 mx-auto text-primary mb-2" />
+                <p className="font-medium text-sm">{item.text}</p>
               </div>
             ))}
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Trust Badges */}
-      <section className="py-16 px-4 sm:px-6 lg:px-8 max-w-8xl mx-auto">
-        <div
-          className="text-center mb-10"
-        >
-          <h2 className="text-3xl md:text-4xl font-bold text-[#050B20] mb-3">
-            Why Choose Us?
-          </h2>
-          <p className="text-slate-500 max-w-2xl mx-auto">
-            Pakistan's most transparent and trusted car auction platform
-          </p>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { icon: Shield, text: "Secure Payment" },
-            { icon: Clock, text: "Fast Delivery" },
-            { icon: Users, text: "Verified Bidders" },
-            { icon: CheckCircle, text: "Quality Checked" },
-          ].map((item, i) => (
-            <div
-              key={i}
-              className="bg-white p-4 rounded-xl shadow-md text-center border border-slate-100 hover:-translate-y-1 transition-transform duration-200"
-            >
-              <item.icon className="w-8 h-8 mx-auto text-primary mb-2" />
-              <p className="font-medium text-sm">{item.text}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+        <HowAuctionsWork />
 
-      <HowAuctionsWork />
+        <AdSenseSlot slot="auctionsIndex" />
 
-      <AdSenseSlot slot="auctionsIndex" />
+        <AuctionBlogsSection />
 
-      <AuctionBlogsSection />
-
-      {/* CTA */}
-      <section className="bg-gray-50 relative overflow-hidden">
-        <div className="relative bg-white py-16 md:py-20 w-full rounded-tl-[60px] md:rounded-tl-[80px] shadow-lg">
-          <div className="max-w-8xl mx-auto w-full px-3 sm:px-4 md:px-6 lg:px-8">
-            <div className="max-w-full mx-auto text-center">
-              <div
-                className="group relative bg-white rounded-2xl md:rounded-3xl p-8 sm:p-10 md:p-12 shadow-lg border border-gray-100 hover:border-primary-200 hover:shadow-2xl transition-all duration-500 overflow-hidden"
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-primary-50/60 to-transparent rounded-2xl md:rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
-                <div className="relative">
-                  <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
-                    Ready to Find Your Next Car?
-                  </h2>
-                  <p className="text-slate-600 mb-8 text-lg max-w-2xl mx-auto">
-                    Join thousands of buyers who trust Okara Auto Auction
-                  </p>
-                  <div className="flex flex-col sm:flex-row gap-4 justify-center mt-2">
-                    <Link to={registerLink}>
-                      <Button size="lg" className="w-full sm:w-auto">
-                        {ctaLabel} <ArrowRight className="w-5 h-5 ml-2" />
-                      </Button>
-                    </Link>
-                    <Link to="/auctions/schedule">
-                      <Button
-                        size="lg"
-                        variant="outline"
-                        className="w-full sm:w-auto"
-                      >
-                        <Calendar className="w-5 h-5 mr-2" /> View Schedule
-                      </Button>
-                    </Link>
+        {/* CTA */}
+        <section className="bg-gray-50 relative overflow-hidden">
+          <div className="relative bg-white py-16 md:py-20 w-full rounded-tl-[60px] md:rounded-tl-[80px] shadow-lg">
+            <div className="max-w-8xl mx-auto w-full px-3 sm:px-4 md:px-6 lg:px-8">
+              <div className="max-w-full mx-auto text-center">
+                <div className="group relative bg-white rounded-2xl md:rounded-3xl p-8 sm:p-10 md:p-12 shadow-lg border border-gray-100 hover:border-primary-200 hover:shadow-2xl transition-all duration-500 overflow-hidden">
+                  <div className="absolute inset-0 bg-gradient-to-br from-primary-50/60 to-transparent rounded-2xl md:rounded-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+                  <div className="relative">
+                    <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-4">
+                      Ready to Find Your Next Car?
+                    </h2>
+                    <p className="text-slate-600 mb-8 text-lg max-w-2xl mx-auto">
+                      Join thousands of buyers who trust Okara Auto Auction
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-4 justify-center mt-2">
+                      <Link to={registerLink}>
+                        <Button size="lg" className="w-full sm:w-auto">
+                          {ctaLabel} <ArrowRight className="w-5 h-5 ml-2" />
+                        </Button>
+                      </Link>
+                      <Link to="/auctions/schedule">
+                        <Button
+                          size="lg"
+                          variant="outline"
+                          className="w-full sm:w-auto"
+                        >
+                          <Calendar className="w-5 h-5 mr-2" /> View Schedule
+                        </Button>
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
       </div>
     </>
   );
