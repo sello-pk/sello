@@ -11,7 +11,10 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname);
-  const apiUrl = process.env.VITE_API_URL || env.VITE_API_URL || "";
+  // Vite env files are the source of truth. An inherited shell variable can
+  // otherwise silently point this checkout at a different API.
+  const apiUrl = env.VITE_API_URL?.trim() || "";
+  const configuredProxyTarget = env.VITE_PROXY_TARGET?.trim();
   if (
     mode === "production" &&
     (!/^https:\/\//i.test(apiUrl) || /localhost|127\.0\.0\.1/i.test(apiUrl))
@@ -112,10 +115,12 @@ export default defineConfig(({ mode }) => {
       "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
       "Cross-Origin-Embedder-Policy": "unsafe-none",
     },
-    // /api traffic defaults to production unless VITE_PROXY_TARGET points local.
+    // Proxy target comes from client/.env (or the configured API origin).
     proxy: {
       "^/(?:api(?:/|$)|socket\\.io(?:/|$))": {
-        target: mode === "sandbox" ? "http://127.0.0.1:4100" : loadEnv(mode, __dirname).VITE_PROXY_TARGET || "https://api.sello.pk",
+        target: mode === "sandbox"
+          ? "http://127.0.0.1:4100"
+          : configuredProxyTarget || (apiUrl.startsWith("http") ? new URL(apiUrl).origin : "http://127.0.0.1:4000"),
         changeOrigin: true,
         secure: true,
         ws: true,
