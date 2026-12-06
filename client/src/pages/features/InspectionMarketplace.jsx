@@ -1307,21 +1307,21 @@ const InspectionMarketplace = () => {
           <h2 id="inspection-information" className="text-2xl font-bold">Car inspection information</h2>
           <article className="space-y-2">
             <h3 className="text-lg font-semibold">Car Inspection Services in Pakistan</h3>
-            <p className="text-sm leading-6 text-slate-700">This marketplace lists approved SELLO inspection providers with active services and appointments. Provider locations and service areas determine where an inspection can be booked; search by city or address to see current coverage.</p>
+            <p className="text-sm leading-6 text-slate-700">Find approved providers by city or address, then check their services and coverage.</p>
           </article>
           <article className="space-y-2">
             <h3 className="text-lg font-semibold">What Is Included in a Used Car Inspection?</h3>
-            <p className="text-sm leading-6 text-slate-700">The provider’s report records vehicle information, engine and mechanical condition, body and paint, tyres and suspension, electrical systems and interior, inspector observations, overall condition, and inspection photographs. Findings depend on the inspection performed and are not a guarantee of future reliability.</p>
+            <p className="text-sm leading-6 text-slate-700">Reports summarize the vehicle’s condition and include inspection photos. Findings do not guarantee future reliability.</p>
           </article>
           <article className="space-y-2">
             <h3 className="text-lg font-semibold">Doorstep Car Inspection vs Workshop Inspection</h3>
-            <p className="text-sm leading-6 text-slate-700">A provider-location inspection takes place at the garage or showroom address shown on its card. A doorstep inspection is offered only by providers that support home visits, and only within their displayed service area. Review the final price and location before booking.</p>
+            <p className="text-sm leading-6 text-slate-700">Workshop inspections use the provider’s listed address. Home visits depend on provider availability and service area.</p>
           </article>
           <article className="space-y-2">
             <h3 className="text-lg font-semibold">How to Book a Car Inspection Online in Pakistan</h3>
-            <p className="text-sm leading-6 text-slate-700">Search for a location, choose an eligible provider and service, select a vehicle and an available appointment, then choose the inspection location and review the total. Sign in when you proceed to booking completion. Paid services use Safepay; a booking is confirmed after SELLO verifies payment. SELLO Okara office inspections remain free.</p>
+            <p className="text-sm leading-6 text-slate-700">Choose a provider, service, vehicle, time and location, then review the total. Paid bookings confirm after Safepay verification. SELLO Okara office inspections are free.</p>
           </article>
-          <p className="border-t pt-4 text-sm leading-6 text-slate-600">SELLO reports private vehicle-condition findings. They are not official government vehicle verification, ownership confirmation, transfer approval, VICS, fitness or emissions inspections, and they do not guarantee future vehicle reliability.</p>
+          <p className="border-t pt-4 text-sm leading-6 text-slate-600">SELLO reports vehicle condition; they are not government verification, ownership, transfer, fitness or emissions records.</p>
         </section>
       </div>
     </main>

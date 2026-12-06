@@ -152,25 +152,25 @@ const whyLicence = [
   {
     icon: ownershipIcon,
     title: "Learner and Permanent Licence Guidance",
-    desc: "Know the process for getting learner and permanent licenses in your province which includes eligibility, application steps and driving test requirements.",
+    desc: "Check eligibility, application steps and test requirements.",
     circle: "bg-green-50",
   },
   {
     icon: registrationIcon,
     title: "Renewal Guidance",
-    desc: "Review the payment details and required documents before you access the official government payment or application portal.",
+    desc: "Check renewal documents and fees on the official portal.",
     circle: "bg-sky-50",
   },
   {
     icon: fraudIcon,
     title: "Safe Licence Verification",
-    desc: "Use provincial government sites for punjab licence verification and other licence checks. Stay away from unofficial sites which request personal info.",
+    desc: "Verify licences only on the issuing government portal.",
     circle: "bg-green-50",
   },
   {
     icon: buyerProtectionIcon,
     title: "Buyer and Seller Confidence",
-    desc: "Licence awareness is a component of responsible driving and also which sees to it that people are informed of important documentation as they take part in Pakistan’s automotive market.",
+    desc: "Keep licence documents current when buying or selling a vehicle.",
     circle: "bg-sky-50",
   },
 ];
@@ -279,10 +279,8 @@ const DrivingLicenceLandingPage = () => {
               Select Your Province
             </h2>
             <p className="text-base text-slate-600 max-w-2xl mx-auto">
-              In Pakistan each province issues its own driving licences. Go to
-              the province which issued your licence or which you plan to apply
-              in. There you will find the appropriate Sello guide which in turn
-              will give you the official service links.
+              Choose the province that issued your licence, or where you plan
+              to apply, to find its official service links.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -309,7 +307,9 @@ const DrivingLicenceLandingPage = () => {
                     {guide.name}
                   </h3>
                   <p className="text-sm text-slate-500 leading-relaxed">
-                    {guide.shortDescription}
+                    {guide.name === "Browse Vehicles"
+                      ? guide.shortDescription
+                      : `See ${guide.name} licence guidance for applications, renewals and checks.`}
                   </p>
                 </Link>
               );
@@ -362,9 +362,8 @@ const DrivingLicenceLandingPage = () => {
             Why Driving Licence Guidance Matters
           </h2>
           <p>
-            Grasping the licensing process’ details which in turn helps drivers
-            to have the right documents in order and to use the correct
-            government services.
+            Clear guidance helps you prepare documents and use the right
+            government service.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {whyLicence.map((item) => (

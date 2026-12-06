@@ -165,9 +165,8 @@ export default function FuelPrices() {
           </div>
         )}
         <p className="mt-5 text-sm text-stone-600">
-          Rates are supplied by the existing fuel price feed and include their
-          published effective dates. A retrieved rate is not a guarantee that no
-          newer notification exists. Check the{" "}
+          Rates show their published effective dates. Confirm there is no newer
+          notification in the{" "}
           <a
             href="https://www.ogra.org.pk/notified-petroleum-prices"
             target="_blank"
@@ -190,10 +189,8 @@ export default function FuelPrices() {
           Fuel price updates and guides
         </h2>
         <p className="mb-8 text-sm leading-relaxed text-stone-600">
-          The live cards currently show petrol and diesel only. The guides below
-          also discuss HSD, LDO, LPG, CNG and kerosene; separate live rates for
-          those products are not provided on this page. Confirm product grades
-          and local supplier prices before purchasing.
+          Live prices cover petrol and diesel. Other guides discuss HSD, LDO,
+          LPG, CNG and kerosene; confirm local prices before buying.
         </p>
         <GuideCards
           posts={fuelVerificationPosts}

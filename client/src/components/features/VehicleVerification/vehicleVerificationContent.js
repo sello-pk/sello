@@ -108,17 +108,14 @@ const buildGuide = ({
   slug,
   name,
   heroTitle,
-  heroDescription,
   heroImage,
   overviewTitle,
-  overviewContent,
   overviewImage,
   faqTitle,
   shortDescription,
   authorityName,
   officialPortalUrl,
   portalHomeUrl,
-  introduction,
   howToVerify,
   whatYouCanCheck = sharedWhatYouCanCheck,
   tips = sharedBeforeYouBuy,
@@ -132,14 +129,34 @@ const buildGuide = ({
   pageCopy,
 }) => {
   const homeUrl = portalHomeUrl || officialPortalUrl;
+  const conciseAuthorityName = authorityName || `${name} Excise Department`;
+  const concisePageCopy = pageCopy
+    ? {
+        ...pageCopy,
+        ...(pageCopy.portalOverview
+          ? {
+              portalOverview: {
+                ...pageCopy.portalOverview,
+                content: `${conciseAuthorityName} provides official vehicle registration and related services. Choose the service you need and follow the instructions on its portal.`,
+              },
+            }
+          : {}),
+        ...(pageCopy.disclaimer
+          ? {
+              disclaimer:
+                "SELLO is an independent information guide. Use official government services and compare results with the original documents and vehicle.",
+            }
+          : {}),
+      }
+    : pageCopy;
   return {
     slug,
     name,
     heroTitle,
-    heroDescription,
+    heroDescription: `Check ${name} vehicle records on the official ${conciseAuthorityName} portal. Compare results with original documents; SELLO does not collect your CNIC or registration number.`,
     heroImage,
     overviewTitle,
-    overviewContent,
+    overviewContent: `Search the official ${name} vehicle portal and compare available details with the original documents and vehicle. Online records do not replace a physical inspection.`,
     overviewImage,
     faqTitle,
     shortDescription,
@@ -147,7 +164,7 @@ const buildGuide = ({
     officialPortalUrl,
     cnicPortalUrl,
     portalHomeUrl: homeUrl,
-    introduction,
+    introduction: `${conciseAuthorityName} manages vehicle registration and provides official verification services for ${name}.`,
     howToVerify,
     whatYouCanCheck,
     tips,
@@ -191,7 +208,7 @@ const buildGuide = ({
     seoTitle,
     seoDescription,
     lastVerifiedAt,
-    pageCopy,
+    pageCopy: concisePageCopy,
     isPublished: true,
   };
 };

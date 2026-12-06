@@ -118,48 +118,48 @@ export const HOW_IT_WORKS = [
   {
     step: "01",
     title: "Choose Your Province",
-    desc: "Open up the Sello guide for the province or territory in which you are applying.",
+    desc: "Choose the province where you live or plan to apply.",
   },
   {
     step: "02",
     title: "Read the Process First",
-    desc: "Understand the processes for learner and permanent licenses, renewal procedures, document requirements, fee structures and also the common questions.",
+    desc: "Review steps, documents, fees and common questions.",
   },
   {
     step: "03",
     title: "Continue on the Official Portal",
-    desc: "Use the action buttons present in the related provincial guide to apply, renew, track or verify your licence through the government website.",
+    desc: "Continue to the official portal to apply, renew or verify.",
   },
   {
     step: "04",
     title: "Keep Your Records Safe",
-    desc: "Save your payment records, appointment slips and digital versions of your documents. Also do not share your CNIC or license details via unofficial forms.",
+    desc: "Keep receipts and share personal details only on official sites.",
   },
 ];
 
 export const WHAT_YOU_CAN_DO = [
   {
     title: "Apply for a Learner Licence",
-    desc: "In your province’s case study the learner permit requirements, get your documents in order and then on to the application or appointment system.",
+    desc: "Check learner permit requirements and prepare your documents.",
   },
   {
     title: "Apply for a Permanent Licence",
-    desc: "Check your eligibility once the required learner period is complete. As for the documentation and which test to take, follow the appropriate procedure.",
+    desc: "Confirm eligibility, documents and test requirements before applying.",
   },
   {
     title: "Renew an Existing Licence",
-    desc: "Find out how online renewal of driving licenses in Punjab and in other regions works. Before you go to the relevant government portal do a review of the renewal requirements.",
+    desc: "Review your region’s renewal requirements before visiting its portal.",
   },
   {
     title: "Verify or Track Your Licence",
-    desc: "Use of official verification and application tracking tools for licence info. Sello takes you to the right portal which doesn’t collect your personal details.",
+    desc: "Use the issuing authority’s tools to verify or track your licence.",
   },
 ];
 
 export const PREPARATION_CHECKLIST = [
-  "Valid CNIC: Keep your original CNIC and digital copies of them available for online applications.",
-  "Recent Photograph: Prepare a recent photo that is in the proper background, size and format for the given portal.",
-  "Payment Access: Prepare to use online banking or supported mobile banking services for official PSID and 1Bill payments as required.",
+  "Valid CNIC: Keep your original CNIC ready for the official application.",
+  "Recent photograph: Follow the portal’s size and background rules.",
+  "Payment access: Prepare for official PSID or 1Bill fees, if required.",
   "Registered mobile number and email for OTP / account recovery",
   "Banking or mobile-wallet access for official PSID / 1Bill payments",
   "Existing learner or permanent licence details for renewal or upgrade",

@@ -213,7 +213,7 @@ export default function CarInsurance() {
         backgroundImage={insuranceHero}
         eyebrow="Understand your coverage options"
         title="Car Insurance in Pakistan – Coverage, Premiums & Estimates"
-        description="Explore car insurance in Pakistan with SELLO. Learn about comprehensive and third-party car insurance, understand coverage options, and estimate premiums using your vehicle details."
+        description="Compare car cover options in Pakistan and estimate premiums using your vehicle details."
         primaryAction={{ label: "Open premium calculator", href: "#premium-calculator" }}
         secondaryAction={{ label: "Explore insurance companies", href: "#insurance-companies" }}
         trustItems={[
@@ -230,16 +230,16 @@ export default function CarInsurance() {
 
         <section className={panel}>
           <h2 className="text-2xl font-bold">Exclusions and deductibles</h2>
-          <p className="mt-2 leading-relaxed text-slate-600">An excess is the amount you bear on a covered claim. Read the policy schedule for any excess, parts depreciation, driver restrictions or use restrictions. Check the wording for exclusions such as wear and tear or mechanical breakdown and for any cover that requires an add-on.</p>
+          <p className="mt-2 leading-relaxed text-slate-600">Check the policy schedule for excesses, depreciation, restrictions and exclusions. Confirm whether any cover needs an add-on.</p>
           <p className="mt-2 text-sm"><Source href={wording}>Example private-car policy wording</Source></p>
         </section>
 
         <section className={panel}>
           <div className="flex items-center gap-3"><FileCheck2 className="text-primary-500" aria-hidden="true" /><h2 className="text-2xl font-bold">Buying cover and making a claim</h2></div>
           <div className="mt-4 grid gap-5 md:grid-cols-3">
-            <article className="rounded-xl border border-slate-200 p-4"><ShieldCheck size={19} className="mb-3 text-slate-700" aria-hidden="true" /><h3 className="font-bold">How to buy car insurance</h3><p className="mt-1 text-sm leading-relaxed text-slate-600">Ask an insurer for a written quote. Compare covered events, liability limits, excess, required tracker and the full price. Confirm the insured value, policy dates and terms before you accept.</p></article>
-            <article className="rounded-xl border border-slate-200 p-4"><FileCheck2 size={19} className="mb-3 text-slate-700" aria-hidden="true" /><h3 className="font-bold">How to make a claim</h3><p className="mt-1 text-sm leading-relaxed text-slate-600">Notify your insurer promptly, record the incident and keep relevant evidence. Ask whether a police report or inspection is needed. Follow the insurer’s repair approval process.</p></article>
-            <article className="rounded-xl border border-slate-200 p-4"><ClipboardList size={19} className="mb-3 text-slate-700" aria-hidden="true" /><h3 className="font-bold">Documents to prepare</h3><p className="mt-1 text-sm leading-relaxed text-slate-600">Ask for the insurer’s checklist. It may include identity and vehicle registration, and for claims, a claim form, driving licence, policy details and any applicable police report.</p></article>
+            <article className="rounded-xl border border-slate-200 p-4"><ShieldCheck size={19} className="mb-3 text-slate-700" aria-hidden="true" /><h3 className="font-bold">How to buy car insurance</h3><p className="mt-1 text-sm leading-relaxed text-slate-600">Compare written quotes, cover, limits and excess. Confirm the insured value, dates and terms before accepting.</p></article>
+            <article className="rounded-xl border border-slate-200 p-4"><FileCheck2 size={19} className="mb-3 text-slate-700" aria-hidden="true" /><h3 className="font-bold">How to make a claim</h3><p className="mt-1 text-sm leading-relaxed text-slate-600">Notify your insurer, record the incident and follow its evidence and repair instructions.</p></article>
+            <article className="rounded-xl border border-slate-200 p-4"><ClipboardList size={19} className="mb-3 text-slate-700" aria-hidden="true" /><h3 className="font-bold">Documents to prepare</h3><p className="mt-1 text-sm leading-relaxed text-slate-600">Check the insurer’s list. You may need your ID, registration, policy and claim documents.</p></article>
           </div>
           <p className="mt-3 text-sm"><Source href={claims}>Insurer motor claims and policy guidance</Source></p>
         </section>

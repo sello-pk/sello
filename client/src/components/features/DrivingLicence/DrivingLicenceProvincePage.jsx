@@ -113,6 +113,8 @@ const DrivingLicenceProvincePage = () => {
   const meta = PROVINCE_META[slug] || {};
   const name = provinceDisplayName(slug, guide.name);
   const authorityName = guide.authorityName?.trim();
+  const conciseHeroCopy = `Official ${name} licence guidance for applications, renewals and checks. Confirm current requirements on the government portal.`;
+  const conciseIntroduction = `${authorityName || `${name} licensing authority`} manages official applications, renewals and licence checks for ${name}. Confirm current requirements on its portal.`;
   const heroEyebrow = !authorityName
     ? "Official government information"
     : authorityName.toLocaleLowerCase().includes(name.toLocaleLowerCase())
@@ -171,7 +173,7 @@ const DrivingLicenceProvincePage = () => {
         backgroundImageClassName={slug === "kpk" ? "md:scale-[1.45] md:origin-right" : ""}
         eyebrow={heroEyebrow}
         title={guide.pageTitle || `${name} Driving Licence Guide`}
-        description={`${guide.shortDescription}${!guide.heroCopyComplete ? " Continue to the official portal when you are ready — SELLO never asks for your CNIC or licence number here." : ""}`}
+        description={conciseHeroCopy}
         primaryAction={{
           label: "Visit official portal",
           href: guide.officialPortalUrl,
@@ -311,7 +313,7 @@ const DrivingLicenceProvincePage = () => {
                   {guide.aboutTitle || `About ${name} driving licences`}
                 </h2>
                 <p className="text-slate-600 leading-relaxed text-pretty whitespace-pre-line text-base sm:text-[1.05rem]">
-                  {guide.introduction}
+                  {conciseIntroduction}
                 </p>
                 <p className="mt-6 inline-flex items-center gap-2 text-sm text-slate-500">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />

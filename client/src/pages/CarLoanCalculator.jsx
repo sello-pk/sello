@@ -329,7 +329,7 @@ export default function CarLoanCalculator() {
     <div className="bg-[#F6F7F9] text-[#0A1025]">
       <SEO
         title="Car Loan Calculator Pakistan – Monthly Installment | SELLO"
-        description="Calculate your monthly car loan installment in Pakistan with SELLO. Estimate car financing, down payment and monthly payments easily."
+        description="Estimate your car loan payment, down payment and total financing cost in Pakistan."
         keywords="car loan calculator Pakistan,car installment calculator Pakistan,car finance calculator Pakistan,car financing calculator Pakistan,car loan installment calculator,monthly car installment calculator,car payment calculator Pakistan,car leasing calculator Pakistan,car loan calculator online,calculate car installment online,car financing in Pakistan,car installment plan Pakistan,monthly car payment Pakistan,car down payment calculator,car loan monthly payment calculator"
       />
       <PageHero
@@ -761,16 +761,13 @@ export default function CarLoanCalculator() {
           </h2>
           <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
             <p>
-              The conventional calculation applies the annual markup to a
-              reducing loan balance and spreads repayment across the selected
-              number of months. With zero markup, it divides the financing
-              amount by the number of monthly payments. A longer tenure can
-              reduce each payment while increasing total markup.
+              Payments use a reducing-balance estimate, or divide the amount by
+              the selected months when markup is zero. Longer terms may lower
+              monthly payments but increase total markup.
             </p>
             <p>
-              Initial payment includes the down payment and any processing fee
-              or insurance you entered. The estimate treats those charges as
-              upfront. Add recurring costs to your monthly budget separately.
+              Initial payment includes your down payment and entered fees or
+              insurance. Budget recurring costs separately.
             </p>
             <p>{DISCLAIMER}</p>
           </div>
