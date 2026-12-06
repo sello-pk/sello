@@ -47,6 +47,8 @@ export default function PageHero({
   children,
   imageAlt = "",
   onBackgroundImageError,
+  backgroundImageClassName = "",
+  overlayClassName = "bg-slate-950/65",
 }) {
   return (
     <section className="relative isolate flex min-h-[48vh] w-full items-center justify-center overflow-hidden bg-slate-950 text-white">
@@ -55,7 +57,7 @@ export default function PageHero({
           src={backgroundImage}
           alt={imageAlt}
           aria-hidden={imageAlt ? undefined : "true"}
-          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+          className={`absolute inset-0 -z-20 h-full w-full object-cover object-center ${backgroundImageClassName}`}
           decoding="async"
           fetchpriority="high"
           onError={onBackgroundImageError}
@@ -63,7 +65,7 @@ export default function PageHero({
       ) : null}
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-slate-950/65"
+        className={`absolute inset-0 -z-10 ${overlayClassName}`}
       />
       <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center px-4 py-10 text-center sm:px-6 sm:py-12 lg:px-8">
         {eyebrow ? (

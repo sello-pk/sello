@@ -112,6 +112,12 @@ const DrivingLicenceProvincePage = () => {
 
   const meta = PROVINCE_META[slug] || {};
   const name = provinceDisplayName(slug, guide.name);
+  const authorityName = guide.authorityName?.trim();
+  const heroEyebrow = !authorityName
+    ? "Official government information"
+    : authorityName.toLocaleLowerCase().includes(name.toLocaleLowerCase())
+      ? authorityName
+      : `${authorityName} · ${name}`;
   const canonical = `https://sello.pk/driving-licence/${slug}`;
   const otherGuides = DRIVING_LICENCE_GUIDES.filter((g) => g.slug !== slug);
   const originalGuide = DRIVING_LICENCE_GUIDES.find(
@@ -162,7 +168,8 @@ const DrivingLicenceProvincePage = () => {
 
       <PageHero
         backgroundImage={guide.heroImage || listingHero}
-        eyebrow={`${guide.authorityName || "Official government information"} · ${name}`}
+        backgroundImageClassName={slug === "kpk" ? "md:scale-[1.45] md:origin-right" : ""}
+        eyebrow={heroEyebrow}
         title={guide.pageTitle || `${name} Driving Licence Guide`}
         description={`${guide.shortDescription}${!guide.heroCopyComplete ? " Continue to the official portal when you are ready — SELLO never asks for your CNIC or licence number here." : ""}`}
         primaryAction={{
