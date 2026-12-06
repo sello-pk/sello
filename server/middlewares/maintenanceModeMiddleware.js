@@ -1,5 +1,6 @@
 import Settings from '../models/settingsModel.js';
 import Logger from '../utils/logger.js';
+import { optionalAuth } from './authMiddleware.js';
 
 /**
  * Maintenance Mode Middleware
@@ -10,7 +11,11 @@ import Logger from '../utils/logger.js';
 export const checkMaintenanceMode = async (req, res, next) => {
     try {
         // Allow login route so admins can still login during maintenance
-        if (req.path === '/api/auth/login' || req.path === '/login') {
+        if (
+            req.path === '/api/auth/login' ||
+            req.path === '/login' ||
+            req.path === '/api/health'
+        ) {
             return next();
         }
 
@@ -33,7 +38,14 @@ export const checkMaintenanceMode = async (req, res, next) => {
         }
 
         // Maintenance mode is on - check if user is admin
-        // If req.user exists (from auth middleware), check role
+        // This middleware runs before the route-level auth middleware. Resolve
+        // an optional token here so admins can reach authenticated settings
+        // routes and switch maintenance mode off without opening those routes
+        // to unauthenticated users.
+        if (!req.user) {
+            await new Promise((resolve) => optionalAuth(req, res, resolve));
+        }
+
         if (req.user && req.user.role === 'admin') {
             // Admin users can bypass maintenance mode
             return next();
