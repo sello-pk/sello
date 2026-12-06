@@ -147,16 +147,16 @@ const CarListings = () => {
 
             {/* Trust Badges */}
             <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 text-[10px] text-gray-200 sm:gap-3 sm:text-sm">
-              <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md">
                 <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-primary-500" />
                 <span className="hidden sm:inline">Verified Listins</span>
                 <span className="sm:hidden">50k+ users</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md">
                 <Filter className="w-4 h-4 sm:w-5 sm:h-5 text-green-500" />
                 <span>Smart Filter</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md">
                 <Locate className="w-4 h-4 sm:w-5 sm:h-5 text-blue-500" />
                 <span>Updated when you run an estimate</span>
               </div>

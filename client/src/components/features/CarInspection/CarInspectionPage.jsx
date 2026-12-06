@@ -199,9 +199,9 @@ const CarInspectionPage = () => {
         <div className="border-t border-white/5 bg-white/[0.02]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
             <div className="flex flex-wrap justify-center gap-3 text-[10px] text-gray-400 sm:gap-3 sm:text-sm">
-              <div className="flex items-center gap-2"><FiShield className="text-green-400" /> <span className="text-gray-300">Certified Inspectors</span></div>
-              <div className="flex items-center gap-2"><FaIndustry className="text-green-400" /> <span className="text-gray-300">Detailed Reports</span></div>
-              <div className="flex items-center gap-2"><FiClock className="text-green-400" /> <span className="text-gray-300">Fast Turnaround</span></div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md"><FiShield className="text-green-400" /> <span className="text-gray-100">Certified Inspectors</span></div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md"><FaIndustry className="text-green-400" /> <span className="text-gray-100">Detailed Reports</span></div>
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md"><FiClock className="text-green-400" /> <span className="text-gray-100">Fast Turnaround</span></div>
             </div>
           </div>
         </div>

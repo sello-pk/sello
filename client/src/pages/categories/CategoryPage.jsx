@@ -205,7 +205,7 @@ const CategoryPage = () => {
 
             {/* Stats */}
             {total > 0 && (
-              <div className="inline-flex items-center gap-4 bg-white/10 backdrop-blur-sm px-6 py-3 rounded-full">
+              <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 shadow-sm backdrop-blur-md">
                 <span className="text-white font-semibold">
                   {total} {total === 1 ? "Listing" : "Listings"} Available
                 </span>

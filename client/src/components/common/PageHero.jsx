@@ -90,7 +90,7 @@ export default function PageHero({
             {trustItems.map((item, index) => {
               const Icon = item.icon || trustIcons[index % trustIcons.length];
               return (
-                <li key={item.label} className="inline-flex items-center gap-2">
+                <li key={item.label} className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md">
                   <Icon
                     className={`h-3 w-3 shrink-0 sm:h-4 sm:w-4 ${item.iconClassName || "text-primary-400"}`}
                     aria-hidden="true"

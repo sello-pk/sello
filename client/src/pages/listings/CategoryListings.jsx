@@ -253,7 +253,7 @@ const CategoryListings = () => {
               </p>
 
               {total > 0 && (
-                <div className="inline-flex items-center gap-4 px-5 py-2.5 rounded-full">
+                <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 shadow-sm backdrop-blur-md">
                   <span className="text-white font-semibold text-sm md:text-base">
                     {total} {total === 1 ? "Listing" : "Listings"} Available
                   </span>

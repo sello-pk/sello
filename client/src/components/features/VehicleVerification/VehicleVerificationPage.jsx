@@ -315,15 +315,15 @@ const VehicleVerificationPage = () => {
               </a>
             </div>
             <ul className="flex flex-wrap justify-center gap-1.5 sm:gap-3 text-[10px] sm:text-sm text-gray-100">
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap px-2 sm:px-3.5 py-1 sm:py-1.5">
+              <li className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md sm:gap-2">
                 <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-primary-500 shrink-0" />
                 Secure
               </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap px-2 sm:px-3.5 py-1 sm:py-1.5">
+              <li className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md sm:gap-2">
                 <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-green-400 shrink-0" />
                 Official sources
               </li>
-              <li className="inline-flex items-center gap-1 sm:gap-2 whitespace-nowrap px-2 sm:px-3.5 py-1 sm:py-1.5">
+              <li className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-white shadow-sm backdrop-blur-md sm:gap-2">
                 <Lock className="w-3 h-3 sm:w-4 sm:h-4 text-blue-300 shrink-0" />
                 Confidential
               </li>
