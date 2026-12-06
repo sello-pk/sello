@@ -9,7 +9,19 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, __dirname);
+  const apiUrl = process.env.VITE_API_URL || env.VITE_API_URL || "";
+  if (
+    mode === "production" &&
+    (!/^https:\/\//i.test(apiUrl) || /localhost|127\.0\.0\.1/i.test(apiUrl))
+  ) {
+    throw new Error(
+      "Production build requires VITE_API_URL to be a public HTTPS API URL; check client/.env."
+    );
+  }
+
+  return ({
   base: "/",
   define: mode === "sandbox" ? {
     "import.meta.env.VITE_API_URL": JSON.stringify("/api"),
@@ -178,4 +190,5 @@ export default defineConfig(({ mode }) => ({
     // Profile loads this dependency through a lazy route. Prebundle it at startup.
     include: ["date-fns"],
   },
-}));
+  });
+});
