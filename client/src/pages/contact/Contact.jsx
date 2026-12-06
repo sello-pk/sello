@@ -10,7 +10,7 @@ const Contact = () => {
       <StructuredData.ContactPageSchema />
       <SEO {...corePageSeo.contact} />
       <section className="bg-slate-50">
-        <div className="mx-auto max-w-8xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <div className="mx-auto max-w-8xl px-4 pt-6 pb-0 sm:px-6 sm:pt-8 lg:px-8">
           <div className="rounded-3xl bg-gradient-to-r from-primary-500 to-amber-400 p-8 text-white shadow-xl sm:p-10 md:p-12">
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
               We’re Here to Help
@@ -22,7 +22,7 @@ const Contact = () => {
           </div>
         </div>
       </section>
-      <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+      <div className="mx-auto max-w-8xl px-4 pt-0 pb-8 sm:px-6 sm:pb-10 lg:px-8">
         <ContactForm />
       </div>
       <ContactMap />
