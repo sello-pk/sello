@@ -1038,12 +1038,28 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 for the Pakistani market.
               </motion.p>
 
+              <div className="mb-5 flex w-full flex-col justify-center gap-2.5 min-[420px]:w-auto min-[420px]:flex-row sm:mb-8">
+                <a
+                  href="#estimator-tabs"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary-500 px-6 py-2 text-base font-semibold text-white shadow-lg shadow-primary-950/20 transition-colors hover:bg-primary-400 min-[420px]:w-auto"
+                >
+                  Get estimate
+                </a>
+                <button
+                  type="button"
+                  onClick={() => navigate("/listings")}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 py-2 text-base font-semibold text-slate-950 transition-colors hover:bg-slate-100 min-[420px]:w-auto"
+                >
+                  Browse listings
+                </button>
+              </div>
+
               {/* Trust Badges */}
               <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.3 }}
-                className="flex flex-wrap justify-center gap-4 sm:gap-8 text-xs sm:text-sm text-gray-200"
+                className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 text-[10px] text-gray-200 sm:gap-3 sm:text-sm"
               >
                 <div className="flex items-center gap-2">
                   <Users className="w-4 h-4 sm:w-5 sm:h-5 text-primary-500" />

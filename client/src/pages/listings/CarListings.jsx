@@ -1,5 +1,6 @@
 import { corePageSeo } from "../../utils/corePageSeo.js";
 import React from "react";
+import { Link } from "react-router-dom";
 import {
   ShieldCheck,
   SlidersHorizontal,
@@ -128,6 +129,21 @@ const CarListings = () => {
               Filter by make, model, city, and price — then contact sellers
               directly.
             </p>
+
+            <div className="mb-5 flex w-full flex-col justify-center gap-2.5 min-[420px]:w-auto min-[420px]:flex-row sm:mb-8">
+              <a
+                href="#explore-vehicles"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary-500 px-6 py-2 text-base font-semibold text-white shadow-lg shadow-primary-950/20 transition-colors hover:bg-primary-400 min-[420px]:w-auto"
+              >
+                Browse vehicles
+              </a>
+              <Link
+                to="/create-post"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 py-2 text-base font-semibold text-slate-950 transition-colors hover:bg-slate-100 min-[420px]:w-auto"
+              >
+                Sell your car
+              </Link>
+            </div>
 
             {/* Trust Badges */}
             <div className="flex flex-wrap justify-center gap-x-3 gap-y-1.5 text-[10px] text-gray-200 sm:gap-3 sm:text-sm">
