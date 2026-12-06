@@ -48,7 +48,6 @@ const GeneralSettingsTab = () => {
     // Security
     allowRegistration: true,
     requireEmailVerification: false,
-    maintenanceMode: false,
 
     // Approvals
     autoApproveDealers: false,
@@ -287,12 +286,6 @@ const GeneralSettingsTab = () => {
           key: "requireEmailVerification",
           value: settings.requireEmailVerification || false,
           category: "email",
-          type: "boolean",
-        },
-        {
-          key: "maintenanceMode",
-          value: settings.maintenanceMode || false,
-          category: "general",
           type: "boolean",
         },
         {
@@ -586,28 +579,6 @@ const GeneralSettingsTab = () => {
             <ToggleSwitch
               checked={settings.requireEmailVerification}
               onChange={(val) => handleChange("requireEmailVerification", val)}
-            />
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex-1">
-              <div className="flex items-center gap-2">
-                <h4 className="font-medium text-gray-800 dark:text-white">
-                  Maintenance Mode
-                </h4>
-                <Tooltip content="When enabled, only admins can access the platform. All other users will see a maintenance message.">
-                  <span className="text-gray-400 hover:text-gray-600 cursor-help text-sm">
-                    ℹ️
-                  </span>
-                </Tooltip>
-              </div>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                Show maintenance page to all non-admin users. Admins can still
-                access the platform.
-              </p>
-            </div>
-            <ToggleSwitch
-              checked={settings.maintenanceMode}
-              onChange={(val) => handleChange("maintenanceMode", val)}
             />
           </div>
         </div>

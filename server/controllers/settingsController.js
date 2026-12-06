@@ -68,13 +68,6 @@ export const getAllSettings = async (req, res) => {
           description: "Require email verification",
         },
         {
-          key: "maintenanceMode",
-          value: false,
-          type: "boolean",
-          category: "general",
-          description: "Maintenance mode",
-        },
-        {
           key: "autoApproveDealers",
           value: false,
           type: "boolean",

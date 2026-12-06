@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url"; // Resolves server dir regardless of c
 
 import Logger from "./utils/logger.js";
 import { performanceMonitor } from "./middlewares/performanceMiddleware.js";
-import { checkMaintenanceMode } from "./middlewares/maintenanceModeMiddleware.js";
 import { SERVER_CONFIG, SITE_CONFIG } from "./config/index.js";
 
 import {
@@ -238,8 +237,6 @@ app.use(
     "content",
   ]),
 );
-app.use(checkMaintenanceMode);
-
 /* ----------------------------- ROUTES ----------------------------- */
 app.use(feedRoutes);
 if (process.env.SELLO_FEATURED_SANDBOX === "true") {
