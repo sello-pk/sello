@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Calculator, ClipboardList, ExternalLink, FileCheck2, Info, Shield, ShieldCheck } from "lucide-react";
-import insuranceHero from "../assets/images/listingHero.webp";
+import insuranceHero from "../assets/images/CarInsurancePremiumCalculator.webp";
 import PageHero from "../components/common/PageHero";
 import GuideCards from "../components/common/GuideCards";
 import SearchableSelect from "../components/common/SearchableSelect";

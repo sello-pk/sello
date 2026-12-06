@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useGetSingleCarQuery } from "../redux/services/api";
 import GuideCards from "../components/common/GuideCards";
-import loanHeroImage from "../assets/images/listingHero.webp";
+import loanHeroImage from "../assets/images/ThirdPartyCarInsuranceExplained.webp";
 import PageHero from "../components/common/PageHero";
 import alfalahLogo from "../assets/banks_logo/bank-alfalah-sello.png";
 import faysalLogo from "../assets/banks_logo/faysal-bank-sello.png";

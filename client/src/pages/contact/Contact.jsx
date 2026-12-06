@@ -1,6 +1,6 @@
 import { corePageSeo } from "../../utils/corePageSeo.js";
 import { Link } from "react-router-dom";
-import contactHeroImage from "../../assets/images/listingHero.webp";
+import contactHeroImage from "../../assets/images/PakistanCarListingsBanner.webp";
 import ContactForm from "../../components/sections/contact/ContactForm";
 import ContactMap from "../../components/features/listings/ContactMap";
 import SEO from "../../components/common/SEO";
