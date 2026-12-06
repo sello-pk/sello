@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { images } from "../../../assets/assets";
 import SEO from "../../../components/common/SEO";
-import PageHero from "../../../components/common/PageHero";
 import { FaqAccordionItem } from "../../../components/common/FaqAccordion";
 
 // ==================== CUSTOM COMPONENTS ====================
@@ -176,19 +175,33 @@ By participating in our auctions, you acknowledge and accept these limitations.`
         canonical="https://sello.pk/auctions/trust-legal"
       />
       <div className="min-h-screen bg-slate-50">
-      <PageHero
-        backgroundImage={images.trustLegal}
-        eyebrow="Clear auction policies"
-        title="Trust & Legal"
-        description="Understand SELLO’s platform policies, auction terms, and the rights and responsibilities of buyers and sellers."
-        primaryAction={{ label: "Read platform terms", to: "/terms-condition" }}
-        secondaryAction={{ label: "Read privacy policy", to: "/privacy-policy" }}
-        trustItems={[
-          { label: "Buyer and seller guidance" },
-          { label: "Auction policies" },
-          { label: "Platform terms" },
-        ]}
-      />
+      {/* Hero header — responsive height, type scale, safe padding */}
+      <header className="relative w-full overflow-hidden">
+        <div className="relative flex min-h-[48vh] items-center justify-center">
+          <img
+            src={images.trustLegal}
+            alt=""
+            className="absolute inset-0 h-full w-full object-cover object-center"
+            decoding="async"
+          />
+          <div className="absolute inset-0 bg-[#050B20]/70" aria-hidden />
+          <div className="relative z-10 w-full max-w-3xl mx-auto px-4 sm:px-6 md:px-8 py-8 sm:py-10 md:py-12 flex flex-col items-center text-center gap-2 sm:gap-3">
+            <div className="bg-primary-500 p-2.5 sm:p-3 rounded-full shadow-lg ring-4 ring-white/10">
+              <FileText
+                className="h-6 w-6 sm:h-7 sm:w-7 text-white shrink-0"
+                aria-hidden
+              />
+            </div>
+            <h1 className="text-white text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-bold tracking-tight leading-tight">
+              Trust &amp; Legal
+            </h1>
+            <p className="text-white/90 text-sm sm:text-base md:text-lg max-w-xl mx-auto leading-relaxed">
+              Understanding our platform policies, terms of service, and your
+              rights as a buyer or seller
+            </p>
+          </div>
+        </div>
+      </header>
 
       <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         {/* Location Card */}

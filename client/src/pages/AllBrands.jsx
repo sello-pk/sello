@@ -5,7 +5,6 @@ import { useGetAllCategoriesQuery } from "../redux/services/adminApi";
 import { useGetCarCountsByMakeQuery } from "../redux/services/api";
 import BrandTile from "../components/common/BrandTile";
 import { Spinner } from "../components/ui/Loading";
-import PageHero from "../components/common/PageHero";
 
 const VEHICLE_TYPE_TABS = [
   { value: null, label: "All Brands" },
@@ -95,21 +94,27 @@ const AllBrands = () => {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <PageHero
-        backgroundImage={brandsHeroImage}
-        eyebrow="SELLO vehicle marketplace"
-        title={heading}
-        description={subtitle}
-        primaryAction={{ label: "Browse brands", href: "#brand-directory" }}
-        secondaryAction={{ label: "View vehicles", to: "/listings" }}
-        trustItems={[
-          { label: "Cars, bikes and more" },
-          { label: "Filter by vehicle type" },
-          { label: "Explore active brands" },
-        ]}
-      />
+      <section className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
+        <img
+          src={brandsHeroImage}
+          alt=""
+          className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+          decoding="async"
+          fetchpriority="high"
+        />
+        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/80 via-[#050B20]/60 to-[#050B20]/30" />
+        <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+          <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+            <Link to="/" className="hover:text-white hover:underline">Home</Link>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" className="text-white">Vehicle Brands</span>
+          </nav>
+          <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{heading}</h1>
+          <p className="mt-2 max-w-2xl text-slate-200">{subtitle}</p>
+        </div>
+      </section>
 
-      <div id="brand-directory" className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8 scroll-mt-24">
+      <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
         {/* Vehicle type tabs */}
         <div className="mb-6 flex flex-wrap gap-2" role="group" aria-label="Filter brands by vehicle type">
           {VEHICLE_TYPE_TABS.map((tab) => (

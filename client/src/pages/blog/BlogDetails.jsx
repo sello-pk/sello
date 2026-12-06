@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   HiOutlineArrowLeft,
+  HiOutlineClock,
   HiOutlineHome,
 } from "react-icons/hi2";
 import {
@@ -11,7 +12,6 @@ import {
 } from "../../redux/services/api";
 import { formatDate } from "../../utils";
 import SEO from "../../components/common/SEO";
-import PageHero from "../../components/common/PageHero";
 import StructuredData from "../../components/common/StructuredData";
 import { Spinner } from "../../components/ui/Loading";
 import { buildBlogUrl } from "../../utils/urlBuilders";
@@ -367,20 +367,52 @@ const BlogDetails = () => {
           </nav>
 
           <article className="bg-[#FDFBF7] rounded-3xl overflow-hidden shadow-lg border border-gray-100">
-            <PageHero
-              backgroundImage={showHeroPhoto ? safeFeaturedImage : undefined}
-              onBackgroundImageError={() => setHeroImgFailed(true)}
-              eyebrow={categoryName}
-              title={safeTitle}
-              description={safeExcerpt}
-              primaryAction={{ label: "Browse more articles", to: "/blog/all" }}
-              secondaryAction={{ label: "Contact SELLO", to: "/contact" }}
-              trustItems={[
-                { label: `${readLabel}` },
-                { label: `By ${authorName}` },
-                { label: displayDate },
-              ]}
-            />
+            <div className="relative w-full min-h-[48vh] overflow-hidden shrink-0 bg-gray-200">
+              {showHeroPhoto ? (
+                <img
+                  src={safeFeaturedImage}
+                  alt=""
+                  width={1200}
+                  height={630}
+                  className="absolute inset-0 size-full block object-cover object-center"
+                  loading="eager"
+                  decoding="async"
+                  fetchpriority="high"
+                  sizes="(max-width: 768px) 100vw, 896px"
+                  onError={() => setHeroImgFailed(true)}
+                />
+              ) : (
+                <div
+                  className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-[#050B20]"
+                  aria-hidden
+                />
+              )}
+              <div className="absolute inset-0 bg-black/35" aria-hidden />
+              <div className="absolute top-6 left-6 right-6 flex flex-wrap items-center justify-between gap-3">
+                {currentBlog.category?._id ? (
+                  <Link
+                    to={`/blog/all?category=${currentBlog.category._id}`}
+                    className="inline-flex items-center gap-2 bg-white/95 text-gray-800 px-3 py-1.5 rounded-full text-sm font-semibold shadow hover:bg-white transition-colors"
+                  >
+                    <span className="w-1.5 h-1.5 bg-primary-500 rounded-full" />
+                    {categoryName}
+                  </Link>
+                ) : (
+                  <span className="inline-flex items-center gap-2 bg-white/95 text-gray-800 px-3 py-1.5 rounded-full text-sm font-semibold shadow">
+                    <span className="w-1.5 h-1.5 bg-primary-500 rounded-full" />
+                    {categoryName}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 text-white/90 text-sm drop-shadow">
+                  <HiOutlineClock className="w-4 h-4" /> {readLabel}
+                </span>
+              </div>
+              <div className="absolute bottom-6 left-6 right-6">
+                <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white drop-shadow-lg leading-tight">
+                  {safeTitle}
+                </h1>
+              </div>
+            </div>
 
             <div className="p-8 md:p-10 lg:p-12">
               <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-6 border-b border-gray-200">

@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import helpHeroImage from "../../assets/images/listingHero.webp";
 import SEO from "../../components/common/SEO";
 import { FaqAccordionItem } from "../../components/common/FaqAccordion";
-import PageHero from "../../components/common/PageHero";
 import {
   FiMail,
   FiPhone,
@@ -204,21 +203,33 @@ const FAQs = () => {
         canonical="https://sello.pk/help/faqs"
       />
       <div className="bg-slate-50">
-        <PageHero
-          backgroundImage={helpHeroImage}
-          eyebrow="Answers and guidance"
-          title="Frequently Asked Questions"
-          description="Find answers about accounts, listings, auctions, and payments."
-          primaryAction={{ label: "Browse questions", href: "#faq-list" }}
-          secondaryAction={{ label: "Visit the Help Center", to: "/help-center" }}
-          trustItems={[
-            { label: "Accounts and listings" },
-            { label: "Auctions and payments" },
-            { label: "Clear answers" },
-          ]}
-        />
+        <section className="relative isolate min-h-[48vh] overflow-hidden bg-[#050B20] text-white">
+          <img
+            src={helpHeroImage}
+            alt=""
+            className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
+            decoding="async"
+            fetchPriority="high"
+          />
+          <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/75 via-[#050B20]/50 to-[#050B20]/20" />
+          <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+            <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+              <Link to="/" className="hover:text-white hover:underline">Home</Link>
+              <span aria-hidden="true">/</span>
+              <Link to="/help-center" className="hover:text-white hover:underline">Help Center</Link>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page" className="text-white">FAQs</span>
+            </nav>
+            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+              Frequently Asked Questions
+            </h1>
+            <p className="mt-2 max-w-2xl text-slate-200">
+              Find answers about accounts, listings, auctions, and payments.
+            </p>
+          </div>
+        </section>
 
-        <div id="faq-list" className="mx-auto max-w-8xl scroll-mt-24 space-y-8 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+        <div className="mx-auto max-w-8xl space-y-8 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
           <div className="space-y-3">
             {faqs.map((faq, index) => (
               <FaqAccordionItem
