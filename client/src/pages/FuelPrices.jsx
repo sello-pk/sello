@@ -98,7 +98,6 @@ export default function FuelPrices() {
       <FAQSchema items={fuelPriceFaqs} />
       <PageHero
         backgroundImage={images.fuelPricesInPakistan}
-        eyebrow="Updated fuel information"
         title={fuelPricesHeading}
         description="Check the latest published petrol price in Pakistan and diesel rates per litre. Review the effective date before using a rate to plan your fuel budget."
         primaryAction={{ label: "View current prices", href: "#current-fuel-prices" }}

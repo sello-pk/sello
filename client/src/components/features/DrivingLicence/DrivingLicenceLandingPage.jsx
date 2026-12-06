@@ -256,7 +256,6 @@ const DrivingLicenceLandingPage = () => {
 
       <PageHero
         backgroundImage={listingHero}
-        eyebrow="Official DLIMS & traffic police guides"
         title="Driving Licence Information & Verification in Pakistan"
         description="Find provincial driving licence information, online verification guidance, and application steps in Pakistan. SELLO helps you reach the relevant government portals."
         primaryAction={{ label: "Choose province", href: "#select-province", onClick: scrollToId("select-province") }}

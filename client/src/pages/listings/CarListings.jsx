@@ -4,7 +4,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   MapPin,
-  Zap,
   Users,
   CheckCircle,
   Clock,
@@ -119,11 +118,6 @@ const CarListings = () => {
 
         <div className="relative z-10 flex min-h-[48vh] w-full max-w-8xl items-center mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
           <div className="flex w-full flex-col items-center justify-center gap-3 sm:gap-4 max-w-full">
-            <div className="inline-flex items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-4">
-              <Zap className="w-4 h-4" />
-              Sello listings
-            </div>
-
             <h1 className="text-center text-2xl font-bold text-white sm:text-2xl lg:text-4xl max-w-2xl">
               Find the Best Cars for Sale in Pakistan with{" "}
               <span className="text-primary-500">Verified Listings</span> &

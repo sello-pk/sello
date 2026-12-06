@@ -115,11 +115,6 @@ const DrivingLicenceProvincePage = () => {
   const authorityName = guide.authorityName?.trim();
   const conciseHeroCopy = `Official ${name} licence guidance for applications, renewals and checks. Confirm current requirements on the government portal.`;
   const conciseIntroduction = `${authorityName || `${name} licensing authority`} manages official applications, renewals and licence checks for ${name}. Confirm current requirements on its portal.`;
-  const heroEyebrow = !authorityName
-    ? "Official government information"
-    : authorityName.toLocaleLowerCase().includes(name.toLocaleLowerCase())
-      ? authorityName
-      : `${authorityName} · ${name}`;
   const canonical = `https://sello.pk/driving-licence/${slug}`;
   const otherGuides = DRIVING_LICENCE_GUIDES.filter((g) => g.slug !== slug);
   const originalGuide = DRIVING_LICENCE_GUIDES.find(
@@ -171,7 +166,6 @@ const DrivingLicenceProvincePage = () => {
       <PageHero
         backgroundImage={guide.heroImage || listingHero}
         backgroundImageClassName={slug === "kpk" ? "md:scale-[1.45] md:origin-right" : ""}
-        eyebrow={heroEyebrow}
         title={guide.pageTitle || `${name} Driving Licence Guide`}
         description={conciseHeroCopy}
         primaryAction={{

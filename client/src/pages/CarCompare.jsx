@@ -494,7 +494,6 @@ export default function CarCompare() {
     <div className="min-h-screen bg-gray-50 text-gray-950">
       <PageHero
         backgroundImage={compareHero}
-        eyebrow="Make a confident choice"
         title={carCompareHeading}
         description={carCompareIntroduction}
         primaryAction={{ label: "Compare vehicles", href: "#compare-selection" }}

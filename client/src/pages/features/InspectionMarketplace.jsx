@@ -486,7 +486,6 @@ const InspectionMarketplace = () => {
       <script type="application/ld+json">{JSON.stringify(inspectionStructuredData)}</script>
       <PageHero
         backgroundImage={vehicleInspectionHeroBanner}
-        eyebrow="Approved inspection providers"
         title="Book a vehicle inspection"
         description="Compare approved inspection providers, choose a time, and access your report from your SELLO account."
       >

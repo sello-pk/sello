@@ -289,10 +289,6 @@ const VehicleVerificationPage = () => {
         <div className="absolute inset-0 bg-gradient-to-b from-slate-900/25 via-slate-900/40 to-slate-900/50" />
         <div className="relative z-10 flex min-h-[48vh] flex-col justify-center w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
           <div className="text-center w-full min-w-0 max-w-3xl mx-auto">
-            <div className="inline-flex max-w-full items-center gap-1 bg-white text-primary-500 px-3 sm:px-4 py-1 rounded-full text-xs sm:text-sm font-medium mb-2 sm:mb-3 shadow-sm">
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span className="truncate">Official MTMIS data sources</span>
-            </div>
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white mb-2 sm:mb-3 leading-tight text-balance">
               Online Vehicle Verification in Pakistan – Check Your Car Details
             </h1>

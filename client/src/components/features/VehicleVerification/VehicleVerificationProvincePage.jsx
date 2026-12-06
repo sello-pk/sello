@@ -140,7 +140,6 @@ const VehicleVerificationProvincePage = () => {
 
       <PageHero
         backgroundImage={heroImage}
-        eyebrow={copy.heroEyebrow || "Official vehicle verification guidance"}
         title={heroTitle}
         description={
           <div className="space-y-2">

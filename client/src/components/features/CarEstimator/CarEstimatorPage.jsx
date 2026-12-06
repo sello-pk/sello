@@ -9,7 +9,6 @@ import {
   Sparkles,
   Bookmark,
   TrendingUp,
-  Zap,
   CheckCircle,
   Clock,
   Users,
@@ -1019,15 +1018,6 @@ const CarEstimatorPage = ({ initialGuideId }) => {
           <div className="absolute inset-0 bg-slate-900/70" />
           <div className="relative z-10 flex min-h-[48vh] flex-col justify-center max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 md:py-10">
             <div className="text-center">
-              <MotionDiv
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="inline-flex items-center gap-2 bg-white text-primary-500 px-3 sm:px-4 py-2 rounded-full text-xs sm:text-sm font-medium mb-4"
-              >
-                <Zap className="w-4 h-4" />
-                Sello listings + market rules
-              </MotionDiv>
-
               <motion.h1
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}

@@ -334,7 +334,6 @@ export default function CarLoanCalculator() {
       />
       <PageHero
         backgroundImage={loanHeroImage}
-        eyebrow="Plan your car financing"
         title="Car Loan Calculator Pakistan"
         description="Estimate your monthly car instalment, compare financing scenarios, and see how much you would pay upfront."
         primaryAction={{

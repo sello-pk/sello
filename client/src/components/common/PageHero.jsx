@@ -38,7 +38,6 @@ const trustIcons = [ShieldCheck, Sparkles, LockKeyhole];
 /** Shared centered hero style for public pages outside the home/listing flows. */
 export default function PageHero({
   backgroundImage,
-  eyebrow,
   title,
   description,
   primaryAction,
@@ -68,12 +67,6 @@ export default function PageHero({
         className={`absolute inset-0 -z-10 ${overlayClassName}`}
       />
       <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center px-4 py-10 text-center sm:px-6 sm:py-12 lg:px-8">
-        {eyebrow ? (
-          <div className="mb-3 inline-flex max-w-full items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-medium text-primary-600 shadow-sm sm:text-sm">
-            <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{eyebrow}</span>
-          </div>
-        ) : null}
         <h1 className="max-w-4xl text-balance text-2xl font-bold leading-tight tracking-tight text-white sm:text-3xl lg:text-4xl">
           {title}
         </h1>
