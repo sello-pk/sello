@@ -482,7 +482,7 @@ const InspectionMarketplace = () => {
 
   return (
     <main className="bg-slate-50 text-slate-900">
-      <SEO {...inspectionPageSeo} exactTitle robots="index, follow" keywords="" />
+      <SEO {...inspectionPageSeo} exactTitle robots="noindex, follow" keywords="" />
       <script type="application/ld+json">{JSON.stringify(inspectionStructuredData)}</script>
       <PageHero
         backgroundImage={vehicleInspectionHeroBanner}
