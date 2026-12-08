@@ -152,17 +152,21 @@ export default function GuideCards({
               {/* Content area */}
               <div className="relative flex-1 flex flex-col justify-between p-6 sm:p-8 lg:p-10 min-h-[260px] lg:min-h-0 lg:min-w-0">
                 <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2 text-gray-600">
-                      <div className="w-8 h-8 rounded-full bg-gray-200/80 flex items-center justify-center">
-                        <User className="w-4 h-4 text-gray-600" />
-                      </div>
-                      <span className="text-sm font-medium text-gray-700">
-                        {post.author}
-                      </span>
+                  {(post.author || post.date) && (
+                    <div className="mb-4 flex items-center justify-between gap-2">
+                      {post.author && (
+                        <div className="flex items-center gap-2 text-gray-600">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200/80">
+                            <User className="h-4 w-4 text-gray-600" />
+                          </div>
+                          <span className="text-sm font-medium text-gray-700">
+                            {post.author}
+                          </span>
+                        </div>
+                      )}
+                      {post.date && <span className="text-sm text-gray-500">{post.date}</span>}
                     </div>
-                    <span className="text-sm text-gray-500">{post.date}</span>
-                  </div>
+                  )}
 
                   <h3 className="mb-4 break-words text-2xl font-bold leading-tight text-primary-500 lg:text-3xl">
                     {post.title}
@@ -235,12 +239,12 @@ export default function GuideCards({
                   className="absolute inset-0 block h-full w-full object-cover object-center opacity-90"
                   loading="lazy"
                 />
-                <div className="absolute top-5 left-5">
+                {post.category && <div className="absolute top-5 left-5">
                   <span className="inline-flex items-center gap-2 bg-white/95 text-gray-800 px-3 py-1.5 rounded-full text-sm font-semibold shadow">
                     <span className="w-1.5 h-1.5 bg-primary-500 rounded-full" />
                     {post.category}
                   </span>
-                </div>
+                </div>}
                 {post.readTime && (
                   <div className="absolute bottom-5 left-5 flex items-center gap-2 text-white text-sm bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow">
                     <Clock className="w-4 h-4 text-white" aria-hidden />

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Fuel } from "lucide-react";
 import { images } from "../assets/assets";
 import GuideCards from "../components/common/GuideCards";
@@ -6,11 +7,21 @@ import { FAQSchema } from "../components/common/StructuredData";
 import {
   fuelPricesSeo,
   fuelPricesHeading,
+  fuelPricesIntroduction,
+  fuelPricesRatesHeading,
+  fuelPriceSource,
+  fuelPriceGuidesHeading,
+  fuelPriceGuidesIntroduction,
+  fuelPriceHighlightsHeading,
+  highOctaneHeading,
+  highOctaneParagraphs,
+  fuelPriceFaqHeading,
   fuelPriceFaqs,
+  fuelPricesClosing,
 } from "../utils/fuelPricesContent.js";
 import { fuelVerificationPosts } from "../components/features/VehicleVerification/fuelVerificationPosts.js";
 import { useGetFuelPricesQuery } from "../redux/services/api";
-import Faqs from "../components/utils/Faqs.jsx";
+import FaqAccordion from "../components/common/FaqAccordion";
 import PageHero from "../components/common/PageHero";
 
 const formatPrice = new Intl.NumberFormat("en-PK", {
@@ -66,6 +77,7 @@ function FuelPriceCard({ price }) {
 }
 
 export default function FuelPrices() {
+  const [openFaqIndex, setOpenFaqIndex] = useState(null);
   const { data, isFetching, isError, fulfilledTimeStamp, refetch } =
     useGetFuelPricesQuery(undefined, {
       pollingInterval: 300000,
@@ -99,14 +111,7 @@ export default function FuelPrices() {
       <PageHero
         backgroundImage={images.fuelPricesInPakistan}
         title={fuelPricesHeading}
-        description="Check the latest published petrol price in Pakistan and diesel rates per litre. Review the effective date before using a rate to plan your fuel budget."
-        primaryAction={{ label: "View current prices", href: "#current-fuel-prices" }}
-        secondaryAction={{ label: "Explore vehicle guides", to: "/vehicle-verification" }}
-        trustItems={[
-          { label: "Published fuel rates" },
-          { label: "Effective date shown" },
-          { label: "Plan your fuel budget" },
-        ]}
+        description={fuelPricesIntroduction}
       />
 
       <section
@@ -117,7 +122,7 @@ export default function FuelPrices() {
           id="current-fuel-prices"
           className="text-xl font-semibold sm:text-2xl"
         >
-          Latest published petrol and diesel prices
+          {fuelPricesRatesHeading}
         </h2>
         {fulfilledTimeStamp && (
           <p className="mt-2 text-xs text-stone-500">
@@ -164,17 +169,15 @@ export default function FuelPrices() {
           </div>
         )}
         <p className="mt-5 text-sm text-stone-600">
-          Rates show their published effective dates. Confirm there is no newer
-          notification in the{" "}
           <a
             href="https://www.ogra.org.pk/notified-petroleum-prices"
             target="_blank"
             rel="noopener noreferrer"
             className="underline decoration-primary-500 underline-offset-2"
           >
-            latest official OGRA notification
+            {fuelPriceSource.split(". ", 1)[0]}.
           </a>{" "}
-          before relying on a rate.
+          {fuelPriceSource.slice(fuelPriceSource.indexOf(". ") + 2)}
         </p>
       </section>
       <section
@@ -185,27 +188,47 @@ export default function FuelPrices() {
           id="fuel-verification-guides"
           className="mb-3 text-2xl font-semibold"
         >
-          Fuel price updates and guides
+          {fuelPriceGuidesHeading}
         </h2>
         <p className="mb-8 text-sm leading-relaxed text-stone-600">
-          Live prices cover petrol and diesel. Other guides discuss HSD, LDO,
-          LPG, CNG and kerosene; confirm local prices before buying.
+          {fuelPriceGuidesIntroduction}
         </p>
         <GuideCards
           posts={fuelVerificationPosts}
-          checklistTitle="Fuel price highlights"
+          checklistTitle={fuelPriceHighlightsHeading}
           checklistFirst
         />
       </section>
       <section
         className="mx-auto max-w-8xl px-3 pb-10 sm:px-4 sm:pb-14 md:px-6 xl:px-8"
-        aria-labelledby="fuel-price-faqs"
+        aria-labelledby="fuel-high-octane"
       >
-        <h2 id="fuel-price-faqs" className="mb-6 text-2xl font-semibold">
-          Fuel prices in Pakistan: frequently asked questions
-        </h2>
-        <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
-          <Faqs faqs={fuelPriceFaqs} />
+        <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
+          <h2 id="fuel-high-octane" className="text-2xl font-semibold">
+            {highOctaneHeading}
+          </h2>
+          <div className="mt-4 space-y-3 text-sm leading-relaxed text-stone-700">
+            {highOctaneParagraphs.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
+        </div>
+      </section>
+      <section className="bg-white py-16" aria-labelledby="fuel-price-faqs">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+          <h2 id="fuel-price-faqs" className="mb-8 text-3xl font-bold text-slate-900">
+            {fuelPriceFaqHeading}
+          </h2>
+          <FaqAccordion
+            items={fuelPriceFaqs}
+            openIndex={openFaqIndex}
+            onToggle={(index) =>
+              setOpenFaqIndex((current) => (current === index ? null : index))
+            }
+          />
+          <p className="mt-8 text-sm leading-relaxed text-stone-700">
+            {fuelPricesClosing}
+          </p>
         </div>
       </section>
     </div>

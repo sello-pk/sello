@@ -1,6 +1,21 @@
 import { corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
 import { carCompareHeading, carCompareIntroduction, carCompareTopics } from "../src/utils/carCompareContent.js";
-import { fuelPricesSeo, fuelPricesHeading, fuelPriceGuides, fuelPriceFaqs } from "../src/utils/fuelPricesContent.js";
+import {
+  fuelPricesSeo,
+  fuelPricesHeading,
+  fuelPricesIntroduction,
+  fuelPricesRatesHeading,
+  fuelPriceSource,
+  fuelPriceGuidesHeading,
+  fuelPriceGuidesIntroduction,
+  fuelPriceHighlightsHeading,
+  fuelPriceGuides,
+  highOctaneHeading,
+  highOctaneParagraphs,
+  fuelPriceFaqHeading,
+  fuelPriceFaqs,
+  fuelPricesClosing,
+} from "../src/utils/fuelPricesContent.js";
 /**
  * Build-time SEO shells for money pages that stay SPA at runtime.
  *
@@ -465,8 +480,39 @@ function writeMissingRouteShells() {
     if (routePath === "/fuel-prices") {
       writeShell(routePath, (html) => {
         let out = applyPageHead(html, { ...fuelPricesSeo, robots: getRobotsForPath(routePath) });
-        out = injectNoscriptBlock(out, `<article><h1>${escapeHtml(fuelPricesHeading)}</h1><p>Check the latest published petrol price in Pakistan today and diesel rates per litre. Live prices and effective dates load when JavaScript is enabled.</p><p>Only petrol and diesel are supplied by the live feed. The other fuel types below are guidance, not live price quotes.</p>${fuelPriceGuides.map(post => `<section><h2>${escapeHtml(post.title)}</h2><p>${escapeHtml(post.excerpt)}</p><ul>${post.items.map(item => `<li>${escapeHtml(item)}</li>`).join("")}</ul></section>`).join("")}<section><h2>Fuel price FAQs</h2>${fuelPriceFaqs.map(item => `<h3>${escapeHtml(item.question)}</h3><p>${escapeHtml(item.answer)}</p>`).join("")}</section></article>`);
-        return injectScript(out, "application/ld+json", "structured-data", safeJson({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: fuelPriceFaqs.map(item => ({ "@type": "Question", name: item.question, acceptedAnswer: { "@type": "Answer", text: item.answer } })) }));
+        const guides = fuelPriceGuides.map(({ title, items, fullContent }) => `
+          <section>
+            <h3>${escapeHtml(title)}</h3>
+            <h4>${escapeHtml(fuelPriceHighlightsHeading)}</h4>
+            <ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+            <p>${escapeHtml(fullContent)}</p>
+          </section>`).join("");
+        const faqs = fuelPriceFaqs.map(({ question, answer }) =>
+          `<h3>${escapeHtml(question)}</h3><p>${escapeHtml(answer)}</p>`
+        ).join("");
+        out = injectNoscriptBlock(out, `<article>
+          <h1>${escapeHtml(fuelPricesHeading)}</h1>
+          <p>${escapeHtml(fuelPricesIntroduction)}</p>
+          <h2>${escapeHtml(fuelPricesRatesHeading)}</h2>
+          <p>${escapeHtml(fuelPriceSource)}</p>
+          <h2>${escapeHtml(fuelPriceGuidesHeading)}</h2>
+          <p>${escapeHtml(fuelPriceGuidesIntroduction)}</p>
+          ${guides}
+          <h2>${escapeHtml(highOctaneHeading)}</h2>
+          ${highOctaneParagraphs.map((text) => `<p>${escapeHtml(text)}</p>`).join("")}
+          <h2>${escapeHtml(fuelPriceFaqHeading)}</h2>
+          ${faqs}
+          <p>${escapeHtml(fuelPricesClosing)}</p>
+        </article>`);
+        return injectScript(out, "application/ld+json", "structured-data", safeJson({
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          mainEntity: fuelPriceFaqs.map(({ question, answer }) => ({
+            "@type": "Question",
+            name: question,
+            acceptedAnswer: { "@type": "Answer", text: answer },
+          })),
+        }));
       });
       continue;
     }

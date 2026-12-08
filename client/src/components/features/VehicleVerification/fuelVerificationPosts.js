@@ -13,11 +13,6 @@ const existingImages = [
 
 export const fuelVerificationPosts = fuelPriceGuides.map((post, index) => ({
   ...post,
-  stepNumber: String(post.id).padStart(2, "0"),
-  author: "SELLO Editorial Team",
-  date: "November 2026",
-  readTime: "1 min read",
   image: existingImages[index % existingImages.length],
   imageAlt: "Vehicle illustration accompanying SELLO’s fuel price guide",
-  fullContent: "",
 }));

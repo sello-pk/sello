@@ -1,7 +1,6 @@
 export const fuelPricesSeo = {
-  title: "Petrol Price in Pakistan Today – Latest Fuel Prices | SELLO",
-  description:
-    "Check today’s petrol price in Pakistan and diesel rates per litre. View the latest available fuel prices, effective dates and petroleum updates on SELLO.",
+  title: "Fuel Price in Pakistan Today – Petrol & Diesel Rates per Litre",
+  description: "Today see the fuel prices in Pakistan which report petrol at Rs. 310 and diesel at Rs. 341 per litre. Also see the date of effect, OGRA updates and fuel price guides.",
   canonical: "https://sello.pk/fuel-prices",
   exactTitle: true,
   keywords:
@@ -9,86 +8,102 @@ export const fuelPricesSeo = {
 };
 
 export const fuelPricesHeading =
-  "Fuel Prices in Pakistan Today – Petrol, Diesel & More";
+  "Fuel Prices in Pakistan Today – Petrol, Diesel and More";
+
+export const fuelPricesIntroduction =
+  "Check out the current fuel prices in Pakistan today, which include the rates of petrol and high speed diesel per litre. Also see the effective date and the latest government notice before you use a rate to plan your fuel budget.";
+
+export const fuelPricesRatesHeading =
+  "Latest Published Petrol and Diesel Prices";
+
+export const fuelPriceSource =
+  "Official source: Oil and Gas Regulatory Authority (OGRA). The restructured prices are from the petroleum pricing framework which the Federal Government has put in place.";
+
+export const fuelPriceGuidesHeading =
+  "Fuel Price Updates and Guides";
+
+export const fuelPriceGuidesIntroduction =
+  "At present the live price cards include petrol and high speed diesel. In the guides below we also look at kerosene oil, light diesel oil (LDO), LPG, CNG and high octane fuel.";
+
+export const fuelPriceHighlightsHeading =
+  "Fuel price highlights";
+
+export const highOctaneHeading =
+  "High-Octane Petrol Price in Pakistan Today";
+
+export const fuelPriceFaqHeading =
+  "Fuel Prices in Pakistan: Frequently Asked Questions";
+
+export const fuelPricesClosing =
+  "Stay updated with SELLO: Check out the latest in fuel pricing, follow our petroleum price reports and peruse our vehicle guides to which will inform your decisions on vehicle ownership and running costs.";
+
+export const highOctaneParagraphs = [
+  "High performance fuel, which includes high octane blending components and premium petrol products, may see different prices from oil marketing companies. Also price may vary by supplier and product.",
+  "There is no set high octane price that should be looked at as the national petrol rate. Go to the relevant fuel company or check their official information for the latest rate.",
+];
 
 export const fuelPriceGuides = [
   {
     id: 1,
     title: "Petrol Price in Pakistan Today",
-    category: "Petrol Prices",
-    excerpt:
-      "Check the latest petrol price in Pakistan with SELLO and stay informed about the current rate per litre. Fuel prices can change following official government announcements, so always check the applicable effective date before making travel or fuel-budget decisions for informed planning.",
     items: [
-      "View the latest published petrol rate per litre.",
-      "Check the date when the current price became effective.",
-      "Stay informed about official fuel price updates across Pakistan.",
+      "Check out the latest published petrol rates per litre.",
+      "Check when the present petrol price took effect.",
+      "Follow updates on fuel price changes in Pakistan.",
     ],
+    fullContent: "Petrol prices in Pakistan can change whenever the government announces a revision, so the rate you paid last week may not be the rate today. This page shows the latest published price per litre along with the date it took effect. Check that date first, then plan your fuel budget around it.",
   },
   {
     id: 2,
     title: "Diesel Price in Pakistan Today",
-    category: "Diesel Prices",
-    excerpt:
-      "Find the latest High-Speed Diesel (HSD) and Light Diesel Oil (LDO) prices in Pakistan with SELLO. Check available rates and their effective dates to plan transport, agriculture and business fuel expenses with greater confidence and better preparation for daily operations and budgeting.",
     items: [
-      "View the latest published HSD price per litre.",
-      "Check available LDO price information and updates.",
-      "Follow official announcements for changes to diesel rates in Pakistan.",
+      "Check out the latest published high speed diesel (HSD) price per litre.",
+      "Learn more on diesel and light diesel oil (LDO).",
+      "Follow updates on changes to diesel prices in Pakistan.",
     ],
+    fullContent: "Diesel prices in Pakistan are revised by the government, and the rate for high speed diesel (HSD) can move up or down with each announcement. This page lists the latest published HSD and light diesel oil (LDO) prices per litre, along with the date they took effect. Check that date before you plan transport, farming or business fuel costs.",
   },
   {
     id: 3,
-    title: "Latest Fuel Prices in Pakistan – LPG, CNG & Kerosene Oil",
-    category: "Other Fuel Updates",
-    excerpt:
-      "Explore available LPG, CNG and kerosene oil prices in Pakistan with SELLO. Fuel rates and availability may vary by product and location, so check the latest published information and confirm local rates with the relevant supplier before purchasing when available.",
+    title: "Latest Fuel Prices in Pakistan – LPG, CNG and Kerosene Oil",
     items: [
-      "Find available LPG price information and updates.",
-      "Check CNG rates where published by providers.",
-      "Explore kerosene oil prices and related official announcements.",
+      "Find out published LPG price info and updates.",
+      "Check CNG rates from local providers.",
+      "Explore kerosene price reports and related announcements.",
     ],
+    fullContent: "LPG, CNG and kerosene oil prices in Pakistan vary by product, city and supplier, so the rate at your local station may differ from the published figure. This page gathers the latest available LPG, CNG and kerosene oil rates in one place so you can compare them with petrol and diesel. Confirm the final price with your local provider before you buy.",
   },
   {
     id: 4,
-    title: "Petroleum Price Updates in Pakistan – OGRA & Government Revisions",
-    category: "Official Price Revisions",
-    excerpt:
-      "Understand how petroleum prices are reviewed and announced in Pakistan. Follow official updates from relevant government authorities and check when revised rates take effect. SELLO helps you stay informed, but published prices should always be checked against the latest official notification.",
+    title: "Petroleum Price Updates in Pakistan – OGRA and Government Revisions",
     items: [
-      "Learn about the petroleum price review process.",
-      "Follow official announcements on fuel price revisions.",
-      "Check the effective date of newly announced rates.",
+      "Learn how petroleum prices are determined.",
+      "Follow the government’s reports on fuel price changes.",
+      "Check the date of the newly announced rates.",
     ],
+    fullContent: "Fuel prices in Pakistan are reviewed regularly, and the government announces any change officially. OGRA works out the new rates, and the final notification tells you the price and the date it starts. This page helps you follow those updates and see when a new rate takes effect.",
   },
 ];
 
 export const fuelPriceFaqs = [
   {
-    q: "What is the petrol price in Pakistan today?",
-    a: "See the latest published petrol rate per litre in the price card above. Check its effective date and the latest official notification before treating a rate as today’s applicable price.",
+    question: "1. What is the petrol price in Pakistan today?",
+    answer: "As of 1 December 2026 the latest petrol price is at Rs. 310.00 per litre which is a reduction from the previous rate of Rs. 312.00 per litre. For any updated information see the latest OGRA notification.",
   },
   {
-    q: "What is the diesel price in Pakistan today?",
-    a: "The diesel card above shows the latest available published rate in PKR per litre and its effective date. Confirm the applicable product grade and rate against the latest official notification.",
+    question: "2. What is the diesel price in Pakistan today?",
+    answer: "As of 1 December 2026 high speed diesel (HSD) price is at Rs. 341.00 per litre which is a drop of Rs. 5.00 from the previous rate of Rs. 346.00 per litre.",
   },
   {
-    q: "When will petrol prices change in Pakistan?",
-    a: "A revised rate applies from the effective date stated in the official announcement. SELLO does not predict the next petrol price revision; follow the latest government and OGRA updates.",
+    question: "3. Who decides petrol prices in Pakistan?",
+    answer: "OGRA is a part of the petroleum pricing structure which the Federal Government has put in place. We do that which is related to setting or reporting of prices, while the government sets the pricing policy and reports out the revised rates.",
   },
   {
-    q: "Who decides petrol prices in Pakistan?",
-    a: "Check the official petroleum price announcements published by the Government of Pakistan and OGRA. SELLO displays published price information and does not set fuel prices.",
+    question: "4. How often do petrol prices change in Pakistan?",
+    answer: "Petrol prices are updated when the government reports a change under the present pricing structure. The effective date is included in the official notice which also reports the current rate, thus consumers are to check the latest announcement.",
   },
   {
-    q: "How often are petrol prices revised in Pakistan?",
-    a: "The review schedule follows the pricing mechanism announced by the relevant authorities and can change. Check current official notifications rather than assuming a fixed revision interval.",
-  },
-  {
-    q: "What is the price of high-speed diesel in Pakistan?",
-    a: "Check the latest official notification for the High-Speed Diesel (HSD) rate and effective date. The live feed on this page labels its diesel entry as Diesel; separate HSD and Light Diesel Oil prices are not supplied.",
-  },
-  {
-    q: "What is the current LPG price in Pakistan?",
-    a: "This page’s live feed currently supplies petrol and diesel only. For LPG prices, check the latest OGRA LPG notification and confirm the unit, effective date and applicable supplier rate. CNG and kerosene rates are not supplied by this live feed either.",
+    question: "5. How are petrol prices calculated in Pakistan?",
+    answer: "Petrol prices are a result of international petroleum products’ prices, the exchange rate, transportation and distribution costs, government taxes and levies, and oil marketing and dealer margins. These elements are within the government approved petroleum pricing mechanism.",
   },
 ];
