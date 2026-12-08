@@ -1,4 +1,3 @@
-import React from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useGetLiveAuctionQuery } from "../redux/services/api";
 import CountdownTimer from "./auction/CountdownTimer";
@@ -8,7 +7,7 @@ import { FaRegHeart } from "react-icons/fa";
 
 const BottomHeader = () => {
   const location = useLocation();
-  const { data: liveAuction, isLoading } = useGetLiveAuctionQuery(undefined, {
+  const { data: liveAuction, isLoading, isError, refetch } = useGetLiveAuctionQuery(undefined, {
     pollingInterval: 120000,
   });
 
@@ -17,12 +16,9 @@ const BottomHeader = () => {
   if (location.pathname === "/help/faqs") return null;
   if (location.pathname === "/auctions/live") return null;
 
-  const targetDate =
-    liveAuction?.endTime ||
-    (liveAuction ? new Date(Date.now() + 86400000 * 2) : null);
-
-  const showAuction = !isLoading && liveAuction && targetDate;
-  const auctionVenue = liveAuction?.location?.trim() || "Okara Auction Yard";
+  const targetDate = liveAuction?.endTime;
+  const showAuction = liveAuction?.status === "live" && Date.parse(targetDate) > Date.now();
+  const auctionVenue = liveAuction?.location?.trim();
   const auctionName = liveAuction?.title?.trim() || "Live Auction";
 
   return (
@@ -48,18 +44,30 @@ const BottomHeader = () => {
             {/* Venue */}
             <Link
               to="/auctions/live"
-              aria-label={`${auctionVenue} - ${auctionName}`}
+              aria-label={auctionVenue ? `${auctionVenue} - ${auctionName}` : auctionName}
               className="min-w-0 inline-flex items-center gap-1.5 text-white hover:text-primary transition-colors"
             >
               <FaLocationDot className="w-3.5 h-3.5 shrink-0" />
               <div className="min-w-0 leading-tight max-w-xs">
-                <p className="truncate text-xs font-semibold">{auctionVenue}</p>
-                <p className="truncate text-[10px] text-white/70">
+                {auctionVenue && <p className="truncate text-xs font-semibold">{auctionVenue}</p>}
+                <p className={auctionVenue ? "truncate text-[10px] text-white/70" : "truncate text-xs font-semibold"}>
                   {auctionName}
                 </p>
               </div>
             </Link>
           </div>
+        )}
+
+        {!showAuction && (
+          <Link
+            to="/auctions"
+            className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/80 hover:bg-white/20 hover:text-white"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
+            <span className="truncate">
+              {isLoading ? "Checking auctions…" : isError ? "Auction status unavailable" : "No live auction"}
+            </span>
+          </Link>
         )}
 
         {/* Mobile-only: compact Live icon badge */}
@@ -76,24 +84,18 @@ const BottomHeader = () => {
         {/* RIGHT — always visible */}
         <div className="flex items-center gap-1.5 sm:gap-3 ml-auto shrink-0">
           {/* Countdown pill — tighter on mobile */}
-          <div className="flex items-center gap-1 rounded-xl bg-white/10 px-1.5 sm:px-2.5 py-0.5 sm:py-1 min-w-[66px] sm:min-w-[85px] justify-center">
+          {showAuction && <div className="flex items-center gap-1 rounded-xl bg-white/10 px-1.5 sm:px-2.5 py-0.5 sm:py-1 min-w-[66px] sm:min-w-[85px] justify-center">
             <span className="hidden md:inline text-[9px] uppercase tracking-widest text-white/60 whitespace-nowrap mr-1">
               Ends In
             </span>
-            {targetDate ? (
               <CountdownTimer
                 targetDate={targetDate}
                 size="small"
                 showLabel={false}
                 variant="glassDark"
-                className="text-[10px] sm:text-xs tabular-nums"
+                onComplete={refetch}
               />
-            ) : (
-              <span className="text-[10px] sm:text-xs tabular-nums text-white/60 whitespace-nowrap">
-                --:--:--
-              </span>
-            )}
-          </div>
+          </div>}
 
           {/* Heart */}
           <Link

@@ -1702,7 +1702,7 @@ export const api = createApi({
     getLiveAuction: builder.query({
       query: () => "/auctions/live",
       providesTags: ["Auction"],
-      transformResponse: (response) => response?.data || response,
+      transformResponse: (response) => response?.data ?? null,
     }),
     getAuctionById: builder.query({
       query: (id) => `/auctions/${id}`,
