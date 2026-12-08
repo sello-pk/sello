@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useGetSingleCarQuery } from "../redux/services/api";
+import FaqAccordion from "../components/common/FaqAccordion";
 import GuideCards from "../components/common/GuideCards";
 import loanHeroImage from "../assets/images/loanHeroImage.webp";
 import PageHero from "../components/common/PageHero";
@@ -23,6 +24,7 @@ import { extractCarIdFromSlug } from "../utils/urlBuilders";
 import {
   calculateBudget,
   calculateScenario,
+  CAR_LOAN_SEO,
   DISCLAIMER,
   paymentFactor,
   readScenario,
@@ -45,10 +47,9 @@ const banks = [
     name: "Meezan Bank",
     logo: meezanLogo,
     product: "Car Ijarah",
-    type: "Islamic · Ijarah",
     link: "https://www.meezanbank.com/car-ijarah/",
     terms:
-      "Regular Car Ijarah runs 1–5 years. Used Car Ijarah lists a security deposit starting at 30%. Ask for a rental quote.",
+      "Meezan Bank provides Car Ijarah, which is an Islamic vehicle financing product based on leasing. They have a regular product which covers new locally assembled cars and a separate used car facility which has its own set of eligibility and conditions. The bank also puts out different security deposit, tenure and rental options for each of the product.",
   },
   {
     name: "HBL",
@@ -57,16 +58,15 @@ const banks = [
     type: "Conventional",
     link: "https://www.hbl.com/carloan",
     terms:
-      "Ask HBL for its current key fact statement and written quote. Current rates and fees were unavailable for verification.",
+      "HBL provides car financing for eligible applicants. Go to the bank for the latest markup rate, financing limit, repayment term, processing fees and insurance details. Also verify the present Key Fact Statement which may have changed from older rate sheets and promotional offers.",
   },
   {
     name: "Bank Alfalah",
     logo: alfalahLogo,
     product: "Auto Loan",
-    type: "Conventional",
     link: "https://www.bankalfalah.com/personal-banking/loans/auto-loan/",
     terms:
-      "Published floating markup for locally assembled vehicles is 1-year KIBOR + 3.50% to 4.50%, depending on tenor. The listed 4–5 year term is for vehicles up to 1,000 cc.",
+      "Bank Alfalah provides financing for new and used locally assembled or manufactured vehicles which are eligible. We also see that they have variable rates which are 1 year KIBOR plus a bank margin which depends on the term you choose. Also they have a residual value option which is subject to eligibility and product conditions.",
   },
   {
     name: "UBL",
@@ -75,25 +75,46 @@ const banks = [
     type: "Conventional",
     link: "https://ubldigital.com/Loans/Consumer-Loans/UBL-Drive",
     terms:
-      "Publishes financing up to 70% of vehicle value, from PKR 250,000 to PKR 3 million. Fixed and floating rates vary by customer relationship.",
+      "UBL  Drive is to finance eligible new and used locally assembled vehicles, we have fixed and floating rate options. We publish financing terms which also vary by vehicle engine capacity.",
   },
   {
     name: "Faysal Bank",
     logo: faysalLogo,
     product: "Faysal Islami Car Finance",
-    type: "Islamic · Diminishing Musharakah",
     link: "https://www.faysalbank.com/car-finance/faysal-islami-car-finance",
     terms:
-      "Publishes at least 30% initial equity, a PKR 3 million maximum and a PKR 12,000 processing fee after approval. Ask for a payment quote.",
+      "Faysal Bank provides Islamic car financing via Diminishing Musharakah. We see that they have put out info on finance for eligible new and used local makes, a required equity contribution and also that tenure terms vary by engine size.",
   },
   {
     name: "MCB Bank",
     logo: mcbLogo,
     product: "Car4U",
-    type: "Conventional",
     link: "https://www.mcb.com.pk/personal/consumer-loans/consumer-loans/car4u",
     terms:
-      "Publishes up to 70% financing and comprehensive insurance. Standard floating markup is 1-year KIBOR + 4% for account holders or + 4.50% for new-to-bank customers.",
+      "MCB Car4U is a choice you have when it comes to auto financing. Go to MCB and find out what they are offering in terms of current financing limit, markup structure, down payment, insurance costs and repayment schedule before you decide.",
+  },
+];
+
+const loanFaqs = [
+  {
+    question: "1. How can I calculate my monthly car instalment in Pakistan?",
+    answer: "Enter in the vehicle price, down payment, annual markup or estimated profit rate and financing term into the SELLO car loan calculator. It will determine your monthly payment, financing amount and total repayment based on what you put in.",
+  },
+  {
+    question: "2. Which bank is best for a car loan in Pakistan?",
+    answer: "There is no one bank that suits all. Meezan Bank, HBL, Bank Alfalah, UBL, Faysal Bank and MCB present different financing options. Go over the total repayment, monthly installment, down payment, fees, tenure and eligibility before you choose a bank.",
+  },
+  {
+    question: "3. How much down payment is required for car financing in Pakistan?",
+    answer: "The required down payment varies by bank, vehicle category and as per SBP regulations. In general we have a 30% minimum which is put forth by the auto financing rules, which in some cases do not apply. Also some banks or products may require a higher contribution.",
+  },
+  {
+    question: "4. Can I buy a used car on bank instalments in Pakistan?",
+    answer: "Some banks provide finance for uses which are locally assembled or manufactured. Also the age of the car, its condition, valuation, engine size and other terms of eligibility may differ by bank. Check with the provider to see if your car of choice is a go.",
+  },
+  {
+    question: "5. Are there cars on instalments without interest in Pakistan?",
+    answer: "Islamic banks present Shariah compliant auto financing options like Ijarah and Diminishing Musharakah. These do not fall in the category of traditional interest based loans but do include rental payments, profit shares or other defined contractual payments. Carefully go over the full agreement and payment plan before you apply.",
   },
 ];
 
@@ -232,6 +253,7 @@ export default function CarLoanCalculator() {
   const { search } = useLocation();
   const [values, setValues] = useState(() => readScenario(search));
   const [scenarios, setScenarios] = useState([]);
+  const [openFaqIndex, setOpenFaqIndex] = useState(null);
   const nextScenarioId = useRef(0);
   const [notice, setNotice] = useState("");
   const [shareUrl, setShareUrl] = useState("");
@@ -318,7 +340,7 @@ export default function CarLoanCalculator() {
         doc.text(label, 18, 51 + index * 9);
         doc.text(pkr(value), 192, 51 + index * 9, { align: "right" });
       });
-      doc.text(doc.splitTextToSize(DISCLAIMER, 174), 18, 149);
+      doc.text(doc.splitTextToSize(DISCLAIMER.join("\n\n"), 174), 18, 149);
       doc.save("sello-car-financing-estimate.pdf");
     } catch {
       setNotice("The PDF could not be downloaded. Please try again.");
@@ -328,24 +350,13 @@ export default function CarLoanCalculator() {
   return (
     <div className="bg-[#F6F7F9] text-[#0A1025]">
       <SEO
-        title="Car Loan Calculator Pakistan – Monthly Installment | SELLO"
-        description="Estimate your car loan payment, down payment and total financing cost in Pakistan."
+        {...CAR_LOAN_SEO}
         keywords="car loan calculator Pakistan,car installment calculator Pakistan,car finance calculator Pakistan,car financing calculator Pakistan,car loan installment calculator,monthly car installment calculator,car payment calculator Pakistan,car leasing calculator Pakistan,car loan calculator online,calculate car installment online,car financing in Pakistan,car installment plan Pakistan,monthly car payment Pakistan,car down payment calculator,car loan monthly payment calculator"
       />
       <PageHero
         backgroundImage={loanHeroImage}
-        title="Car Loan Calculator Pakistan"
-        description="Estimate your monthly car instalment, compare financing scenarios, and see how much you would pay upfront."
-        primaryAction={{
-          label: "Calculate installments",
-          href: "#loan-inputs",
-        }}
-        secondaryAction={{ label: "Compare banks", href: "#loan-banks" }}
-        trustItems={[
-          { label: "Compare financing scenarios" },
-          { label: "Estimate monthly payments" },
-          { label: "Plan your budget" },
-        ]}
+        title={"Car Loan Calculator Pakistan: Estimate Your Monthly Car Instalment"}
+        description={"Planning to get a car on a payment plan? We have a car loan calculator which will give you an idea of your monthly payment, down payment, financing amount and total repayment."}
       />
 
       <div className={`${pageContainer} grid gap-6 py-8`}>
@@ -358,9 +369,6 @@ export default function CarLoanCalculator() {
               <Calculator aria-hidden="true" className="h-5 w-5" /> Financing
               details
             </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Starting values are examples. Use the terms in your own quote.
-            </p>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label
@@ -595,12 +603,12 @@ export default function CarLoanCalculator() {
 
         <section className={panel} aria-labelledby="loan-compare">
           <h2 id="loan-compare" className="text-xl font-bold">
-            Compare financing scenarios
+            {"Compare Financing Scenarios"}
           </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Save up to three estimates to compare the monthly payment and total
-            cost across terms.
-          </p>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
+            <p>{"Save as many as three estimates to compare monthly payments and total cost of financing which varies by car price, down payment, markup rate and repayment period."}</p>
+            <p>{"For instance compare a 30% down payment with a 40% to see how a larger initial outlay may in fact reduce the total interest you pay over time. Also you can look at a short term and long term loan tenure to see the trade off between more each month and in total how much you end up repaying."}</p>
+          </div>
           {scenarios.length > 0 && (
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {scenarios.map(
@@ -662,13 +670,11 @@ export default function CarLoanCalculator() {
 
         <section className={panel} aria-labelledby="loan-budget">
           <h2 id="loan-budget" className="text-xl font-bold">
-            How much car can I afford?
+            {"How Much Car Can I Afford?"}
           </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Start with your take-home income and subtract expenses, debt
-            payments, and the amount you want to set aside. This is a budget
-            estimate and does not determine bank eligibility.
-          </p>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
+            <p>{"Before you apply for car financing, think about what you can afford on a monthly basis. Your monthly payment should fit into your post tax income which also includes your current debt payments and savings."}</p>
+          </div>
           <div className="mt-4 grid gap-4 sm:grid-cols-3">
             {[
               ["income", "Monthly take-home income"],
@@ -711,14 +717,12 @@ export default function CarLoanCalculator() {
         </section>
 
         <section className={panel} aria-labelledby="loan-banks">
-          <h2 id="loan-banks" className="text-xl font-bold">
-            Compare Car Financing Options in Pakistan
+          <h2 id="loan-banks" className="scroll-mt-28 text-xl font-bold">
+            {"Compare Car Financing Options in Pakistan"}
           </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Sources reviewed on 18 November 2026. Confirm your rate, down
-            payment, tenure, financing limit, eligibility, fees and insurance or
-            takaful directly with the provider.
-          </p>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
+            <p>{"If you are a car buyer in Pakistan do a thorough research which goes beyond the advertised interest rate. Look into the down payment, financing limit, term of the loan, processing fees, insurance or takaful, what is involved in an early settlement and the eligibility criteria."}</p>
+          </div>
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {banks.map((bank) => (
               <article
@@ -728,10 +732,20 @@ export default function CarLoanCalculator() {
                 <div className="mb-3 flex w-full items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="font-semibold">{bank.name}</h3>
-                    <p className="mt-1 text-sm">{bank.product}</p>
-                    <p className="mt-2 inline-block rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
-                      {bank.type}
-                    </p>
+                    <a
+                      href={bank.link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-1 inline-flex items-center gap-1 text-sm underline decoration-primary-500 underline-offset-4"
+                    >
+                      {bank.product}
+                      <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+                    </a>
+                    {bank.type && (
+                      <p className="mt-2 w-fit rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
+                        {bank.type}
+                      </p>
+                    )}
                   </div>
                   <img
                     src={bank.logo}
@@ -743,52 +757,97 @@ export default function CarLoanCalculator() {
                     className="h-12 w-20 shrink-0 object-contain object-right-top sm:w-24"
                   />
                 </div>
-                <p className="mb-4 text-sm leading-relaxed text-slate-700">
+                <p className="text-sm leading-relaxed text-slate-700">
                   {bank.terms}
                 </p>
-                <a
-                  href={bank.link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-slate-900 underline decoration-primary-500 underline-offset-4 hover:text-primary-500"
-                >
-                  Official product details{" "}
-                  <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-                </a>
               </article>
             ))}
+          </div>
+          <div className="mt-6 border-t border-slate-200 pt-5">
+            <h3 className="font-semibold">{"Other Banks to Compare"}</h3>
+            <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
+              <p>{"You also may reach out to BankIslami, Bank AL Habib, Bank of Punjab (BOP) and Dubai Islamic Bank (DIB) for information on their present car financing or leasing programs."}</p>
+              <p>{"For each bank check to see what vehicle types (new or used) they finance and what the minimum equity required is, what the profit or markup rate is, what the processing fees are and the total repayment amount. Also note that not all banks offer the same vehicle types or financing terms."}</p>
+            </div>
+          </div>
+        </section>
+
+        <section className={panel} aria-labelledby="loan-rules">
+          <h2 id="loan-rules" className="text-xl font-bold">
+            {"Car Financing Rules in Pakistan"}
+          </h2>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
+            <p>{"The State Bank of Pakistan (SBP) issues prudential guidelines for auto financing. What also varies by vehicle type and current laws."}</p>
+            <p>{"According to the published rules the general maximum auto financing term is:"}</p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>{"Up to 5 years’ for vehicles up to 1000cc."}</li>
+              <li>{"Up to 3 years for vehicles over 1000cc."}</li>
+            </ul>
+            <p>{"In 2021 SBP introduced a general minimum 30% down payment and an aggregate financing limit of PKR 3 million which had some exceptions for certain vehicle categories. We saw that for locally manufactured or assembled vehicles up to 1,000cc and also for locally manufactured or assembled electric vehicles."}</p>
+            <p>{"These are regulatory requirements which do not guarantee bank approval of financing. Banks may add their own terms and will review each application separately."}</p>
           </div>
         </section>
 
         <section className={panel} aria-labelledby="loan-method">
-          <h2 id="loan-method" className="text-xl font-bold">
-            How the estimate works
+          <h2 id="loan-method" className="scroll-mt-28 text-xl font-bold">
+            {"How the Estimate Works"}
           </h2>
           <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
-            <p>
-              Payments use a reducing-balance estimate, or divide the amount by
-              the selected months when markup is zero. Longer terms may lower
-              monthly payments but increase total markup.
-            </p>
-            <p>
-              Initial payment includes your down payment and entered fees or
-              insurance. Budget recurring costs separately.
-            </p>
-            <p>{DISCLAIMER}</p>
+            <p>{"The calculator determines monthly payments which are based on the car price, down payment, finance amount, annual rate and term."}</p>
+            <p>{"For in the case of reducing balance finance the monthly payment is a result of the financed amount, the monthly interest rate and the number of monthly payments. Should the markup rate be zero the financed amount is split evenly among the repayment months."}</p>
+            <p>{"A greater down payment reduces the financing amount. Also a longer term may reduce what you pay each month, but it may in the end increase the total interest you pay."}</p>
+            <p>{"The at large payment includes the down payment and any processing fee or upfront insurance or takaful as put into the calculator. As for other repeat expenses they should be included in your monthly budget separately."}</p>
+            <p>{"Important:  Islamic financing products may present rental and ownership payment structures in a different way. In the case of using this calculator for Islamic financing options, we present it as an indicative estimate only, not as a formal bank Ijarah or Diminishing Musharakah repayment plan. Please request the bank’s exact payment terms."}</p>
+          </div>
+        </section>
+
+        <section className={panel} aria-labelledby="loan-browse">
+          <h2 id="loan-browse" className="text-xl font-bold">
+            {"Find Your Next Car on SELLO"}
+          </h2>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
+            <p>{"Looking for a car before you finance? Check out the options at SELLO and compare which model best fits your budget and requirements."}</p>
+            <p>{"You can start with a car’s listed price in the finance calculator, also which is a good base to determine the up front costs and to compare different monthly payment options."}</p>
           </div>
           <Link to="/listings" className={`${primary} mt-5`}>
-            Find Your Next Car on SELLO{" "}
+            {"Browse Cars on SELLO"}{" "}
             <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
           </Link>
         </section>
 
         <section aria-labelledby="loan-financing-guides">
-          <h2 id="loan-financing-guides" className="sr-only">
-            Car financing guides
+          <h2 id="loan-financing-guides" className="mb-4 text-xl font-bold">
+            {"Car Financing Guides"}
           </h2>
           <GuideCards posts={carLoanGuidePosts} />
         </section>
+
+        <section className={panel} aria-labelledby="loan-disclaimer">
+          <h2 id="loan-disclaimer" className="text-xl font-bold">
+            {"Disclaimer"}
+          </h2>
+          <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-700">
+            {DISCLAIMER.map((paragraph) => (
+              <p key={paragraph}>{paragraph}</p>
+            ))}
+          </div>
+        </section>
       </div>
+
+      <section className="bg-white py-16" aria-labelledby="loan-faq">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+          <h2 id="loan-faq" className="mb-8 scroll-mt-28 text-3xl font-bold text-slate-900">
+            Frequently Asked Questions About Car Loan Calculators in Pakistan
+          </h2>
+          <FaqAccordion
+            items={loanFaqs}
+            openIndex={openFaqIndex}
+            onToggle={(index) =>
+              setOpenFaqIndex((current) => (current === index ? null : index))
+            }
+          />
+        </div>
+      </section>
     </div>
   );
 }

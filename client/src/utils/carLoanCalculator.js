@@ -1,11 +1,14 @@
 export const CAR_LOAN_SEO = {
-  title: "Car Loan Calculator Pakistan – Calculate Monthly Instalments | Sello",
-  description: "Calculate your monthly car instalments in Pakistan with SELLO’s free car loan calculator. Estimate down payment, financing amount, markup and total repayment.",
+  title: "Car Loan Calculator Pakistan – Calculate Monthly Car Instalments",
+  description: "Use the car loan calculator at SELLO in Pakistan to determine your monthly payments, down payment and total financing cost. Also compare options from leading banks.",
   canonical: "https://sello.pk/car-loan-calculator",
+  exactTitle: true,
 };
 
-export const DISCLAIMER =
-  "This calculator provides estimated car financing instalments for informational purposes only. Actual financing rates, monthly payments, fees, insurance and eligibility are determined by the respective bank or financial institution. Please confirm all terms directly with the provider before applying.";
+export const DISCLAIMER = [
+  "The SELLO car loan calculator is for information and budgeting purposes only. We do not use it as a financing offer, bank quote, terms and condition of approval or guarantee of your eligibility. Actual interest rates, monthly payments, finance limits, fees, insurance, takaful and repayment terms are determined by the relevant bank or financial institution.",
+  "Always check in on the latest terms and get in writing the quotation and Key Fact Statement from the company you have chosen before applying.",
+];
 
 const defaults = {
   price: "4000000",

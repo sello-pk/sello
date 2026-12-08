@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { motion as Motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, ChevronUp, Clock, ShieldCheck, User } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronUp, Clock, ShieldCheck, User } from "lucide-react";
 import { FaCheck } from "react-icons/fa6";
 
 /** Format markdown-like blog content to safe HTML */
@@ -137,6 +137,8 @@ export default function GuideCards({
       {posts.map((post, index) => {
         const isImageLeft = index % 2 === 1; // odd = image left, even = image right
         const isExpanded = expandedId === post.id;
+        const actionClass = "inline-flex min-h-11 items-center gap-2 rounded-xl px-6 py-3 font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2";
+        const primaryActionClass = "bg-primary-500 text-white shadow-md hover:shadow-lg hover:opacity-95";
 
         return (
           <article
@@ -190,31 +192,38 @@ export default function GuideCards({
                     </p>
                   )}
 
-                  <button
-                    type="button"
-                    id={`${idPrefix}-trigger-${post.id}`}
-                    onClick={() => toggleStep(post.id)}
-                    aria-expanded={isExpanded}
-                    aria-controls={`${idPrefix}-content-${post.id}`}
-                    className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 cursor-pointer min-h-11 scroll-mt-24 scroll-mb-8 ${
-                      isExpanded
-                        ? "bg-primary-50 text-primary-800"
-                        : "bg-primary-500 text-white shadow-md hover:shadow-lg hover:opacity-95"
-                    }`}
-                  >
-                    <span>{isExpanded ? "Read Less" : "Read More"}</span>
-                    {isExpanded ? (
-                      <ChevronUp
-                        className="w-5 h-5 transition-transform"
-                        aria-hidden
-                      />
-                    ) : (
-                      <ChevronDown
-                        className="w-5 h-5 transition-transform"
-                        aria-hidden
-                      />
-                    )}
-                  </button>
+                  {post.readMoreHref ? (
+                    <a href={post.readMoreHref} className={`${actionClass} ${primaryActionClass}`}>
+                      Read More
+                      <ArrowUpRight className="h-5 w-5" aria-hidden />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      id={`${idPrefix}-trigger-${post.id}`}
+                      onClick={() => toggleStep(post.id)}
+                      aria-expanded={isExpanded}
+                      aria-controls={`${idPrefix}-content-${post.id}`}
+                      className={`${actionClass} cursor-pointer scroll-mt-24 scroll-mb-8 ${
+                        isExpanded
+                          ? "bg-primary-50 text-primary-800"
+                          : primaryActionClass
+                      }`}
+                    >
+                      <span>{isExpanded ? "Read Less" : "Read More"}</span>
+                      {isExpanded ? (
+                        <ChevronUp
+                          className="w-5 h-5 transition-transform"
+                          aria-hidden
+                        />
+                      ) : (
+                        <ChevronDown
+                          className="w-5 h-5 transition-transform"
+                          aria-hidden
+                        />
+                      )}
+                    </button>
+                  )}
                 </div>
               </div>
 
