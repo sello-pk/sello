@@ -11,7 +11,7 @@ import PaymentOrder from "../models/paymentOrderModel.js";
 import { Wallet } from "../models/paymentModel.js";
 import { WalletTransaction } from "../models/auctionModel.js";
 import { InspectionProvider, InspectionReportPhoto, MarketplaceInspectionBooking as Booking } from "../models/inspectionMarketplaceModel.js";
-import { getIdentityImageType } from "../services/profileVerificationRules.js";
+import { getInspectionReportPhotoType } from "../services/inspectionReportPhoto.js";
 import { hasInspectionCapacity, inspectionPrice, inspectionWindow, listInspectionSlots } from "../services/inspectionAvailability.js";
 import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
 import { notifyInspection } from "../services/inspectionNotifications.js";
@@ -23,6 +23,9 @@ import { creditInspectionWallet } from "../services/inspectionWallet.js";
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePlatformSettings")];
 const objectId = mongoose.isObjectIdOrHexString;
+const fulfillmentProviderFilter = (user) => user.role === "admin"
+  ? { kind: "okara_office" }
+  : { owner: user._id };
 const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const handle = (callback) => (req, res, next) => {
@@ -57,6 +60,7 @@ const customerBooking = (booking) => ({
   mode: booking.mode, startsAt: booking.startsAt, endsAt: booking.endsAt, holdUntil: booking.holdUntil,
   totalPaisas: booking.totalPaisas, order: booking.order?._id ?? booking.order,
   paymentStatus: booking.populated("order") ? booking.order?.status : undefined,
+  canCancelHold: booking.status === "held" && booking.order?.status === "draft" && !booking.order.checkoutClaimedAt,
   location: booking.mode === "mobile" ? booking.visitAddress : booking.providerAddress,
   providerDecision: booking.providerDecision,
   rescheduleProposal: booking.rescheduleProposal,
@@ -215,7 +219,8 @@ router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) =>
 }));
 
 router.get("/inspection-marketplace/my-bookings", auth, handle(async (req, res) => {
-  const records = await Booking.find({ customer: req.user._id }).sort({ startsAt: -1 }).limit(100).populate("order", "status");
+  const records = await Booking.find({ customer: req.user._id }).sort({ startsAt: -1 }).limit(100)
+    .populate("order", "status +checkoutClaimedAt");
   const accepted = records.filter((row) => row.providerDecision?.status === "accepted" && row.status !== "cancelled");
   const providers = await InspectionProvider.find({ _id: { $in: accepted.map((row) => row.provider) } }).select("owner name").lean();
   const profiles = await BusinessMembership.find({ owner: { $in: providers.map((row) => row.owner).filter(Boolean) } }).select("owner profile.contact").lean();
@@ -386,9 +391,17 @@ router.post("/inspection-marketplace/provider/withdrawals", auth, handle(async (
 }));
 
 router.get("/admin/inspection-marketplace/withdrawals", ...admin, handle(async (req, res) => {
-  const rows = await WalletTransaction.find({ type: "inspection_withdrawal" })
-    .select("+inspectionPayout.destination").populate("user", "name email").sort("-createdAt").limit(100).lean();
-  send(res, rows);
+  const state = req.query.state || "pending";
+  const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
+  if (!["all", "pending", "paid", "rejected"].includes(state)) fail(400, "Choose a valid withdrawal status.");
+  const filter = { type: "inspection_withdrawal" };
+  if (state !== "all") filter["inspectionPayout.state"] = state === "pending" ? { $in: ["requested", "approved"] } : state;
+  const [rows, total] = await Promise.all([
+    WalletTransaction.find(filter).select("+inspectionPayout.destination").populate("user", "name email")
+      .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * 25).limit(25).lean(),
+    WalletTransaction.countDocuments(filter),
+  ]);
+  send(res, { rows, total, page });
 }));
 
 router.patch("/admin/inspection-marketplace/withdrawals/:id", ...admin, handle(async (req, res) => {
@@ -438,7 +451,7 @@ router.patch("/admin/inspection-marketplace/withdrawals/:id", ...admin, handle(a
 }));
 
 router.get("/inspection-marketplace/provider/bookings", auth, handle(async (req, res) => {
-  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  const providers = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).distinct("_id");
   const bookings = await Booking.find({ provider: { $in: providers }, status: { $nin: ["held", "needs_reschedule"] } })
     .populate("customer", "name email").populate("provider", "reportTemplate").sort({ startsAt: -1 }).limit(100).lean();
   send(res, bookings.map((booking) => {
@@ -480,7 +493,7 @@ router.patch("/inspection-marketplace/provider/bookings/:id/decision", auth, han
 router.patch("/inspection-marketplace/provider/bookings/:id/progress", auth, handle(async (req, res) => {
   const status = req.body?.status;
   if (!objectId(req.params.id) || status !== "in_progress") fail(400, "Invalid inspection status.");
-  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  const providers = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).distinct("_id");
   const booking = await Booking.findOneAndUpdate({
     _id: req.params.id, provider: { $in: providers },
     status: "confirmed", "providerDecision.status": { $nin: ["pending", "rejected"] },
@@ -520,7 +533,7 @@ const reportTextFields = ["inspector", "mechanical", "body", "tyres", "electrica
 const documentationFields = ["biometricVerification", "smartCardAvailable", "tokenTaxPaid"];
 const reportDraftScope = async (req) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
-  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  const providers = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).distinct("_id");
   return { _id: req.params.id, provider: { $in: providers }, status: "in_progress" };
 };
 router.get("/inspection-marketplace/provider/bookings/:id/report-draft", auth, handle(async (req, res) => {
@@ -552,8 +565,9 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
   if (req.is("multipart/form-data")) {
     try { input = JSON.parse(input.report); } catch { fail(400, "Invalid inspection report."); }
   }
+  if (!input || typeof input !== "object" || Array.isArray(input)) fail(400, "Invalid inspection report.");
   const photos = (req.files || []).map((file) => {
-    const contentType = getIdentityImageType(file.buffer);
+    const contentType = getInspectionReportPhotoType(file.buffer);
     if (!contentType || file.mimetype !== contentType) fail(400, "Upload valid JPG or PNG inspection photos.");
     return { contentType, bytes: file.buffer };
   });
@@ -568,7 +582,7 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
     if (typeof input.documentation?.[field] !== "boolean") fail(400, "Complete all three documentation checks.");
     report.documentation[field] = input.documentation[field];
   }
-  const candidates = await InspectionProvider.find({ owner: req.user._id }).select("name reportTemplate");
+  const candidates = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).select("name reportTemplate");
   const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: candidates.map((p) => p._id) }, status: "in_progress" });
   if (!booking) fail(409, "This inspection is unavailable or already completed.");
   const provider = candidates.find((candidate) => candidate._id.equals(booking.provider));
@@ -612,13 +626,18 @@ router.get("/admin/inspection-marketplace/bookings/:id/report", ...admin, handle
 
 router.get("/admin/inspection-marketplace", ...admin, handle(async (req, res) => {
   const { provider, status } = req.query;
+  const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
   if ((provider && !objectId(provider)) ||
     (status && !Booking.schema.path("status").enumValues.includes(status))) fail(400, "Choose a valid provider and booking status.");
   const filter = { ...(provider && { provider }), ...(status && { status }) };
-  const [providers, bookings] = await Promise.all([InspectionProvider.find().sort("name").limit(100),
-    Booking.find(filter).sort({ "cancellation.refundRequired": -1, startsAt: -1 }).limit(100)
-      .populate("order", "status payment.verifiedAt adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt")]);
-  send(res, { providers, bookings });
+  const [providers, bookings, totalBookings] = await Promise.all([
+    InspectionProvider.find().sort("name"),
+    Booking.find(filter).sort({ "cancellation.refundRequired": -1, startsAt: -1, _id: -1 })
+      .skip((page - 1) * 25).limit(25)
+      .populate("order", "status payment.verifiedAt adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt"),
+    Booking.countDocuments(filter),
+  ]);
+  send(res, { providers, bookings, totalBookings });
 }));
 
 router.post("/admin/inspection-marketplace/bookings/:id/refund-status", ...admin, handle(async (req, res) => {

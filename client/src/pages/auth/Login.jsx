@@ -97,11 +97,8 @@ const Login = () => {
             // Role is "admin" but missing admin properties - redirect to home for safety
             navigate("/");
           }
-        } else if (userRole === "dealer" && user?.dealerInfo?.verified) {
+        } else if (userRole === "dealer") {
           navigate("/dealer/dashboard");
-        } else if (userRole === "dealer" && !user?.dealerInfo?.verified) {
-          // Unverified dealers go to seller dashboard
-          navigate("/seller/dashboard");
         } else if (userRole === "individual") {
           // Individual users go to home page, not seller dashboard
           navigate("/");
@@ -167,17 +164,8 @@ const Login = () => {
             // Role is "admin" but missing admin properties - redirect to home for safety
             navigate("/");
           }
-        } else if (
-          userRole === "dealer" &&
-          responseUser?.dealerInfo?.verified
-        ) {
+        } else if (userRole === "dealer") {
           navigate("/dealer/dashboard");
-        } else if (
-          userRole === "dealer" &&
-          !responseUser?.dealerInfo?.verified
-        ) {
-          // Unverified dealers go to seller dashboard
-          navigate("/seller/dashboard");
         } else if (userRole === "individual") {
           // Individual users go to home page, not seller dashboard
           navigate("/");

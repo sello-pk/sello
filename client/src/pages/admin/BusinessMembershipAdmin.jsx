@@ -49,7 +49,9 @@ export default function BusinessMembershipAdmin() {
   const [save, { isLoading: saving }] = api.useSaveBusinessPlanMutation();
   const [archive] = api.useArchiveBusinessPlanMutation();
   const [review, { isLoading: reviewing }] = api.useReviewBusinessMembershipMutation();
+  const [grantComplimentary, { isLoading: grantingComplimentary }] = api.useGrantComplimentaryBusinessMembershipMutation();
   const [requestEvidence] = api.useRequestInspectionEvidenceMutation();
+  const [savePaymentSettings, { isLoading: savingPaymentSettings }] = api.useSaveBusinessPaymentSettingsMutation();
   const process = async (action, success) => {
     setMessage("");
     try { await action(); setMessage(success); }
@@ -66,6 +68,13 @@ export default function BusinessMembershipAdmin() {
         {isFetching && <p role="status">Loading memberships…</p>}
         <section className="space-y-3 rounded-lg border p-4">
           <h2 className="text-lg font-semibold">Monthly and yearly plans</h2>
+          {data && <label className="flex items-center gap-2">
+            <input type="checkbox" checked={data.checkoutEnabled} disabled={savingPaymentSettings} onChange={(event) => {
+              const enabled = event.target.checked;
+              process(() => savePaymentSettings({ enabled }).unwrap(), "Membership payment settings saved.");
+            }} />
+            Allow new Safepay checkouts
+          </label>}
           <button type="button" className={businessButton} onClick={() => setEdit(defaults)}>Add plan</button>
           {data?.plans.map((plan) => (
             <div key={plan._id} className="flex flex-wrap gap-3 border-t pt-2">
@@ -124,6 +133,10 @@ export default function BusinessMembershipAdmin() {
             <article key={business.id} className="space-y-2 rounded-lg border p-4">
               <h3 className="font-semibold">{business.name} · {business.kind}</h3>
               <p>{business.owner?.email} · Verification {business.verification} · Membership {business.membership}</p>
+              {business.profile && <p>{[business.profile.city, business.profile.address, business.profile.contact].filter(Boolean).join(" · ")}</p>}
+              {business.kind === "dealer" && !business.owner?.dealerInfo?.verified && <Link className="underline" to="/admin/dealers">
+                Review dealer registration
+              </Link>}
               {business.badge && business.owner?._id && <Link className="underline"
                 to={`/admin/inspection-marketplace?${new URLSearchParams({ owner: business.owner._id, kind: business.kind })}`}>
                 Set up inspection provider
@@ -132,7 +145,7 @@ export default function BusinessMembershipAdmin() {
                 <summary>Private inspection evidence</summary>
                 <p>{business.inspectionApplication.path.toUpperCase()} · {business.inspectionApplication.representative}</p>
                 <div className="flex flex-wrap gap-3">
-                  {["proof", ...(business.inspectionApplication.path === "unregistered" ? ["video"] : []), "support"].map((kind) => (
+                  {(business.inspectionApplication.documentKinds || ["proof", ...(business.inspectionApplication.path === "unregistered" ? ["video"] : []), "support"]).map((kind) => (
                     <button type="button" className="underline" key={kind} onClick={() => process(async () => {
                       const token = getAccessToken();
                       const response = await fetch(`${API_BASE_URL}/admin/business-membership/${business.id}/inspection-evidence/${kind}`, {
@@ -160,7 +173,43 @@ export default function BusinessMembershipAdmin() {
                 </form>}
               </details>}
               {business.startsAt && <p>{new Date(business.startsAt).toLocaleDateString()} to {new Date(business.expiresAt).toLocaleDateString()}</p>}
+              {business.complimentaryUntil && <p>Complimentary term through {new Date(business.complimentaryUntil).toLocaleDateString()}</p>}
+              <details>
+                <summary>Membership tool access</summary>
+                <form key={business.disabledTools.join(",")} className="space-y-2" onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  process(() => review({ id: business.id, disabledTools: form.getAll("disabledTools"), reason: form.get("reason") }).unwrap(),
+                    "Membership tool access saved.");
+                }}>
+                  {Object.entries({ overview: "Inventory performance", resale: "Resale estimate", pricing: "Market pricing", customers: "Customer records" }).map(([tool, label]) =>
+                    <label className="flex items-center gap-2" key={tool}>
+                      <input type="checkbox" name="disabledTools" value={tool} defaultChecked={business.disabledTools.includes(tool)} /> Block {label}
+                    </label>)}
+                  <label>Reason<input name="reason" required maxLength={500} className={businessInput} /></label>
+                  <button className={businessButton} disabled={reviewing}>Save tool access</button>
+                </form>
+              </details>
+              {business.canGrantComplimentary && <form className="space-y-2" onSubmit={(event) => {
+                event.preventDefault();
+                const form = new FormData(event.currentTarget);
+                process(() => grantComplimentary({ id: business.id, planId: form.get("planId"), reason: form.get("reason") }).unwrap(),
+                  "Complimentary dealer term granted.");
+              }}>
+                <label>Complimentary term plan<select name="planId" required defaultValue="" className={businessInput}>
+                  <option value="" disabled>Choose a plan</option>
+                  {data.plans.filter((plan) => plan.active && !plan.archivedAt).map((plan) =>
+                    <option key={plan._id} value={plan._id}>{plan.name} · {plan.durationDays} days</option>)}
+                </select></label>
+                <label>Grant reason<input name="reason" required maxLength={500} className={businessInput} /></label>
+                <button className={businessButton} disabled={grantingComplimentary}>Grant complimentary term</button>
+              </form>}
               <div className="flex flex-wrap gap-3">
+                {business.verification === "approved" && business.membership === "enabled" &&
+                  business.orders.some((order) => order.status === "paid" && !order.fulfillment?.status) &&
+                  <button type="button" className="underline" onClick={() => setDecision({ id: business.id, approveActivation: true, reason: "" })}>
+                    Approve paid membership activation
+                  </button>}
                 {(decisions[business.verification] || []).map((value) => <button type="button" className="underline" key={value} onClick={() => setDecision({ id: business.id, verification: value, reason: "" })}>Verification → {value}</button>)}
                 {["enabled", "suspended", "cancelled"].filter((value) => value !== business.membership).map((value) => <button type="button" className="underline" key={value} onClick={() => setDecision({ id: business.id, membership: value, reason: "" })}>Membership → {value}</button>)}
               </div>
@@ -169,7 +218,7 @@ export default function BusinessMembershipAdmin() {
                 process(async () => { await review(decision).unwrap(); setDecision(null); }, "Decision recorded.");
               }}>
                 <label>Decision reason<input required maxLength={500} className={businessInput} value={decision.reason} onChange={(event) => setDecision({ ...decision, reason: event.target.value })} /></label>
-                <button className={businessButton} disabled={reviewing}>Confirm {decision.verification || decision.membership}</button>
+                <button className={businessButton} disabled={reviewing}>Confirm {decision.approveActivation ? "activation" : decision.verification || decision.membership}</button>
               </form>}
               <details><summary>Payments and decision history</summary>
                 {business.orders.map((order) => <p className="break-all" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status} · {order.safepayTracker || order._id}</p>)}

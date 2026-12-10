@@ -4,6 +4,7 @@ import { FiArrowRight, FiCalendar, FiClock, FiEdit2, FiMapPin, FiPlus, FiSearch,
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { inspectionApi } from "../../redux/services/inspectionApi";
 import { DownloadInspectionReport } from "../../components/features/CarInspection/InspectionReport";
+import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
 import InspectionProviderForm from "./InspectionProviderForm";
 import inspectionHero from "../../assets/images/vehicleInspection/vehicleInspectionHeroBanner.webp";
 
@@ -33,7 +34,8 @@ const formatTime = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, 
 const muted = "text-sm text-slate-600 dark:text-slate-300";
 
 function InspectionWithdrawals() {
-  const { data, isFetching, isError } = inspectionApi.useAdminInspectionWithdrawalsQuery();
+  const [filters, setFilters] = useState({ state: "pending", page: 1 });
+  const { currentData: data, isFetching, isError } = inspectionApi.useAdminInspectionWithdrawalsQuery(filters);
   const [review, { isLoading }] = inspectionApi.useReviewInspectionWithdrawalMutation();
   const [message, setMessage] = useState("");
   return <details className={panel + " space-y-3 p-4"}>
@@ -41,8 +43,13 @@ function InspectionWithdrawals() {
     {isFetching && <p role="status">Loading withdrawals…</p>}
     {isError && <p role="alert">Could not load withdrawals.</p>}
     {message && <p role="status">{message}</p>}
-    {data?.length === 0 && <p>No provider withdrawals.</p>}
-    {data?.map((row) => {
+    <label>Withdrawal status <select className={filterControl} value={filters.state}
+      onChange={(event) => setFilters({ state: event.target.value, page: 1 })}>
+      <option value="pending">Pending</option><option value="paid">Paid</option>
+      <option value="rejected">Rejected</option><option value="all">All</option>
+    </select></label>
+    {data?.rows.length === 0 && <p>No matching provider withdrawals.</p>}
+    {data?.rows.map((row) => {
       const payout = row.inspectionPayout;
       if (!payout) return null;
       return <article key={row._id} className="space-y-2 border-t py-3">
@@ -70,6 +77,11 @@ function InspectionWithdrawals() {
         </form>}
       </article>;
     })}
+    {data && <div className="flex gap-3">
+      <button type="button" className={action} disabled={filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button>
+      <span>Page {filters.page}</span>
+      <button type="button" className={action} disabled={filters.page * 25 >= data.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
+    </div>}
   </details>;
 }
 
@@ -113,7 +125,7 @@ function ProviderDetails({ provider, edit, showBookings }) {
 }
 
 export default function InspectionMarketplaceAdmin() {
-  const [filters, setFilters] = useState({ provider: "", status: "" });
+  const [filters, setFilters] = useState({ provider: "", status: "", page: 1 });
   const { data, isLoading, isError, isFetching } = inspectionApi.useInspectionAdminRecordsQuery(filters);
   const [save, { isLoading: saving }] = inspectionApi.useSaveInspectionProviderMutation();
   const [recordSettlement, { isLoading: recording }] = inspectionApi.useRecordInspectionSettlementMutation();
@@ -139,7 +151,7 @@ export default function InspectionMarketplaceAdmin() {
     [provider.name, provider.city, kindLabels[provider.kind]].some((value) => value?.toLowerCase().includes(query)));
   const selectedProvider = providers.find((provider) => provider._id === selectedId) || providers[0];
   const showBookings = (provider) => {
-    setFilters({ provider, status: "" });
+    setFilters({ provider, status: "", page: 1 });
     bookingsHeading.current?.focus();
   };
   const edit = (provider) => {
@@ -239,13 +251,13 @@ export default function InspectionMarketplaceAdmin() {
         <section className={panel + " space-y-4 p-4 sm:p-6"}>
           <h2 ref={bookingsHeading} tabIndex={-1} className="flex scroll-mt-4 items-center gap-2 text-lg font-semibold outline-none"><FiCalendar aria-hidden /> Recent bookings</h2>
           <div className="grid max-w-xl gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm font-medium">Provider <select className={filterControl} value={filters.provider} onChange={(event) => setFilters({ ...filters, provider: event.target.value })}>
+            <label className="grid gap-1.5 text-sm font-medium">Provider <select className={filterControl} value={filters.provider} onChange={(event) => setFilters({ ...filters, provider: event.target.value, page: 1 })}>
               <option value="">All providers</option>
               {data?.providers.map((provider) => <option key={provider._id} value={provider._id}>{provider.name}</option>)}
             </select></label>
-            <label className="grid gap-1.5 text-sm font-medium">Status <select className={filterControl + " capitalize"} value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}>
+            <label className="grid gap-1.5 text-sm font-medium">Status <select className={filterControl + " capitalize"} value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value, page: 1 })}>
               <option value="">All statuses</option>
-              {["held", "confirmed", "in_progress", "completed", "needs_reschedule", "cancelled"].map((status) =>
+              {["held", "expired", "confirmed", "in_progress", "completed", "needs_reschedule", "cancelled"].map((status) =>
                 <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
             </select></label>
           </div>
@@ -345,6 +357,12 @@ export default function InspectionMarketplaceAdmin() {
             </article>
           ))}
         </section>
+        {data && <div className="flex gap-3">
+          <button type="button" className={action} disabled={isFetching || filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous bookings</button>
+          <span>Page {filters.page}</span>
+          <button type="button" className={action} disabled={isFetching || filters.page * 25 >= data.totalBookings} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next bookings</button>
+        </div>}
+        <InspectionProviderBookings office />
         <InspectionWithdrawals />
       </main>
     </AdminLayout>

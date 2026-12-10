@@ -2,11 +2,12 @@ import { useRef } from "react";
 import toast from "react-hot-toast";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
 import { DownloadInspectionReport, InspectionReportForm } from "./InspectionReport";
+import AccordionSummary from "../../common/AccordionSummary";
 
 const paisas = (amount) => `PKR ${(amount / 100).toLocaleString("en-PK")}`;
 
 function InspectionProviderWallet() {
-  const { data, isLoading, isError } = inspectionApi.useInspectionWalletQuery();
+  const { data, isLoading, isError } = inspectionApi.useInspectionWalletQuery(undefined, { refetchOnMountOrArgChange: true });
   const [request, { isLoading: requesting }] = inspectionApi.useRequestInspectionWithdrawalMutation();
   const pending = useRef(null);
   return <section className="space-y-3 rounded-xl border p-4">
@@ -38,7 +39,7 @@ function InspectionProviderWallet() {
         <label className="grid gap-1">Bank or mobile wallet payout details<input className="rounded border p-2" name="destination" maxLength={120} required /></label>
         <button className="rounded border px-3 py-2" disabled={requesting}>Request withdrawal</button>
       </form>}
-      <details><summary>Inspection wallet transactions</summary>
+      <details className="group/accordion"><AccordionSummary>Inspection wallet transactions</AccordionSummary>
         {data.transactions.length === 0 && <p>No transactions yet.</p>}
         {data.transactions.map(row => <p key={row._id}>{row.description} · {paisas(Math.round(row.amount * 100))} · {row.inspectionPayout?.state || row.status}{row.inspectionPayout?.reason ? ` · ${row.inspectionPayout.reason}` : ""}</p>)}
       </details>
@@ -46,15 +47,15 @@ function InspectionProviderWallet() {
   </section>;
 }
 
-export default function InspectionProviderBookings() {
-  const { data, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery();
+export default function InspectionProviderBookings({ office = false }) {
+  const { data, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery(undefined, { refetchOnMountOrArgChange: true });
   const [update, { isLoading: saving }] = inspectionApi.useUpdateInspectionProgressMutation();
   const [decide, { isLoading: deciding }] = inspectionApi.useDecideInspectionBookingMutation();
   const [propose, { isLoading: proposing }] = inspectionApi.useProposeInspectionRescheduleMutation();
   return (
     <section className="space-y-3 rounded-xl border bg-white p-4">
-      <h2 className="text-lg font-semibold">Inspection bookings</h2>
-      <InspectionProviderWallet />
+      <h2 className="text-lg font-semibold">{office ? "Okara office inspections" : "Inspection bookings"}</h2>
+      {!office && <InspectionProviderWallet />}
       {isLoading && <p role="status">Loading bookings…</p>}
       {isError && <p role="alert">Could not load bookings.</p>}
       {data?.length === 0 && <p>No inspection bookings.</p>}
@@ -86,8 +87,8 @@ export default function InspectionProviderBookings() {
               update({ id: booking._id, status: "in_progress" }).unwrap().catch((error) => toast.error(error?.data?.message || "Could not start inspection."));
             }}>Start inspection</button>
           )}
-          {booking.status === "confirmed" && booking.providerDecision?.status === "accepted" && <details>
-            <summary className="cursor-pointer">Propose a new appointment</summary>
+          {booking.status === "confirmed" && booking.providerDecision?.status === "accepted" && <details className="group/accordion">
+            <AccordionSummary>Propose a new appointment</AccordionSummary>
             <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={async (event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
@@ -104,7 +105,7 @@ export default function InspectionProviderBookings() {
             </form>
           </details>}
           {booking.status === "in_progress" && <InspectionReportForm id={booking._id} template={booking.provider?.reportTemplate} />}
-          {booking.status === "completed" && <DownloadInspectionReport id={booking._id} />}
+          {booking.status === "completed" && <DownloadInspectionReport id={booking._id} admin={office} />}
         </article>
       ))}
     </section>

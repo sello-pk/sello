@@ -14,6 +14,7 @@ import {
  * first paint, which removes the large RouteLoader → page layout swap (CLS).
  */
 import Home from "../pages/Home.jsx";
+import { RefundPolicy, ServicePolicy } from "../pages/ourPages/ServicePolicies.jsx";
 import Login from "../pages/auth/Login.jsx";
 import CarListings from "../pages/listings/CarListings.jsx";
 import CarDetails from "../pages/listings/CarDetails.jsx";
@@ -362,6 +363,8 @@ const AppRouter = () => {
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/privacy-policy" element={<OurPrivacyPolicy />} />
+        <Route path="/refund-policy" element={<RefundPolicy />} />
+        <Route path="/service-policy" element={<ServicePolicy />} />
         <Route path="/terms-condition" element={<TermsCondition />} />
         <Route path="/terms-conditions" element={<TermsCondition />} />
         {/* Legacy footer path — keep so old links never 404 for AdSense reviewers */}

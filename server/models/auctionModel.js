@@ -325,6 +325,7 @@ walletTransactionSchema.index({ reference: 1 }, {
   partialFilterExpression: { type: "inspection_credit", referenceModel: "MarketplaceInspectionBooking" },
 });
 walletTransactionSchema.index({ reference: 1 }, {
+  name: "inspection_reversal_reference",
   unique: true,
   partialFilterExpression: { type: "inspection_reversal", referenceModel: "MarketplaceInspectionBooking" },
 });

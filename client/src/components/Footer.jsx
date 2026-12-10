@@ -1,7 +1,7 @@
 import React from "react";
 import { footerData } from "../assets/assets";
 import { Link } from "react-router-dom";
-import { apple, android, facebook, instagram } from "../assets/assets";
+import { facebook, instagram } from "../assets/assets";
 import { trackContact } from "../utils/metaPixel.js";
 import { FaYoutube, FaWhatsapp } from "react-icons/fa";
 import { FaTiktok, FaXTwitter } from "react-icons/fa6";
@@ -28,7 +28,7 @@ const Footer = () => {
   };
 
   // Handle footer navigation
-  const handleFooterLinkClick = (path, linkName) => {
+  const handleFooterLinkClick = (path) => {
     const resolvedPath = resolveFooterPath(path);
     return resolvedPath;
   };
@@ -53,10 +53,7 @@ const Footer = () => {
                     <li key={i}>
                       {link.path ? (
                         (() => {
-                          const resolvedPath = handleFooterLinkClick(
-                            link.path,
-                            link.name,
-                          );
+                          const resolvedPath = handleFooterLinkClick(link.path);
                           return (
                             <Link
                               to={resolvedPath}
@@ -318,6 +315,14 @@ const Footer = () => {
               className="text-gray-400 hover:text-white transition-colors duration-200"
             >
               Privacy Policy
+            </Link>
+            <span className="text-gray-600 hidden sm:inline">•</span>
+            <Link to="/refund-policy" className="text-gray-400 hover:text-white transition-colors duration-200">
+              Returns &amp; Refunds
+            </Link>
+            <span className="text-gray-600 hidden sm:inline">•</span>
+            <Link to="/service-policy" className="text-gray-400 hover:text-white transition-colors duration-200">
+              Service Delivery Policy
             </Link>
             <span className="text-gray-600 hidden sm:inline">•</span>
             <Link

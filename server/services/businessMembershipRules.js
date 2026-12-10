@@ -7,7 +7,13 @@ export const businessVerificationTransitions = {
 };
 
 export const hasActiveBusinessMembership = (business, now = new Date()) => Boolean(
-  business && business.verification === "approved" && business.membership === "enabled" &&
+  business && business.verification === "approved" && business.membership === "enabled" && !business.requiresActivationApproval &&
   business.startsAt && new Date(business.startsAt) <= now &&
   business.expiresAt && new Date(business.expiresAt) > now,
 );
+
+export const canReceiveComplimentaryDealerMembership = (account, authorizedEmail) => {
+  const email = authorizedEmail?.trim().toLowerCase();
+  return Boolean(email && account?.role === "dealer" && account.status === "active" &&
+    account.isEmailVerified === true && account.email?.trim().toLowerCase() === email);
+};

@@ -100,18 +100,12 @@ export const safepayWebhook = async (req, res, next) => {
       return res.sendStatus(409);
     }
 
-    const paidResult = await PaymentOrder.updateOne({ ...match, status: "awaiting_payment" }, {
+    const payableStatus = order.type === "inspection_booking"
+      ? { $in: ["awaiting_payment", "expired"] }
+      : "awaiting_payment";
+    await PaymentOrder.updateOne({ ...match, status: payableStatus }, {
       $set: { status: "paid", "payment.eventId": event.token, "payment.verifiedAt": new Date() },
     });
-    if (!paidResult.modifiedCount && order.type === "inspection_booking" && order.status === "expired") {
-      const lateResult = await PaymentOrder.updateOne({ ...match, status: "expired" }, {
-        $set: { status: "paid", "payment.eventId": event.token, "payment.verifiedAt": new Date() },
-      });
-      if (lateResult.modifiedCount) {
-        await fulfill(order._id);
-        return res.sendStatus(204);
-      }
-    }
     await fulfill(order._id);
     return res.sendStatus(204);
   } catch (error) {

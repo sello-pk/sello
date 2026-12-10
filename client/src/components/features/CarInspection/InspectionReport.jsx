@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FiDownload, FiFileText } from "react-icons/fi";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
 import selloLogo from "../../../assets/images/logo.png";
+import AccordionSummary from "../../common/AccordionSummary";
 
 const sections = {
   mechanical: "Engine and mechanical condition",
@@ -74,7 +75,10 @@ function InspectionReportPreview({ report }) {
 export function DownloadInspectionReport({ id, admin = false, share = false }) {
   const [load, { isFetching, currentData, isError }] = inspectionApi.useLazyInspectionReportQuery();
   const [open, setOpen] = useState(false);
-  const download = async () => {
+  const [generating, setGenerating] = useState(false);
+  const [shareFile, setShareFile] = useState(null);
+  const generate = async (forSharing = false) => {
+    setGenerating(true);
     try {
       const report = await load({ id, admin }).unwrap();
       const { jsPDF } = await import("jspdf");
@@ -145,9 +149,19 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
         pdf.setTextColor(71, 85, 105);
         pdf.text(`SELLO Inspection  |  ${pageNumber} / ${pdf.getNumberOfPages()}`, 18, 287);
       }
-      pdf.save(`SELLO-inspection-${report.id}.pdf`);
+      const filename = `SELLO-inspection-${report.id}.pdf`;
+      if (forSharing) {
+        const file = new File([pdf.output("blob")], filename, { type: "application/pdf" });
+        if (navigator.canShare?.({ files: [file] })) setShareFile(file);
+        else {
+          pdf.save(filename);
+          toast("PDF downloaded. Attach it in the app you want to share it through.");
+        }
+      } else pdf.save(filename);
     } catch (error) {
-      toast.error(error?.data?.message || "Could not download the inspection report.");
+      toast.error(error?.data?.message || "Could not generate the inspection PDF.");
+    } finally {
+      setGenerating(false);
     }
   };
   const link = new URL(`/car-inspection#inspection-${id}`, window.location.origin);
@@ -158,8 +172,13 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       if (!open && !currentData) load({ id, admin });
       setOpen(!open);
     }}><FiFileText aria-hidden /> {open ? "Hide report" : "View inspection report"}</button>
-    <button type="button" disabled={isFetching} className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 font-semibold" onClick={download}><FiDownload aria-hidden /> Download PDF</button>
+    <button type="button" disabled={isFetching || generating} className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 font-semibold" onClick={() => generate()}><FiDownload aria-hidden /> Download PDF</button>
     {share && <>
+      <button type="button" className="underline" disabled={isFetching || generating} onClick={async () => {
+        if (!shareFile) return generate(true);
+        try { await navigator.share({ files: [shareFile], title: "SELLO inspection report" }); }
+        catch (error) { if (error.name !== "AbortError") toast.error("Could not share the PDF. Download it to share manually."); }
+      }}>{shareFile ? "Open PDF sharing options" : "Prepare PDF to share"}</button>
       <a className="underline" href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
       <a className="underline" href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
           <p className="w-full text-sm text-slate-600">The link opens SELLO. Report access requires the booking owner’s account.</p>
@@ -177,8 +196,8 @@ export function InspectionReportForm({ id, template }) {
   const [saveDraft, { isLoading: savingDraft }] = inspectionApi.useSaveInspectionReportDraftMutation();
   const draftFields = ["inspector", ...Object.keys(sections), ...Object.keys(checks)];
   return (
-    <details>
-      <summary className="cursor-pointer font-semibold">Complete inspection report</summary>
+    <details className="group/accordion">
+      <AccordionSummary>Complete inspection report</AccordionSummary>
       {template?.instructions && <p className="mt-2 whitespace-pre-wrap">{template.instructions}</p>}
       {isError && <p role="alert">The report draft could not be loaded.</p>}
       {!draft && !isError && <p role="status">Loading report draft…</p>}

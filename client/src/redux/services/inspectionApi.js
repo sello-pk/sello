@@ -20,6 +20,7 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
     startInspectionCheckout: builder.mutation({
       query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/checkout`, method: "POST" }),
       transformResponse: (response) => response.data,
+      invalidatesTags: ["InspectionBookings"],
     }),
     myInspectionVisits: builder.query({
       query: () => "/inspection-marketplace/my-bookings",
@@ -49,7 +50,7 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       invalidatesTags: ["InspectionWallet"],
     }),
     adminInspectionWithdrawals: builder.query({
-      query: () => "/admin/inspection-marketplace/withdrawals",
+      query: (params) => ({ url: "/admin/inspection-marketplace/withdrawals", params }),
       transformResponse: (response) => response.data,
       providesTags: ["InspectionWallet"],
     }),

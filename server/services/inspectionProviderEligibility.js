@@ -5,6 +5,7 @@ export const eligibleInspectionOwnerIds = (now, kind, owner, session = null) => 
   const ownerFilter = owner ? { owner } : {};
   const membershipQuery = BusinessMembership.find({
     ...ownerFilter, ...(kind ? { kind } : {}), verification: "approved", membership: "enabled",
+    requiresActivationApproval: { $ne: true },
     startsAt: { $lte: now }, expiresAt: { $gt: now },
   }).distinct("owner").session(session);
   const useLegacyDealers = process.env.INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED !== "true" && kind !== "garage";

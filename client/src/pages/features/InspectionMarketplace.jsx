@@ -258,7 +258,7 @@ const InspectionMarketplace = () => {
     carCategoriesQuery,
     yearCategoriesQuery,
   } = useCarCategories("Car");
-  const { data: visits = [], refetch } =
+  const { data: visits = [], isFetching: visitsFetching, isError: visitsError, refetch } =
     inspectionApi.useMyInspectionVisitsQuery(undefined, {
       skip: !authenticated,
       refetchOnMountOrArgChange: true,
@@ -1195,10 +1195,13 @@ const InspectionMarketplace = () => {
           <section id="my-inspections" className="scroll-mt-28 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xl font-semibold">My inspections</h2>
-              <button type="button" onClick={refetch} className={secondary}>
+              <button type="button" onClick={refetch} disabled={visitsFetching} className={secondary}>
                 Refresh booking status
               </button>
             </div>
+            {visitsFetching && <p role="status">Checking your inspections…</p>}
+            {visitsError && <p role="alert">Your inspections could not be loaded. Use Refresh booking status to try again.</p>}
+            {!visitsFetching && !visitsError && visits.length === 0 && <p>You have no inspection bookings yet.</p>}
             {searchParams.get("checkout") === "cancelled" && (
               <p role="status" className="rounded-xl bg-amber-50 p-4">
                 Checkout was closed. Check the booking status below.
@@ -1250,9 +1253,12 @@ const InspectionMarketplace = () => {
                     Resume payment
                   </button>
                 )}
-                {["held", "confirmed", "needs_reschedule"].includes(
+                {visit.status === "held" && !visit.canCancelHold && (
+                  <p>Checkout is open. You can resume payment or let this hold expire at {inspectionTime(visit.holdUntil)} PKT.</p>
+                )}
+                {(visit.status === "held" && visit.canCancelHold || ["confirmed", "needs_reschedule"].includes(
                   visit.status,
-                ) && (
+                )) && (
                   <button
                     type="button"
                     className="ml-2 rounded-lg border px-3 py-2"

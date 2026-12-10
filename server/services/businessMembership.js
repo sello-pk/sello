@@ -7,7 +7,7 @@ export const fulfillBusinessMembership = async (id) => mongoose.connection.trans
   const order = await PaymentOrder.findOne({ _id: id, type: "business_membership", status: "paid" }).select("+checkoutReserved").session(session);
   if (!order || order.fulfillment?.status) return;
   const business = await BusinessMembership.findOne({ _id: order.target, owner: order.buyer }).session(session);
-  if (!business || business.verification !== "approved" || business.membership !== "enabled") return;
+  if (!business || business.verification !== "approved" || business.membership !== "enabled" || business.requiresActivationApproval) return;
   const now = new Date();
   const startsAt = hasActiveBusinessMembership(business, now)
     ? new Date(Math.min(+business.startsAt, +now)) : now;

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { FaCheckCircle } from "react-icons/fa";
 import { businessMembershipApi as api } from "../../../redux/services/businessMembershipApi";
 import { exportToCSV } from "../../../utils/exportUtils";
+import AccordionSummary from "../../common/AccordionSummary";
 
 export const businessPrice = (paisas) => `PKR ${(paisas / 100).toLocaleString("en-PK")}`;
 export const businessInput = "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900";
@@ -13,8 +14,8 @@ function InspectionEvidenceForm({ business }) {
   const [path, setPath] = useState(business.inspectionApplication?.path || "secp");
   const [message, setMessage] = useState("");
   const [submit, { isLoading }] = api.useSubmitInspectionEvidenceMutation();
-  return <details className="rounded-lg border p-4">
-    <summary className="cursor-pointer font-semibold">Inspection provider verification</summary>
+  return <details className="group/accordion rounded-lg border p-4">
+    <AccordionSummary>Business verification documents</AccordionSummary>
     {business.inspectionApplication?.requestedDocuments && <p role="status">Admin requested additional evidence. {business.inspectionApplication.requestedDocuments}</p>}
     <form className="mt-3 grid gap-3" onSubmit={async (event) => {
       event.preventDefault();
@@ -78,8 +79,8 @@ const BusinessProfileForm = ({ profile }) => {
   const [save, { isLoading }] = api.useUpdateBusinessProfileMutation();
   const [message, setMessage] = useState("");
   return (
-    <details>
-      <summary className="cursor-pointer font-semibold">Edit public business details</summary>
+    <details className="group/accordion">
+      <AccordionSummary>Edit public business details</AccordionSummary>
       <form className="mt-3 space-y-3" onSubmit={async (event) => {
         event.preventDefault();
         const body = Object.fromEntries(new FormData(event.currentTarget));
@@ -161,25 +162,26 @@ function BusinessPricing() {
   </section>;
 }
 
-function BusinessTools() {
-  const { currentData: overview } = api.useBusinessOverviewQuery();
-  const { currentData: customers, isError } = api.useBusinessCustomersQuery();
+function BusinessTools({ disabledTools }) {
+  const allow = (tool) => !disabledTools.includes(tool);
+  const { currentData: overview } = api.useBusinessOverviewQuery(undefined, { skip: !allow("overview") });
+  const { currentData: customers, isError } = api.useBusinessCustomersQuery(undefined, { skip: !allow("customers") });
   const [save, { isLoading }] = api.useSaveBusinessCustomerMutation();
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState("");
   return (
     <div className="space-y-4">
-      {overview && <div className="rounded-lg border p-4">
+      {allow("overview") && overview && <div className="rounded-lg border p-4">
         <h3 className="font-semibold">Inventory performance</h3>
         {overview.inventory.map((entry) => <p key={entry._id} className="capitalize">{entry._id} · {entry.listings} listings · {entry.views} views</p>)}
-        <p>{overview.customers} customer records</p>
+        {allow("customers") && <p>{overview.customers} customer records</p>}
         <Link className="mr-4 underline" to="/my-listings">Manage inventory</Link>
         <Link className="underline" to="/my-chats">Customer inquiries</Link>
       </div>}
-      <BusinessResaleTool />
-      <BusinessPricing />
-      <details className="rounded-lg border p-4">
-        <summary className="cursor-pointer font-semibold">Customer records</summary>
+      {allow("resale") && <BusinessResaleTool />}
+      {allow("pricing") && <BusinessPricing />}
+      {allow("customers") && <details className="group/accordion rounded-lg border p-4">
+        <AccordionSummary>Customer records</AccordionSummary>
         {isError && <p role="alert">Customer records unavailable.</p>}
         {customers?.map((customer) => <div key={customer._id} className="my-2">
           <button className="underline" type="button" onClick={() => setSelected(customer)}>{customer.name} · {customer.vehicle}</button>
@@ -199,16 +201,16 @@ function BusinessTools() {
           {selected && <button type="button" className="ml-2 underline" onClick={() => setSelected(null)}>New customer</button>}
         </form>
         {error && <p role="alert">{error}</p>}
-      </details>
+      </details>}
     </div>
   );
 }
 
-export default function BusinessMembershipPanel({ kind = "dealer" }) {
+export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
   const { data, isLoading, isError, refetch } = api.useMyBusinessMembershipQuery(undefined, {
     refetchOnMountOrArgChange: true, pollingInterval: 30000,
   });
-  const { data: plans = [] } = api.useBusinessPlansQuery();
+  const { data: plans = [] } = api.useBusinessPlansQuery(undefined, { skip: Boolean(onManage) });
   const [apply, { isLoading: applying }] = api.useApplyBusinessMembershipMutation();
   const [checkout, { isLoading: paying }] = api.useBusinessCheckoutMutation();
   const [error, setError] = useState("");
@@ -217,19 +219,41 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
   const pending = data?.orders.find((order) => ["draft", "awaiting_payment"].includes(order.status));
   const paidPending = data?.orders.some((order) => order.status === "paid" && !order.fulfillment?.status);
   const status = !business ? "No Membership" : business.membership !== "enabled" ? business.membership :
-    business.badge ? "Active" : paidPending ? "Verification Pending" : pending ? "Payment Pending" : business.expiresAt && new Date(business.expiresAt) <= new Date()
+    business.badge ? "Active" : paidPending ? (business.verification === "approved" ? "Activation pending" : "Verification pending") : pending ? "Payment Pending" : business.expiresAt && new Date(business.expiresAt) <= new Date()
       ? "Expired" : business.verification !== "approved" ? "Verification Pending" : "No Membership";
-  const pay = async (plan) => {
+  if (onManage) {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:px-5" aria-label="Business membership status">
+        <div>
+          <h2 className="font-semibold text-slate-900">Business Membership</h2>
+          {isLoading && <p className="mt-1 text-sm text-slate-600" role="status">Checking membership…</p>}
+          {isError && <button type="button" className="mt-1 text-sm text-slate-700 underline" onClick={refetch}>Could not load membership. Retry</button>}
+          {data && !isError && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+              <span className={`rounded-full px-2.5 py-0.5 font-medium capitalize ${business?.badge ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>{status}</span>
+              {business?.badge && business.expiresAt && <span>Expires {formatDate(business.expiresAt)}</span>}
+            </div>
+          )}
+        </div>
+        <button type="button" onClick={onManage} className="inline-flex min-h-11 items-center rounded-lg border border-slate-200 px-3.5 text-sm font-semibold text-slate-800 hover:border-primary-300 hover:bg-primary-50 focus-visible:outline-2 focus-visible:outline-primary-500">
+          Manage membership
+        </button>
+      </section>
+    );
+  }
+  const pay = async (plan, orderId) => {
     setError("");
     try {
       if (!keys.current.has(plan._id)) keys.current.set(plan._id, crypto.randomUUID());
-      const { url, amountPaisas } = await checkout({ planId: plan._id, key: keys.current.get(plan._id) }).unwrap();
-      if (amountPaisas !== plan.pricePaisas - plan.discountPaisas) throw Error("Pending order price differs from this plan. Contact SELLO before paying.");
+      const { url } = await checkout({ planId: plan._id, orderId, key: keys.current.get(plan._id) }).unwrap();
       const next = new URL(url);
       if (!["https://sandbox.api.getsafepay.com", "https://api.getsafepay.com"].includes(next.origin)) throw Error("Invalid checkout URL.");
       window.location.assign(next.href);
     } catch (failure) {
-      if (failure?.status === 409) keys.current.delete(plan._id);
+      if (failure?.status === 409) {
+        keys.current.delete(plan._id);
+        refetch();
+      }
       setError(failure?.data?.message || failure.message || "Could not start checkout.");
     }
   };
@@ -255,15 +279,23 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
       {business && (
         <>
           <p>Business verification · {business.verification}</p>
+          {business.verificationReason && <p>{business.verificationReason}</p>}
           {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
-          {paidPending && <p role="status">Payment verified. Membership benefits will activate once your business is approved and membership is enabled.</p>}
-          {business.planSnapshot && <p>{business.planSnapshot.name} · {businessPrice(business.planSnapshot.pricePaisas - business.planSnapshot.discountPaisas)}</p>}
+          {paidPending && <p role="status">Payment verified. Membership benefits will activate after Admin approval.</p>}
+          {business.planSnapshot && <p>{business.planSnapshot.name} · {business.complimentaryUntil === business.expiresAt
+            ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - business.planSnapshot.discountPaisas)}</p>}
+          {pending && <div>
+            <p>Pending payment · {pending.productSnapshot?.name} · {businessPrice(pending.amountPaisas)}</p>
+            {pending.product && business.membership === "enabled" && ["pending", "approved"].includes(business.verification) &&
+              <button type="button" className={businessButton} disabled={paying} onClick={() => pay({ _id: pending.product }, pending._id)}>Resume payment</button>}
+          </div>}
           {business.startsAt && <p>Started {formatDate(business.startsAt)} · Expires {formatDate(business.expiresAt)}</p>}
           {business.graceUntil && business.graceUntil !== business.expiresAt && <p>Renewal grace period ends {formatDate(business.graceUntil)}</p>}
           {business.planSnapshot?.benefits?.map((benefit) => <p key={benefit}>{benefit}</p>)}
           <BusinessProfileForm key={business.id} profile={business.profile} />
           {business.kind === "garage" && business.badge && <GarageMediaForm media={business.garageMedia} />}
-          {business.badge && <><Link to={`/businesses/${business.id}`} className="text-blue-700 underline">View public business profile</Link><BusinessTools /></>}
+          {business.badge && <><Link to={`/businesses/${business.id}`} className="text-blue-700 underline">View public business profile</Link><BusinessTools disabledTools={business.disabledTools || []} /></>}
+          {data.checkoutEnabled === false && !pending && <p>New membership checkout is paused.</p>}
           {!paidPending && business.membership === "enabled" && ["approved", "pending"].includes(business.verification) && (
             <div className="grid gap-3 sm:grid-cols-2">
               {plans.map((plan) => (
@@ -272,7 +304,7 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
                   {plan.discountPaisas > 0 && <p>{businessPrice(plan.pricePaisas)} less {businessPrice(plan.discountPaisas)}</p>}
                   <p>{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
                   {plan.benefits.map((benefit) => <p key={benefit}>{benefit}</p>)}
-                  <button type="button" className={businessButton} disabled={paying} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
+                  <button type="button" className={businessButton} disabled={paying || Boolean(pending) || data.checkoutEnabled === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
                 </article>
               ))}
             </div>

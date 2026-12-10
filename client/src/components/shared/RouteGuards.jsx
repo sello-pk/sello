@@ -264,10 +264,6 @@ const DealerRoute = () => {
     return <Navigate to="/" replace />;
   }
 
-  if (!user.dealerInfo?.verified) {
-    return <Navigate to="/seller/dashboard" replace />;
-  }
-
   return <Outlet />;
 };
 
