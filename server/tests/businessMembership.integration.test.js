@@ -17,6 +17,7 @@ import { InspectionProvider, MarketplaceInspectionBooking } from "../models/insp
 import PaymentOrder from "../models/paymentOrderModel.js";
 import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "../services/businessMembership.js";
 import { hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
+import { listInspectionSlots } from "../services/inspectionAvailability.js";
 
 const day = 86_400_000;
 
@@ -374,6 +375,88 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     const row = (await report.json()).data.find(({ id }) => id === legacy.id);
     assert.ok(row, "The report must list legacy dealers with access that predates automatic eligibility.");
     assert.equal(row.eligibility.legacy.auctions, true);
+  });
+
+  await t.test("N: free Okara office inspection and paid provider inspection complete through the real status flow", async () => {
+    const inspectionCustomer = await User.create({
+      name: "Inspection customer", role: "individual", email: `inspection-customer-${runId}@example.test`,
+      password: passwordHash, status: "active", isEmailVerified: true,
+    });
+    const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opens: 540, closes: 1020 }));
+    const office = await InspectionProvider.create({
+      kind: "okara_office", status: "approved", name: `SELLO Okara office ${runId}`, city: "Okara",
+      address: "SELLO integration office, Okara", capacity: 2, slotMinutes: 30, bufferMinutes: 0,
+      hours, services: [{ name: "Okara office inspection", pricePaisas: 0, durationMinutes: 45, modes: ["onsite"], active: true }],
+    });
+    const book = (provider, service, key) => {
+      const slot = listInspectionSlots(provider, service, [], new Date())[0];
+      assert.ok(slot, "The fixture schedule must offer a future appointment.");
+      return fetch(`${api}/inspection-marketplace/bookings`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${jwt.sign({ id: inspectionCustomer.id, type: "access" }, process.env.JWT_SECRET)}`,
+          "Content-Type": "application/json", "Idempotency-Key": key },
+        body: JSON.stringify({ providerId: provider.id, serviceId: service.id.toString(), mode: "onsite",
+          start: slot.startsAt.toISOString(), vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 60_000 },
+          contact: { name: "Inspection customer", phone: "+923001234567" }, notes: "Integration appointment." }),
+      });
+    };
+    const findings = {
+      inspector: "Integration inspector", mechanical: "Engine inspected", body: "Body inspected", tyres: "Tyres inspected",
+      electrical: "Lights inspected", interior: "Interior inspected", remarks: "No additional findings", overall: "Satisfactory",
+      documentation: { biometricVerification: true, smartCardAvailable: true, tokenTaxPaid: true },
+    };
+
+    const free = await book(office, office.services[0], `free_${runId}`);
+    assert.equal(free.status, 201);
+    const freeBooking = (await free.json()).data;
+    assert.equal(freeBooking.totalPaisas, 0);
+    assert.equal(freeBooking.paymentStatus, undefined);
+    assert.equal((await request(`/inspection-marketplace/provider/bookings/${freeBooking.id}/progress`, users.admin,
+      "PATCH", { status: "in_progress" })).status, 200);
+    assert.equal((await request(`/inspection-marketplace/provider/bookings/${freeBooking.id}/report`, users.admin,
+      "PUT", findings)).status, 200);
+    const freeReport = await request(`/inspection-marketplace/bookings/${freeBooking.id}/report`, inspectionCustomer);
+    assert.equal(freeReport.status, 200);
+    assert.match(JSON.stringify(await freeReport.json()), /Satisfactory/);
+
+    const garage = await InspectionProvider.findById(provider.id);
+    garage.hours = hours;
+    garage.slotMinutes = 30;
+    garage.bufferMinutes = 0;
+    garage.services.push({ name: "Paid garage inspection", pricePaisas: 500_000, durationMinutes: 45, modes: ["onsite"], active: true });
+    await garage.save();
+    await BusinessMembership.create({
+      owner: users.inspector.id, kind: "garage", name: `Integration garage ${runId}`, verification: "approved",
+      membership: "enabled", startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + 30 * day),
+    });
+    const paidService = garage.services[garage.services.length - 1];
+    const paid = await book(garage, paidService, `paid_${runId}`);
+    assert.equal(paid.status, 201);
+    const paidBooking = (await paid.json()).data;
+    assert.equal(paidBooking.totalPaisas, 500_000);
+    const order = await PaymentOrder.findById(paidBooking.order);
+    assert.equal(order.status, "draft");
+    const tracker = `track_${runId}_paid`;
+    await PaymentOrder.updateOne({ _id: order.id }, { $set: { status: "paid", safepayEnvironment: "sandbox", safepayTracker: tracker } });
+    const payload = JSON.stringify({ type: "payment.succeeded", token: `evt_paid_${runId}`,
+      data: { tracker, state: "TRACKER_ENDED", amount: order.amountPaisas, currency: order.currency } });
+    const delivered = await fetch(`${api}/billing/webhook/safepay`, { method: "POST", body: payload,
+      headers: { "Content-Type": "application/json", "X-SFPY-SIGNATURE": createHmac("sha512", secret).update(payload).digest("hex") } });
+    assert.equal(delivered.status, 204);
+    const confirmed = await MarketplaceInspectionBooking.findById(paidBooking.id);
+    assert.equal(confirmed.status, "confirmed");
+    assert.equal((await PaymentOrder.findById(order.id)).fulfillment.status, "active");
+    assert.equal((await request(`/inspection-marketplace/provider/bookings/${paidBooking.id}/decision`, users.inspector,
+      "PATCH", { action: "accepted" })).status, 200);
+    assert.equal((await request(`/inspection-marketplace/provider/bookings/${paidBooking.id}/progress`, users.inspector,
+      "PATCH", { status: "in_progress" })).status, 200);
+    assert.equal((await request(`/inspection-marketplace/provider/bookings/${paidBooking.id}/report`, users.inspector,
+      "PUT", findings)).status, 200);
+    const paidReport = await request(`/inspection-marketplace/bookings/${paidBooking.id}/report`, inspectionCustomer);
+    assert.equal(paidReport.status, 200);
+    const mine = await request("/inspection-marketplace/my-bookings", inspectionCustomer);
+    assert.equal(mine.status, 200);
+    assert.equal((await mine.json()).data.filter(({ id }) => id === paidBooking.id)[0].paymentStatus, "paid");
   });
 
   await t.test("M: inspection report share links are access-controlled and revocable", async () => {
