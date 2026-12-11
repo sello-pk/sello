@@ -376,6 +376,49 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     assert.equal(row.eligibility.legacy.auctions, true);
   });
 
+  await t.test("M: inspection report share links are access-controlled and revocable", async () => {
+    const owner = await User.create({
+      name: "Report owner", role: "individual", email: `report-owner-${runId}@example.test`,
+      password: passwordHash, status: "active", isEmailVerified: true,
+    });
+    const booking = await MarketplaceInspectionBooking.create({
+      provider: provider.id, customer: owner.id, service: new mongoose.Types.ObjectId(),
+      mode: "onsite", status: "completed", idempotencyKey: `share_${runId}`,
+      startsAt: new Date(Date.now() - 3_600_000), endsAt: new Date(), occupiedUntil: new Date(),
+      vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 50_000 },
+      report: {
+        inspector: "Inspector", providerName: "Integration inspection provider", completedAt: new Date(),
+        mechanical: "Engine inspected", body: "Body inspected", tyres: "Tyres inspected",
+        electrical: "Lights inspected", interior: "Interior inspected", remarks: "No additional findings",
+        overall: "Satisfactory", documentation: { biometricVerification: true, smartCardAvailable: true, tokenTaxPaid: false },
+      },
+    });
+    const create = (user) => request(`/inspection-marketplace/bookings/${booking.id}/share`, user, "POST");
+    const fetchShared = (token) => fetch(`${api}/inspection-marketplace/inspection-share/${token}`);
+    assert.equal((await fetchShared("0".repeat(48))).status, 404);
+    assert.equal((await create()).status, 401);
+    assert.equal((await create(users.dealerB)).status, 404);
+    const created = await create(owner);
+    assert.equal(created.status, 201);
+    const { token, path } = (await created.json()).data;
+    assert.match(path, /^\/inspection-report\//);
+    const shared = await fetchShared(token);
+    assert.equal(shared.status, 200);
+    const payload = JSON.stringify(await shared.json());
+    assert.match(payload, /Satisfactory/);
+    assert.match(payload, /50000/);
+    assert.doesNotMatch(payload, new RegExp(owner.email, "i"));
+    assert.equal((await request(`/inspection-marketplace/bookings/${booking.id}/share`, users.dealerB, "DELETE")).status, 404);
+    assert.equal((await request(`/inspection-marketplace/bookings/${booking.id}/share`, owner, "DELETE")).status, 200);
+    assert.equal((await fetchShared(token)).status, 404);
+    const rotated = await create(owner);
+    assert.equal(rotated.status, 201);
+    const next = (await rotated.json()).data;
+    assert.notEqual(next.token, token);
+    await MarketplaceInspectionBooking.updateOne({ _id: booking.id }, { $set: { "reportShare.expiresAt": new Date(Date.now() - 1000) } });
+    assert.equal((await fetchShared(next.token)).status, 404);
+  });
+
   await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {
     const { createServer } = await import("../../client/node_modules/vite/dist/node/index.js");
     const root = fileURLToPath(new URL("../../client/", import.meta.url));
@@ -433,6 +476,16 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
         ]);
         assert.match(download.suggestedFilename(), /^SELLO-inspection-.*\.pdf$/);
         await download.saveAs(join(artifacts, `${label}-inspection.pdf`));
+        await page.getByRole("button", { name: "Create share link", exact: true }).click();
+        const shareInput = page.getByLabel("Inspection report share link");
+        await shareInput.waitFor({ state: "visible" });
+        const shareUrl = await shareInput.inputValue();
+        assert.match(shareUrl, /\/inspection-report\/[A-Za-z0-9_-]{32,64}$/);
+        await page.context().clearCookies();
+        await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+        assert.equal((await page.goto(shareUrl)).status(), 200);
+        await page.getByText("Satisfactory", { exact: true }).waitFor({ state: "visible" });
+        await page.screenshot({ path: join(artifacts, `${label}-shared-report.png`), fullPage: true });
       } finally {
         await page.close();
       }

@@ -27,7 +27,7 @@ const vehicleFields = (vehicle = {}) => [
   ["Registration", vehicle.registration], ["Mileage", vehicle.mileage != null ? `${vehicle.mileage} km` : null], ["VIN", vehicle.vin],
 ].filter(([, value]) => value != null && value !== "" && value !== "N/A");
 
-function InspectionReportPreview({ report }) {
+export function InspectionReportPreview({ report }) {
   return <article className="overflow-hidden rounded-2xl border bg-white text-slate-900">
     <header className="space-y-4 border-b border-t-4 border-t-primary-500 bg-slate-50 p-5 sm:p-7">
       <img src={selloLogo} alt="SELLO" className="h-9 w-auto object-contain" />
@@ -74,9 +74,39 @@ function InspectionReportPreview({ report }) {
 
 export function DownloadInspectionReport({ id, admin = false, share = false }) {
   const [load, { isFetching, currentData, isError }] = inspectionApi.useLazyInspectionReportQuery();
+  const [createShare, { isLoading: sharing }] = inspectionApi.useCreateInspectionShareLinkMutation();
+  const [revokeShare, { isLoading: revoking }] = inspectionApi.useRevokeInspectionShareLinkMutation();
   const [open, setOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [shareFile, setShareFile] = useState(null);
+  const [shareLink, setShareLink] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const createLink = async () => {
+    try {
+      const { path } = await createShare(id).unwrap();
+      setShareLink(`${window.location.origin}${path}`);
+      toast.success("Share link created. Anyone with the link can view this report.");
+    } catch (error) {
+      toast.error(error?.data?.message || "Could not create a share link.");
+    }
+  };
+  const stopSharing = async () => {
+    try {
+      await revokeShare(id).unwrap();
+      setShareLink(null);
+      toast.success("Share link revoked.");
+    } catch (error) {
+      toast.error(error?.data?.message || "Could not revoke the share link.");
+    }
+  };
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareLink);
+      setCopied(true);
+    } catch {
+      toast.error("Copy the link manually from the field.");
+    }
+  };
   const generate = async (forSharing = false) => {
     setGenerating(true);
     try {
@@ -164,8 +194,7 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       setGenerating(false);
     }
   };
-  const link = new URL(`/car-inspection#inspection-${id}`, window.location.origin);
-  const message = encodeURIComponent(`View the inspection report in your SELLO account: ${link.href}`);
+  const message = encodeURIComponent(`SELLO vehicle inspection report: ${shareLink || ""}`);
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-3 text-sm">
     <button type="button" aria-expanded={open} disabled={isFetching} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 font-semibold text-white" onClick={() => {
@@ -179,11 +208,21 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
         try { await navigator.share({ files: [shareFile], title: "SELLO inspection report" }); }
         catch (error) { if (error.name !== "AbortError") toast.error("Could not share the PDF. Download it to share manually."); }
       }}>{shareFile ? "Open PDF sharing options" : "Prepare PDF to share"}</button>
-      <a className="underline" href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
-      <a className="underline" href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
-          <p className="w-full text-sm text-slate-600">The link opens SELLO. Report access requires the booking owner’s account.</p>
+      {!shareLink && <button type="button" className="underline" disabled={sharing} onClick={createLink}>{sharing ? "Creating link…" : "Create share link"}</button>}
     </>}
     </div>
+    {share && shareLink && <div className="space-y-2 rounded-lg border bg-slate-50 p-3 text-sm">
+      <p className="font-semibold">Anyone with this link can view the report until you stop sharing.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input readOnly value={shareLink} aria-label="Inspection report share link" className="min-w-0 flex-1 rounded border bg-white p-2" onFocus={(event) => event.target.select()} />
+        <button type="button" className="rounded border bg-white px-3 py-2 font-semibold" onClick={copyLink}>{copied ? "Copied" : "Copy link"}</button>
+        <button type="button" className="rounded border bg-white px-3 py-2 font-semibold" disabled={revoking} onClick={stopSharing}>{revoking ? "Stopping…" : "Stop sharing"}</button>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <a className="underline" href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
+        <a className="underline" href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
+      </div>
+    </div>}
     {open && isFetching && <p role="status">Loading inspection report…</p>}
     {open && isError && <p role="alert">The report could not be loaded. <button type="button" className="underline" onClick={() => load({ id, admin })}>Try again</button></p>}
     {open && currentData && !isError && <InspectionReportPreview report={currentData} />}

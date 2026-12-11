@@ -113,10 +113,18 @@ const bookingSchema = new mongoose.Schema({
       tokenTaxPaid: Boolean,
     },
   },
+  reportShare: {
+    token: { type: String, trim: true },
+    createdAt: Date,
+    expiresAt: Date,
+    revokedAt: Date,
+    createdBy: { type: ObjectId, ref: "User" },
+  },
   idempotencyKey: { type: String, required: true },
 }, { timestamps: true });
 bookingSchema.index({ customer: 1, idempotencyKey: 1 }, { unique: true });
 bookingSchema.index({ "settlement.reference": 1 }, { unique: true, sparse: true });
+bookingSchema.index({ "reportShare.token": 1 }, { unique: true, sparse: true });
 bookingSchema.index({ provider: 1, startsAt: 1, occupiedUntil: 1, status: 1 });
 
 export const InspectionProvider = mongoose.model("InspectionProvider", providerSchema);

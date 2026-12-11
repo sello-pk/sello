@@ -48,6 +48,7 @@ const FuelPrices = lazyImport(() => import("../pages/FuelPrices.jsx"));
 const CarCompare = lazyImport(() => import("../pages/CarCompare.jsx"));
 const CarInsurance = lazyImport(() => import("../pages/CarInsurance.jsx"));
 const InspectionMarketplace = lazyImport(() => import("../pages/features/InspectionMarketplace.jsx"));
+const SharedInspectionReport = lazyImport(() => import("../pages/features/SharedInspectionReport.jsx"));
 const InspectionMarketplaceAdmin = lazyImport(() => import("../pages/admin/InspectionMarketplaceAdmin.jsx"));
 const BusinessMembership = lazyImport(() => import("../pages/features/BusinessMembership.jsx"));
 const AuctionMembership = lazyImport(() => import("../pages/features/auctions/AuctionMembership.jsx"));
@@ -244,6 +245,7 @@ const AppRouter = () => {
         />
         <Route path="/vehicle-verification" element={<VehicleVerification />} />
         <Route path="/car-inspection" element={<InspectionMarketplace />} />
+        <Route path="/inspection-report/:token" element={<SharedInspectionReport />} />
         <Route path="/businesses/:id" element={<PublicBusinessMembership />} />
         <Route
           path="/vehicle-verification/:provinceSlug"

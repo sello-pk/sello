@@ -97,6 +97,18 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       transformResponse: (response) => response.data,
       keepUnusedDataFor: 0,
     }),
+    createInspectionShareLink: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/share`, method: "POST" }),
+      transformResponse: (response) => response.data,
+    }),
+    revokeInspectionShareLink: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/share`, method: "DELETE" }),
+    }),
+    sharedInspectionReport: builder.query({
+      query: (token) => `/inspection-marketplace/inspection-share/${encodeURIComponent(token)}`,
+      transformResponse: (response) => response.data,
+      keepUnusedDataFor: 0,
+    }),
     inspectionAdminRecords: builder.query({
       query: (params) => ({ url: "/admin/inspection-marketplace", params }),
       transformResponse: (response) => response.data,

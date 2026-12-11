@@ -1,4 +1,5 @@
 import express from "express";
+import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import multer from "multer";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
@@ -627,21 +628,61 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
   send(res, { id: booking.id, status: "completed" });
 }));
 
+const reportPayload = async (booking) => {
+  const photos = await InspectionReportPhoto.find({ booking: booking._id, _id: { $in: booking.report.photos || [] } })
+    .select("contentType +bytes");
+  return { id: booking._id, vehicle: booking.vehicle, ...booking.report,
+    photos: photos.map((photo) => ({ contentType: photo.contentType, base64: photo.bytes.toString("base64") })),
+  };
+};
 const sendReport = async (req, res, scope) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   const booking = await Booking.findOne({ _id: req.params.id, status: "completed", ...scope }).select("vehicle report").lean();
   if (!booking?.report?.completedAt) fail(404, "Report unavailable.");
-  const photos = await InspectionReportPhoto.find({ booking: booking._id, _id: { $in: booking.report.photos || [] } })
-    .select("contentType +bytes");
-  send(res, { id: booking._id, vehicle: booking.vehicle, ...booking.report,
-    photos: photos.map((photo) => ({ contentType: photo.contentType, base64: photo.bytes.toString("base64") })),
-  });
+  send(res, await reportPayload(booking));
 };
 router.get("/inspection-marketplace/bookings/:id/report", auth, handle(async (req, res) => {
   const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
   await sendReport(req, res, { $or: [{ customer: req.user._id }, { provider: { $in: providers } }] });
 }));
 router.get("/admin/inspection-marketplace/bookings/:id/report", ...admin, handle((req, res) => sendReport(req, res, {})));
+
+const shareLinkDays = 30;
+const shareTokenPattern = /^[A-Za-z0-9_-]{32,64}$/;
+const shareView = (token, expiresAt) => ({ token, expiresAt, path: `/inspection-report/${token}` });
+router.post("/inspection-marketplace/bookings/:id/share", auth, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const booking = await Booking.findOne({ _id: req.params.id, customer: req.user._id, status: "completed", "report.completedAt": { $exists: true } })
+    .select("reportShare");
+  if (!booking) fail(404, "Report unavailable.");
+  const now = new Date();
+  if (booking.reportShare?.token && !booking.reportShare.revokedAt && booking.reportShare.expiresAt > now) {
+    return send(res, shareView(booking.reportShare.token, booking.reportShare.expiresAt));
+  }
+  const token = randomBytes(24).toString("base64url");
+  const expiresAt = new Date(+now + shareLinkDays * 86400000);
+  await Booking.updateOne({ _id: booking._id, customer: req.user._id }, {
+    $set: { reportShare: { token, createdAt: now, expiresAt, createdBy: req.user._id } },
+  });
+  send(res, shareView(token, expiresAt), 201);
+}));
+router.delete("/inspection-marketplace/bookings/:id/share", auth, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const booking = await Booking.findOne({ _id: req.params.id, customer: req.user._id }).select("reportShare").lean();
+  if (!booking?.reportShare?.token) fail(404, "No share link is active for this report.");
+  await Booking.updateOne({ _id: booking._id }, { $set: { "reportShare.revokedAt": new Date() } });
+  send(res, { revoked: true });
+}));
+router.get("/inspection-marketplace/inspection-share/:token", handle(async (req, res) => {
+  const token = typeof req.params.token === "string" ? req.params.token : "";
+  if (!shareTokenPattern.test(token)) fail(404, "This inspection report link is unavailable.");
+  const booking = await Booking.findOne({
+    "reportShare.token": token, "reportShare.revokedAt": { $exists: false },
+    "reportShare.expiresAt": { $gt: new Date() }, status: "completed", "report.completedAt": { $exists: true },
+  }).select("vehicle report").lean();
+  if (!booking) fail(404, "This inspection report link is unavailable or has expired.");
+  send(res, await reportPayload(booking));
+}));
 
 router.get("/admin/inspection-marketplace", ...admin, handle(async (req, res) => {
   const { provider, status } = req.query;
