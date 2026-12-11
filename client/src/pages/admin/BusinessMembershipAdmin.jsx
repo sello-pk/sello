@@ -45,7 +45,9 @@ export default function BusinessMembershipAdmin() {
   const [edit, setEdit] = useState(null);
   const [decision, setDecision] = useState(null);
   const [message, setMessage] = useState("");
-  const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters);
+  const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { pollingInterval: 60_000 });
+  const { data: legacyDealers, isError: legacyError } = api.useAdminLegacyDealerEligibilityQuery();
+  const [setFeatureBlock, { isLoading: updatingFeature }] = api.useSetDealerFeatureBlockMutation();
   const [save, { isLoading: saving }] = api.useSaveBusinessPlanMutation();
   const [archive] = api.useArchiveBusinessPlanMutation();
   const [review, { isLoading: reviewing }] = api.useReviewBusinessMembershipMutation();
@@ -59,6 +61,22 @@ export default function BusinessMembershipAdmin() {
   };
   const change = (key, value) => setEdit({ ...edit, [key]: value });
   const filter = (key, value) => setFilters({ ...filters, [key]: value, page: 1 });
+  const featureControls = (eligibility, owner) => eligibility && owner && (
+    <div className="space-y-2 text-sm">
+      <p>Auctions {eligibility.auctions ? "available" : "unavailable"} · Inspection {eligibility.inspections ? "available" : "unavailable"}</p>
+      {eligibility.reasons.length > 0 && <ul className="list-disc pl-5">{eligibility.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+      <div className="flex flex-wrap gap-2">
+        {["auctions", "inspections"].map((feature) => (
+          <button key={feature} type="button" className={businessButton} disabled={updatingFeature}
+            onClick={() => {
+              const blocked = !eligibility.blocked[feature];
+              const reason = window.prompt(`Reason to ${blocked ? "revoke" : "restore"} ${feature} access`);
+              if (reason?.trim()) process(() => setFeatureBlock({ owner, feature, blocked, reason: reason.trim() }).unwrap(), "Dealer access updated.");
+            }}>{eligibility.blocked[feature] ? "Restore" : "Revoke"} {feature}</button>
+        ))}
+      </div>
+    </div>
+  );
   return (
     <AdminLayout>
       <main className="space-y-6 p-4">
@@ -66,6 +84,29 @@ export default function BusinessMembershipAdmin() {
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">Could not load Business Membership management.</p>}
         {isFetching && <p role="status">Loading memberships…</p>}
+        <details className="rounded-lg border p-4">
+          <summary className="cursor-pointer font-semibold">Dealers relying on legacy access</summary>
+          {legacyError && <p role="alert">Could not load the legacy access report.</p>}
+          {legacyDealers?.length === 0 && <p>No dealers currently rely on legacy access.</p>}
+          {legacyDealers?.map((dealer) => <article key={dealer.id} className="space-y-2 border-t py-3">
+            <h3 className="font-medium">{dealer.name} · {dealer.email}</h3>
+            {featureControls(dealer.eligibility, dealer.id)}
+          </article>)}
+        </details>
+        {data?.pendingFulfillmentCount > 0 && (
+          <section className="space-y-3 rounded-lg border border-slate-300 p-4">
+            <h2 className="text-lg font-semibold">Paid orders awaiting activation</h2>
+            <p role="alert">{data.pendingFulfillmentCount} paid order(s) have yet to activate. Eligible orders are retried automatically. Review any outstanding approval or suspension.</p>
+            <ul className="space-y-2">
+              {data.pendingFulfillmentOrders.map((order) => (
+                <li key={order._id}>
+                  <p>{order.buyer?.name || "Dealer account unavailable"} {order.buyer?.email && `(${order.buyer.email})`} · {order.productSnapshot?.name || "Membership plan"} · {businessPrice(order.amountPaisas)}</p>
+                  <p className="break-all text-sm text-slate-600">Order {order._id}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <section className="space-y-3 rounded-lg border p-4">
           <h2 className="text-lg font-semibold">Monthly and yearly plans</h2>
           {data && <label className="flex items-center gap-2">
@@ -133,6 +174,7 @@ export default function BusinessMembershipAdmin() {
             <article key={business.id} className="space-y-2 rounded-lg border p-4">
               <h3 className="font-semibold">{business.name} · {business.kind}</h3>
               <p>{business.owner?.email} · Verification {business.verification} · Membership {business.membership}</p>
+              {featureControls(business.eligibility, business.owner?._id)}
               {business.profile && <p>{[business.profile.city, business.profile.address, business.profile.contact].filter(Boolean).join(" · ")}</p>}
               {business.kind === "dealer" && !business.owner?.dealerInfo?.verified && <Link className="underline" to="/admin/dealers">
                 Review dealer registration

@@ -5,17 +5,9 @@ import AdminLayout from "../../components/features/admin/AdminLayout";
 import { inspectionApi } from "../../redux/services/inspectionApi";
 import { DownloadInspectionReport } from "../../components/features/CarInspection/InspectionReport";
 import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
-import InspectionProviderForm from "./InspectionProviderForm";
+import InspectionProviderForm, { inspectionProviderTemplate as template } from "./InspectionProviderForm";
 import inspectionHero from "../../assets/images/vehicleInspection/vehicleInspectionHeroBanner.webp";
 
-const template = {
-  name: "", kind: "dealer", city: "", address: "", status: "pending",
-  capacity: 1, holdMinutes: 15, slotMinutes: 15, bufferMinutes: 15, cancellationHours: 24,
-  commissionBasisPoints: 0, taxBasisPoints: 0, blockedDates: [],
-  reportTemplate: { instructions: "", requirePhotos: false },
-  hours: [{ weekday: 1, opens: 540, closes: 1020 }],
-  services: [{ name: "Vehicle inspection", durationMinutes: 60, pricePaisas: "", active: true, modes: ["onsite"] }],
-};
 const kindLabels = { okara_office: "SELLO office", dealer: "Dealer partner", garage: "Garage partner" };
 const human = (value = "") => value.replaceAll("_", " ");
 const money = (paisas = 0) => `PKR ${(paisas / 100).toLocaleString("en-PK")}`;

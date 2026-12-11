@@ -19,13 +19,15 @@ import { fetchOrderTracker, safepayAdjustmentStates } from "../services/featured
 import { reconcileInspectionRefund } from "../services/inspectionPayment.js";
 import { eligibleInspectionOwnerIds, isEligibleInspectionProvider as isEligible } from "../services/inspectionProviderEligibility.js";
 import { creditInspectionWallet } from "../services/inspectionWallet.js";
+import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePlatformSettings")];
 const objectId = mongoose.isObjectIdOrHexString;
-const fulfillmentProviderFilter = (user) => user.role === "admin"
+const fulfillmentProviderFilter = async (user) => user.role === "admin"
   ? { kind: "okara_office" }
-  : { owner: user._id };
+  : { owner: user._id, ...(user.role === "dealer" && !(await loadDealerFeatureEligibility(user)).inspections
+    ? { kind: { $ne: "dealer" } } : {}) };
 const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const handle = (callback) => (req, res, next) => {
@@ -42,7 +44,7 @@ const activeBookings = (provider, now) => ({
   $or: [{ status: { $in: ["confirmed", "in_progress", "completed"] } }, { status: "held", holdUntil: { $gt: now } }],
 });
 const publicService = (provider, service) => ({
-  id: service.id, name: service.name, durationMinutes: service.durationMinutes,
+  id: service.id, name: service.name, description: service.description, durationMinutes: service.durationMinutes,
   options: service.modes.filter((mode) => mode !== "mobile" || (
     provider.mobileRadiusKm && Number.isFinite(provider.latitude) && Number.isFinite(provider.longitude)
   )).map((mode) => ({ mode, totalPaisas: inspectionPrice(provider, service, mode).totalPaisas })),
@@ -157,12 +159,16 @@ router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) =>
     const { make, model, variant, year, mileage, registration, vin } = saved.vehicle;
     details = { make, model, variant, year, mileage, registration: trim(vehicle?.registration, 40) || registration, vin };
   } else {
-    details = { make: trim(vehicle?.make, 80), model: trim(vehicle?.model, 80), variant: trim(vehicle?.variant, 100), year: Number(vehicle?.year),
-      registration: trim(vehicle?.registration, 40), vin: trim(vehicle?.vin, 40), mileage: Number(vehicle?.mileage || 0) };
-    if (!details.make || !details.model || !Number.isInteger(details.year) || details.year < 1900 ||
-        details.year > new Date().getFullYear() + 1 || !Number.isSafeInteger(details.mileage) || details.mileage < 0) {
-      fail(400, "Enter a valid vehicle make, model, year and mileage.");
-    }
+    const numberField = (value) => typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value.trim()))
+      ? Number(value) : NaN;
+    details = { make: trim(vehicle?.make, 80), model: trim(vehicle?.model, 80), variant: trim(vehicle?.variant, 100), year: numberField(vehicle?.year),
+      registration: trim(vehicle?.registration, 40), vin: trim(vehicle?.vin, 40),
+      mileage: vehicle?.mileage == null || vehicle.mileage === "" ? undefined : numberField(vehicle.mileage) };
+  }
+  if (!details.make || !details.model || !Number.isInteger(details.year) || details.year < 1900 ||
+      details.year > new Date().getFullYear() + 1 || (details.mileage != null &&
+        (!Number.isSafeInteger(details.mileage) || details.mileage < 0 || details.mileage > 9_999_999))) {
+    fail(400, "Enter a vehicle make, model, valid model year and mileage between 0 and 9,999,999 km if provided.");
   }
   await Promise.all([Booking.init(), PaymentOrder.init()]);
   const lookup = { customer: req.user._id, idempotencyKey: key };
@@ -307,6 +313,10 @@ router.post("/inspection-marketplace/bookings/:id/checkout", auth, handle(async 
     _id: req.params.id, customer: req.user._id, status: "held", holdUntil: { $gt: new Date() },
   });
   if (!booking) fail(409, "No active payment hold. Choose another appointment.");
+  const provider = await InspectionProvider.findById(booking.provider);
+  if (!provider || provider.status !== "approved" || !await isEligible(provider, new Date())) {
+    fail(409, "The inspection provider is no longer available. Choose another provider.");
+  }
   const match = { _id: booking.order, buyer: req.user._id, type: "inspection_booking" };
   const order = await PaymentOrder.findOne(match).select("+safepayTracker");
   if (!order || !["draft", "awaiting_payment"].includes(order.status)) fail(409, "This order is no longer payable.");
@@ -451,7 +461,7 @@ router.patch("/admin/inspection-marketplace/withdrawals/:id", ...admin, handle(a
 }));
 
 router.get("/inspection-marketplace/provider/bookings", auth, handle(async (req, res) => {
-  const providers = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).distinct("_id");
+  const providers = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).distinct("_id");
   const bookings = await Booking.find({ provider: { $in: providers }, status: { $nin: ["held", "needs_reschedule"] } })
     .populate("customer", "name email").populate("provider", "reportTemplate").sort({ startsAt: -1 }).limit(100).lean();
   send(res, bookings.map((booking) => {
@@ -474,7 +484,8 @@ router.patch("/inspection-marketplace/provider/bookings/:id/decision", auth, han
       $inc: { scheduleVersion: 1, __v: 1 },
     }, { session, new: true });
     if (!provider) fail(404, "Booking not available to this provider.");
-    if (action === "accepted" && (provider.status !== "approved" || !await isEligible(provider, new Date(), session))) {
+    if ((action === "accepted" && provider.status !== "approved") ||
+        ((provider.kind === "dealer" || action === "accepted") && !await isEligible(provider, new Date(), session))) {
       fail(409, "This provider is no longer eligible to accept bookings.");
     }
     booking.providerDecision = { status: action, reason, at: new Date() };
@@ -493,7 +504,7 @@ router.patch("/inspection-marketplace/provider/bookings/:id/decision", auth, han
 router.patch("/inspection-marketplace/provider/bookings/:id/progress", auth, handle(async (req, res) => {
   const status = req.body?.status;
   if (!objectId(req.params.id) || status !== "in_progress") fail(400, "Invalid inspection status.");
-  const providers = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).distinct("_id");
+  const providers = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).distinct("_id");
   const booking = await Booking.findOneAndUpdate({
     _id: req.params.id, provider: { $in: providers },
     status: "confirmed", "providerDecision.status": { $nin: ["pending", "rejected"] },
@@ -533,7 +544,7 @@ const reportTextFields = ["inspector", "mechanical", "body", "tyres", "electrica
 const documentationFields = ["biometricVerification", "smartCardAvailable", "tokenTaxPaid"];
 const reportDraftScope = async (req) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
-  const providers = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).distinct("_id");
+  const providers = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).distinct("_id");
   return { _id: req.params.id, provider: { $in: providers }, status: "in_progress" };
 };
 router.get("/inspection-marketplace/provider/bookings/:id/report-draft", auth, handle(async (req, res) => {
@@ -582,7 +593,7 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
     if (typeof input.documentation?.[field] !== "boolean") fail(400, "Complete all three documentation checks.");
     report.documentation[field] = input.documentation[field];
   }
-  const candidates = await InspectionProvider.find(fulfillmentProviderFilter(req.user)).select("name reportTemplate");
+  const candidates = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).select("name reportTemplate");
   const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: candidates.map((p) => p._id) }, status: "in_progress" });
   if (!booking) fail(409, "This inspection is unavailable or already completed.");
   const provider = candidates.find((candidate) => candidate._id.equals(booking.provider));
@@ -592,12 +603,20 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
   report.completedAt = new Date();
   if (photos.length) await InspectionReportPhoto.init();
   await mongoose.connection.transaction(async (session) => {
+    const current = await Booking.findOne({ _id: booking._id, status: "in_progress" }).session(session);
+    if (!current) fail(409, "This inspection has already changed.");
+    const year = current.vehicle?.year;
+    const mileage = current.vehicle?.mileage;
+    if (!Number.isInteger(year) || year < 1900 || year > new Date().getFullYear() + 1) {
+      fail(400, "The report requires a valid vehicle model year.");
+    }
+    if (mileage != null && (!Number.isSafeInteger(mileage) || mileage < 0 || mileage > 9_999_999)) {
+      fail(400, "The report requires mileage between 0 and 9,999,999 km if provided.");
+    }
     if (photos.length) {
       const stored = await InspectionReportPhoto.create(photos.map((photo) => ({ ...photo, booking: booking._id })), { session, ordered: true });
       report.photos = stored.map((photo) => photo._id);
     }
-    const current = await Booking.findOne({ _id: booking._id, status: "in_progress" }).session(session);
-    if (!current) fail(409, "This inspection has already changed.");
     const credited = await creditInspectionWallet(current, req.user._id, session);
     const result = await Booking.updateOne({ _id: booking._id, status: "in_progress" }, { $set: {
       status: "completed", report, ...(credited ? { walletCredit: { owner: req.user._id, creditedAt: report.completedAt } } : {}),
@@ -752,14 +771,26 @@ router.post("/admin/inspection-marketplace/bookings/:id/settlement", ...admin, h
   send(res, booking.settlement);
 }));
 
-router.post("/admin/inspection-marketplace/providers", ...admin, handle(async (req, res) => {
+const saveInspectionProvider = (selfService = false) => handle(async (req, res) => {
   const fields = ["kind", "owner", "name", "city", "address", "latitude", "longitude", "mobileRadiusKm", "status", "statusReason", "capacity", "slotMinutes",
     "bufferMinutes", "holdMinutes", "cancellationHours", "commissionBasisPoints", "commissionFixedPaisas", "taxBasisPoints",
     "hours", "blockedDates", "services", "reportTemplate"];
-  const input = Object.fromEntries(fields.filter((field) => Object.hasOwn(req.body ?? {}, field)).map((field) => [field, req.body[field]]));
+  const adminFields = ["kind", "owner", "status", "statusReason", "commissionBasisPoints", "commissionFixedPaisas", "taxBasisPoints"];
+  const input = Object.fromEntries(fields.filter((field) => Object.hasOwn(req.body ?? {}, field) &&
+    (!selfService || !adminFields.includes(field))).map((field) => [field, req.body[field]]));
   const id = req.body?.id;
   if (id && !objectId(id)) fail(400, "Invalid provider.");
-  const provider = id ? await InspectionProvider.findById(id) : new InspectionProvider();
+  let provider;
+  if (selfService) {
+    if (!(await loadDealerFeatureEligibility(req.user)).inspections) fail(403, "Inspection access requires an eligible dealer account.");
+    const scope = { owner: req.user._id, kind: "dealer" };
+    provider = await InspectionProvider.findOne(id ? { ...scope, _id: id } : scope).sort({ createdAt: 1, _id: 1 });
+    if (!provider && !id) provider = new InspectionProvider({ _id: req.user._id, ...scope });
+    if (["suspended", "revoked"].includes(provider?.status)) fail(403, "Admin has restricted this inspection provider.");
+    input.status = "approved";
+  } else {
+    provider = id ? await InspectionProvider.findById(id) : new InspectionProvider();
+  }
   if (!provider) fail(404, "Provider not found.");
   if (id && ["kind", "owner"].some((field) => Object.hasOwn(input, field) && String(input[field]) !== String(provider[field] ?? ""))) {
     fail(400, "Provider ownership and business type cannot change.");
@@ -797,10 +828,18 @@ router.post("/admin/inspection-marketplace/providers", ...admin, handle(async (r
       try { inspectionPrice(provider, service, mode); } catch (error) { fail(400, error.message); }
     }
   }
+  const created = provider.isNew;
   await provider.save();
   await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_saved", providerId: provider.id,
     status: provider.status, reason: provider.statusReason }, null, req);
-  send(res, provider, id ? 200 : 201);
+  send(res, provider, created ? 201 : 200);
+});
+
+router.get("/inspection-marketplace/provider/settings", auth, authorize("dealer"), handle(async (req, res) => {
+  if (!(await loadDealerFeatureEligibility(req.user)).inspections) fail(403, "Inspection access requires an eligible dealer account.");
+  send(res, await InspectionProvider.findOne({ owner: req.user._id, kind: "dealer" }).sort({ createdAt: 1, _id: 1 }));
 }));
+router.put("/inspection-marketplace/provider/settings", auth, authorize("dealer"), saveInspectionProvider(true));
+router.post("/admin/inspection-marketplace/providers", ...admin, saveInspectionProvider());
 
 export default router;

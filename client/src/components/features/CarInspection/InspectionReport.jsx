@@ -29,7 +29,7 @@ const vehicleFields = (vehicle = {}) => [
 
 function InspectionReportPreview({ report }) {
   return <article className="overflow-hidden rounded-2xl border bg-white text-slate-900">
-    <header className="space-y-4 border-b border-t-4 border-t-amber-400 bg-slate-50 p-5 sm:p-7">
+    <header className="space-y-4 border-b border-t-4 border-t-primary-500 bg-slate-50 p-5 sm:p-7">
       <img src={selloLogo} alt="SELLO" className="h-9 w-auto object-contain" />
       <div><p className="text-sm text-slate-600">Vehicle inspection report</p>
         <h3 className="text-2xl font-bold">{[report.vehicle?.year, report.vehicle?.make, report.vehicle?.model].filter(Boolean).join(" ")}</h3>
@@ -40,7 +40,7 @@ function InspectionReportPreview({ report }) {
       </dl>
     </header>
     <div className="space-y-6 p-5 sm:p-7">
-      {report.overall && <section className="rounded-lg border-l-4 border-amber-400 bg-amber-50 p-4">
+      {report.overall && <section className="rounded-lg border-l-4 border-primary-500 bg-primary-50 p-4">
         <h4 className="font-semibold">Overall vehicle condition</h4><p className="mt-1 whitespace-pre-wrap break-words">{report.overall}</p>
       </section>}
       <section><h4 className="mb-2 font-semibold">Vehicle information</h4>
@@ -86,7 +86,7 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       const page = () => {
         pdf.setFillColor(15, 23, 42);
         pdf.rect(0, 0, 210, 4, "F");
-        pdf.setFillColor(251, 191, 36);
+        pdf.setFillColor(255, 166, 2);
         pdf.rect(0, 4, 210, 1, "F");
         return 22;
       };

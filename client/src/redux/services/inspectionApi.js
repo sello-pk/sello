@@ -40,6 +40,16 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       transformResponse: (response) => response.data,
       providesTags: ["InspectionBookings"],
     }),
+    dealerInspectionSettings: builder.query({
+      query: () => "/inspection-marketplace/provider/settings",
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionProviders"],
+    }),
+    saveDealerInspectionSettings: builder.mutation({
+      query: (body) => ({ url: "/inspection-marketplace/provider/settings", method: "PUT", body }),
+      transformResponse: (response) => response.data,
+      invalidatesTags: ["InspectionProviders", "InspectionBookings"],
+    }),
     inspectionWallet: builder.query({
       query: () => "/inspection-marketplace/provider/wallet",
       transformResponse: (response) => response.data,

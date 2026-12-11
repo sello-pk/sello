@@ -1,8 +1,9 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
 import { DownloadInspectionReport, InspectionReportForm } from "./InspectionReport";
 import AccordionSummary from "../../common/AccordionSummary";
+import InspectionProviderForm, { inspectionProviderTemplate } from "../../../pages/admin/InspectionProviderForm";
 
 const paisas = (amount) => `PKR ${(amount / 100).toLocaleString("en-PK")}`;
 
@@ -47,7 +48,49 @@ function InspectionProviderWallet() {
   </section>;
 }
 
-export default function InspectionProviderBookings({ office = false }) {
+function DealerInspectionSetup() {
+  const { data: provider, isLoading, isError } = inspectionApi.useDealerInspectionSettingsQuery();
+  const [save, { isLoading: saving }] = inspectionApi.useSaveDealerInspectionSettingsMutation();
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState("");
+  if (isLoading) return <p role="status">Loading inspection settings…</p>;
+  if (isError) return <p role="alert">Could not load your inspection settings.</p>;
+  if (["suspended", "revoked"].includes(provider?.status)) return <p role="status">Admin has restricted this provider. {provider.statusReason}</p>;
+  if (!draft) return <div className="space-y-2">
+    {!provider && <p>Set your services, prices and availability so customers can book your inspections.</p>}
+    <button type="button" className="rounded-lg border px-4 py-2" onClick={() => setDraft({
+      ...inspectionProviderTemplate, ...provider, id: provider?._id,
+      reportTemplate: { ...inspectionProviderTemplate.reportTemplate, ...provider?.reportTemplate },
+    })}>{provider ? "Edit inspection services" : "Set up inspection services"}</button>
+  </div>;
+  return <>
+    {error && <p role="alert">{error}</p>}
+    <InspectionProviderForm selfService draft={draft} update={setDraft} saving={saving}
+      cancel={() => { setDraft(null); setError(""); }}
+      save={async (event) => {
+        event.preventDefault();
+        setError("");
+        const services = draft.services.map(({ pricePKR, ...service }) => ({
+          ...service, pricePaisas: pricePKR === undefined ? service.pricePaisas : Math.round(Number(pricePKR) * 100),
+        }));
+        if (services.some(({ pricePaisas }) => !Number.isSafeInteger(pricePaisas) || pricePaisas < 1)) {
+          setError("Enter a price for each service.");
+          return;
+        }
+        const payload = { ...draft, services };
+        for (const key of ["latitude", "longitude", "mobileRadiusKm"]) if (payload[key] === "") payload[key] = null;
+        try {
+          await save(payload).unwrap();
+          setDraft(null);
+          toast.success("Inspection services saved.");
+        } catch (failure) {
+          setError(failure?.data?.message || "Could not save your inspection services.");
+        }
+      }} />
+  </>;
+}
+
+export default function InspectionProviderBookings({ office = false, dealerSetup = false }) {
   const { data, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery(undefined, { refetchOnMountOrArgChange: true });
   const [update, { isLoading: saving }] = inspectionApi.useUpdateInspectionProgressMutation();
   const [decide, { isLoading: deciding }] = inspectionApi.useDecideInspectionBookingMutation();
@@ -55,6 +98,7 @@ export default function InspectionProviderBookings({ office = false }) {
   return (
     <section className="space-y-3 rounded-xl border bg-white p-4">
       <h2 className="text-lg font-semibold">{office ? "Okara office inspections" : "Inspection bookings"}</h2>
+      {dealerSetup && <DealerInspectionSetup />}
       {!office && <InspectionProviderWallet />}
       {isLoading && <p role="status">Loading bookings…</p>}
       {isError && <p role="alert">Could not load bookings.</p>}

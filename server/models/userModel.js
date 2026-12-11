@@ -111,6 +111,10 @@ const userSchema = new mongoose.Schema(
       enum: ["individual", "dealer", "admin"],
       default: "individual",
     },
+    dealerFeatureBlocks: {
+      auctions: { type: Boolean, default: false },
+      inspections: { type: Boolean, default: false },
+    },
     adminRole: {
       type: String,
       default: null,

@@ -10,7 +10,8 @@ import PaymentOrder from "../models/paymentOrderModel.js";
 import Settings from "../models/settingsModel.js";
 import { BusinessCustomer, BusinessMembership, BusinessMembershipPlan as Plan } from "../models/businessMembershipModel.js";
 import { businessVerificationTransitions, canReceiveComplimentaryDealerMembership, hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
-import { fulfillBusinessMembership } from "../services/businessMembership.js";
+import { fulfillBusinessMembership, pendingBusinessFulfillment } from "../services/businessMembership.js";
+import { getDealerFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { getSafepayConfig } from "../services/safepayCheckout.js";
 import { hostedMembershipCheckout } from "../services/membershipCheckout.js";
 import { reconcilePendingFeaturedCheckout } from "../services/featuredSafepayStatus.js";
@@ -328,22 +329,57 @@ router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
   }
   if (idValid(planId)) filter._id = { $in: await PaymentOrder.find({ ...paymentQuery, product: planId }).distinct("target") };
   const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
-  const [plans, records, total] = await Promise.all([
+  const [plans, records, total, pendingFulfillmentCount, pendingFulfillmentOrders] = await Promise.all([
     Plan.find().sort("-createdAt").lean(),
-    BusinessMembership.find(filter).populate("owner", "name email role status isEmailVerified dealerInfo.verified")
+    BusinessMembership.find(filter).populate("owner", "name email role status isEmailVerified dealerInfo.verified auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks")
       .sort("-updatedAt").skip((page - 1) * 25).limit(25),
     BusinessMembership.countDocuments(filter),
+    PaymentOrder.countDocuments(pendingBusinessFulfillment),
+    PaymentOrder.find(pendingBusinessFulfillment)
+      .select("target buyer amountPaisas currency productSnapshot.name payment.verifiedAt createdAt")
+      .populate("buyer", "name email").sort("createdAt _id").limit(25).lean(),
   ]);
   const orders = await PaymentOrder.find({ ...paymentQuery, target: { $in: records.map((record) => record._id) } })
     .select("target amountPaisas currency status productSnapshot payment.verifiedAt fulfillment createdAt +safepayTracker")
     .sort("-createdAt").limit(500).lean();
-  send(res, { plans, total, checkoutEnabled: await checkoutEnabled(), records: records.map((record) => ({
+  send(res, { plans, total, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), records: records.map((record) => ({
     ...memberView(record), owner: record.owner, history: record.history,
+    eligibility: record.owner?.role === "dealer" ? getDealerFeatureEligibility(record.owner, record) : undefined,
     canGrantComplimentary: record.kind === "dealer" && record.verification === "approved" &&
       record.membership === "enabled" && !hasActiveBusinessMembership(record) &&
-      canReceiveComplimentaryDealerMembership(record.owner, process.env.COMPLIMENTARY_DEALER_EMAIL),
+      canReceiveComplimentaryDealerMembership(record.owner),
     orders: orders.filter((order) => order.target.equals(record._id)),
   })) });
+}));
+
+router.get("/admin/business-membership/legacy-eligibility", ...admin, handle(async (_req, res) => {
+  const dealers = await User.find({ role: "dealer", status: "active", $or: [
+    { "auctionCapabilities.auctionBidder.status": "approved" },
+    { "auctionCapabilities.auctionDealer.status": "approved" },
+    { "dealerInfo.verified": true },
+  ] }).select("name email role status dealerInfo.verified auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks").sort("_id").lean();
+  const memberships = await BusinessMembership.find({ owner: { $in: dealers.map(({ _id }) => _id) } }).lean();
+  const byOwner = new Map(memberships.map((membership) => [String(membership.owner), membership]));
+  const rows = dealers.flatMap((dealer) => {
+    const eligibility = getDealerFeatureEligibility(dealer, byOwner.get(String(dealer._id)));
+    return !eligibility.automatic && Object.values(eligibility.legacy).some(Boolean)
+      ? [{ id: dealer._id, name: dealer.name, email: dealer.email, eligibility }] : [];
+  });
+  send(res, rows);
+}));
+
+router.patch("/admin/business-membership/dealer-access/:owner", ...admin, handle(async (req, res) => {
+  const { feature, blocked, reason } = req.body ?? {};
+  if (!idValid(req.params.owner) || !["auctions", "inspections"].includes(feature) ||
+      typeof blocked !== "boolean" || typeof reason !== "string" || !reason.trim() || reason.length > 500) {
+    fail(400, "Choose access and provide a reason.");
+  }
+  const dealer = await User.findOneAndUpdate({ _id: req.params.owner, role: "dealer" },
+    { $set: { [`dealerFeatureBlocks.${feature}`]: blocked } }, { new: true });
+  if (!dealer) fail(404, "Dealer unavailable.");
+  await createAuditLog(req.user, "settings_changed", { operation: "dealer_feature_access_changed",
+    dealer: dealer.id, feature, blocked, reason: reason.trim() }, null, req);
+  send(res, await loadDealerFeatureEligibility(dealer));
 }));
 
 router.put("/admin/business-membership/payment-settings", ...admin, handle(async (req, res) => {
@@ -394,7 +430,7 @@ router.post("/admin/business-membership/:id/complimentary-grant", ...admin, hand
     }).session(session);
     if (!business) fail(409, "An approved, enabled dealer membership is required.");
     const owner = await User.findById(business.owner).select("email role status isEmailVerified").session(session);
-    if (!canReceiveComplimentaryDealerMembership(owner, process.env.COMPLIMENTARY_DEALER_EMAIL)) {
+    if (!canReceiveComplimentaryDealerMembership(owner)) {
       fail(403, "This dealer is not authorized for a complimentary membership.");
     }
     const now = new Date();

@@ -218,6 +218,11 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
   const business = data?.business;
   const pending = data?.orders.find((order) => ["draft", "awaiting_payment"].includes(order.status));
   const paidPending = data?.orders.some((order) => order.status === "paid" && !order.fulfillment?.status);
+  const awaitingApproval = business?.requiresActivationApproval || business?.verification !== "approved";
+  const paymentStatus = !paidPending || !business ? null : business.membership !== "enabled"
+    ? "Payment received. Contact support about your membership status."
+    : awaitingApproval ? "Payment received. Admin approval is pending."
+      : "Payment received. Membership activation is in progress.";
   const status = !business ? "No Membership" : business.membership !== "enabled" ? business.membership :
     business.badge ? "Active" : paidPending ? (business.verification === "approved" ? "Activation pending" : "Verification pending") : pending ? "Payment Pending" : business.expiresAt && new Date(business.expiresAt) <= new Date()
       ? "Expired" : business.verification !== "approved" ? "Verification Pending" : "No Membership";
@@ -232,6 +237,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
               <span className={`rounded-full px-2.5 py-0.5 font-medium capitalize ${business?.badge ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>{status}</span>
               {business?.badge && business.expiresAt && <span>Expires {formatDate(business.expiresAt)}</span>}
+              {paymentStatus && <p role="status">{paymentStatus}</p>}
             </div>
           )}
         </div>
@@ -281,7 +287,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
           <p>Business verification · {business.verification}</p>
           {business.verificationReason && <p>{business.verificationReason}</p>}
           {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
-          {paidPending && <p role="status">Payment verified. Membership benefits will activate after Admin approval.</p>}
+          {paymentStatus && <p role="status">{paymentStatus}</p>}
           {business.planSnapshot && <p>{business.planSnapshot.name} · {business.complimentaryUntil === business.expiresAt
             ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - business.planSnapshot.discountPaisas)}</p>}
           {pending && <div>

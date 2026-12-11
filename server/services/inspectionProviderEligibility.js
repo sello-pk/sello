@@ -1,8 +1,20 @@
 import User from "../models/userModel.js";
 import { BusinessMembership } from "../models/businessMembershipModel.js";
+import { getDealerFeatureEligibility, loadDealerFeatureEligibility } from "./dealerFeatureEligibility.js";
 
-export const eligibleInspectionOwnerIds = (now, kind, owner, session = null) => {
+export const eligibleInspectionOwnerIds = async (now, kind, owner, session = null) => {
   const ownerFilter = owner ? { owner } : {};
+  if (kind === "dealer") {
+    const memberships = await BusinessMembership.find({ ...ownerFilter, kind, verification: "approved", membership: "enabled",
+      startsAt: { $lte: now }, expiresAt: { $gt: now } }).session(session).lean();
+    const dealers = await User.find({ ...(owner ? { _id: owner } : {}), role: "dealer", status: "active",
+      $or: [{ _id: { $in: memberships.map((membership) => membership.owner) } },
+        { "subscription.isActive": true, "subscription.endDate": { $gt: now } }],
+    }).select("role status dealerInfo.verified subscription dealerFeatureBlocks").session(session).lean();
+    const byOwner = new Map(memberships.map((membership) => [String(membership.owner), membership]));
+    return dealers.filter((dealer) => getDealerFeatureEligibility(dealer, byOwner.get(String(dealer._id)), now).inspections)
+      .map(({ _id }) => _id);
+  }
   const membershipQuery = BusinessMembership.find({
     ...ownerFilter, ...(kind ? { kind } : {}), verification: "approved", membership: "enabled",
     requiresActivationApproval: { $ne: true },
@@ -19,7 +31,13 @@ export const eligibleInspectionOwnerIds = (now, kind, owner, session = null) => 
     [...new Map([...memberships, ...dealers].map((id) => [String(id), id])).values()]);
 };
 
-export const isEligibleInspectionProvider = async (provider, now, session = null) =>
-  provider.kind === "okara_office" ||
-  (Boolean(provider.owner) && (await eligibleInspectionOwnerIds(now, provider.kind, provider.owner, session)).length > 0 &&
-    Boolean(await User.exists({ _id: provider.owner, status: "active" }).session(session)));
+export const isEligibleInspectionProvider = async (provider, now, session = null) => {
+  if (provider.kind === "okara_office") return true;
+  if (!provider.owner) return false;
+  if (provider.kind === "dealer") {
+    const dealer = await User.findById(provider.owner).select("role status dealerInfo.verified subscription dealerFeatureBlocks").session(session);
+    return (await loadDealerFeatureEligibility(dealer, now, session)).inspections;
+  }
+  return (await eligibleInspectionOwnerIds(now, provider.kind, provider.owner, session)).length > 0 &&
+    Boolean(await User.exists({ _id: provider.owner, status: "active" }).session(session));
+};

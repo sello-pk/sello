@@ -50,7 +50,7 @@ import {
   useSubmitCarToAuctionMutation,
   useGetMyAuctionAnalyticsQuery,
 } from "../../redux/services/api";
-import { useGetSellerBuyerChatsQuery } from "../../redux/services/api";
+import { useGetMyAuctionAccessStatusQuery, useGetSellerBuyerChatsQuery } from "../../redux/services/api";
 import { Spinner } from "../../components/ui/Loading";
 import toast from "react-hot-toast";
 import { Image as LazyImage } from "../../components/ui/Image";
@@ -104,6 +104,12 @@ const DealerDashboard = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
   const activeTab = Object.hasOwn(dealerTabs, requestedTab) ? requestedTab : "dashboard";
+  const { currentData: dealerAccess } = useGetMyAuctionAccessStatusQuery(undefined, {
+    pollingInterval: 30_000, refetchOnMountOrArgChange: true,
+  });
+  const eligibility = dealerAccess?.dealerFeatureEligibility;
+  const showAuctions = Boolean(eligibility?.auctions || eligibility?.auctionSubmissions);
+  const showInspections = Boolean(eligibility?.inspections);
   const setActiveTab = useCallback((tab, options) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
@@ -783,7 +789,7 @@ const DealerDashboard = () => {
             <span>Dashboard</span>
           </button>
 
-          <button
+          {showAuctions && <button
             onClick={() => setActiveTab("auctions")}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
               activeTab === "auctions"
@@ -798,7 +804,7 @@ const DealerDashboard = () => {
                 {auctionStats.activeAuctions}
               </span>
             )}
-          </button>
+          </button>}
 
           <button
             onClick={() => setActiveTab("post-ad")}
@@ -829,7 +835,7 @@ const DealerDashboard = () => {
             )}
           </button>
 
-          <button
+          {showInspections && <button
             type="button"
             onClick={() => setActiveTab("inspections")}
             aria-current={activeTab === "inspections" ? "page" : undefined}
@@ -841,7 +847,7 @@ const DealerDashboard = () => {
           >
             <FiTool size={20} className="shrink-0" aria-hidden="true" />
             <span className="flex-1">Vehicle Inspections</span>
-          </button>
+          </button>}
 
           <button
             type="button"
@@ -962,7 +968,7 @@ const DealerDashboard = () => {
               </p>
               </div>
             </div>
-            {!["inspections", "membership"].includes(activeTab) && <button
+            {eligibility?.auctionSubmissions && !["inspections", "membership"].includes(activeTab) && <button
               onClick={() => {
                 // Always start the auction submission wizard from step 1.
                 // The previous code forced step 4, which feels like "going to Pricing by default".
@@ -982,7 +988,9 @@ const DealerDashboard = () => {
 
         {/* Content Area */}
         <main className="min-w-0">
-          {activeTab === "inspections" && <InspectionProviderBookings />}
+          {activeTab === "inspections" && showInspections && <InspectionProviderBookings dealerSetup />}
+          {eligibility && ((activeTab === "inspections" && !showInspections) || (activeTab === "auctions" && !showAuctions)) &&
+            <p role="status">{eligibility.reasons.join(" ")} <button type="button" className="underline" onClick={() => setActiveTab("membership")}>Manage membership</button></p>}
           {activeTab === "membership" && <BusinessMembershipPanel kind="dealer" />}
           {activeTab === "dashboard" && (
             <div className="space-y-6">
@@ -1251,7 +1259,7 @@ const DealerDashboard = () => {
             </div>
           )}
 
-          {activeTab === "auctions" && (
+          {activeTab === "auctions" && showAuctions && (
             <div className="space-y-6">
               {/* Enhanced Auction Stats */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

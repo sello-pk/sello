@@ -220,10 +220,9 @@ const AuctionCapabilityRoute = () => {
     auctionAccess?.auctionCapabilities?.auctionBidder?.status || "not_requested";
   const dealerStatus =
     auctionAccess?.auctionCapabilities?.auctionDealer?.status || "not_requested";
-  const hasAccess =
-    bidderStatus === "approved" ||
-    dealerStatus === "approved" ||
-    (user.role === "dealer" && user?.dealerInfo?.verified);
+  const hasAccess = user.role === "dealer"
+    ? Boolean(auctionAccess?.dealerFeatureEligibility?.auctions || auctionAccess?.dealerFeatureEligibility?.auctionSubmissions)
+    : bidderStatus === "approved" || dealerStatus === "approved";
 
   if (!hasAccess) {
     return <Navigate to="/profile?section=auction-access" replace />;

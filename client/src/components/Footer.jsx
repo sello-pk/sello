@@ -92,7 +92,12 @@ const Footer = () => {
               <div className="space-y-3 text-sm text-gray-300">
                 <p>
                   <span className="font-medium text-white">Address:</span>{" "}
-                  RFJW+4XR Okara, Pakistan
+                  <a
+                    href="https://www.google.com/maps/search/?api=1&query=RFJW%2B4XR%20Okara%2C%20Pakistan"
+                    className="hover:text-white transition-colors duration-200"
+                  >
+                    RFJW+4XR Okara, Pakistan
+                  </a>
                 </p>
                 <p>
                   <span className="font-medium text-white">Phone:</span>{" "}
