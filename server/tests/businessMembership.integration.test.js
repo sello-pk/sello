@@ -617,6 +617,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.admin, "/admin/business-membership");
         await page.getByText(/Dealer B/i).first().waitFor({ state: "visible" });
+        await page.getByText(/Auctions (available|unavailable)/).first().waitFor({ state: "attached" });
         await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
