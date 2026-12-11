@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import bcrypt from "bcrypt";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -62,11 +63,12 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
   const api = `http://127.0.0.1:${http.address().port}/api`;
 
   const password = randomBytes(16).toString("hex");
+  const passwordHash = await bcrypt.hash(password, 12);
   const users = {};
   for (const [name, role] of Object.entries({
     admin: "admin", dealerA: "dealer", dealerB: "dealer", free: "dealer", customer: "individual", inspector: "individual",
   })) {
-    users[name] = await User.create({ name, role, email: `${name.toLowerCase()}-${runId}@example.test`, password,
+    users[name] = await User.create({ name, role, email: `${name.toLowerCase()}-${runId}@example.test`, password: passwordHash,
       status: "active", isEmailVerified: true });
   }
   const provider = await InspectionProvider.create({ owner: users.inspector.id, kind: "garage", status: "approved",
