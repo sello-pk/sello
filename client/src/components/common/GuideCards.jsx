@@ -232,11 +232,20 @@ export default function GuideCards({
               </div>
 
               {/* Image area */}
-              <div className="relative h-72 w-full overflow-hidden bg-slate-900/5 sm:h-80 lg:h-auto lg:min-h-[360px] lg:w-[480px] lg:flex-shrink-0 lg:self-stretch xl:w-[520px]">
+              <div className="relative aspect-[2/1] w-full overflow-hidden bg-slate-900/5 lg:aspect-auto lg:h-auto lg:min-h-[360px] lg:w-[520px] lg:flex-shrink-0 lg:self-stretch xl:w-[600px]">
+                {/* Blurred fill: keeps the column full-height so the card never shows an empty strip below the image */}
+                <img
+                  src={post.image}
+                  alt=""
+                  aria-hidden="true"
+                  className="absolute inset-0 h-full w-full scale-110 object-cover object-center blur-2xl"
+                  loading="lazy"
+                />
+                <div className="absolute inset-0 bg-slate-950/25" aria-hidden="true" />
                 <img
                   src={post.image}
                   alt={post.imageAlt || post.title}
-                  className="absolute inset-0 block h-full w-full object-cover object-center opacity-90"
+                  className="relative block h-full w-full object-contain object-center opacity-90"
                   loading="lazy"
                 />
                 {post.category && <div className="absolute top-5 left-5">
