@@ -12,7 +12,10 @@ export const hasActiveBusinessMembership = (business, now = new Date()) => Boole
   business.expiresAt && new Date(business.expiresAt) > now,
 );
 
-export const canReceiveComplimentaryDealerMembership = (account, authorizedEmail) => {
+export const canReceiveComplimentaryDealerMembership = (
+  account,
+  authorizedEmail = process.env.FREE_MEMBERSHIP_EMAIL ?? process.env.COMPLIMENTARY_DEALER_EMAIL,
+) => {
   const email = authorizedEmail?.trim().toLowerCase();
   return Boolean(email && account?.role === "dealer" && account.status === "active" &&
     account.isEmailVerified === true && account.email?.trim().toLowerCase() === email);

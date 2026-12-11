@@ -1,0 +1,338 @@
+import assert from "node:assert/strict";
+import { createHmac, randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import dotenv from "dotenv";
+import mongoose from "mongoose";
+import jwt from "jsonwebtoken";
+import { chromium } from "playwright";
+import User from "../models/userModel.js";
+import { BusinessMembership, BusinessMembershipPlan } from "../models/businessMembershipModel.js";
+import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
+import PaymentOrder from "../models/paymentOrderModel.js";
+import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "../services/businessMembership.js";
+import { hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
+
+const day = 86_400_000;
+
+const testEnv = dotenv.config({
+  path: fileURLToPath(new URL("../.env.test", import.meta.url)), processEnv: {}, quiet: true,
+}).parsed ?? {};
+const uri = process.env.SELLO_TEST_URI ?? process.env.ATLAS_TEST_URI ??
+  testEnv.SELLO_TEST_URI ?? testEnv.ATLAS_TEST_URI;
+
+test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, async (t) => {
+  assert.ok(uri, "Set SELLO_TEST_URI or ATLAS_TEST_URI for the dedicated sello_test replica set.");
+  const database = /^mongodb(?:\+srv)?:\/\/[^/?#]+\/([^/?#]+)(?:\?[^#]*)?$/.exec(uri)?.[1];
+  assert.equal(database, "sello_test", "Refusing to connect: the test URI must explicitly name sello_test.");
+  const client = new mongoose.mongo.MongoClient(uri, { serverSelectionTimeoutMS: 5_000 });
+  t.after(() => client.close());
+  try {
+    await client.connect();
+  } catch (error) {
+    assert.fail(`Cannot connect to sello_test (${error.name}). Check the test server and test URI.`);
+  }
+  assert.equal(client.db().databaseName, "sello_test", "Refusing to seed a database other than sello_test.");
+  const topology = await client.db().command({ hello: 1 });
+  assert.ok(topology.setName, "Refusing to seed: SELLO transaction tests require a MongoDB replica set.");
+  mongoose.connection.setClient(client);
+  t.after(() => mongoose.disconnect());
+  const secret = randomBytes(32).toString("hex");
+  const runId = randomBytes(6).toString("hex");
+  Object.assign(process.env, {
+    NODE_ENV: "development",
+    JWT_SECRET: randomBytes(32).toString("hex"),
+    SAFEPAY_SANDBOX_ENABLED: "true",
+    SAFEPAY_SANDBOX_PUBLIC_KEY: "integration-test",
+    SAFEPAY_SANDBOX_SECRET_KEY: "integration-test",
+    SAFEPAY_SANDBOX_INTENT: "CYBERSOURCE",
+    SAFEPAY_SANDBOX_RETURN_URL: "http://localhost:5173/profile",
+    SAFEPAY_SANDBOX_WEBHOOK_SECRET: secret,
+    FREE_MEMBERSHIP_EMAIL: `free-${runId}@example.test`,
+  });
+  assert.equal(mongoose.connection.name, "sello_test");
+  const { app } = await import("../app.js");
+  const http = app.listen(0, "127.0.0.1");
+  t.after(() => new Promise((resolve) => http.close(resolve)));
+  await once(http, "listening");
+  const api = `http://127.0.0.1:${http.address().port}/api`;
+
+  const password = randomBytes(16).toString("hex");
+  const users = {};
+  for (const [name, role] of Object.entries({
+    admin: "admin", dealerA: "dealer", dealerB: "dealer", free: "dealer", customer: "individual", inspector: "individual",
+  })) {
+    users[name] = await User.create({ name, role, email: `${name.toLowerCase()}-${runId}@example.test`, password,
+      status: "active", isEmailVerified: true });
+  }
+  const provider = await InspectionProvider.create({ owner: users.inspector.id, kind: "garage", status: "approved",
+    name: "Integration inspection provider", city: "Okara", address: "Integration fixture, Okara" });
+  await PaymentOrder.init();
+  const request = (path, user, method = "GET", body) => fetch(`${api}${path}`, {
+    method, body: body && JSON.stringify(body),
+    headers: {
+      ...(user && { Authorization: `Bearer ${jwt.sign({ id: user.id, type: "access" }, process.env.JWT_SECRET)}` }),
+      ...(body && { "Content-Type": "application/json" }),
+    },
+  });
+  const currentEnd = new Date(Date.now() + 5 * day);
+  const membership = await BusinessMembership.create({
+    owner: users.dealerA.id, kind: "dealer", name: "Dealer A", verification: "approved",
+    startsAt: new Date(Date.now() - day), expiresAt: currentEnd,
+  });
+
+  const webhookFixture = async (key) => {
+    const tracker = `track_${runId}_${key}`;
+    const order = await PaymentOrder.create({
+      buyer: users.dealerA.id, type: "business_membership", target: membership.id,
+      product: new mongoose.Types.ObjectId(), amountPaisas: 100_000, currency: "PKR",
+      productSnapshot: { durationDays: 30, graceDays: 0 }, idempotencyKey: key,
+      status: "paid", safepayEnvironment: "sandbox", safepayTracker: tracker,
+    });
+    const body = JSON.stringify({ type: "payment.succeeded", token: `evt_${key}`,
+      data: { tracker, state: "TRACKER_ENDED", amount: order.amountPaisas, currency: "PKR" } });
+    return { order, send: (valid = true) => fetch(`${api}/billing/webhook/safepay`, {
+      method: "POST", body, headers: { "Content-Type": "application/json",
+        "X-SFPY-SIGNATURE": valid ? createHmac("sha512", secret).update(body).digest("hex") : "0".repeat(128) },
+    }) };
+  };
+
+  await t.test("G: invalid signature rejected and five concurrent signed replays extend an existing term once", async () => {
+    const { order, send } = await webhookFixture("renew_active");
+    assert.equal((await send(false)).status, 400);
+    assert.equal(+(await BusinessMembership.findById(membership.id)).expiresAt, +currentEnd);
+    const replies = await Promise.all(Array.from({ length: 5 }, () => send()));
+    assert.deepEqual(replies.map(({ status }) => status), [204, 204, 204, 204, 204]);
+    const expected = +currentEnd + 30 * day;
+    assert.equal(+(await BusinessMembership.findById(membership.id)).expiresAt, expected);
+    assert.equal(+(await PaymentOrder.findById(order.id)).fulfillment.expiresAt, expected);
+  });
+
+  await t.test("G: a verified payment remains visible and reconciles once after a failed fulfillment write", async (caseTest) => {
+    const { order, send } = await webhookFixture("recover_fulfillment");
+    const before = await BusinessMembership.findById(membership.id);
+    const write = caseTest.mock.method(BusinessMembership.prototype, "save", async () => {
+      throw new Error("Integration test unavailable membership write");
+    });
+    try {
+      assert.equal((await send()).status, 500);
+    } finally {
+      write.mock.restore();
+    }
+    assert.equal(+(await BusinessMembership.findById(membership.id)).expiresAt, +before.expiresAt);
+    assert.equal((await PaymentOrder.findById(order.id)).fulfillment?.status, undefined);
+    const pending = await request("/admin/business-membership", users.admin);
+    assert.equal(pending.status, 200);
+    assert.ok((await pending.json()).data.pendingFulfillmentOrders.some(({ _id }) => _id === order.id));
+    const retries = await Promise.all(Array.from({ length: 5 }, () => reconcilePaidBusinessMemberships(new Date(), [order._id])));
+    assert.ok(retries.every(({ failed }) => failed === 0));
+    const after = await BusinessMembership.findById(membership.id);
+    assert.equal(+after.expiresAt, +before.expiresAt + 30 * day);
+    assert.equal((await PaymentOrder.findById(order.id)).fulfillment.status, "active");
+  });
+
+  await t.test("J: concurrent expiry records the term once and renewal starts from activation time", async () => {
+    const past = new Date(Date.now() - day);
+    await BusinessMembership.updateOne({ _id: membership.id }, { $set: { expiresAt: past } });
+    const runs = await Promise.all(Array.from({ length: 5 }, () => expireBusinessMemberships(new Date(), [membership._id])));
+    assert.equal(runs.reduce((sum, run) => sum + run.modifiedCount, 0), 1);
+    const expired = await BusinessMembership.findById(membership.id);
+    assert.equal(hasActiveBusinessMembership(expired), false);
+    assert.equal(expired.history.filter(({ action }) => action === "membership_expired").length, 1);
+    const { order, send } = await webhookFixture("renew_expired");
+    assert.equal((await send()).status, 204);
+    const renewed = await BusinessMembership.findById(membership.id);
+    const receipt = await PaymentOrder.findById(order.id);
+    assert.equal(+renewed.expiresAt, +receipt.fulfillment.activatedAt + 30 * day);
+    assert.equal(hasActiveBusinessMembership(renewed), true);
+  });
+
+  await t.test("L: unauthenticated callers cannot access the Admin membership API", async () => {
+    assert.equal((await request("/admin/business-membership")).status, 401);
+    assert.equal((await request("/admin/business-membership", users.dealerA)).status, 403);
+    assert.equal((await request(`/admin/business-membership/${membership.id}/inspection-evidence/proof`, users.dealerB)).status, 403);
+  });
+
+  await t.test("A–D: dealer submits evidence, responds to Admin, sees rejection and approval without paid access", async () => {
+    const response = await request("/business-membership/application", users.dealerB, "POST", { kind: "dealer", name: "Dealer B" });
+    assert.equal(response.status, 200);
+    const record = await BusinessMembership.findOne({ owner: users.dealerB.id });
+    assert.equal(record.verification, "pending");
+    const upload = (revision) => {
+      const evidence = new FormData();
+      for (const [key, value] of Object.entries({
+        path: "fbr", representative: "Dealer B", city: "Okara", address: "Test address", contact: "+923001234567",
+      })) evidence.set(key, value);
+      evidence.set("proof", new Blob([`%PDF-1.4\nIsolated test fixture ${revision}\n%%EOF`], { type: "application/pdf" }), "proof.pdf");
+      return fetch(`${api}/business-membership/inspection-evidence`, { method: "PUT", body: evidence,
+        headers: { Authorization: `Bearer ${jwt.sign({ id: users.dealerB.id, type: "access" }, process.env.JWT_SECRET)}` } });
+    };
+    const review = `/admin/business-membership/${record.id}`;
+    assert.equal((await upload(1)).status, 200);
+    assert.equal((await request(`${review}/inspection-evidence/proof`, users.admin)).status, 200);
+    assert.equal((await request(`${review}/request-inspection-evidence`, users.admin, "POST", { reason: "Send current proof." })).status, 200);
+    assert.match(JSON.stringify(await (await request("/business-membership/me", users.dealerB)).json()), /Send current proof/);
+    assert.equal((await upload(2)).status, 200);
+    const decision = await request(review, users.admin, "PATCH",
+      { verification: "rejected", reason: "Proof needs to be replaced." });
+    assert.equal(decision.status, 200);
+    const dealerView = await request("/business-membership/me", users.dealerB);
+    assert.equal(dealerView.status, 200);
+    const view = JSON.stringify(await dealerView.json());
+    assert.match(view, /rejected/);
+    assert.match(view, /Proof needs to be replaced/);
+    assert.equal((await upload(3)).status, 200);
+    await User.updateOne({ _id: users.dealerB.id }, { $set: { "dealerInfo.verified": true } });
+    assert.equal((await request(review, users.admin, "PATCH", { verification: "approved", reason: "Verified proof." })).status, 200);
+    const approved = await BusinessMembership.findById(record.id);
+    assert.equal(approved.verification, "approved");
+    assert.equal(approved.history.filter(({ action }) => action === "inspection_evidence_submitted").length, 3);
+    assert.equal(hasActiveBusinessMembership(approved), false);
+    assert.equal((await request("/business-membership/tools/overview", users.dealerB)).status, 403);
+  });
+
+  await t.test("I: suspension and reactivation change dealer API access", async () => {
+    const endpoint = `/admin/business-membership/${membership.id}`;
+    const tools = "/business-membership/tools/overview";
+    assert.equal((await request(tools, users.dealerA)).status, 200);
+    assert.equal((await request(endpoint, users.admin, "PATCH", { membership: "suspended", reason: "QA suspension" })).status, 200);
+    assert.equal((await request(tools, users.dealerA)).status, 403);
+    assert.equal((await request(endpoint, users.admin, "PATCH", { membership: "enabled", reason: "QA reactivation" })).status, 200);
+    assert.equal((await request(tools, users.dealerA)).status, 200);
+  });
+
+  await t.test("K: an Admin can only grant a free term to the authorized email", async () => {
+    const plan = await BusinessMembershipPlan.create({
+      name: `Integration plan ${runId}`, period: "monthly", pricePaisas: 100_000, durationDays: 30, active: true,
+    });
+    const free = await BusinessMembership.create({
+      owner: users.free.id, kind: "dealer", name: "Authorized dealer", verification: "approved",
+    });
+    const regular = await BusinessMembership.findOne({ owner: users.dealerB.id });
+    await BusinessMembership.updateOne({ _id: regular.id }, { $set: { verification: "approved" } });
+    const grant = (record, user) => request(`/admin/business-membership/${record.id}/complimentary-grant`, user,
+      "POST", { planId: plan.id, reason: "Integration test" });
+    assert.equal((await grant(free, users.free)).status, 403);
+    assert.equal((await grant(regular, users.admin)).status, 403);
+    assert.equal((await grant(free, users.admin)).status, 201);
+    assert.equal(hasActiveBusinessMembership(await BusinessMembership.findById(free.id)), true);
+    assert.equal(hasActiveBusinessMembership(await BusinessMembership.findById(regular.id)), false);
+  });
+
+  await t.test("H: Admin plan edits change the public price and duration without changing an active term", async () => {
+    const plan = await BusinessMembershipPlan.findOne({ name: `Integration plan ${runId}` });
+    const before = await BusinessMembership.findOne({ owner: users.free.id });
+    assert.equal((await request("/admin/business-membership/plans", users.admin, "POST",
+      { id: plan.id, pricePaisas: 120_000, durationDays: 45 })).status, 200);
+    const response = await request("/business-membership/plans");
+    assert.equal(response.status, 200);
+    const { data } = await response.json();
+    assert.equal(data.find((item) => item._id === plan.id).pricePaisas, 120_000);
+    assert.equal(data.find((item) => item._id === plan.id).durationDays, 45);
+    const after = await BusinessMembership.findById(before.id);
+    assert.equal(+after.expiresAt, +before.expiresAt);
+    assert.equal(after.planSnapshot.durationDays, before.planSnapshot.durationDays);
+  });
+
+  await t.test("M: report submission rejects incomplete findings and invalid stored vehicle data", async () => {
+    const booking = await MarketplaceInspectionBooking.create({
+      provider: provider.id, customer: users.customer.id, service: new mongoose.Types.ObjectId(),
+      mode: "onsite", status: "in_progress", idempotencyKey: "report_validation", startsAt: new Date(), endsAt: new Date(Date.now() + 1_800_000),
+      occupiedUntil: new Date(Date.now() + 1_800_000),
+      vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: -1 },
+    });
+    const endpoint = `/inspection-marketplace/provider/bookings/${booking.id}/report`;
+    const findings = {
+      inspector: "Inspector", mechanical: "Engine inspected", body: "Body inspected", tyres: "Tyres inspected",
+      electrical: "Lights inspected", interior: "Interior inspected", remarks: "No additional findings", overall: "Satisfactory",
+      documentation: { biometricVerification: true, smartCardAvailable: true, tokenTaxPaid: false },
+    };
+    assert.equal((await request(endpoint, users.inspector, "PUT", { ...findings, overall: "" })).status, 400);
+    assert.equal((await request(endpoint, users.inspector, "PUT", { ...findings, documentation: { ...findings.documentation, tokenTaxPaid: "no" } })).status, 400);
+    const badMileage = await request(endpoint, users.inspector, "PUT", findings);
+    assert.equal(badMileage.status, 400);
+    assert.match(JSON.stringify(await badMileage.json()), /mileage/i);
+    await MarketplaceInspectionBooking.updateOne({ _id: booking.id }, { $set: { "vehicle.mileage": 50_000, "vehicle.year": 1800 } });
+    const badYear = await request(endpoint, users.inspector, "PUT", findings);
+    assert.equal(badYear.status, 400);
+    assert.match(JSON.stringify(await badYear.json()), /model year/i);
+    assert.equal((await MarketplaceInspectionBooking.findById(booking.id)).status, "in_progress");
+    await MarketplaceInspectionBooking.updateOne({ _id: booking.id }, { $set: { "vehicle.year": 2020 } });
+    assert.equal((await request(endpoint, users.inspector, "PUT", findings)).status, 200);
+    const reportPath = `/inspection-marketplace/bookings/${booking.id}/report`;
+    assert.equal((await request(reportPath, users.dealerB)).status, 404);
+    const report = await request(reportPath, users.customer);
+    assert.equal(report.status, 200);
+    const contents = JSON.stringify(await report.json());
+    assert.match(contents, /Satisfactory/);
+    assert.match(contents, /50000/);
+  });
+
+  await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {
+    const { createServer } = await import("../../client/node_modules/vite/dist/node/index.js");
+    const root = fileURLToPath(new URL("../../client/", import.meta.url));
+    const vite = await createServer({
+      root,
+      define: { "import.meta.env.VITE_API_URL": JSON.stringify("/api") },
+      server: {
+        host: "127.0.0.1", port: 5199, strictPort: false,
+        proxy: { "^/(?:api(?:/|$)|socket\\.io(?:/|$))": { target: new URL(api).origin } },
+      },
+    });
+    browserTest.after(() => vite.close());
+    await vite.listen();
+    const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
+    const browser = await chromium.launch({ channel: "chrome" });
+    browserTest.after(() => browser.close());
+    const artifacts = await mkdtemp(join(tmpdir(), "sello-playwright-"));
+    for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
+      const page = await browser.newPage({ viewport });
+      try {
+        for (const path of ["refund-policy", "service-policy", "privacy-policy", "terms-conditions"]) {
+          assert.equal((await page.goto(`${origin}/${path}`)).status(), 200);
+          await page.locator('footer a[href="/refund-policy"]').waitFor({ state: "visible" });
+          assert.match(await page.locator("footer").innerText(), /Okara, Pakistan/);
+          assert.equal(await page.locator('footer a[href="tel:+923122221474"]').count(), 1);
+        }
+        const login = async (user, next) => {
+          await page.goto(`${origin}/login`);
+          await page.getByPlaceholder("Enter your email").fill(user.email);
+          await page.getByPlaceholder("Enter your password").fill(password);
+          const response = page.waitForResponse((result) => result.request().method() === "POST" && /\/login$/.test(result.url()));
+          await page.getByRole("button", { name: "Sign In", exact: true }).click();
+          assert.equal((await response).status(), 200);
+          await page.waitForURL((url) => url.pathname !== "/login");
+          await page.goto(`${origin}${next}`);
+        };
+        await login(users.dealerB, "/business-membership");
+        await page.getByText(/Business Membership/i).first().waitFor({ state: "visible" });
+        assert.equal(new URL(page.url()).pathname, "/business-membership");
+        await page.screenshot({ path: join(artifacts, `${label}-dealer-membership.png`) });
+        await page.context().clearCookies();
+        await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+        await login(users.admin, "/admin/business-membership");
+        await page.getByText(/Dealer B/i).first().waitFor({ state: "visible" });
+        await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });
+        await page.context().clearCookies();
+        await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+        await login(users.customer, "/car-inspection");
+        await page.getByText("Report ready", { exact: true }).waitFor({ state: "visible" });
+        await page.getByRole("button", { name: "View inspection report", exact: true }).click();
+        await page.getByText("Satisfactory", { exact: true }).waitFor({ state: "visible" });
+        const [download] = await Promise.all([
+          page.waitForEvent("download"),
+          page.getByRole("button", { name: "Download PDF", exact: true }).click(),
+        ]);
+        assert.match(download.suggestedFilename(), /^SELLO-inspection-.*\.pdf$/);
+        await download.saveAs(join(artifacts, `${label}-inspection.pdf`));
+      } finally {
+        await page.close();
+      }
+    }
+    browserTest.diagnostic(`Playwright screenshots: ${artifacts}`);
+  });
+});

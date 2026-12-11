@@ -74,7 +74,7 @@ export const safepayWebhook = async (req, res, next) => {
 
   try {
     const match = orderId == null ? trackerMatch : { _id: orderId, ...trackerMatch };
-    const order = await PaymentOrder.findOne(match).select("amountPaisas currency status type").lean();
+    const order = await PaymentOrder.findOne(match).select("amountPaisas currency status type fulfillment.status").lean();
     if (!order) return res.sendStatus(204);
     if (order.amountPaisas !== payment.amount || order.currency !== payment.currency) {
       return res.sendStatus(400);
@@ -83,6 +83,7 @@ export const safepayWebhook = async (req, res, next) => {
       featured_listing: fulfillFeaturedOrder, auction_membership: fulfillAuctionMembership }[order.type];
     if (!fulfill) return res.sendStatus(204);
     if (order.status === "paid") {
+      if (order.type === "business_membership" && order.fulfillment?.status) return res.sendStatus(204);
       await fulfill(order._id);
       return res.sendStatus(204);
     }

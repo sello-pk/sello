@@ -9,6 +9,7 @@ const hours = new mongoose.Schema({
 }, { _id: false });
 const service = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 100 },
+  description: { type: String, trim: true, maxlength: 500 },
   pricePaisas: integer(0, 100000000),
   durationMinutes: integer(15, 480),
   modes: [{ type: String, enum: ["onsite", "mobile"] }],

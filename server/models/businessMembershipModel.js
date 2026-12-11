@@ -52,6 +52,7 @@ const membershipSchema = new mongoose.Schema({
   requiresActivationApproval: { type: Boolean, default: false },
   startsAt: Date,
   expiresAt: Date,
+  expiryRecordedFor: Date,
   graceUntil: Date,
   renewalNoticeFor: Date,
   expiryNoticeFor: Date,
