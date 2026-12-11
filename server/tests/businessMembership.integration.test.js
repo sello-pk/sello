@@ -274,6 +274,108 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     assert.match(contents, /50000/);
   });
 
+  await t.test("Q: paid membership plus approved verification makes BOTH auctions and inspections eligible automatically", async () => {
+    const eligibilityOf = async (user) => {
+      const response = await request("/users/auction-access/status", user);
+      assert.equal(response.status, 200);
+      return (await response.json()).data.dealerFeatureEligibility;
+    };
+    const record = await BusinessMembership.findOne({ owner: users.dealerB.id });
+    assert.ok(record);
+    assert.equal(record.requiresActivationApproval, true);
+    const dealerProvider = await InspectionProvider.create({
+      owner: users.dealerB.id, kind: "dealer", status: "approved", name: `Dealer B inspections ${runId}`,
+      city: "Okara", address: "Integration fixture, Okara",
+      services: [{ name: "Dealer inspection", pricePaisas: 50_000, durationMinutes: 30, modes: ["onsite"], active: true }],
+    });
+    const listed = async () => {
+      const response = await request("/inspection-marketplace/providers");
+      assert.equal(response.status, 200);
+      return (await response.json()).data.some(({ id }) => id === dealerProvider.id);
+    };
+    const bidGate = async () => request("/auctions/bid", users.dealerB, "POST",
+      { auctionCarId: new mongoose.Types.ObjectId(), amount: 1_000_000 });
+
+    const before = await eligibilityOf(users.dealerB);
+    assert.equal(before.auctions, false);
+    assert.equal(before.inspections, false);
+    assert.match(before.reasons.join(" "), /verification|activation/i);
+    assert.equal(await listed(), false);
+    assert.equal((await bidGate()).status, 403);
+
+    const plan = await BusinessMembershipPlan.findOne({ name: `Integration plan ${runId}` });
+    const purchase = await PaymentOrder.create({
+      buyer: users.dealerB.id, type: "business_membership", target: record.id, product: plan.id,
+      amountPaisas: plan.pricePaisas, currency: "PKR", productSnapshot: { durationDays: plan.durationDays, graceDays: 0 },
+      idempotencyKey: `q-purchase-${runId}`, status: "paid", safepayEnvironment: "sandbox",
+      safepayTracker: `track_${runId}_q_purchase`,
+    });
+    assert.equal((await request(`/admin/business-membership/${record.id}`, users.admin, "PATCH",
+      { approveActivation: true, reason: "Activation after verified payment" })).status, 200);
+    const active = await BusinessMembership.findById(record.id);
+    assert.equal(hasActiveBusinessMembership(active), true);
+    assert.equal(active.requiresActivationApproval, false);
+    assert.equal((await PaymentOrder.findById(purchase.id)).fulfillment.status, "active");
+
+    const eligible = await eligibilityOf(users.dealerB);
+    assert.equal(eligible.auctions, true);
+    assert.equal(eligible.inspections, true);
+    assert.equal((await request("/business-membership/tools/overview", users.dealerB)).status, 200);
+    assert.equal(await listed(), true);
+    assert.notEqual((await bidGate()).status, 403);
+
+    assert.equal((await request(`/admin/business-membership/${record.id}`, users.admin, "PATCH",
+      { membership: "suspended", reason: "QA automatic eligibility suspension" })).status, 200);
+    const suspended = await eligibilityOf(users.dealerB);
+    assert.equal(suspended.auctions, false);
+    assert.equal(suspended.inspections, false);
+    assert.equal(await listed(), false);
+
+    assert.equal((await request(`/admin/business-membership/${record.id}`, users.admin, "PATCH",
+      { membership: "enabled", reason: "QA automatic eligibility reactivation" })).status, 200);
+    const restored = await eligibilityOf(users.dealerB);
+    assert.equal(restored.auctions, true);
+    assert.equal(restored.inspections, true);
+    assert.equal(await listed(), true);
+
+    await BusinessMembership.updateOne({ _id: record.id }, { $set: { expiresAt: new Date(Date.now() - day) } });
+    const expired = await eligibilityOf(users.dealerB);
+    assert.equal(expired.auctions, false);
+    assert.equal(expired.inspections, false);
+    assert.equal(await listed(), false);
+    await BusinessMembership.updateOne({ _id: record.id }, { $set: { expiresAt: new Date(Date.now() + 30 * day) } });
+
+    const revoked = await request(`/admin/business-membership/dealer-access/${users.dealerB.id}`, users.admin,
+      "PATCH", { feature: "auctions", blocked: true, reason: "QA admin override" });
+    assert.equal(revoked.status, 200);
+    assert.equal((await revoked.json()).data.auctions, false);
+    const afterOverride = await eligibilityOf(users.dealerB);
+    assert.equal(afterOverride.auctions, false);
+    assert.equal(afterOverride.inspections, true);
+    assert.match(afterOverride.reasons.join(" "), /revoked auction access/i);
+    assert.equal((await request(`/admin/business-membership/dealer-access/${users.dealerB.id}`, users.admin,
+      "PATCH", { feature: "auctions", blocked: false, reason: "QA admin restore" })).status, 200);
+    assert.equal((await eligibilityOf(users.dealerB)).auctions, true);
+  });
+
+  await t.test("Q: legacy manually assigned dealers keep access and appear in the report", async () => {
+    const legacy = await User.create({
+      name: "Legacy dealer", role: "dealer", email: `legacy-${runId}@example.test`, password: passwordHash,
+      status: "active", isEmailVerified: true, "dealerInfo.verified": true,
+      auctionCapabilities: { auctionBidder: { status: "approved" } },
+    });
+    const status = await request("/users/auction-access/status", legacy);
+    assert.equal(status.status, 200);
+    const eligibility = (await status.json()).data.dealerFeatureEligibility;
+    assert.equal(eligibility.automatic, false);
+    assert.equal(eligibility.auctions, true);
+    const report = await request("/admin/business-membership/legacy-eligibility", users.admin);
+    assert.equal(report.status, 200);
+    const row = (await report.json()).data.find(({ id }) => id === legacy.id);
+    assert.ok(row, "The report must list legacy dealers with access that predates automatic eligibility.");
+    assert.equal(row.eligibility.legacy.auctions, true);
+  });
+
   await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {
     const { createServer } = await import("../../client/node_modules/vite/dist/node/index.js");
     const root = fileURLToPath(new URL("../../client/", import.meta.url));
