@@ -270,6 +270,7 @@ router.post("/admin/business-membership/:id/request-inspection-evidence", ...adm
   business.set("inspectionApplication.requestedDocuments", reason);
   business.history.push({ action: "inspection_evidence_requested", actor: req.user._id, reason, at: new Date() });
   await business.save();
+  await createAuditLog(req.user, "settings_changed", { operation: "inspection_evidence_requested", business: business.id, reason }, null, req);
   send(res, memberView(business));
 }));
 
@@ -450,6 +451,9 @@ router.post("/admin/business-membership/:id/complimentary-grant", ...admin, hand
     await business.save({ session });
     return business;
   });
+  await createAuditLog(req.user, "settings_changed", {
+    operation: "complimentary_membership_granted", business: record.id, plan: planId, reason: req.body.reason.trim(),
+  }, null, req);
   send(res, memberView(record), 201);
 }));
 
@@ -494,6 +498,9 @@ router.patch("/admin/business-membership/:id", ...admin, handle(async (req, res)
     verification ? `verification_${verification}` : `membership_${membership}`;
   record.history.push({ action, actor: req.user._id, reason: reason.trim(), at: new Date() });
   await record.save();
+  await createAuditLog(req.user, "settings_changed", {
+    operation: action, business: record.id, verification: record.verification, membership: record.membership, reason: reason.trim(),
+  }, null, req);
   if (record.verification === "approved" && record.membership === "enabled" && !record.requiresActivationApproval) {
     const orders = await PaymentOrder.find({ ...paymentQuery, buyer: record.owner, target: record._id, status: "paid", "fulfillment.status": { $exists: false } })
       .sort("createdAt").select("_id").lean();

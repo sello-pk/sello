@@ -12,6 +12,7 @@ import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 import { chromium } from "playwright";
 import User from "../models/userModel.js";
+import AuditLog from "../models/auditLogModel.js";
 import { BusinessMembership, BusinessMembershipPlan } from "../models/businessMembershipModel.js";
 import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
@@ -27,7 +28,7 @@ const testEnv = dotenv.config({
 const uri = process.env.SELLO_TEST_URI ?? process.env.ATLAS_TEST_URI ??
   testEnv.SELLO_TEST_URI ?? testEnv.ATLAS_TEST_URI;
 
-test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, async (t) => {
+test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, async (t) => {
   assert.ok(uri, "Set SELLO_TEST_URI or ATLAS_TEST_URI for the dedicated sello_test replica set.");
   const database = /^mongodb(?:\+srv)?:\/\/[^/?#]+\/([^/?#]+)(?:\?[^#]*)?$/.exec(uri)?.[1];
   assert.equal(database, "sello_test", "Refusing to connect: the test URI must explicitly name sello_test.");
@@ -196,6 +197,8 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     assert.equal(approved.history.filter(({ action }) => action === "inspection_evidence_submitted").length, 3);
     assert.equal(hasActiveBusinessMembership(approved), false);
     assert.equal((await request("/business-membership/tools/overview", users.dealerB)).status, 403);
+    assert.ok(await AuditLog.exists({ actor: users.admin._id, "details.operation": "verification_approved", "details.business": record.id }),
+      "Admin verification decisions must be written to the platform audit log.");
   });
 
   await t.test("I: suspension and reactivation change dealer API access", async () => {
@@ -206,6 +209,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     assert.equal((await request(tools, users.dealerA)).status, 403);
     assert.equal((await request(endpoint, users.admin, "PATCH", { membership: "enabled", reason: "QA reactivation" })).status, 200);
     assert.equal((await request(tools, users.dealerA)).status, 200);
+    assert.ok(await AuditLog.exists({ "details.operation": "membership_suspended", "details.business": membership.id }));
   });
 
   await t.test("K: an Admin can only grant a free term to the authorized email", async () => {
@@ -222,6 +226,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     assert.equal((await grant(free, users.free)).status, 403);
     assert.equal((await grant(regular, users.admin)).status, 403);
     assert.equal((await grant(free, users.admin)).status, 201);
+    assert.ok(await AuditLog.exists({ "details.operation": "complimentary_membership_granted", "details.business": free.id }));
     assert.equal(hasActiveBusinessMembership(await BusinessMembership.findById(free.id)), true);
     assert.equal(hasActiveBusinessMembership(await BusinessMembership.findById(regular.id)), false);
   });
@@ -486,6 +491,35 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     assert.equal(legacy.description, undefined);
   });
 
+  await t.test("compatibility: older records without new fields keep working", async () => {
+    const now = new Date();
+    const oldDealer = await User.create({
+      name: "Old shape dealer", role: "dealer", email: `old-shape-${runId}@example.test`, password: passwordHash,
+      status: "active", isEmailVerified: true, "dealerInfo.verified": true,
+      subscription: { isActive: true, endDate: new Date(Date.now() + 10 * day), plan: "dealer" },
+      auctionCapabilities: { auctionBidder: { status: "approved" } },
+    });
+    await BusinessMembership.collection.insertOne({
+      owner: oldDealer._id, kind: "dealer", name: "Old shape membership", verification: "approved",
+      membership: "enabled", startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + 10 * day),
+      history: [], createdAt: now, updatedAt: now,
+    });
+    const status = await request("/users/auction-access/status", oldDealer);
+    assert.equal(status.status, 200);
+    const eligibility = (await status.json()).data.dealerFeatureEligibility;
+    assert.equal(eligibility.auctions, true, "A membership written before new flags existed must stay active.");
+    assert.equal(eligibility.inspections, true);
+    const legacyOnly = await User.create({
+      name: "Legacy subscription dealer", role: "dealer", email: `legacy-sub-${runId}@example.test`, password: passwordHash,
+      status: "active", isEmailVerified: true, "dealerInfo.verified": true,
+      subscription: { isActive: true, endDate: new Date(Date.now() + 10 * day), plan: "premium" },
+    });
+    const legacyStatus = await request("/users/auction-access/status", legacyOnly);
+    assert.equal(legacyStatus.status, 200);
+    assert.equal((await legacyStatus.json()).data.dealerFeatureEligibility.inspections, true,
+      "Legacy manually enabled inspection dealers must not lose access.");
+  });
+
   await t.test("M: inspection report share links are access-controlled and revocable", async () => {
     const owner = await User.create({
       name: "Report owner", role: "individual", email: `report-owner-${runId}@example.test`,
@@ -543,11 +577,16 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     browserTest.after(() => vite.close());
     await vite.listen();
     const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
+    // Warm the first page outside the browser so a cold Vite transform cannot
+    // consume the Playwright navigation timeout on slower machines.
+    assert.equal((await fetch(`${origin}/refund-policy`)).status, 200);
     const browser = await chromium.launch({ channel: "chrome" });
     browserTest.after(() => browser.close());
     const artifacts = await mkdtemp(join(tmpdir(), "sello-playwright-"));
     for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
       const page = await browser.newPage({ viewport });
+      page.setDefaultTimeout(60_000);
+      page.setDefaultNavigationTimeout(60_000);
       try {
         for (const path of ["refund-policy", "service-policy", "privacy-policy", "terms-conditions"]) {
           assert.equal((await page.goto(`${origin}/${path}`)).status(), 200);
