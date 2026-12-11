@@ -459,6 +459,33 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
     assert.equal((await mine.json()).data.filter(({ id }) => id === paidBooking.id)[0].paymentStatus, "paid");
   });
 
+  await t.test("O: public offers expose eight priced services with descriptions and still render legacy services", async () => {
+    const garage = await InspectionProvider.findById(provider.id);
+    for (let index = 1; index <= 8; index += 1) {
+      garage.services.push({
+        name: `SELLO inspection offer ${index}`, description: `Published inspection package ${index} with a written report.`,
+        pricePaisas: index * 100_000, durationMinutes: 30 + index * 5, modes: ["onsite"], active: true,
+      });
+    }
+    garage.services.push({
+      name: "Legacy inspection service", pricePaisas: 250_000, durationMinutes: 30, modes: ["onsite"], active: true,
+    });
+    await garage.save();
+    const response = await request("/inspection-marketplace/providers");
+    assert.equal(response.status, 200);
+    const listed = (await response.json()).data.find(({ id }) => id === garage.id);
+    assert.ok(listed, "The eligible garage must be listed publicly.");
+    const offers = listed.services.filter(({ name }) => /^SELLO inspection offer \d$/.test(name));
+    assert.equal(offers.length, 8);
+    for (const offer of offers) {
+      assert.ok(offer.description, "Every published offer needs a description.");
+      assert.ok(offer.options[0].totalPaisas > 0, "Every published offer needs a price.");
+    }
+    const legacy = listed.services.find(({ name }) => name === "Legacy inspection service");
+    assert.ok(legacy, "Older services without a description must still be listed.");
+    assert.equal(legacy.description, undefined);
+  });
+
   await t.test("M: inspection report share links are access-controlled and revocable", async () => {
     const owner = await User.create({
       name: "Report owner", role: "individual", email: `report-owner-${runId}@example.test`,
@@ -542,6 +569,11 @@ test("sello_test MongoDB membership and API integration", { timeout: 120_000 }, 
         await page.getByText(/Business Membership/i).first().waitFor({ state: "visible" });
         assert.equal(new URL(page.url()).pathname, "/business-membership");
         await page.screenshot({ path: join(artifacts, `${label}-dealer-membership.png`) });
+        await page.goto(`${origin}/dealer/dashboard?tab=inspections`);
+        await page.getByRole("heading", { name: "Inspection bookings", exact: true }).waitFor({ state: "visible" });
+        assert.ok(await page.getByText("Vehicle Inspections", { exact: true }).count() >= 1);
+        assert.ok(await page.getByText("Auctions", { exact: true }).count() >= 1);
+        await page.screenshot({ path: join(artifacts, `${label}-dealer-inspections.png`) });
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.admin, "/admin/business-membership");
