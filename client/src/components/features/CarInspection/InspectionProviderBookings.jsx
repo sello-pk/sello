@@ -3,7 +3,8 @@ import toast from "react-hot-toast";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
 import { DownloadInspectionReport, InspectionReportForm } from "./InspectionReport";
 import AccordionSummary from "../../common/AccordionSummary";
-import InspectionProviderForm, { inspectionProviderTemplate } from "../../../pages/admin/InspectionProviderForm";
+import InspectionProviderForm from "../../../pages/admin/InspectionProviderForm";
+import { inspectionProviderTemplate } from "./inspectionProviderDefaults";
 
 const paisas = (amount) => `PKR ${(amount / 100).toLocaleString("en-PK")}`;
 

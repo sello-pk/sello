@@ -15,15 +15,6 @@ function Field({ label, as = "input", ...props }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-medium">{label}<Control className={field} {...props} /></label>;
 }
 
-export const inspectionProviderTemplate = {
-  name: "", kind: "dealer", city: "", address: "", status: "pending",
-  capacity: 1, holdMinutes: 15, slotMinutes: 15, bufferMinutes: 15, cancellationHours: 24,
-  commissionBasisPoints: 0, taxBasisPoints: 0, blockedDates: [],
-  reportTemplate: { instructions: "", requirePhotos: false },
-  hours: [{ weekday: 1, opens: 540, closes: 1020 }],
-  services: [{ name: "Vehicle inspection", durationMinutes: 60, pricePaisas: "", active: true, modes: ["onsite"] }],
-};
-
 export default function InspectionProviderForm({ draft, update, save, cancel, saving, selfService = false }) {
   const patch = (key, value) => update({ ...draft, [key]: value });
   const text = (key) => ({ value: draft[key] ?? "", onChange: (event) => patch(key, event.target.value) });

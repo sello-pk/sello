@@ -5,7 +5,8 @@ import AdminLayout from "../../components/features/admin/AdminLayout";
 import { inspectionApi } from "../../redux/services/inspectionApi";
 import { DownloadInspectionReport } from "../../components/features/CarInspection/InspectionReport";
 import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
-import InspectionProviderForm, { inspectionProviderTemplate as template } from "./InspectionProviderForm";
+import InspectionProviderForm from "./InspectionProviderForm";
+import { inspectionProviderTemplate as template } from "../../components/features/CarInspection/inspectionProviderDefaults";
 import inspectionHero from "../../assets/images/vehicleInspection/vehicleInspectionHeroBanner.webp";
 
 const kindLabels = { okara_office: "SELLO office", dealer: "Dealer partner", garage: "Garage partner" };

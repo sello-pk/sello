@@ -1,5 +1,13 @@
 # Automatic dealer eligibility and inspection readiness
 
+Status DRAFT. Merge and deployment require a staging pass, a verified database backup, read-only production legacy-eligibility and share-token index checks, and confirmation of production configuration. Confirm FREE_MEMBERSHIP_EMAIL is explicitly configured for the authorized account, DEBUG_AUTH is disabled, and SAFEPAY_LIVE_* is enabled only with approved live credentials.
+
+Outstanding verification includes the inspection design match, real Safepay sandbox purchase/renewal/failure, the live production catalogue, production MongoDB topology and real Cloudinary upload delivery. Repository-wide lint is an open merge gate.
+
+Lint comparison used the same ESLint configuration, which has no diff from main, against main's tracked JavaScript/JSX sources and the feature checkout. Main reports 115 errors and 47 warnings. A new Fast Refresh warning on the feature branch was fixed by moving shared provider defaults into inspectionProviderDefaults.js. The remaining lint failures require a separate approved cleanup or an explicit CI decision before merge.
+
+The baseline's second failure was the integration parent failing because its paid-inspection child failed. Both reported failures came from one occupied-slot assertion and were resolved by selecting actual available capacity.
+
 Approved active Business Membership automatically enables dealer auctions and inspection services. Admin verification and explicit access revocation remain authoritative. Existing manual access paths remain available for legacy dealers. Eligible dealers configure paid inspection services from the dashboard.
 
 This change adds browser dealer registration and evidence submission, more-information resubmission, rejection remarks and approval checks at 1366 and 390 pixels. It fixes the paid-inspection test's occupied-slot selection and connects Socket.io in the test harness. Cloudinary storage is substituted only at the external SDK boundary in tests. Registration, password hashing, persistence, application submission and browser login use the real local API. Real Cloudinary delivery remains outside this evidence.
@@ -8,7 +16,7 @@ This change adds browser dealer registration and evidence submission, more-infor
 
 No requested implementation commits were missing. The hashed-password fix is 2efa831, automatic eligibility coverage is 561dcc4, sharing is 02d9ce1, audit logging is 0963b96 and UI eligibility coverage is ce003be. The harness grew from ten nested integration cases to sixteen. A connection failure counts 34 top-level tests and never enters those nested cases. Earlier counts of 44 and 50 reflect nested cases available and executed at those revisions.
 
-The Docker baseline executed 50 tests with 48 passing and two failures (the paid-slot assertion and its parent test). After the fixes and two production-default unit tests, the full suite executes 52 tests. Final acceptance results and evidence paths are in membership-inspection-review.md. The sandbox build passed. The registration test and API tests use run-specific fixture markers, with cleanup restricted to those markers inside sello_test. Repository lint reports 115 errors and 48 warnings. Targeted lint of the changed report component and inspection API passes. Full lint remains an outstanding repository issue.
+The Docker baseline executed 50 tests with 48 passing and two failures (the paid-slot assertion and its parent test). After the fixes and two production-default unit tests, the full suite executes 52 tests. Final acceptance results and evidence paths are in membership-inspection-review.md. The sandbox build passed. The registration test and API tests use run-specific fixture markers, with cleanup restricted to those markers inside sello_test. Repository lint reports 115 errors and 47 warnings. Targeted lint of the changed report component and inspection API passes. Full lint remains an outstanding repository issue.
 
 ## Sharing privacy and compatibility
 
@@ -48,4 +56,4 @@ Take and verify a restorable backup first. Review production share-token null/du
 - Resolve repository-wide lint failures before strict lint-gated release.
 - Keep all new test records and cleanup scoped to the run prefix inside sello_test. Never drop the database.
 
-Do not open a PR automatically. Push the feature branch and use the title ìAutomatic dealer eligibility and inspection privacy with end-to-end coverageî.
+Do not open a PR automatically. Push the feature branch and use the title ‚ÄúAutomatic dealer eligibility and inspection privacy with end-to-end coverage‚Äù.
