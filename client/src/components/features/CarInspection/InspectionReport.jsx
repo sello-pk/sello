@@ -81,9 +81,10 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
   const [shareFile, setShareFile] = useState(null);
   const [shareLink, setShareLink] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [includeIdentifiers, setIncludeIdentifiers] = useState(false);
   const createLink = async () => {
     try {
-      const { path } = await createShare(id).unwrap();
+      const { path } = await createShare({ id, includeIdentifiers }).unwrap();
       setShareLink(`${window.location.origin}${path}`);
       toast.success("Share link created. Anyone with the link can view this report.");
     } catch (error) {
@@ -208,7 +209,11 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
         try { await navigator.share({ files: [shareFile], title: "SELLO inspection report" }); }
         catch (error) { if (error.name !== "AbortError") toast.error("Could not share the PDF. Download it to share manually."); }
       }}>{shareFile ? "Open PDF sharing options" : "Prepare PDF to share"}</button>
-      {!shareLink && <button type="button" className="underline" disabled={sharing} onClick={createLink}>{sharing ? "Creating link…" : "Create share link"}</button>}
+      {!shareLink && <div className="space-y-2 rounded-lg border p-3 text-sm">
+        <p>Anyone with this link can view the vehicle details, inspection findings and documentation checks for 30 days. You can revoke it here. Shared links omit report photos, customer contact details and private business documents. Review findings for personal information before sharing.</p>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeIdentifiers} onChange={(event) => setIncludeIdentifiers(event.target.checked)} /> Include registration number and VIN</label>
+        <button type="button" className="underline" disabled={sharing} onClick={createLink}>{sharing ? "Creating link…" : "Create share link"}</button>
+      </div>}
     </>}
     </div>
     {share && shareLink && <div className="space-y-2 rounded-lg border bg-slate-50 p-3 text-sm">

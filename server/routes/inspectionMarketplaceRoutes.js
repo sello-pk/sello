@@ -651,18 +651,21 @@ const shareLinkDays = 30;
 const shareTokenPattern = /^[A-Za-z0-9_-]{32,64}$/;
 const shareView = (token, expiresAt) => ({ token, expiresAt, path: `/inspection-report/${token}` });
 router.post("/inspection-marketplace/bookings/:id/share", auth, handle(async (req, res) => {
+  if (req.body?.includeIdentifiers != null && typeof req.body.includeIdentifiers !== "boolean") fail(400, "Choose whether to share vehicle identifiers.");
+  const includeIdentifiers = req.body?.includeIdentifiers === true;
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   const booking = await Booking.findOne({ _id: req.params.id, customer: req.user._id, status: "completed", "report.completedAt": { $exists: true } })
     .select("reportShare");
   if (!booking) fail(404, "Report unavailable.");
   const now = new Date();
-  if (booking.reportShare?.token && !booking.reportShare.revokedAt && booking.reportShare.expiresAt > now) {
+  if (booking.reportShare?.token && !booking.reportShare.revokedAt && booking.reportShare.expiresAt > now &&
+      booking.reportShare.includeIdentifiers === includeIdentifiers) {
     return send(res, shareView(booking.reportShare.token, booking.reportShare.expiresAt));
   }
   const token = randomBytes(24).toString("base64url");
   const expiresAt = new Date(+now + shareLinkDays * 86400000);
   await Booking.updateOne({ _id: booking._id, customer: req.user._id }, {
-    $set: { reportShare: { token, createdAt: now, expiresAt, createdBy: req.user._id } },
+    $set: { reportShare: { token, createdAt: now, expiresAt, createdBy: req.user._id, includeIdentifiers } },
   });
   send(res, shareView(token, expiresAt), 201);
 }));
@@ -679,9 +682,25 @@ router.get("/inspection-marketplace/inspection-share/:token", handle(async (req,
   const booking = await Booking.findOne({
     "reportShare.token": token, "reportShare.revokedAt": { $exists: false },
     "reportShare.expiresAt": { $gt: new Date() }, status: "completed", "report.completedAt": { $exists: true },
-  }).select("vehicle report").lean();
+  }).select("vehicle report reportShare.includeIdentifiers customer contact visitAddress").populate("customer", "name email phone").lean();
   if (!booking) fail(404, "This inspection report link is unavailable or has expired.");
-  send(res, await reportPayload(booking));
+  const privateValues = [booking.customer?.name, booking.customer?.email, booking.customer?.phone,
+    booking.contact?.name, booking.contact?.phone, booking.visitAddress].filter((value) => typeof value === "string" && value.length >= 2);
+  const scrub = (value) => {
+    let text = typeof value === "string" ? value : "";
+    for (const value of privateValues) text = text.replace(new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[private]");
+    return text.replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{5}-\d{7}-\d\b|\+?\d[\d ()-]{9,}\d/gi, "[private]");
+  };
+  const vehicle = Object.fromEntries(["make", "model", "variant", "year", "mileage"].map((key) =>
+    [key, typeof booking.vehicle?.[key] === "string" ? scrub(booking.vehicle[key]) : booking.vehicle?.[key]]));
+  if (booking.reportShare?.includeIdentifiers) {
+    vehicle.registration = scrub(booking.vehicle?.registration);
+    vehicle.vin = scrub(booking.vehicle?.vin);
+  }
+  const fields = ["providerName", "inspector", "mechanical", "body", "tyres", "electrical", "interior", "remarks", "overall"];
+  send(res, { id: booking._id, vehicle, completedAt: booking.report.completedAt,
+    documentation: booking.report.documentation, photos: [],
+    ...Object.fromEntries(fields.map((key) => [key, scrub(booking.report[key])])) });
 }));
 
 router.get("/admin/inspection-marketplace", ...admin, handle(async (req, res) => {
