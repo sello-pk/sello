@@ -1,38 +1,51 @@
-# Dealer membership eligibility and inspection workflows
+# Automatic dealer eligibility and inspection readiness
 
-## Summary
+Approved active Business Membership automatically enables dealer auctions and inspection services. Admin verification and explicit access revocation remain authoritative. Existing manual access paths remain available for legacy dealers. Eligible dealers configure paid inspection services from the dashboard.
 
-Compute dealer auction and inspection eligibility from approved Business Membership and the active term, while retaining legacy access and explicit Admin revocation. Allow eligible dealers to configure paid inspection services from their dashboard. Keep verification and payment separate and retry eligible paid orders awaiting fulfillment.
+This change adds browser dealer registration and evidence submission, more-information resubmission, rejection remarks and approval checks at 1366 and 390 pixels. It fixes the paid-inspection test's occupied-slot selection and connects Socket.io in the test harness. Cloudinary storage is substituted only at the external SDK boundary in tests. Registration, password hashing, persistence, application submission and browser login use the real local API. Real Cloudinary delivery remains outside this evidence.
 
-Inspection reporting supports validated findings, PDF generation and owner-created expiring, revocable report links. Admin can inspect computed eligibility, legacy access and pending paid activations.
+## Reconciliation
 
-## Files and review areas
+No requested implementation commits were missing. The hashed-password fix is 2efa831, automatic eligibility coverage is 561dcc4, sharing is 02d9ce1, audit logging is 0963b96 and UI eligibility coverage is ce003be. The harness grew from ten nested integration cases to sixteen. A connection failure counts 34 top-level tests and never enters those nested cases. Earlier counts of 44 and 50 reflect nested cases available and executed at those revisions.
 
-- server/services/dealerFeatureEligibility.js and its tests define automatic and legacy eligibility.
-- Auction middleware, auction controller and auction engine enforce eligibility.
-- Inspection routes, models, provider eligibility and client inspection screens handle service setup, bookings, reports and sharing.
-- Business membership routes, service and scheduler implement Admin control and payment recovery.
-- Admin and dealer pages and RTK Query services expose eligibility and activation state.
-- server/tests/businessMembership.integration.test.js includes database-backed flows and desktop/mobile browser journeys. Its pending browser additions use seeded accounts and API-driven Admin decisions. Registration itself still needs browser coverage.
-- Deployment and environment documents describe operational checks and rollback.
+The Docker baseline executed 50 tests with 48 passing and two failures (the paid-slot assertion and its parent test). After the fixes and two production-default unit tests, the full suite executes 52 tests. Final acceptance results and evidence paths are in membership-inspection-review.md. The sandbox build passed. The registration test and API tests use run-specific fixture markers, with cleanup restricted to those markers inside sello_test. Repository lint reports 115 errors and 48 warnings. Targeted lint of the changed report component and inspection API passes. Full lint remains an outstanding repository issue.
 
-## Validation for this review
+## Sharing privacy and compatibility
 
-The baseline node --test run reported 34 tests, 33 passed and one failed at MongoDB connection startup. Nested database and browser cases did not execute. This result does not establish integration acceptance.
+Owners see a disclosure before creating a bearer link. Registration number and VIN are hidden by default and can be explicitly included. Changing that setting rotates the link. Shared payloads use an allowlist, omit report photos and private document URLs, and redact known customer identity/contact/address values, email/phone patterns and CNIC patterns from findings. Arbitrary personal information entered as unrecognized free text still needs owner review. Owner-authenticated reports and PDF downloads retain their existing content.
 
-The current design reference directory is absent, preventing approved-design comparison and side-by-side evidence. Real Safepay E/F remain blocked without an actual registered sandbox host.
+The new includeIdentifiers Boolean is optional and defaults to false. Existing service descriptions and access-override fields remain optional. No destructive migration is required. Unique sparse reportShare.token was present in sello_test with correct options. Read-only preflight found zero explicit nulls and zero duplicate groups. Run the preflight again on the deployment dataset through the approved operations workflow; test-data results do not establish production index readiness.
 
-## Risks
+## Changed areas
 
-MongoDB transactions require a replica set or supported sharded deployment. The unique sparse share-token index needs existing null/duplicate data checked before production creation. Shared report content currently includes identifying vehicle fields, photos and free text. Strict PII exclusion has not been established. Safepay production uses live configuration only. Production deployment needs its own verified environment values.
+- Inspection report component and RTK endpoint for disclosure and identifier choice.
+- Inspection routes/model for share privacy, revocation and expiry.
+- scripts/preflightInspectionShareIndex.js for read-only test index checks.
+- config/index.js for hard auction approval by default in production.
+- services/dealerFeatureEligibility.js to prevent a legacy subscription bypassing an explicitly suspended Business Membership.
+- Integration and production-default tests for registration, privacy, legacy behavior and replica-set execution.
+- This description, deployment runbook and environment inventory.
 
-## Manual verification checklist
+## Production configuration
 
-- Register and apply as a dealer, upload proof, respond to more information, and inspect approval/rejection remarks at 1366 px and 390 px.
-- Complete paid membership, verify Admin payment visibility, eligibility for both features, expiry, suspension, renewal and explicit override.
-- Verify five concurrent webhook replays and recovery retries extend once on sello_test.
-- Run booking, acceptance, report validation, completion, PDF and sharing through Admin, customer and dealer accounts.
-- Compare all inspection screens and states against the supplied approved design.
-- Verify eight real public offers, legacy offers and all policy/contact links.
-- Check shared payloads for customer PII and private evidence, confirm token expiry/revocation and verify index creation.
-- Run a real Safepay sandbox purchase, renewal and failed/cancelled checkout with webhook evidence.
+When unset, AUCTION_ACCESS_ENFORCEMENT now defaults to hard in production and DEBUG_AUTH defaults to false. AUCTION_PAID_MEMBERSHIP_REQUIRED remains opt-in for the separate legacy Auction Membership gate; automatic Business Membership eligibility bypasses that separate product gate. INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED unset retains legacy verified subscription access for accounts without a Business Membership. New dealer access is computed from active approved Business Membership regardless of either product-gate flag. A legacy subscription cannot override a suspended, expired or unapproved Business Membership. Existing explicit manual auction approvals remain an additional allow, subject to Admin override.
+
+Recommended explicit production settings are AUCTION_ACCESS_ENFORCEMENT=hard and DEBUG_AUTH=false. Choose AUCTION_PAID_MEMBERSHIP_REQUIRED and INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED after reviewing the legacy report because enabling them changes legacy product gates. FREE_MEMBERSHIP_EMAIL should identify the sole authorized account; leaving it unset falls back to COMPLIMENTARY_DEALER_EMAIL if previously configured, otherwise free grants are disabled.
+
+Required deployment variable names are NODE_ENV, MONGO_URI, JWT_SECRET, CLIENT_URL and the frontend VITE_API_URL. Host-assigned PORT is supported. Production Safepay uses SAFEPAY_LIVE_ENABLED, SAFEPAY_LIVE_SECRET_KEY, SAFEPAY_LIVE_PUBLIC_KEY, SAFEPAY_LIVE_INTENT, SAFEPAY_LIVE_WEBHOOK_SECRET and SAFEPAY_LIVE_RETURN_URL. Production checkout stays disabled until live configuration is complete. Sandbox keys are never selected with NODE_ENV=production. Optional integration variable names and local presence are recorded in production-environment-inventory.md. No credentials belong in the PR.
+
+## Deployment and rollback
+
+Take and verify a restorable backup first. Review production share-token null/duplicate values and build the intended index through the approved operations process. Deploy backend and verify database/replica-set connectivity, eligibility, expiry and payment reconciliation. Build frontend with approved HTTPS VITE_API_URL, then deploy matching assets. Smoke-test login, dealer state, override, booking, report, PDF, share privacy/revocation and pending paid orders. Roll back matching backend/frontend revisions if needed while preserving additive fields and indexes. Preserve payment records and reconcile payments before reopening checkouts. See membership-inspection-deployment.md for operational detail.
+
+## Outstanding manual verification
+
+- Safepay E/F are BLOCKED. Supply sandbox variables in the test process, a public HTTPS host forwarding /api/billing/webhook/safepay, and its registration in Safepay sandbox. No real gateway delivery is established by signed replay tests.
+- design reference not supplied, not compared. docs/design/inspection is absent.
+- Production replica-set topology, catalogue, credentials and index contents were not accessed.
+- Verify real Cloudinary upload delivery with an approved test account.
+- Review free-text findings before sharing because pattern redaction cannot identify every possible personal detail.
+- Resolve repository-wide lint failures before strict lint-gated release.
+- Keep all new test records and cleanup scoped to the run prefix inside sello_test. Never drop the database.
+
+Do not open a PR automatically. Push the feature branch and use the title “Automatic dealer eligibility and inspection privacy with end-to-end coverage”.

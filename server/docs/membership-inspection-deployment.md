@@ -2,7 +2,7 @@
 
 ## Current verification
 
-The review baseline has 34 tests, with 33 passing and the integration harness failing to connect to the named sello_test database. No production connection was made. The partner-qa container was absent from the available Docker engine. The design reference directory docs/design/inspection was absent. Real Safepay purchase, renewal and failure tests remain blocked without a registered sandbox HTTPS callback.
+The Docker replica set partner-qa was reached outside the sandbox and reported isWritablePrimary=true. The baseline executed 50 tests with 48 passing and two failures. Revised runs execute 52 tests; see the PR description and review report for final results. No production connection was made. The design reference directory docs/design/inspection was absent. Real Safepay purchase, renewal and failure tests remain blocked without a registered sandbox HTTPS callback.
 
 The production environment inventory is in production-environment-inventory.md. It lists variable names and local presence without values. Optional integrations need configuration when enabled. Local settings require independent deployment review.
 
@@ -16,7 +16,7 @@ Sandbox configuration uses SAFEPAY_SANDBOX_ENABLED, SAFEPAY_SANDBOX_SECRET_KEY, 
 
 1. Record the deployed revision and take a restorable database backup using the approved deployment account. Verify restore procedures and retention before deployment.
 2. Run tests exclusively against sello_test, with a replica set and unique test records. Keep test credentials outside Git. Complete the real sandbox delivery tests separately.
-3. Review the shared-report payload. The current bearer link expires after 30 days and supports revocation. It excludes customer account/contact and uploaded business evidence at query level, but returns vehicle registration/VIN, inspector identity, report photos and free-text findings. These can contain identifying information. Strict customer-PII exclusion is not verified and requires a field-level publication decision and redaction tests before sign-off.
+3. Review the shared-report payload. The bearer link expires after 30 days and supports revocation. The owner sees a disclosure before sharing. Vehicle registration/VIN are hidden by default and require opt-in. Shared payloads omit photos and private document URLs, allowlist report fields and redact known customer values plus common contact/CNIC patterns. Owner-authenticated reports retain original content. Findings can contain unrecognized personal details, so owner review remains necessary.
 4. Inspect the existing reportShare.token index and data. Missing token fields are omitted by a sparse index. Explicit null values and duplicate strings participate and can prevent a unique index from building. Check these read-only before deploying the index. Resolve duplicates through an approved data repair. Do not automatically delete or rewrite records.
 5. The schema declares a unique sparse reportShare.token index. No production autoIndex override was found in the database connector. Mongoose normally builds declared indexes automatically. Coordinate index creation before accepting share requests. If operations manages indexes explicitly, set autoIndex:false in the connection configuration through a separately reviewed deployment change and create this index with the same unique and sparse options. Do not use syncIndexes to drop unrelated indexes.
 

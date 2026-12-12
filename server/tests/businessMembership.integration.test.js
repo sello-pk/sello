@@ -669,6 +669,16 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
           await page.waitForURL((url) => url.pathname !== "/login");
           await page.goto(`${origin}${next}`);
         };
+        await page.goto(`${origin}/car-inspection`);
+        for (let index = 1; index <= 8; index += 1) {
+          const offer = page.getByRole("listitem").filter({ hasText: `SELLO inspection offer ${index}` }).first();
+          await offer.getByText(`Published inspection package ${index} with a written report.`, { exact: true }).waitFor();
+          assert.match(await offer.innerText(), new RegExp(`PKR ${(index * 1000).toLocaleString("en-PK")}`));
+        }
+        const legacyOffer = page.getByRole("listitem").filter({ hasText: "Legacy inspection service" }).first();
+        assert.match(await legacyOffer.innerText(), /30-minute vehicle inspection/);
+        assert.match(await legacyOffer.innerText(), /PKR 2,500/);
+        await page.screenshot({ path: join(artifacts, `${label}-live-offers.png`), fullPage: true });
         // Dealer request form, driven entirely through the browser. The account itself is
         // seeded because registration uploads to Cloudinary, which is not available offline.
         const country = await Category.create({ name: `QA country ${label} ${runId}`, slug: `qa-country-${label}-${runId}`, type: "location", subType: "country" });
@@ -679,7 +689,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
         // password hashing and application endpoints use the actual local API.
         const upload = browserTest.mock.method(cloudinary.uploader, "upload_stream", (_options, callback) =>
           new Writable({ write(_chunk, _encoding, done) { done(); }, final(done) {
-            callback(null, { secure_url: "https://example.test/test-upload" }); done();
+            callback(null, { secure_url: `${origin}/favicon.png` }); done();
           } }));
         try {
           await page.goto(`${origin}/sign-up`);
