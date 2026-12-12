@@ -3,6 +3,7 @@ import User from '../models/userModel.js';
 import Logger from '../utils/logger.js';
 import { evaluateAuctionBidAccess } from "../utils/auctionAccess.js";
 import { passesAuctionMembershipGate } from "../services/auctionMembership.js";
+import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 /**
  * Authentication Middleware
@@ -185,6 +186,13 @@ export const requireAuctionBidAccess = async (req, res, next) => {
             });
         }
 
+        if (req.user.role === "dealer") {
+            const eligibility = await loadDealerFeatureEligibility(req.user);
+            if (!eligibility.auctions) return res.status(403).json({
+                success: false, code: "AUCTION_ACCESS_DENIED", message: eligibility.reasons.join(" "),
+            });
+            return next();
+        }
         const access = evaluateAuctionBidAccess(req.user);
         req.auctionAccess = access;
 

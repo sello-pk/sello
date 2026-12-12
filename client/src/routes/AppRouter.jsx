@@ -14,6 +14,7 @@ import {
  * first paint, which removes the large RouteLoader → page layout swap (CLS).
  */
 import Home from "../pages/Home.jsx";
+import { RefundPolicy, ServicePolicy } from "../pages/ourPages/ServicePolicies.jsx";
 import Login from "../pages/auth/Login.jsx";
 import CarListings from "../pages/listings/CarListings.jsx";
 import CarDetails from "../pages/listings/CarDetails.jsx";
@@ -47,6 +48,7 @@ const FuelPrices = lazyImport(() => import("../pages/FuelPrices.jsx"));
 const CarCompare = lazyImport(() => import("../pages/CarCompare.jsx"));
 const CarInsurance = lazyImport(() => import("../pages/CarInsurance.jsx"));
 const InspectionMarketplace = lazyImport(() => import("../pages/features/InspectionMarketplace.jsx"));
+const SharedInspectionReport = lazyImport(() => import("../pages/features/SharedInspectionReport.jsx"));
 const InspectionMarketplaceAdmin = lazyImport(() => import("../pages/admin/InspectionMarketplaceAdmin.jsx"));
 const BusinessMembership = lazyImport(() => import("../pages/features/BusinessMembership.jsx"));
 const AuctionMembership = lazyImport(() => import("../pages/features/auctions/AuctionMembership.jsx"));
@@ -243,6 +245,7 @@ const AppRouter = () => {
         />
         <Route path="/vehicle-verification" element={<VehicleVerification />} />
         <Route path="/car-inspection" element={<InspectionMarketplace />} />
+        <Route path="/inspection-report/:token" element={<SharedInspectionReport />} />
         <Route path="/businesses/:id" element={<PublicBusinessMembership />} />
         <Route
           path="/vehicle-verification/:provinceSlug"
@@ -362,6 +365,8 @@ const AppRouter = () => {
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/privacy-policy" element={<OurPrivacyPolicy />} />
+        <Route path="/refund-policy" element={<RefundPolicy />} />
+        <Route path="/service-policy" element={<ServicePolicy />} />
         <Route path="/terms-condition" element={<TermsCondition />} />
         <Route path="/terms-conditions" element={<TermsCondition />} />
         {/* Legacy footer path — keep so old links never 404 for AdSense reviewers */}

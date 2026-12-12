@@ -1,12 +1,15 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
 import { DownloadInspectionReport, InspectionReportForm } from "./InspectionReport";
+import AccordionSummary from "../../common/AccordionSummary";
+import InspectionProviderForm from "../../../pages/admin/InspectionProviderForm";
+import { inspectionProviderTemplate } from "./inspectionProviderDefaults";
 
 const paisas = (amount) => `PKR ${(amount / 100).toLocaleString("en-PK")}`;
 
 function InspectionProviderWallet() {
-  const { data, isLoading, isError } = inspectionApi.useInspectionWalletQuery();
+  const { data, isLoading, isError } = inspectionApi.useInspectionWalletQuery(undefined, { refetchOnMountOrArgChange: true });
   const [request, { isLoading: requesting }] = inspectionApi.useRequestInspectionWithdrawalMutation();
   const pending = useRef(null);
   return <section className="space-y-3 rounded-xl border p-4">
@@ -38,7 +41,7 @@ function InspectionProviderWallet() {
         <label className="grid gap-1">Bank or mobile wallet payout details<input className="rounded border p-2" name="destination" maxLength={120} required /></label>
         <button className="rounded border px-3 py-2" disabled={requesting}>Request withdrawal</button>
       </form>}
-      <details><summary>Inspection wallet transactions</summary>
+      <details className="group/accordion"><AccordionSummary>Inspection wallet transactions</AccordionSummary>
         {data.transactions.length === 0 && <p>No transactions yet.</p>}
         {data.transactions.map(row => <p key={row._id}>{row.description} · {paisas(Math.round(row.amount * 100))} · {row.inspectionPayout?.state || row.status}{row.inspectionPayout?.reason ? ` · ${row.inspectionPayout.reason}` : ""}</p>)}
       </details>
@@ -46,15 +49,58 @@ function InspectionProviderWallet() {
   </section>;
 }
 
-export default function InspectionProviderBookings() {
-  const { data, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery();
+function DealerInspectionSetup() {
+  const { data: provider, isLoading, isError } = inspectionApi.useDealerInspectionSettingsQuery();
+  const [save, { isLoading: saving }] = inspectionApi.useSaveDealerInspectionSettingsMutation();
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState("");
+  if (isLoading) return <p role="status">Loading inspection settings…</p>;
+  if (isError) return <p role="alert">Could not load your inspection settings.</p>;
+  if (["suspended", "revoked"].includes(provider?.status)) return <p role="status">Admin has restricted this provider. {provider.statusReason}</p>;
+  if (!draft) return <div className="space-y-2">
+    {!provider && <p>Set your services, prices and availability so customers can book your inspections.</p>}
+    <button type="button" className="rounded-lg border px-4 py-2" onClick={() => setDraft({
+      ...inspectionProviderTemplate, ...provider, id: provider?._id,
+      reportTemplate: { ...inspectionProviderTemplate.reportTemplate, ...provider?.reportTemplate },
+    })}>{provider ? "Edit inspection services" : "Set up inspection services"}</button>
+  </div>;
+  return <>
+    {error && <p role="alert">{error}</p>}
+    <InspectionProviderForm selfService draft={draft} update={setDraft} saving={saving}
+      cancel={() => { setDraft(null); setError(""); }}
+      save={async (event) => {
+        event.preventDefault();
+        setError("");
+        const services = draft.services.map(({ pricePKR, ...service }) => ({
+          ...service, pricePaisas: pricePKR === undefined ? service.pricePaisas : Math.round(Number(pricePKR) * 100),
+        }));
+        if (services.some(({ pricePaisas }) => !Number.isSafeInteger(pricePaisas) || pricePaisas < 1)) {
+          setError("Enter a price for each service.");
+          return;
+        }
+        const payload = { ...draft, services };
+        for (const key of ["latitude", "longitude", "mobileRadiusKm"]) if (payload[key] === "") payload[key] = null;
+        try {
+          await save(payload).unwrap();
+          setDraft(null);
+          toast.success("Inspection services saved.");
+        } catch (failure) {
+          setError(failure?.data?.message || "Could not save your inspection services.");
+        }
+      }} />
+  </>;
+}
+
+export default function InspectionProviderBookings({ office = false, dealerSetup = false }) {
+  const { data, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery(undefined, { refetchOnMountOrArgChange: true });
   const [update, { isLoading: saving }] = inspectionApi.useUpdateInspectionProgressMutation();
   const [decide, { isLoading: deciding }] = inspectionApi.useDecideInspectionBookingMutation();
   const [propose, { isLoading: proposing }] = inspectionApi.useProposeInspectionRescheduleMutation();
   return (
     <section className="space-y-3 rounded-xl border bg-white p-4">
-      <h2 className="text-lg font-semibold">Inspection bookings</h2>
-      <InspectionProviderWallet />
+      <h2 className="text-lg font-semibold">{office ? "Okara office inspections" : "Inspection bookings"}</h2>
+      {dealerSetup && <DealerInspectionSetup />}
+      {!office && <InspectionProviderWallet />}
       {isLoading && <p role="status">Loading bookings…</p>}
       {isError && <p role="alert">Could not load bookings.</p>}
       {data?.length === 0 && <p>No inspection bookings.</p>}
@@ -86,8 +132,8 @@ export default function InspectionProviderBookings() {
               update({ id: booking._id, status: "in_progress" }).unwrap().catch((error) => toast.error(error?.data?.message || "Could not start inspection."));
             }}>Start inspection</button>
           )}
-          {booking.status === "confirmed" && booking.providerDecision?.status === "accepted" && <details>
-            <summary className="cursor-pointer">Propose a new appointment</summary>
+          {booking.status === "confirmed" && booking.providerDecision?.status === "accepted" && <details className="group/accordion">
+            <AccordionSummary>Propose a new appointment</AccordionSummary>
             <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={async (event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
@@ -104,7 +150,7 @@ export default function InspectionProviderBookings() {
             </form>
           </details>}
           {booking.status === "in_progress" && <InspectionReportForm id={booking._id} template={booking.provider?.reportTemplate} />}
-          {booking.status === "completed" && <DownloadInspectionReport id={booking._id} />}
+          {booking.status === "completed" && <DownloadInspectionReport id={booking._id} admin={office} />}
         </article>
       ))}
     </section>

@@ -25,7 +25,7 @@ import {
   LISTING_MAX_TOTAL_BYTES,
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../constants/listingUpload.js";
-import { evaluateAuctionBidAccess } from "../utils/auctionAccess.js";
+import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { AUCTION_CONFIG } from "../config/auctionConfig.js";
 import {
   validateBid as engineValidateBid,
@@ -97,10 +97,10 @@ const sanitizeBidsForPublic = (bids = []) => {
   });
 };
 
-const hasAuctionDealerSubmissionAccess = (user) => {
+const hasAuctionDealerSubmissionAccess = async (user) => {
   if (!user) return false;
   if (user.role === "admin") return true;
-  if (user.role === "dealer" && user?.dealerInfo?.verified) return true;
+  if (user.role === "dealer") return (await loadDealerFeatureEligibility(user)).auctionSubmissions;
   const dealerCapability = user?.auctionCapabilities?.auctionDealer?.status;
   return dealerCapability === "approved";
 };
@@ -1527,6 +1527,10 @@ export const getBidsForCar = async (req, res) => {
 
 export const submitTokenPayment = async (req, res) => {
   try {
+    if (req.user?.role === "dealer") {
+      const eligibility = await loadDealerFeatureEligibility(req.user);
+      if (!eligibility.auctions) return res.status(403).json({ success: false, message: eligibility.reasons.join(" ") });
+    }
     const paymentMethod = String(req.body?.paymentMethod || "").trim().toLowerCase();
     const transactionId = String(req.body?.transactionId || "").trim();
     const receiptUrl = String(req.body?.receiptUrl || "").trim();
@@ -2102,7 +2106,7 @@ export const getMyAuctionSubmissionByCar = async (req, res) => {
 
 export const submitCarToAuction = async (req, res) => {
   try {
-    if (!hasAuctionDealerSubmissionAccess(req.user)) {
+    if (!await hasAuctionDealerSubmissionAccess(req.user)) {
       return res.status(403).json({
         success: false,
         message: "Only approved auction dealers can submit cars to auction",
@@ -2487,7 +2491,7 @@ export const submitCarToAuction = async (req, res) => {
 
 export const updateMyAuctionSubmissionByCar = async (req, res) => {
   try {
-    if (!hasAuctionDealerSubmissionAccess(req.user)) {
+    if (!await hasAuctionDealerSubmissionAccess(req.user)) {
       return res.status(403).json({
         success: false,
         message: "Only approved auction dealers can update auction submissions",

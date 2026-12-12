@@ -119,7 +119,6 @@ const DealerSignup = ({ onBack }) => {
     // Keep legacy aliases stable for the current backend register contract.
     registrationData.append("dealerName", dealerPayload.businessName);
     registrationData.append("mobileNumber", dealerPayload.businessPhone);
-    registrationData.append("cnicFile", dealerFiles.businessLicense);
 
     const requestTypes = ["dealer", "auctionDealer"];
     if (requestAuctionBidder) requestTypes.push("auctionBidder");
