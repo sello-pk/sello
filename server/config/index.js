@@ -157,7 +157,7 @@ export const FEATURE_CONFIG = {
   ENABLE_EMAIL_NOTIFICATIONS: process.env.ENABLE_EMAIL_NOTIFICATIONS === "true",
   ENABLE_IMAGE_QUALITY_VALIDATION:
     process.env.ENABLE_IMAGE_QUALITY_VALIDATION === "true",
-  AUCTION_ACCESS_ENFORCEMENT: process.env.AUCTION_ACCESS_ENFORCEMENT || "off", // off | soft | hard
+  AUCTION_ACCESS_ENFORCEMENT: process.env.AUCTION_ACCESS_ENFORCEMENT || (process.env.NODE_ENV === "production" ? "hard" : "off"), // off | soft | hard
   AUCTION_ACCESS_GRACE_DAYS: parseInt(process.env.AUCTION_ACCESS_GRACE_DAYS || "14"),
 };
 

@@ -10,7 +10,7 @@ export function getDealerFeatureEligibility(dealer, membership, now = new Date()
   const legacy = {
     auctions: Boolean(activeDealer && hasApprovedAuctionBidAccess(dealer)),
     submissions: Boolean(activeDealer && !membership && dealer.dealerInfo?.verified),
-    inspections: Boolean(activeDealer && legacySubscriptions && dealer.dealerInfo?.verified &&
+    inspections: Boolean(activeDealer && !membership && legacySubscriptions && dealer.dealerInfo?.verified &&
       dealer.subscription?.isActive && new Date(dealer.subscription.endDate) > now &&
       ["basic", "premium", "dealer"].includes(dealer.subscription.plan)),
   };
