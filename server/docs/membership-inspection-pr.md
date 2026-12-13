@@ -2,7 +2,7 @@
 
 Status DRAFT. Merge and deployment require a staging pass, a verified database backup, read-only production legacy-eligibility and share-token index checks, and confirmation of production configuration. Confirm FREE_MEMBERSHIP_EMAIL is explicitly configured for the authorized account, DEBUG_AUTH is disabled, and SAFEPAY_LIVE_* is enabled only with approved live credentials.
 
-Outstanding verification includes the inspection design match, real Safepay sandbox purchase/renewal/failure, the live production catalogue, production MongoDB topology and real Cloudinary upload delivery. Repository-wide lint is an open merge gate.
+Outstanding verification includes real Safepay sandbox purchase/renewal/failure, the live production catalogue, production MongoDB topology and real Cloudinary upload delivery. Repository-wide lint is an open merge gate.
 
 Lint comparison used the same ESLint configuration, which has no diff from main, against main's tracked JavaScript/JSX sources and the feature checkout. Main reports 115 errors and 47 warnings. A new Fast Refresh warning on the feature branch was fixed by moving shared provider defaults into inspectionProviderDefaults.js. The remaining lint failures require a separate approved cleanup or an explicit CI decision before merge.
 
@@ -49,7 +49,7 @@ Take and verify a restorable backup first. Review production share-token null/du
 ## Outstanding manual verification
 
 - Safepay E/F are BLOCKED. Supply sandbox variables in the test process, a public HTTPS host forwarding /api/billing/webhook/safepay, and its registration in Safepay sandbox. No real gateway delivery is established by signed replay tests.
-- design reference not supplied, not compared. docs/design/inspection is absent.
+- The UI consistency audit uses existing SELLO pages as requested. No separate client-supplied design file was compared; see inspection-ui-audit.md.
 - Production replica-set topology, catalogue, credentials and index contents were not accessed.
 - Verify real Cloudinary upload delivery with an approved test account.
 - Review free-text findings before sharing because pattern redaction cannot identify every possible personal detail.
@@ -57,3 +57,15 @@ Take and verify a restorable backup first. Review production share-token null/du
 - Keep all new test records and cleanup scoped to the run prefix inside sello_test. Never drop the database.
 
 Do not open a PR automatically. Push the feature branch and use the title “Automatic dealer eligibility and inspection privacy with end-to-end coverage”.
+
+
+## Inspection UI consistency
+
+The UI audit in [inspection-ui-audit.md](inspection-ui-audit.md) records the existing theme tokens, per-screen gaps, reference inventory, file changes and evidence matrix. Public marketplace follows listing cards; booking follows sign-up form controls; dealer inspections follow DealerDashboard and Business Membership; Admin follows BusinessMembershipAdmin; report and shared report reuse public/profile cards. The PDF keeps print layout with matching branding and original disclaimer/content.
+
+Shared inspection controls and spinner panels replace one-off styling, including minimum 44 px targets, focus states, status semantics and missing-value presentation. Dealer sidebar behavior, eligibility, API contracts, pricing, report privacy, routes and payment code are unchanged. Optional Google widgets no longer crash login/sign-up when no provider is configured; password registration and login are exercised by the browser regression.
+
+Paired screenshots at 1366 px and 390 px and final regression results are linked in the audit. This comparison uses existing in-app pages, not a client-supplied design file. Real Safepay E/F, Cloudinary delivery and production operations remain separate release gates. This update is local only; no remote PR changes or push were performed.
+
+
+UI acceptance result: baseline 52/52 and final 52/52 (zero failures/skips), 32 side-by-side comparisons across 1366 px/390 px and PDF page 1, zero unexpected browser errors, sandbox build passed (4,111 modules). Full client lint remains the existing 115 errors/47 warnings; changed frontend files have zero errors and one confirmed pre-existing Fast Refresh warning. Evidence is C:/Users/Lenovo/AppData/Local/Temp/sello-playwright-dVJ31t and the detailed screen matrix is in inspection-ui-audit.md. Legacy membership and inspection payout values no longer display PKR NaN; unknown amounts are not presented as free. No production backend logic changed.
