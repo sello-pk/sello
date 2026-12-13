@@ -305,7 +305,7 @@ const Login = () => {
 
               {googleError && <p role="alert" className="mt-3 text-sm text-red-700">{googleError}</p>}
               {/* Google Sign In Button */}
-              <div className="mb-4 w-full">
+              {hasGoogleClientId && <div className="mb-4 w-full">
                 <GoogleAuthButton
                   onSuccess={handleGoogleLoginSuccess}
                   onError={(error) => {
@@ -349,7 +349,7 @@ const Login = () => {
                     }}
                   text="signin_with"
                 />
-              </div>
+              </div>}
 
               {/* Sign Up Link */}
               <p className="text-center text-gray-600 text-sm">
