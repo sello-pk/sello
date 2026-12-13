@@ -1,6 +1,6 @@
-const field = "min-h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900";
+import { inspectionInput as field, inspectionSecondary as secondary, inspectionPrimary } from "../../components/features/CarInspection/inspectionStyles";
+import AccordionSummary from "../../components/common/AccordionSummary";
 const group = "space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700";
-const secondary = "rounded-lg border px-3 py-2 text-sm font-medium";
 const grid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const time = (minutes) => [Math.floor((minutes % 1440) / 60), minutes % 60].map((part) => String(part).padStart(2, "0")).join(":");
@@ -52,7 +52,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
         <Field label="Address" {...text("address")} required maxLength={250} />
       </div>
       {!office && !selfService && <p className="text-sm text-slate-500">Partner approval requires an eligible verified business. Use the owner’s user ID from User Management.</p>}
-      <details><summary className="cursor-pointer text-sm font-medium">Map coordinates (optional)</summary>
+      <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950"><AccordionSummary>Map coordinates (optional)</AccordionSummary>
         <div className={grid + " mt-2"}>{[["latitude", -90, 90], ["longitude", -180, 180]].map(([key, min, max]) =>
           <Field key={key} label={key === "latitude" ? "Latitude" : "Longitude"} type="number" min={min} max={max} step="any"
             value={draft[key] ?? ""} onChange={(event) => patch(key, event.target.value === "" ? "" : event.target.valueAsNumber)} />)}</div>
@@ -78,10 +78,10 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
             onChange={(event) => setRow("services", index, { pricePKR: event.target.value })} />}
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
-          {(office ? visitModes.slice(0, 1) : visitModes).map(([mode, label]) => <label key={mode} className="flex items-center gap-2">
+          {(office ? visitModes.slice(0, 1) : visitModes).map(([mode, label]) => <label key={mode} className="flex min-h-11 items-center gap-2">
             <input type="checkbox" checked={office || service.modes.includes(mode)} disabled={office} onChange={(event) => setRow("services", index, { modes: event.target.checked ? [...service.modes, mode] : service.modes.filter((value) => value !== mode) })} /> {label}
           </label>)}
-          <label className="flex items-center gap-2"><input type="checkbox" checked={service.active} onChange={(event) => setRow("services", index, { active: event.target.checked })} /> Available to book</label>
+          <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={service.active} onChange={(event) => setRow("services", index, { active: event.target.checked })} /> Available to book</label>
         </div>
       </div>)}
       <button type="button" className={secondary} onClick={() => patch("services", [...draft.services, { name: "", durationMinutes: 60, pricePaisas: office ? 0 : "", active: true, modes: ["onsite"] }])}>Add service</button>
@@ -120,11 +120,11 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
       <legend className="px-1 font-semibold">Inspection report</legend>
       <Field label="Inspector instructions" as="textarea" rows={3} maxLength={1500} value={draft.reportTemplate.instructions}
         onChange={(event) => patch("reportTemplate", { ...draft.reportTemplate, instructions: event.target.value })} />
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.reportTemplate.requirePhotos}
+      <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={draft.reportTemplate.requirePhotos}
         onChange={(event) => patch("reportTemplate", { ...draft.reportTemplate, requirePhotos: event.target.checked })} /> Require inspection photos</label>
     </fieldset>
     <div className="flex flex-wrap gap-2">
-      <button className="rounded-lg bg-primary-500 px-4 py-2 font-semibold text-slate-950" disabled={saving} type="submit">{saving ? "Saving…" : "Save provider"}</button>
+      <button className={inspectionPrimary} disabled={saving} type="submit">{saving ? "Saving…" : "Save provider"}</button>
       <button type="button" className={secondary} onClick={cancel} disabled={saving}>Cancel</button>
     </div>
   </form>;

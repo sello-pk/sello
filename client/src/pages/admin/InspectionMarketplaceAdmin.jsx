@@ -7,21 +7,16 @@ import { DownloadInspectionReport } from "../../components/features/CarInspectio
 import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
 import InspectionProviderForm from "./InspectionProviderForm";
 import { inspectionProviderTemplate as template } from "../../components/features/CarInspection/inspectionProviderDefaults";
-import inspectionHero from "../../assets/images/vehicleInspection/vehicleInspectionHeroBanner.webp";
+import { inspectionPrimary, inspectionSecondary, inspectionInput, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
+import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 
 const kindLabels = { okara_office: "SELLO office", dealer: "Dealer partner", garage: "Garage partner" };
 const human = (value = "") => value.replaceAll("_", " ");
 const money = (paisas = 0) => `PKR ${(paisas / 100).toLocaleString("en-PK")}`;
 const panel = "rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900";
-const action = "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-300 px-3 text-sm font-semibold hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800";
-const statusColors = {
-  approved: "bg-emerald-100 text-emerald-900", confirmed: "bg-emerald-100 text-emerald-900",
-  completed: "bg-blue-100 text-blue-900", in_progress: "bg-blue-100 text-blue-900",
-  pending: "bg-amber-100 text-amber-950", held: "bg-amber-100 text-amber-950", needs_reschedule: "bg-amber-100 text-amber-950",
-  suspended: "bg-rose-100 text-rose-900",
-};
-const badge = (status) => `inline-flex rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${statusColors[status] || "bg-slate-100 text-slate-700"}`;
-const filterControl = "min-h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-white";
+const action = inspectionSecondary;
+const badge = (status) => inspectionStatus(status) + " capitalize";
+const filterControl = inspectionInput;
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const formatTime = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 const muted = "text-sm text-slate-600 dark:text-slate-300";
@@ -184,21 +179,17 @@ export default function InspectionMarketplaceAdmin() {
   return (
     <AdminLayout>
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
-        <header className="relative isolate overflow-hidden rounded-2xl bg-slate-950 p-4 text-white sm:p-7">
-          <img src={inspectionHero} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover object-center" />
-          <div className="absolute inset-0 -z-10 bg-slate-950/70" aria-hidden />
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/20 bg-white/10 p-4 shadow-sm backdrop-blur-md sm:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Inspection Marketplace</h1>
-              <p className="mt-2 text-sm text-slate-100">Manage providers, inspection services, and customer bookings.</p>
+              <p className="mt-2 text-sm text-slate-600">Manage providers, inspection services, and customer bookings.</p>
             </div>
-            <button className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-500 px-4 text-sm font-bold text-slate-950 hover:bg-amber-400" type="button" onClick={() => edit(null)}>
+            <button className={inspectionPrimary} type="button" onClick={() => edit(null)}>
               <FiPlus aria-hidden /> Add provider
             </button>
-          </div>
         </header>
-        {isLoading && <p>Loading marketplace records…</p>}
-        {isError && <p role="alert">Could not load marketplace records.</p>}
+        {isLoading && <InspectionLoading>Loading marketplace records…</InspectionLoading>}
+        {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Could not load marketplace records.</p>}
         <section className={panel}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-slate-700">
             <h2 className="flex items-center gap-2 text-lg font-semibold"><FiTool aria-hidden /> Providers</h2>
@@ -212,7 +203,7 @@ export default function InspectionMarketplaceAdmin() {
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           {data && !providers.length && <p className={muted}>{query ? "No providers match your search." : "No inspection providers configured."}</p>}
           {providers.map((provider) => (
-            <article key={provider._id} className={`flex min-w-0 flex-col gap-3 rounded-xl border p-4 ${selectedProvider?._id === provider._id ? "border-amber-400 bg-amber-50 dark:bg-amber-950/30" : "border-slate-200 dark:border-slate-700"}`}>
+            <article key={provider._id} className={`flex min-w-0 flex-col gap-3 rounded-xl border p-4 ${selectedProvider?._id === provider._id ? "border-primary-500 bg-primary-50" : "border-slate-200 dark:border-slate-700"}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{kindLabels[provider.kind] || "Provider"}</span>
                 <span className={badge(provider.status)}>{human(provider.status)}</span>
@@ -291,12 +282,12 @@ export default function InspectionMarketplaceAdmin() {
                     }
                   }}>
                     <label className="grid gap-1">External refund transfer reference
-                      <input className="rounded border px-2 py-1" name="reference" required maxLength={120} />
+                      <input className={filterControl} name="reference" required maxLength={120} />
                     </label>
-                    <button className="rounded border px-3 py-1" disabled={reviewingManual}>Record for review</button>
+                    <button className={action} disabled={reviewingManual}>Record for review</button>
                   </form>}
                 {booking.order?.inspectionRefund?.manualReference && booking.order.inspectionRefund.status === "needs_review" &&
-                  <button className="rounded border px-3 py-1" disabled={reviewingManual} onClick={async () => {
+                  <button className={action} disabled={reviewingManual} onClick={async () => {
                     if (!window.confirm("Have you independently verified this external refund transfer?")) return;
                     try {
                       await manualRefund({ id: booking._id, action: "verify" }).unwrap();
@@ -306,7 +297,7 @@ export default function InspectionMarketplaceAdmin() {
                     }
                   }}>Verify external refund · {booking.order.inspectionRefund.manualReference}</button>}
                 {booking.order?.status === "paid" && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
-                  <button className="rounded border px-3 py-1" disabled={requesting} onClick={async () => {
+                  <button className={action} disabled={requesting} onClick={async () => {
                     if (!window.confirm("Request a full refund through Safepay?")) return;
                     try {
                       await requestRefund(booking._id).unwrap();
@@ -315,7 +306,7 @@ export default function InspectionMarketplaceAdmin() {
                       setNotice(failure?.data?.message || "Could not request the refund.");
                     }
                   }}>Request Safepay refund</button>}
-                <button className="rounded border px-3 py-1" disabled={refreshing} onClick={async () => {
+                <button className={action} disabled={refreshing} onClick={async () => {
                   try {
                     const result = await refreshRefund(booking._id).unwrap();
                     setNotice(result.data.status === "refunded" ? "Safepay confirmed the refund." : "Safepay payment status refreshed.");
@@ -341,9 +332,9 @@ export default function InspectionMarketplaceAdmin() {
                   }}>
                     <label className="grid gap-1">
                       Completed payout reference
-                      <input className="rounded border px-2 py-1" name="reference" required maxLength={120} />
+                      <input className={filterControl} name="reference" required maxLength={120} />
                     </label>
-                    <button className="rounded border px-3 py-1" disabled={recording}>Record payout</button>
+                    <button className={action} disabled={recording}>Record payout</button>
                   </form>
                 )}
               {booking.status === "completed" && <DownloadInspectionReport id={booking._id} admin />}

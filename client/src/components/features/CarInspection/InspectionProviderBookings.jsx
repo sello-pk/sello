@@ -1,3 +1,5 @@
+import { inspectionInput, inspectionPrimary, inspectionSecondary, inspectionDanger, inspectionCard, inspectionStatus } from "./inspectionStyles";
+import InspectionLoading from "./InspectionLoading";
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
@@ -6,16 +8,17 @@ import AccordionSummary from "../../common/AccordionSummary";
 import InspectionProviderForm from "../../../pages/admin/InspectionProviderForm";
 import { inspectionProviderTemplate } from "./inspectionProviderDefaults";
 
-const paisas = (amount) => `PKR ${(amount / 100).toLocaleString("en-PK")}`;
+const paisas = (amount) => Number.isFinite(amount)
+  ? `PKR ${(amount / 100).toLocaleString("en-PK")}` : "Not available";
 
 function InspectionProviderWallet() {
   const { data, isLoading, isError } = inspectionApi.useInspectionWalletQuery(undefined, { refetchOnMountOrArgChange: true });
   const [request, { isLoading: requesting }] = inspectionApi.useRequestInspectionWithdrawalMutation();
   const pending = useRef(null);
-  return <section className="space-y-3 rounded-xl border p-4">
+  return <section className={inspectionCard}>
     <h3 className="font-semibold">Inspection earnings</h3>
-    {isLoading && <p role="status">Loading earnings…</p>}
-    {isError && <p role="alert">Could not load earnings.</p>}
+    {isLoading && <InspectionLoading>Loading earnings…</InspectionLoading>}
+    {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Could not load earnings.</p>}
     {data && <>
       <p>Available to withdraw · <strong>{paisas(data.availablePaisas)}</strong></p>
       <p>Pending inspection earnings · {paisas(data.pendingPaisas)}</p>
@@ -37,11 +40,11 @@ function InspectionProviderWallet() {
           toast.error(error?.data?.message || "Could not request withdrawal.");
         }
       }}>
-        <label className="grid gap-1">Amount (PKR)<input className="rounded border p-2" name="amount" type="number" min="0.01" step="0.01" max={data.availablePaisas / 100} required /></label>
-        <label className="grid gap-1">Bank or mobile wallet payout details<input className="rounded border p-2" name="destination" maxLength={120} required /></label>
-        <button className="rounded border px-3 py-2" disabled={requesting}>Request withdrawal</button>
+        <label className="grid gap-1">Amount (PKR)<input className={inspectionInput} name="amount" type="number" min="0.01" step="0.01" max={data.availablePaisas / 100} required /></label>
+        <label className="grid gap-1">Bank or mobile wallet payout details<input className={inspectionInput} name="destination" maxLength={120} required /></label>
+        <button className={inspectionSecondary} disabled={requesting}>Request withdrawal</button>
       </form>}
-      <details className="group/accordion"><AccordionSummary>Inspection wallet transactions</AccordionSummary>
+      <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950"><AccordionSummary>Inspection wallet transactions</AccordionSummary>
         {data.transactions.length === 0 && <p>No transactions yet.</p>}
         {data.transactions.map(row => <p key={row._id}>{row.description} · {paisas(Math.round(row.amount * 100))} · {row.inspectionPayout?.state || row.status}{row.inspectionPayout?.reason ? ` · ${row.inspectionPayout.reason}` : ""}</p>)}
       </details>
@@ -54,18 +57,18 @@ function DealerInspectionSetup() {
   const [save, { isLoading: saving }] = inspectionApi.useSaveDealerInspectionSettingsMutation();
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState("");
-  if (isLoading) return <p role="status">Loading inspection settings…</p>;
-  if (isError) return <p role="alert">Could not load your inspection settings.</p>;
+  if (isLoading) return <InspectionLoading>Loading inspection settings…</InspectionLoading>;
+  if (isError) return <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Could not load your inspection settings.</p>;
   if (["suspended", "revoked"].includes(provider?.status)) return <p role="status">Admin has restricted this provider. {provider.statusReason}</p>;
   if (!draft) return <div className="space-y-2">
     {!provider && <p>Set your services, prices and availability so customers can book your inspections.</p>}
-    <button type="button" className="rounded-lg border px-4 py-2" onClick={() => setDraft({
+    <button type="button" className={inspectionSecondary} onClick={() => setDraft({
       ...inspectionProviderTemplate, ...provider, id: provider?._id,
       reportTemplate: { ...inspectionProviderTemplate.reportTemplate, ...provider?.reportTemplate },
     })}>{provider ? "Edit inspection services" : "Set up inspection services"}</button>
   </div>;
   return <>
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">{error}</p>}
     <InspectionProviderForm selfService draft={draft} update={setDraft} saving={saving}
       cancel={() => { setDraft(null); setError(""); }}
       save={async (event) => {
@@ -97,22 +100,22 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
   const [decide, { isLoading: deciding }] = inspectionApi.useDecideInspectionBookingMutation();
   const [propose, { isLoading: proposing }] = inspectionApi.useProposeInspectionRescheduleMutation();
   return (
-    <section className="space-y-3 rounded-xl border bg-white p-4">
+    <section className={inspectionCard}>
       <h2 className="text-lg font-semibold">{office ? "Okara office inspections" : "Inspection bookings"}</h2>
       {dealerSetup && <DealerInspectionSetup />}
       {!office && <InspectionProviderWallet />}
-      {isLoading && <p role="status">Loading bookings…</p>}
-      {isError && <p role="alert">Could not load bookings.</p>}
-      {data?.length === 0 && <p>No inspection bookings.</p>}
+      {isLoading && <InspectionLoading>Loading bookings…</InspectionLoading>}
+      {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Could not load bookings.</p>}
+      {data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">No inspection bookings.</p>}
       {data?.map((booking) => (
-        <article className="space-y-2 rounded-lg border p-3" key={booking._id}>
+        <article className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4 text-sm" key={booking._id}>
           <p className="font-semibold">{booking.serviceName} · {booking.vehicle.make} {booking.vehicle.model}</p>
-          <p>{booking.customer?.name} · {booking.customer?.email}</p>
+          <p className="break-words">{booking.customer?.name} · {booking.customer?.email}</p>
           {(booking.contact?.name || booking.contact?.phone) && <p>{[booking.contact.name, booking.contact.phone].filter(Boolean).join(" · ")}</p>}
           {booking.notes && <p className="whitespace-pre-wrap break-words text-sm">Customer notes · {booking.notes}</p>}
-          <p>{new Date(booking.startsAt).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })} PKT · {booking.status.replaceAll("_", " ")}</p>
+          <p>{new Date(booking.startsAt).toLocaleString("en-PK", { timeZone: "Asia/Karachi" })} PKT · <span className={inspectionStatus(booking.status)}>{booking.status.replaceAll("_", " ")}</span></p>
           {booking.visitAddress && <p>{booking.visitAddress}</p>}
-          <p>Provider payable · PKR {(booking.providerPayablePaisas / 100).toLocaleString()}</p>
+          <p>Provider payable · {paisas(booking.providerPayablePaisas)}</p>
           {booking.status === "confirmed" && booking.providerDecision?.status === "pending" && (
             <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
               event.preventDefault();
@@ -120,19 +123,19 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
               try { await decide({ id: booking._id, action: "rejected", reason }).unwrap(); }
               catch (error) { toast.error(error?.data?.message || "Could not decline the appointment."); }
             }}>
-              <button type="button" className="rounded-lg border px-3 py-2" disabled={deciding} onClick={() => {
+              <button type="button" className={inspectionPrimary} disabled={deciding} onClick={() => {
                 decide({ id: booking._id, action: "accepted" }).unwrap().catch((error) => toast.error(error?.data?.message || "Could not accept the appointment."));
               }}>Accept booking</button>
-              <label className="grid gap-1">Reason for declining<input name="reason" className="rounded-lg border p-2" required maxLength={500} /></label>
-              <button type="submit" className="rounded-lg border px-3 py-2" disabled={deciding}>Decline booking</button>
+              <label className="grid gap-1">Reason for declining<input name="reason" className={inspectionInput} required maxLength={500} /></label>
+              <button type="submit" className={inspectionDanger} disabled={deciding}>Decline booking</button>
             </form>
           )}
           {booking.status === "confirmed" && booking.providerDecision?.status !== "pending" && (
-            <button type="button" disabled={saving} className="rounded-lg border px-3 py-2" onClick={() => {
+            <button type="button" disabled={saving} className={inspectionPrimary} onClick={() => {
               update({ id: booking._id, status: "in_progress" }).unwrap().catch((error) => toast.error(error?.data?.message || "Could not start inspection."));
             }}>Start inspection</button>
           )}
-          {booking.status === "confirmed" && booking.providerDecision?.status === "accepted" && <details className="group/accordion">
+          {booking.status === "confirmed" && booking.providerDecision?.status === "accepted" && <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950">
             <AccordionSummary>Propose a new appointment</AccordionSummary>
             <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={async (event) => {
               event.preventDefault();
@@ -144,9 +147,9 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
                 toast.error(error?.data?.message || "Could not propose a new appointment.");
               }
             }}>
-              <label className="grid gap-1">Proposed date and time (PKT)<input className="rounded-lg border p-2" name="slot" type="datetime-local" required /></label>
-              <label className="grid gap-1">Reason<input className="rounded-lg border p-2" name="reason" required maxLength={500} /></label>
-              <button className="rounded-lg border px-3 py-2" disabled={proposing}>Send proposal</button>
+              <label className="grid gap-1">Proposed date and time (PKT)<input className={inspectionInput} name="slot" type="datetime-local" required /></label>
+              <label className="grid gap-1">Reason<input className={inspectionInput} name="reason" required maxLength={500} /></label>
+              <button className={inspectionSecondary} disabled={proposing}>Send proposal</button>
             </form>
           </details>}
           {booking.status === "in_progress" && <InspectionReportForm id={booking._id} template={booking.provider?.reportTemplate} />}

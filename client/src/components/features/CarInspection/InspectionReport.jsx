@@ -1,3 +1,5 @@
+import { inspectionInput, inspectionPrimary, inspectionSecondary, inspectionDanger, inspectionLink } from "./inspectionStyles";
+import InspectionLoading from "./InspectionLoading";
 import toast from "react-hot-toast";
 import { useState } from "react";
 import { FiDownload, FiFileText } from "react-icons/fi";
@@ -27,12 +29,13 @@ const vehicleFields = (vehicle = {}) => [
   ["Registration", vehicle.registration], ["Mileage", vehicle.mileage != null ? `${vehicle.mileage} km` : null], ["VIN", vehicle.vin],
 ].filter(([, value]) => value != null && value !== "" && value !== "N/A");
 
-export function InspectionReportPreview({ report }) {
-  return <article className="overflow-hidden rounded-2xl border bg-white text-slate-900">
+export function InspectionReportPreview({ report, headingLevel = "h3" }) {
+  const Heading = headingLevel;
+  return <article className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
     <header className="space-y-4 border-b border-t-4 border-t-primary-500 bg-slate-50 p-5 sm:p-7">
       <img src={selloLogo} alt="SELLO" className="h-9 w-auto object-contain" />
       <div><p className="text-sm text-slate-600">Vehicle inspection report</p>
-        <h3 className="text-2xl font-bold">{[report.vehicle?.year, report.vehicle?.make, report.vehicle?.model].filter(Boolean).join(" ")}</h3>
+        <Heading className="break-words text-2xl font-bold tracking-tight">{[report.vehicle?.year, report.vehicle?.make, report.vehicle?.model].filter(Boolean).join(" ")}</Heading>
       </div>
       <dl className="grid grid-cols-2 gap-x-3 gap-y-4 border-t pt-4 text-sm">
         {[["Report ID", report.id], ["Inspection date", reportDate(report.completedAt)], ["Provider", report.providerName], ["Inspector", report.inspector]].filter(([, value]) => value).map(([label, value]) =>
@@ -115,7 +118,7 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       const { jsPDF } = await import("jspdf");
       const pdf = new jsPDF({ format: "a4", unit: "mm" });
       const page = () => {
-        pdf.setFillColor(15, 23, 42);
+        pdf.setFillColor(255, 166, 2);
         pdf.rect(0, 0, 210, 4, "F");
         pdf.setFillColor(255, 166, 2);
         pdf.rect(0, 4, 210, 1, "F");
@@ -198,38 +201,38 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
   const message = encodeURIComponent(`SELLO vehicle inspection report: ${shareLink || ""}`);
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-3 text-sm">
-    <button type="button" aria-expanded={open} disabled={isFetching} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 font-semibold text-white" onClick={() => {
+    <button type="button" aria-expanded={open} disabled={isFetching} className={inspectionPrimary} onClick={() => {
       if (!open && !currentData) load({ id, admin });
       setOpen(!open);
     }}><FiFileText aria-hidden /> {open ? "Hide report" : "View inspection report"}</button>
-    <button type="button" disabled={isFetching || generating} className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 font-semibold" onClick={() => generate()}><FiDownload aria-hidden /> Download PDF</button>
+    <button type="button" disabled={isFetching || generating} className={inspectionSecondary} onClick={() => generate()}><FiDownload aria-hidden /> Download PDF</button>
     {share && <>
-      <button type="button" className="underline" disabled={isFetching || generating} onClick={async () => {
+      <button type="button" className={inspectionLink} disabled={isFetching || generating} onClick={async () => {
         if (!shareFile) return generate(true);
         try { await navigator.share({ files: [shareFile], title: "SELLO inspection report" }); }
         catch (error) { if (error.name !== "AbortError") toast.error("Could not share the PDF. Download it to share manually."); }
       }}>{shareFile ? "Open PDF sharing options" : "Prepare PDF to share"}</button>
       {!shareLink && <div className="space-y-2 rounded-lg border p-3 text-sm">
         <p>Anyone with this link can view the vehicle details, inspection findings and documentation checks for 30 days. You can revoke it here. Shared links omit report photos, customer contact details and private business documents. Review findings for personal information before sharing.</p>
-        <label className="flex items-center gap-2"><input type="checkbox" checked={includeIdentifiers} onChange={(event) => setIncludeIdentifiers(event.target.checked)} /> Include registration number and VIN</label>
-        <button type="button" className="underline" disabled={sharing} onClick={createLink}>{sharing ? "Creating link…" : "Create share link"}</button>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={includeIdentifiers} onChange={(event) => setIncludeIdentifiers(event.target.checked)} /> Include registration number and VIN</label>
+        <button type="button" className={inspectionLink} disabled={sharing} onClick={createLink}>{sharing ? "Creating link…" : "Create share link"}</button>
       </div>}
     </>}
     </div>
     {share && shareLink && <div className="space-y-2 rounded-lg border bg-slate-50 p-3 text-sm">
       <p className="font-semibold">Anyone with this link can view the report until you stop sharing.</p>
       <div className="flex flex-wrap items-center gap-2">
-        <input readOnly value={shareLink} aria-label="Inspection report share link" className="min-w-0 flex-1 rounded border bg-white p-2" onFocus={(event) => event.target.select()} />
-        <button type="button" className="rounded border bg-white px-3 py-2 font-semibold" onClick={copyLink}>{copied ? "Copied" : "Copy link"}</button>
-        <button type="button" className="rounded border bg-white px-3 py-2 font-semibold" disabled={revoking} onClick={stopSharing}>{revoking ? "Stopping…" : "Stop sharing"}</button>
+        <input readOnly value={shareLink} aria-label="Inspection report share link" className={inspectionInput + " flex-1"} onFocus={(event) => event.target.select()} />
+        <button type="button" className={inspectionSecondary} onClick={copyLink}>{copied ? "Copied" : "Copy link"}</button>
+        <button type="button" className={inspectionDanger} disabled={revoking} onClick={stopSharing}>{revoking ? "Stopping…" : "Stop sharing"}</button>
       </div>
       <div className="flex flex-wrap gap-3">
-        <a className="underline" href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
-        <a className="underline" href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
+        <a className={inspectionLink} href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
+        <a className={inspectionLink} href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
       </div>
     </div>}
-    {open && isFetching && <p role="status">Loading inspection report…</p>}
-    {open && isError && <p role="alert">The report could not be loaded. <button type="button" className="underline" onClick={() => load({ id, admin })}>Try again</button></p>}
+    {open && isFetching && <InspectionLoading>Loading inspection report…</InspectionLoading>}
+    {open && isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">The report could not be loaded. <button type="button" className={inspectionLink} onClick={() => load({ id, admin })}>Try again</button></p>}
     {open && currentData && !isError && <InspectionReportPreview report={currentData} />}
   </div>;
 }
@@ -240,12 +243,12 @@ export function InspectionReportForm({ id, template }) {
   const [saveDraft, { isLoading: savingDraft }] = inspectionApi.useSaveInspectionReportDraftMutation();
   const draftFields = ["inspector", ...Object.keys(sections), ...Object.keys(checks)];
   return (
-    <details className="group/accordion">
+    <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950">
       <AccordionSummary>Complete inspection report</AccordionSummary>
       {template?.instructions && <p className="mt-2 whitespace-pre-wrap">{template.instructions}</p>}
-      {isError && <p role="alert">The report draft could not be loaded.</p>}
-      {!draft && !isError && <p role="status">Loading report draft…</p>}
-      {draft && <form className="mt-3 space-y-3" onSubmit={async (event) => {
+      {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">The report draft could not be loaded.</p>}
+      {!draft && !isError && <InspectionLoading>Loading report draft…</InspectionLoading>}
+      {draft && <form className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6" onSubmit={async (event) => {
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         const documentation = Object.fromEntries(Object.keys(checks).map((key) => [key, data.get(key) === "yes"]));
@@ -256,19 +259,19 @@ export function InspectionReportForm({ id, template }) {
         try { await complete({ id, body }).unwrap(); toast.success("Inspection completed."); }
         catch (error) { toast.error(error?.data?.message || "Could not complete the inspection."); }
       }}>
-        <label className="block">Inspector name<input name="inspector" defaultValue={draft.inspector} required maxLength={120} className="block w-full rounded border p-2" /></label>
-        {Object.entries(sections).map(([key, label]) => <label className="block" key={key}>{label}<textarea name={key} defaultValue={draft[key]} required maxLength={2000} className="block w-full rounded border p-2" /></label>)}
-        <label className="block">Inspection photos (up to five JPG or PNG files, 2 MB each)
-          <input className="block w-full" name="photos" type="file" accept="image/jpeg,image/png" required={template?.requirePhotos} multiple />
+        <label className="block text-sm font-medium">Inspector name<input name="inspector" defaultValue={draft.inspector} required maxLength={120} className={inspectionInput + " mt-1.5"} /></label>
+        {Object.entries(sections).map(([key, label]) => <label className="block text-sm font-medium" key={key}>{label}<textarea name={key} defaultValue={draft[key]} required maxLength={2000} className={inspectionInput + " mt-1.5"} /></label>)}
+        <label className="block text-sm font-medium">Inspection photos (up to five JPG or PNG files, 2 MB each)
+          <input className={inspectionInput + " mt-1.5"} name="photos" type="file" accept="image/jpeg,image/png" required={template?.requirePhotos} multiple />
         </label>
         <fieldset className="grid gap-3 sm:grid-cols-3">
           <legend className="font-semibold">Documentation checks</legend>
           {Object.entries(checks).map(([key, label]) => <label key={key}>{label}
-            <select name={key} required defaultValue={draft[key] || ""} className="block w-full rounded border p-2"><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select>
+            <select name={key} required defaultValue={draft[key] || ""} className={inspectionInput + " mt-1.5"}><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select>
           </label>)}
         </fieldset>
-        <button type="submit" disabled={isLoading} className="rounded-lg bg-primary-500 px-4 py-2 font-semibold text-white">Submit report</button>
-        <button type="button" className="ml-2 rounded-lg border px-4 py-2" disabled={savingDraft} onClick={async (event) => {
+        <button type="submit" disabled={isLoading} className={inspectionPrimary}>Submit report</button>
+        <button type="button" className={inspectionSecondary + " ml-2"} disabled={savingDraft} onClick={async (event) => {
           const values = new FormData(event.currentTarget.form);
           const input = Object.fromEntries(draftFields.map(key => [key, values.get(key)]));
           try { await saveDraft({ id, draft: input }).unwrap(); toast.success("Text and documentation draft saved. Attach photos when submitting."); }

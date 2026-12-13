@@ -3,6 +3,8 @@ import { FiArrowLeft } from "react-icons/fi";
 import { inspectionApi } from "../../redux/services/inspectionApi";
 import { InspectionReportPreview } from "../../components/features/CarInspection/InspectionReport";
 import SEO from "../../components/common/SEO";
+import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
+import { inspectionLink, inspectionCard } from "../../components/features/CarInspection/inspectionStyles";
 
 const SharedInspectionReport = () => {
   const { token = "" } = useParams();
@@ -17,17 +19,17 @@ const SharedInspectionReport = () => {
         robots="noindex, follow"
       />
       <div className="mx-auto max-w-4xl space-y-5">
-        <Link to="/car-inspection" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 hover:text-slate-950">
+        <Link to="/car-inspection" className={inspectionLink}>
           <FiArrowLeft aria-hidden /> SELLO car inspection
         </Link>
-        {isLoading && <p role="status" className="rounded-xl border bg-white p-6">Loading inspection report…</p>}
+        {isLoading && <InspectionLoading>Loading inspection report…</InspectionLoading>}
         {isError && (
-          <div role="alert" className="space-y-2 rounded-xl border bg-white p-6">
+          <div role="alert" className={inspectionCard}>
             <h1 className="text-xl font-bold">This inspection report link is unavailable</h1>
             <p className="text-slate-700">The link may have expired or been revoked by the owner. Ask the sender for a new link, or open the report from your SELLO account.</p>
           </div>
         )}
-        {data && <InspectionReportPreview report={data} />}
+        {data && <InspectionReportPreview report={data} headingLevel="h1" />}
         {data && <p className="text-center text-sm text-slate-600">Shared through SELLO. This link can be revoked by the report owner at any time.</p>}
       </div>
     </main>
