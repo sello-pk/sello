@@ -5,7 +5,8 @@ import { businessMembershipApi as api } from "../../../redux/services/businessMe
 import { exportToCSV } from "../../../utils/exportUtils";
 import AccordionSummary from "../../common/AccordionSummary";
 
-export const businessPrice = (paisas) => `PKR ${(paisas / 100).toLocaleString("en-PK")}`;
+export const businessPrice = (paisas) => Number.isFinite(paisas)
+  ? `PKR ${(paisas / 100).toLocaleString("en-PK")}` : "Not available";
 export const businessInput = "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900";
 export const businessButton = "rounded-lg bg-primary-500 px-4 py-2 font-semibold text-white disabled:opacity-50";
 const formatDate = (value) => new Date(value).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi" });
@@ -289,7 +290,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
           {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
           {paymentStatus && <p role="status">{paymentStatus}</p>}
           {business.planSnapshot && <p>{business.planSnapshot.name} · {business.complimentaryUntil === business.expiresAt
-            ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - business.planSnapshot.discountPaisas)}</p>}
+            ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - (business.planSnapshot.discountPaisas ?? 0))}</p>}
           {pending && <div>
             <p>Pending payment · {pending.productSnapshot?.name} · {businessPrice(pending.amountPaisas)}</p>
             {pending.product && business.membership === "enabled" && ["pending", "approved"].includes(business.verification) &&
