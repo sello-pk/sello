@@ -370,6 +370,30 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     for (const row of audits) { assert.equal(row.actorEmail, users.admin.email); assert.ok(row.timestamp); assert.ok(Object.hasOwn(row.details, "before")); assert.ok(Object.hasOwn(row.details, "after")); assert.doesNotMatch(JSON.stringify(row.details), /password|evidence|bytes|customer.*email/i); }
   });
 
+  await t.test("Admin inspection finance: independent refund review and idempotent settlement are audited", async () => {
+    const owner = await User.create({ name: `Finance customer ${runId}`, email: `finance-${runId}@example.test`, password: "Fixture-only-123!", role: "individual", status: "active" });
+    const reviewer = await User.create({ name: `Independent Admin ${runId}`, email: `reviewer-${runId}@example.test`, password: "Fixture-only-123!", role: "admin", status: "active" });
+    const office = await InspectionProvider.findOne({ name: `Audit office ${runId}` });
+    const bookingWithOrder = async (key, status) => {
+      const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: owner.id, service: office.services[0]._id, serviceName: `Finance ${key}`, mode: "onsite", status, providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 10000, providerPayablePaisas: 8000, idempotencyKey: `finance-${runId}-${key}`, ...(status === "cancelled" ? { cancellation: { refundRequired: true, at: new Date() } } : {}) });
+      const order = await PaymentOrder.create({ buyer: owner.id, type: "inspection_booking", target: booking.id, product: office.id, amountPaisas: 10000, productSnapshot: { name: `Finance ${key}` }, idempotencyKey: `finance-${runId}-${key}`, status: "paid", fulfillment: { status: "active", activatedAt: new Date() } });
+      booking.order = order.id; await booking.save(); return { booking, order };
+    };
+    const refund = await bookingWithOrder("refund", "cancelled");
+    const path = `/admin/inspection-marketplace/bookings/${refund.booking.id}/manual-refund`;
+    assert.equal((await request(path, users.admin, "PUT", { action: "record", reference: `local-refund-${runId}` })).status, 200);
+    assert.equal((await request(path, users.admin, "PUT", { action: "verify" })).status, 403);
+    assert.equal((await request(path, reviewer, "PUT", { action: "verify" })).status, 200);
+    assert.equal((await PaymentOrder.findById(refund.order.id)).fulfillment.status, "revoked");
+    const refundAudits = await AuditLog.find({ "details.bookingId": refund.booking.id, "details.operation": "inspection_manual_refund" }).sort({ timestamp: 1 }).lean();
+    assert.equal(refundAudits.length, 2); assert.equal(refundAudits[0].details.before.status, null); assert.equal(refundAudits[0].details.after.status, "needs_review"); assert.equal(refundAudits[1].actorEmail, reviewer.email); assert.equal(refundAudits[1].details.after.status, "completed");
+    const settlement = await bookingWithOrder("settlement", "completed");
+    const endpoint = `/admin/inspection-marketplace/bookings/${settlement.booking.id}/settlement`;
+    for (const response of await Promise.all(Array.from({ length: 5 }, () => request(endpoint, users.admin, "POST", { reference: `local-payout-${runId}` })))) assert.equal(response.status, 200);
+    const audit = await AuditLog.find({ "details.bookingId": settlement.booking.id, "details.operation": "inspection_settlement_recorded" }).lean();
+    assert.equal(audit.length, 1); assert.equal(audit[0].details.before.settlement.reference, null); assert.equal(audit[0].details.after.settlement.amountPaisas, 8000);
+  });
+
   await t.test("Q: paid membership plus approved verification makes BOTH auctions and inspections eligible automatically", async () => {
     const eligibilityOf = async (user) => {
       const response = await request("/users/auction-access/status", user);
