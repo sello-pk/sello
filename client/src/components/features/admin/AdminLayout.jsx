@@ -158,7 +158,7 @@ const AdminLayout = ({ children }) => {
   };
 
   return (
-    <div className="admin-theme flex h-dvh overflow-hidden bg-gray-100 dark:bg-gray-900 relative">
+    <div className="admin-theme flex h-dvh overflow-hidden bg-gray-100 dark:bg-[#050B20] relative">
       {/* Mobile Menu Overlay */}
       {mobileMenuOpen && (
         <div
@@ -173,7 +173,7 @@ const AdminLayout = ({ children }) => {
           mobileMenuOpen
             ? "translate-x-0"
             : "-translate-x-full lg:translate-x-0"
-        } fixed lg:static h-dvh lg:h-full flex-shrink-0 bg-[#050B20] dark:bg-gray-900 text-white transition-all duration-300 flex flex-col z-50`}
+        } fixed lg:static h-dvh lg:h-full flex-shrink-0 bg-[#050B20] text-white transition-all duration-300 flex flex-col z-50`}
       >
         {/* Logo - Primary Orange Header */}
         <div className="bg-primary-500 px-4 py-2 flex items-center justify-between">
@@ -223,7 +223,7 @@ const AdminLayout = ({ children }) => {
                 className={`flex items-center space-x-3 px-3 py-4 mx-1 rounded-lg transition-colors touch-manipulation ${
                   isMainItemActive
                     ? "bg-primary-500 text-white"
-                    : "text-gray-300 hover:bg-gray-700 hover:text-white"
+                    : "text-gray-300 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <Icon size={20} />
@@ -239,7 +239,7 @@ const AdminLayout = ({ children }) => {
         <div className="p-4 border-t border-gray-700 dark:border-gray-700 space-y-2">
           <button
             onClick={toggleTheme}
-            className="flex items-center space-x-3 bg-gray-700 dark:bg-gray-800 px-4 py-3 w-full rounded-lg text-white font-semibold hover:bg-gray-600 dark:hover:bg-gray-700 transition-colors"
+            className="flex items-center space-x-3 bg-white/10 px-4 py-3 w-full rounded-lg text-white font-semibold hover:bg-white/20 transition-colors"
             aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
           >
             {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
@@ -280,7 +280,7 @@ const AdminLayout = ({ children }) => {
         {/* Page Content - only this box scrolls (overflow-y: auto) */}
         <main
           ref={mainContentRef}
-          className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden bg-gray-100 dark:bg-gray-900 p-3 sm:p-4 lg:p-6"
+          className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden bg-gray-100 dark:bg-[#050B20] p-3 sm:p-4 lg:p-6"
         >
           <ErrorBoundary>
             {isRouteChanging ? (
