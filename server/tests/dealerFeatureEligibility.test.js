@@ -51,3 +51,67 @@ test("legacy manual auction approvals and legacy inspection subscriptions are in
   assert.equal(revoked.auctionSubmissions, false);
   assert.equal(revoked.inspections, false);
 });
+
+const applicationStates = {
+  none: null,
+  pending: { kind: "dealer", verification: "pending", membership: "enabled" },
+  "more-info": { kind: "dealer", verification: "pending", membership: "enabled", inspectionApplication: { requestedDocuments: "Business proof" } },
+  "rejected-never-approved": { kind: "dealer", verification: "rejected", membership: "enabled" },
+  "approved-active": term,
+  "approved-expired": { ...term, expiresAt: now },
+  suspended: { ...term, membership: "suspended" },
+  cancelled: { ...term, membership: "cancelled" },
+};
+for (const subscription of [false, true]) for (const manual of [false, true]) {
+  for (const [state, membership] of Object.entries(applicationStates)) {
+    test(`eligibility truth table: subscription=${subscription} manual=${manual} state=${state}`, () => {
+      const account = { ...dealer, dealerInfo: { verified: true },
+        ...(subscription && { subscription: { isActive: true, plan: "dealer", endDate: term.expiresAt } }),
+        ...(manual && { auctionCapabilities: { auctionBidder: { status: "approved" }, auctionDealer: { status: "approved" } } }) };
+      const blocked = ["approved-expired", "suspended", "cancelled"].includes(state);
+      const active = state === "approved-active";
+      const result = getDealerFeatureEligibility(account, membership, now, true);
+      assert.equal(result.auctions, !blocked && (active || manual));
+      assert.equal(result.inspections, !blocked && (active || subscription));
+      assert.equal(result.auctionSubmissions, !blocked);
+      const revoked = getDealerFeatureEligibility({ ...account, dealerFeatureBlocks: { auctions: true, inspections: true } }, membership, now, true);
+      assert.equal(revoked.auctions, false);
+      assert.equal(revoked.auctionSubmissions, false);
+      assert.equal(revoked.inspections, false);
+    });
+  }
+}
+
+test("dealer eligibility is independent of the non-dealer auction enforcement flag", () => {
+  const before = process.env.AUCTION_ACCESS_ENFORCEMENT;
+  try {
+    for (const mode of ["", "off", "soft", "hard"]) {
+      process.env.AUCTION_ACCESS_ENFORCEMENT = mode;
+      assert.equal(getDealerFeatureEligibility(dealer, null, now).auctions, false);
+      assert.equal(getDealerFeatureEligibility(dealer, term, now).auctions, true);
+    }
+  } finally {
+    if (before === undefined) delete process.env.AUCTION_ACCESS_ENFORCEMENT;
+    else process.env.AUCTION_ACCESS_ENFORCEMENT = before;
+  }
+});
+
+
+test("new registration approval cannot become a legacy auction bypass", () => {
+  const registered = { ...dealer, dealerInfo: { verified: true, membershipEligibilityRequired: true } };
+  const pending = { kind: "dealer", verification: "pending", membership: "enabled" };
+  for (const membership of [null, pending, { ...pending, verification: "approved" }]) {
+    const result = getDealerFeatureEligibility(registered, membership, now);
+    assert.equal(result.auctions, false);
+    assert.equal(result.auctionSubmissions, false);
+    assert.equal(result.inspections, false);
+  }
+  const active = getDealerFeatureEligibility(registered, term, now);
+  assert.equal(active.auctions, true); assert.equal(active.auctionSubmissions, true); assert.equal(active.inspections, true);
+});
+
+test("registration review preserves explicit legacy auction approvals", () => {
+  const legacy = { ...dealer, dealerInfo: { verified: true, membershipEligibilityRequired: true }, auctionCapabilities: { auctionDealer: { status: "approved" } } };
+  const result = getDealerFeatureEligibility(legacy, null, now);
+  assert.equal(result.auctions, true); assert.equal(result.auctionSubmissions, true);
+});

@@ -423,9 +423,11 @@ router.patch("/admin/inspection-marketplace/withdrawals/:id", ...admin, handle(a
       (action === "paid" && (!reference || reference.length > 120)) ||
       (action === "rejected" && (!reason || reason.length > 500))) fail(400, "Enter a valid payout decision and supporting details.");
   await WalletTransaction.init();
+  let before;
   const result = await mongoose.connection.transaction(async (session) => {
     const row = await WalletTransaction.findOne({ _id: req.params.id, type: "inspection_withdrawal" }).session(session);
     if (!row) fail(404, "Withdrawal unavailable.");
+    before = { status: row.status, state: row.inspectionPayout?.state, reference: row.inspectionPayout?.reference ?? null };
     const payout = row.inspectionPayout;
     if (payout.state === action && (action !== "paid" || payout.reference === reference)) return row;
     if (action === "paid" ? payout.state !== "approved" :
@@ -458,6 +460,8 @@ router.patch("/admin/inspection-marketplace/withdrawals/:id", ...admin, handle(a
     await row.save({ session });
     return row;
   });
+  await createAuditLog(req.user, "settings_changed", { operation: "inspection_withdrawal_reviewed", withdrawalId: result.id, before,
+    after: { status: result.status, state: result.inspectionPayout.state, reference: result.inspectionPayout.reference ?? null } }, null, req);
   send(res, result);
 }));
 
@@ -509,8 +513,11 @@ router.patch("/inspection-marketplace/provider/bookings/:id/progress", auth, han
   const booking = await Booking.findOneAndUpdate({
     _id: req.params.id, provider: { $in: providers },
     status: "confirmed", "providerDecision.status": { $nin: ["pending", "rejected"] },
-  }, { $set: { status } }, { new: true });
+  }, { $set: { status } });
   if (!booking) fail(409, "The booking is unavailable or has changed.");
+  const before = bookingAuditState(booking);
+  booking.status = status;
+  await auditAdminInspection(req, "inspection_started", before, bookingAuditState(booking));
   send(res, booking);
 }));
 
@@ -522,8 +529,9 @@ router.patch("/inspection-marketplace/provider/bookings/:id/propose-reschedule",
       start <= now || +start - +now > 14 * 86400000 || !reason || reason.length > 500) {
     fail(400, "Choose a future appointment within 14 days and enter a reason.");
   }
-  await mongoose.connection.transaction(async (session) => {
-    const providers = await InspectionProvider.find({ owner: req.user._id }).session(session);
+  let before;
+  const updated = await mongoose.connection.transaction(async (session) => {
+    const providers = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).session(session);
     const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: providers.map((row) => row._id) },
       status: "confirmed", "providerDecision.status": "accepted" }).session(session);
     if (!booking) fail(404, "Accepted booking not available to this provider.");
@@ -534,12 +542,27 @@ router.patch("/inspection-marketplace/provider/bookings/:id/propose-reschedule",
     const rows = await Booking.find({ ...activeBookings(provider._id, now), _id: { $ne: booking._id },
       startsAt: { $lt: window.occupiedUntil }, occupiedUntil: { $gt: start } }).session(session).lean();
     if (!hasInspectionCapacity(rows, start, window.occupiedUntil, provider.capacity)) fail(409, "That appointment is full.");
+    before = bookingAuditState(booking);
     booking.rescheduleProposal = { startsAt: start, requestedAt: now, reason };
     await booking.save({ session });
     await notifyInspection(booking, "Inspection reschedule proposed", "Review the proposed new appointment in My Inspections.", session);
+    return booking;
   });
+  await auditAdminInspection(req, "inspection_reschedule_proposed", before, bookingAuditState(updated));
   send(res, { startsAt: start });
 }));
+
+const bookingAuditState = (booking) => booking ? {
+  status: booking.status, providerDecision: booking.providerDecision?.status ?? null,
+  completedAt: booking.report?.completedAt ?? null,
+  draftFields: Object.keys(booking.reportDraft || {}).sort(),
+  rescheduleStartsAt: booking.rescheduleProposal?.startsAt ?? null,
+} : null;
+const auditAdminInspection = async (req, operation, before, after) => {
+  if (req.user.role === "admin") await createAuditLog(req.user, "settings_changed", {
+    operation, bookingId: req.params.id, before, after,
+  }, null, req);
+};
 
 const reportTextFields = ["inspector", "mechanical", "body", "tyres", "electrical", "interior", "remarks", "overall"];
 const documentationFields = ["biometricVerification", "smartCardAvailable", "tokenTaxPaid"];
@@ -561,8 +584,10 @@ router.put("/inspection-marketplace/provider/bookings/:id/report-draft", auth, h
   for (const field of documentationFields) {
     if (["yes", "no"].includes(req.body?.[field])) draft[field] = req.body[field];
   }
-  const record = await Booking.updateOne(await reportDraftScope(req), { $set: { reportDraft: draft } });
-  if (!record.matchedCount) fail(404, "Inspection draft unavailable.");
+  const record = await Booking.findOneAndUpdate(await reportDraftScope(req), { $set: { reportDraft: draft } }).select("+reportDraft");
+  if (!record) fail(404, "Inspection draft unavailable.");
+  await auditAdminInspection(req, "inspection_report_draft_saved", bookingAuditState(record),
+    { ...bookingAuditState(record), draftFields: Object.keys(draft).sort() });
   send(res, draft);
 }));
 
@@ -595,7 +620,7 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
     report.documentation[field] = input.documentation[field];
   }
   const candidates = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).select("name reportTemplate");
-  const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: candidates.map((p) => p._id) }, status: "in_progress" });
+  const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: candidates.map((p) => p._id) }, status: "in_progress" }).select("+reportDraft");
   if (!booking) fail(409, "This inspection is unavailable or already completed.");
   const provider = candidates.find((candidate) => candidate._id.equals(booking.provider));
   if (provider.reportTemplate?.requirePhotos && !photos.length) fail(400, "This report requires at least one inspection photo.");
@@ -625,6 +650,8 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
     if (!result.modifiedCount) fail(409, "This inspection has already changed.");
     await notifyInspection(booking, "Inspection report ready", "Download your report from My Inspections.", session);
   });
+  await auditAdminInspection(req, "inspection_report_completed", bookingAuditState(booking),
+    { ...bookingAuditState(booking), status: "completed", completedAt: report.completedAt, draftFields: [] });
   send(res, { id: booking.id, status: "completed" });
 }));
 
@@ -852,6 +879,7 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
     provider = id ? await InspectionProvider.findById(id) : new InspectionProvider();
   }
   if (!provider) fail(404, "Provider not found.");
+  const before = provider.isNew ? null : Object.fromEntries(fields.map(field => [field, provider.toObject()[field] ?? null]));
   if (id && ["kind", "owner"].some((field) => Object.hasOwn(input, field) && String(input[field]) !== String(provider[field] ?? ""))) {
     fail(400, "Provider ownership and business type cannot change.");
   }
@@ -891,7 +919,8 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
   const created = provider.isNew;
   await provider.save();
   await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_saved", providerId: provider.id,
-    status: provider.status, reason: provider.statusReason }, null, req);
+    status: provider.status, reason: provider.statusReason, before,
+    after: Object.fromEntries(fields.map(field => [field, provider.toObject()[field] ?? null])) }, null, req);
   send(res, provider, created ? 201 : 200);
 });
 

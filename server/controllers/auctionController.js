@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import {
   Auction,
   AuctionCar,
@@ -3440,7 +3441,7 @@ async function logWalletTxn({
     typeof currentBalance === "number"
       ? currentBalance + amount
       : (await getRunningBalance(user, session)) + amount;
-  return WalletTransaction.create({
+  return new WalletTransaction({
     user,
     type,
     amount,
@@ -3449,7 +3450,7 @@ async function logWalletTxn({
     referenceModel,
     description,
     status,
-  }, { session });
+  }).save({ session });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

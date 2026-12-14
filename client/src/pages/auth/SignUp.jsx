@@ -343,7 +343,7 @@ const SignUp = () => {
               </div>
 
               {/* Google Sign Up Button */}
-              <div className="mb-4 w-full">
+              {hasGoogleClientId && <div className="mb-4 w-full">
                 <GoogleAuthButton
                   onSuccess={handleGoogleSuccess}
                   disabled={googleLoading}
@@ -378,7 +378,7 @@ const SignUp = () => {
                     }}
                   text="signup_with"
                 />
-              </div>
+              </div>}
 
              
 

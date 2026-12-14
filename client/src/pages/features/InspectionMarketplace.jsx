@@ -1,3 +1,5 @@
+import { inspectionInput as input, inspectionPrimary as button, inspectionSecondary as secondary, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
+import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -57,12 +59,6 @@ const inspectionTime = (date) =>
     dateStyle: "medium",
     timeStyle: "short",
   });
-const input =
-  "w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200";
-const button =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:ring-2 hover:ring-primary-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
-const secondary =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 text-slate-900";
 const choice = (selected) =>
   `flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 ${selected ? "border-primary-500 bg-primary-50" : "border-slate-200 hover:bg-slate-50"}`;
 const locationName = (mode) =>
@@ -151,11 +147,11 @@ const RescheduleInspection = ({ visit, onError }) => {
         {visit.status === "confirmed" && proposed && <div className="rounded-lg border p-3">
           <p>Provider proposed {inspectionTime(proposed)} PKT</p>
           <p className="text-sm text-slate-600">{visit.rescheduleProposal.reason}</p>
-          <button type="button" disabled={isLoading} className="rounded-lg border px-3 py-2" onClick={() => save(proposed)}>Accept proposed appointment</button>
+          <button type="button" disabled={isLoading} className={secondary} onClick={() => save(proposed)}>Accept proposed appointment</button>
         </div>}
         <button
         type="button"
-        className="ml-2 rounded-lg border px-3 py-2"
+        className={secondary + " ml-2"}
         onClick={() => setOpen(true)}
       >
         Choose another appointment
@@ -192,7 +188,7 @@ const RescheduleInspection = ({ visit, onError }) => {
       <button
         type="button"
         onClick={() => setOpen(false)}
-        className="rounded-lg border px-3 py-2"
+        className={secondary}
       >
         Back
       </button>
@@ -567,7 +563,7 @@ const InspectionMarketplace = () => {
               <label className="grid min-w-0 gap-1">
                 Visit type
                 <select
-                  className="min-h-10 min-w-0 rounded-lg border bg-white px-2"
+                  className="min-h-11 min-w-0 rounded-lg border bg-white px-2"
                   value={visitType}
                   onChange={(event) => setVisitType(event.target.value)}
                 >
@@ -579,7 +575,7 @@ const InspectionMarketplace = () => {
               <label className="grid min-w-0 gap-1">
                 Sort
                 <select
-                  className="min-h-10 min-w-0 rounded-lg border bg-white px-2"
+                  className="min-h-11 min-w-0 rounded-lg border bg-white px-2"
                   value={sort}
                   onChange={(event) => setSort(event.target.value)}
                 >
@@ -588,7 +584,7 @@ const InspectionMarketplace = () => {
                   <option value="appointment">Earliest appointment</option>
                 </select>
               </label>
-              <label className="col-span-2 flex min-h-10 items-center gap-2">
+              <label className="col-span-2 flex min-h-11 items-center gap-2">
                 <input
                   type="checkbox"
                   checked={availableOnly}
@@ -599,12 +595,7 @@ const InspectionMarketplace = () => {
             </div>
           </div>
           {isFetching && (
-            <p
-              role="status"
-              className="rounded-xl border bg-white p-5 text-slate-600"
-            >
-              Finding inspection providers…
-            </p>
+            <InspectionLoading>Finding inspection providers…</InspectionLoading>
           )}
           {isError && (
             <div
@@ -743,7 +734,7 @@ const InspectionMarketplace = () => {
               <h2 ref={stepHeading} tabIndex={-1} className="text-2xl font-bold outline-none">Book an inspection</h2>
               <p className="mt-1 text-sm text-slate-600">{provider.name}</p>
             </header>
-            <form onSubmit={submit} className="space-y-5 p-5 sm:p-7">
+            <form onSubmit={submit} className="space-y-5 p-5 sm:p-7 [&_[role=combobox]]:min-h-11 [&_[role=option]]:min-h-11 [&_[role=combobox]_button]:min-h-11 [&_[role=combobox]_button]:min-w-11">
 <section  className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5"><h3 className="text-lg font-semibold">Vehicle and provider</h3>
               {(
                 <div className="space-y-4">
@@ -1226,7 +1217,7 @@ const InspectionMarketplace = () => {
                     {visit.vehicle?.model}
                   </h3>
                   <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${["confirmed", "completed"].includes(visit.status) ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700"}`}
+                    className={inspectionStatus(visit.status)}
                   >
                     {visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "Awaiting provider acceptance" : visitStatus[visit.status] || visit.status}
                   </span>
@@ -1262,7 +1253,7 @@ const InspectionMarketplace = () => {
                 )) && (
                   <button
                     type="button"
-                    className="ml-2 rounded-lg border px-3 py-2"
+                    className={secondary + " ml-2"}
                     disabled={cancelling}
                     onClick={() => {
                       const prompt =

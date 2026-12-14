@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,9 @@ import AuditLog from "../models/auditLogModel.js";
 import { BusinessMembership, BusinessMembershipPlan } from "../models/businessMembershipModel.js";
 import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
+import Car from "../models/carModel.js";
+import { Auction, AuctionCar, Bid, ProxyBid, TokenPayment } from "../models/auctionModel.js";
+import { Wallet } from "../models/paymentModel.js";
 import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "../services/businessMembership.js";
 import { hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
 import { listInspectionSlots } from "../services/inspectionAvailability.js";
@@ -32,7 +35,7 @@ const testEnv = dotenv.config({
 const uri = process.env.SELLO_TEST_URI ?? process.env.ATLAS_TEST_URI ??
   testEnv.SELLO_TEST_URI ?? testEnv.ATLAS_TEST_URI;
 
-test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, async (t) => {
+test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, async (t) => {
   assert.ok(uri, "Set SELLO_TEST_URI or ATLAS_TEST_URI for the dedicated sello_test replica set.");
   const database = /^mongodb(?:\+srv)?:\/\/[^/?#]+\/([^/?#]+)(?:\?[^#]*)?$/.exec(uri)?.[1];
   assert.equal(database, "sello_test", "Refusing to connect: the test URI must explicitly name sello_test.");
@@ -273,6 +276,12 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
     const before = await BusinessMembership.findOne({ owner: users.free.id });
     assert.equal((await request("/admin/business-membership/plans", users.admin, "POST",
       { id: plan.id, pricePaisas: 120_000, durationDays: 45 })).status, 200);
+    const audit = await AuditLog.findOne({ "details.operation": "business_membership_plan_saved", "details.plan": plan.id }).sort({ timestamp: -1 }).lean();
+    assert.equal(audit.details.before.pricePaisas, plan.pricePaisas);
+    assert.equal(audit.details.after.pricePaisas, 120_000);
+    assert.equal(audit.details.after.durationDays, 45);
+    assert.equal(audit.actorEmail, users.admin.email);
+    assert.ok(audit.timestamp);
     const response = await request("/business-membership/plans");
     assert.equal(response.status, 200);
     const { data } = await response.json();
@@ -315,6 +324,41 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
     const contents = JSON.stringify(await report.json());
     assert.match(contents, /Satisfactory/);
     assert.match(contents, /50000/);
+  });
+
+  await t.test("Admin feature audit: dealer verification and inspection changes retain actor, time and before/after without private evidence", async () => {
+    const reviewed = await User.create({ name: `Audit dealer ${runId}`, email: `audit-${runId}@example.test`, password: "Local-fixture-only-123!", role: "dealer", status: "active", dealerInfo: { businessName: "Audit business", verified: false } });
+    assert.equal((await request(`/admin/dealers/${reviewed.id}/verify`, users.admin, "PUT", { verified: true })).status, 200);
+    const registrationAudit = await AuditLog.findOne({ target: reviewed._id, action: "dealer_approved" }).lean();
+    assert.ok(registrationAudit);
+    assert.equal(registrationAudit.details.before.verified, false);
+    assert.equal(registrationAudit.details.after.verified, true);
+    const registeredUser = await User.findById(reviewed.id);
+    assert.equal(registeredUser.dealerInfo.membershipEligibilityRequired, true);
+    assert.notEqual(registeredUser.auctionCapabilities?.auctionDealer?.status, "approved");
+    const registrationAccess = (await (await request("/users/auction-access/status", registeredUser)).json()).data.dealerFeatureEligibility;
+    assert.equal(registrationAccess.auctions, false); assert.equal(registrationAccess.auctionSubmissions, false); assert.equal(registrationAccess.inspections, false);
+    assert.equal((await request(`/admin/auction-access/review/${reviewed.id}`, users.admin, "PUT", { type: "dealer", action: "approve" })).status, 200);
+    assert.notEqual((await User.findById(reviewed.id)).auctionCapabilities?.auctionDealer?.status, "approved");
+    const requestAudit = await AuditLog.findOne({ target: reviewed._id, "details.operation": "auction_access_review" }).lean();
+    assert.ok(requestAudit?.details.before); assert.ok(requestAudit?.details.after);
+    const office = await InspectionProvider.create({ kind: "okara_office", status: "approved", name: `Audit office ${runId}`, city: "Okara", address: "Audit-only office", hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 540, closes: 1020 })), slotMinutes: 30, bufferMinutes: 0, services: [{ name: "Office inspection", pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] });
+    const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: users.customer.id, service: office.services[0]._id, serviceName: "Audit inspection", mode: "onsite", status: "confirmed", providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 10000 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 0, idempotencyKey: `audit-${runId}` });
+    const path = `/inspection-marketplace/provider/bookings/${booking.id}`;
+    const nextSlot = listInspectionSlots(office, office.services[0], [], new Date())[0];
+    assert.ok(nextSlot);
+    assert.equal((await request(`${path}/propose-reschedule`, users.dealerA, "PATCH", { start: nextSlot.startsAt.toISOString(), reason: "Not the owner" })).status, 404);
+    assert.equal((await request(`${path}/propose-reschedule`, users.admin, "PATCH", { start: nextSlot.startsAt.toISOString(), reason: "Admin office proposal" })).status, 200);
+    assert.equal((await request(`${path}/progress`, users.admin, "PATCH", { status: "in_progress" })).status, 200);
+    assert.equal((await request(`${path}/report-draft`, users.admin, "PUT", { inspector: "Audit inspector", mechanical: "Checked" })).status, 200);
+    const findings = { inspector: "Audit inspector", mechanical: "Engine checked", body: "Paint checked", tyres: "Tyres checked", electrical: "Lights checked", interior: "Belts checked", remarks: "Inspection recorded", overall: "Satisfactory", documentation: { biometricVerification: false, smartCardAvailable: true, tokenTaxPaid: false } };
+    assert.equal((await request(`${path}/report`, users.admin, "PUT", findings)).status, 200);
+    const audits = await AuditLog.find({ "details.bookingId": booking.id }).sort({ timestamp: 1 }).lean();
+    assert.deepEqual(audits.map(row => row.details.operation), ["inspection_reschedule_proposed", "inspection_started", "inspection_report_draft_saved", "inspection_report_completed"]);
+    assert.equal(audits[1].details.before.status, "confirmed");
+    assert.equal(audits[1].details.after.status, "in_progress");
+    assert.equal(audits[3].details.after.status, "completed");
+    for (const row of audits) { assert.equal(row.actorEmail, users.admin.email); assert.ok(row.timestamp); assert.ok(Object.hasOwn(row.details, "before")); assert.ok(Object.hasOwn(row.details, "after")); assert.doesNotMatch(JSON.stringify(row.details), /password|evidence|bytes|customer.*email/i); }
   });
 
   await t.test("Q: paid membership plus approved verification makes BOTH auctions and inspections eligible automatically", async () => {
@@ -401,6 +445,57 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
     assert.equal((await eligibilityOf(users.dealerB)).auctions, true);
   });
 
+  await t.test("bidding hotfix: automatic normal and proxy bids, legacy approval, and safe denials", async () => {
+    const automatic = await User.create({ name: "Automatic bidder", role: "dealer", status: "active",
+      email: `auto-bid-${runId}@example.test`, password: passwordHash, isEmailVerified: true });
+    const legacy = await User.create({ name: "Legacy bidder", role: "dealer", status: "active",
+      email: `legacy-bid-${runId}@example.test`, password: passwordHash, isEmailVerified: true,
+      auctionCapabilities: { auctionBidder: { status: "approved" } } });
+    const denied = await User.create({ name: "Ineligible bidder", role: "dealer", status: "active",
+      email: `denied-bid-${runId}@example.test`, password: passwordHash, isEmailVerified: true });
+    await BusinessMembership.create({ owner: automatic.id, kind: "dealer", name: "Automatic bidder",
+      verification: "approved", membership: "enabled", startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + day) });
+    for (const bidder of [automatic, legacy, denied]) {
+      await Wallet.create({ user: bidder.id, balance: 2_000_000, totalDeposited: 2_000_000 });
+      await TokenPayment.create({ user: bidder.id, amount: 2_000_000, paymentMethod: "bank_transfer",
+        transactionId: `${runId}-${bidder.id}`, status: "verified", verifiedBy: users.admin.id,
+        verifiedAt: new Date(), walletCreditedAt: new Date() });
+    }
+    const auction = await Auction.create({ title: "Bidding regression", createdBy: users.admin.id,
+      status: "live", startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day) });
+    const makeLot = async () => {
+      const car = await Car.create({ postedBy: legacy.id, title: "Bidding regression Toyota Corolla", make: "Toyota",
+        model: "Corolla", year: 2020, condition: "Used", price: 3_500_000, city: "Okara",
+        contactNumber: "+923001112223", isApproved: true, status: "active", vehicleType: "Car",
+        listingType: "auction", geoLocation: { type: "Point", coordinates: [73.45, 30.81] } });
+      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: legacy.id,
+        startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
+    };
+    const normal = await makeLot(), manual = await makeLot(), proxy = await makeLot();
+    for (const [bidder, lot] of [[automatic, normal], [legacy, manual]]) {
+      const response = await request("/auctions/bid", bidder, "POST", { auctionCarId: lot.id, amount: 150_000 });
+      assert.equal(response.status, 200, await response.text());
+      assert.equal(await Bid.countDocuments({ auctionCar: lot.id, bidder: bidder.id, amount: 150_000 }), 1);
+      assert.equal((await Wallet.findOne({ user: bidder.id })).balance, 1_850_000);
+    }
+    const configured = await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: proxy.id, maxAmount: 250_000 });
+    assert.equal(configured.status, 200, await configured.text());
+    assert.equal(await ProxyBid.countDocuments({ auctionCar: proxy.id, bidder: automatic.id, isActive: true }), 1);
+    // A competing normal bid exercises actual proxy execution, not just configuration.
+    assert.equal((await request("/auctions/bid", legacy, "POST", { auctionCarId: proxy.id, amount: 150_000 })).status, 200);
+    const proxyResult = await AuctionCar.findById(proxy.id);
+    assert.equal(String(proxyResult.currentBidder), automatic.id);
+    assert.equal(proxyResult.currentBid, 200_000);
+    for (const path of ["/auctions/bid", "/auctions/proxy-bid"]) {
+      assert.equal((await request(path, denied, "POST", { auctionCarId: normal.id, amount: 200_000, maxAmount: 250_000 })).status, 403);
+    }
+    await Auction.updateOne({ _id: auction.id }, { $set: { endTime: new Date(Date.now() - day), status: "completed" } });
+    assert.equal((await request("/auctions/bid", automatic, "POST", { auctionCarId: normal.id, amount: 250_000 })).status, 400);
+    assert.equal((await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: normal.id, maxAmount: 250_000 })).status, 400);
+    assert.equal((await request("/auctions/bid", automatic, "POST", { auctionCarId: new mongoose.Types.ObjectId(), amount: 250_000 })).status, 404);
+    assert.equal((await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: new mongoose.Types.ObjectId(), maxAmount: 250_000 })).status, 400);
+  });
+
   await t.test("Q: legacy manually assigned dealers keep access and appear in the report", async () => {
     const legacy = await User.create({
       name: "Legacy dealer", role: "dealer", email: `legacy-${runId}@example.test`, password: passwordHash,
@@ -417,6 +512,43 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
     const row = (await report.json()).data.find(({ id }) => id === legacy.id);
     assert.ok(row, "The report must list legacy dealers with access that predates automatic eligibility.");
     assert.equal(row.eligibility.legacy.auctions, true);
+  });
+
+  await t.test("provider eligibility: public listing and slots agree for every membership state", async () => {
+    const states = {
+      none: null,
+      pending: { verification: "pending" },
+      "more-info": { verification: "pending", inspectionApplication: { requestedDocuments: "Proof" } },
+      "rejected-never-approved": { verification: "rejected" },
+      "approved-active": { verification: "approved", startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + day) },
+      "approved-expired": { verification: "approved", startsAt: new Date(Date.now() - 2 * day), expiresAt: new Date(Date.now() - day) },
+      suspended: { verification: "approved", membership: "suspended" },
+      cancelled: { verification: "approved", membership: "cancelled" },
+    };
+    for (const legacy of [false, true]) for (const [state, fields] of Object.entries(states)) {
+      const dealer = await User.create({ name: `Provider ${state}`, role: "dealer", status: "active", isEmailVerified: true,
+        email: `provider-${legacy}-${state}-${runId}@example.test`, password: passwordHash,
+        dealerInfo: { verified: legacy },
+        ...(legacy && { subscription: { plan: "dealer", isActive: true, endDate: new Date(Date.now() + day) },
+          auctionCapabilities: { auctionBidder: { status: "approved" } } }) });
+      if (fields) await BusinessMembership.create({ owner: dealer.id, name: `Provider ${state}`, kind: "dealer", ...fields });
+      const provider = await InspectionProvider.create({ owner: dealer.id, name: `Provider ${legacy} ${state}`, kind: "dealer",
+        status: "approved", city: "Okara", address: "Test provider, Okara",
+        services: [{ name: "Inspection", pricePaisas: 100000, durationMinutes: 30, modes: ["onsite"], active: true }] });
+      const expected = state === "approved-active" || (legacy && ["none", "pending", "more-info", "rejected-never-approved"].includes(state));
+      const check = async (allowed) => {
+        const list = await request("/inspection-marketplace/providers");
+        assert.equal(list.status, 200);
+        assert.equal((await list.json()).data.some((row) => row.id === provider.id), allowed, `${legacy}/${state}: public list`);
+        const slots = await request(`/inspection-marketplace/providers/${provider.id}/slots?service=${provider.services[0].id}`);
+        assert.equal(slots.status, allowed ? 200 : 404, `${legacy}/${state}: slots`);
+      };
+      await check(expected);
+      if (expected) {
+        await User.updateOne({ _id: dealer.id }, { $set: { "dealerFeatureBlocks.inspections": true } });
+        await check(false);
+      }
+    }
   });
 
   await t.test("N: free Okara office inspection and paid provider inspection complete through the real status flow", async () => {
@@ -632,7 +764,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
     browserTest.after(() => process.chdir(previousDirectory));
     const vite = await createServer({
       root,
-      define: { "import.meta.env.VITE_API_URL": JSON.stringify("/api") },
+      mode: "sandbox",
+      // This suite exercises password authentication, not third-party OAuth.
+      // No Google client is registered for this ephemeral loopback origin.
+      define: { "import.meta.env.VITE_API_URL": JSON.stringify("/api"), "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
       server: {
         host: "127.0.0.1", port: 5199, strictPort: false,
         proxy: { "^/(?:api(?:/|$)|socket\\.io(?:/|$))": { target: new URL(api).origin } },
@@ -647,14 +782,58 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
     const browser = await chromium.launch({ channel: "chrome" });
     browserTest.after(() => browser.close());
     const artifacts = await mkdtemp(join(tmpdir(), "sello-playwright-"));
+    const sharp = (await import("../../client/node_modules/sharp/lib/index.js")).default;
+    const consoleErrors = [];
     const proofPdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
     for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
-      const page = await browser.newPage({ viewport });
+      const context = await browser.newContext({ viewport });
+      const page = await context.newPage();
+      let expectedHttpError = false;
+      page.on("console", (message) => {
+        if (message.type() === "error") consoleErrors.push({
+          viewport: label, type: "console", expected: expectedHttpError,
+          message: message.text().replace(/https?:\/\/\S+/g, "[URL]"),
+        });
+      });
+      page.on("pageerror", (error) => consoleErrors.push({ viewport: label, type: "pageerror", message: error.message }));
+      page.on("requestfailed", (request) => {
+        if (!request.failure()?.errorText.includes("ERR_ABORTED")) consoleErrors.push({
+          viewport: label, type: "requestfailed", resource: request.resourceType(),
+          message: request.failure()?.errorText, host: new URL(request.url()).hostname,
+        });
+      });
       page.setDefaultTimeout(60_000);
       page.setDefaultNavigationTimeout(60_000);
       try {
+        const compare = async (name, referencePath, focus) => {
+          const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+          assert.equal(overflow, false, `${label} ${name} must not scroll horizontally`);
+          const reference = await page.context().newPage();
+          try {
+            await reference.goto(`${origin}${referencePath}`, { waitUntil: "domcontentloaded" });
+            await reference.locator("main").first().waitFor({ state: "visible" });
+            await reference.locator("h1:visible, h2:visible").first().waitFor({ state: "visible" });
+            for (const surface of [page, reference]) {
+              const consent = surface.getByRole("button", { name: "Got it", exact: true });
+              if (await consent.isVisible()) await consent.click();
+            }
+            if (focus) await focus.evaluate((node) => {
+              node.style.scrollMarginTop = "120px";
+              node.scrollIntoView({ block: "start", behavior: "instant" });
+            });
+            else await page.evaluate(() => window.scrollTo(0, 0));
+            const screen = await page.screenshot();
+            const sample = await reference.screenshot();
+            await sharp({ create: { width: viewport.width * 2, height: viewport.height, channels: 4, background: "#ffffff" } })
+              .composite([{ input: screen, left: 0, top: 0 }, { input: sample, left: viewport.width, top: 0 }])
+              .png().toFile(join(artifacts, `${label}-compare-${name}.png`));
+          } finally { await reference.close(); }
+        };
         for (const path of ["refund-policy", "service-policy", "privacy-policy", "terms-conditions"]) {
           assert.equal((await page.goto(`${origin}/${path}`)).status(), 200);
+          if (await page.getByRole("button", { name: "Got it", exact: true }).isVisible()) {
+            await page.getByRole("button", { name: "Got it", exact: true }).click();
+          }
           await page.locator('footer a[href="/refund-policy"]').waitFor({ state: "visible" });
           assert.match(await page.locator("footer").innerText(), /Okara, Pakistan/);
           assert.equal(await page.locator('footer a[href="tel:+923122221474"]').count(), 1);
@@ -679,6 +858,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
         assert.match(await legacyOffer.innerText(), /30-minute vehicle inspection/);
         assert.match(await legacyOffer.innerText(), /PKR 2,500/);
         await page.screenshot({ path: join(artifacts, `${label}-live-offers.png`), fullPage: true });
+        await compare("marketplace", "/search-results");
+        await page.getByRole("button", { name: "Book inspection", exact: true }).first().click();
+        await page.getByText("Vehicle and provider", { exact: true }).waitFor();
+        await compare("booking", "/sign-up", page.getByText("Vehicle and provider", { exact: true }));
         // Dealer request form, driven entirely through the browser. The account itself is
         // seeded because registration uploads to Cloudinary, which is not available offline.
         const country = await Category.create({ name: `QA country ${label} ${runId}`, slug: `qa-country-${label}-${runId}`, type: "location", subType: "country" });
@@ -782,24 +965,89 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
         await login(users.dealerB, "/business-membership");
         await page.getByText(/Business Membership/i).first().waitFor({ state: "visible" });
         assert.equal(new URL(page.url()).pathname, "/business-membership");
+        assert.doesNotMatch(await page.locator("main").first().innerText(), /PKR NaN/);
         await page.screenshot({ path: join(artifacts, `${label}-dealer-membership.png`) });
         await page.goto(`${origin}/dealer/dashboard?tab=inspections`);
         await page.getByRole("heading", { name: "Inspection bookings", exact: true }).waitFor({ state: "visible" });
         assert.ok(await page.getByText("Vehicle Inspections", { exact: true }).count() >= 1);
         assert.ok(await page.getByText("Auctions", { exact: true }).count() >= 1);
         await page.screenshot({ path: join(artifacts, `${label}-dealer-inspections.png`) });
+        await compare("dealer-inspections", "/dealer/dashboard");
+        // Deterministic presentation states only; successful workflows below use the real API.
+        let releaseBookings;
+        const bookingsGate = new Promise((resolve) => { releaseBookings = resolve; });
+        await page.route("**/api/inspection-marketplace/provider/bookings", async (route) => {
+          await bookingsGate;
+          await route.fulfill({ json: { data: [] } });
+        });
+        await page.reload();
+        await page.getByText("Loading bookings…", { exact: true }).waitFor();
+        await compare("dealer-loading", "/dealer/dashboard");
+        releaseBookings();
+        await page.getByText("No inspection bookings.", { exact: true }).waitFor();
+        await compare("dealer-empty", "/dealer/dashboard");
+        await page.unroute("**/api/inspection-marketplace/provider/bookings");
+        const uiProvider = await InspectionProvider.findOne({ owner: users.dealerB.id, kind: "dealer" });
+        await MarketplaceInspectionBooking.create({
+          provider: uiProvider.id, customer: users.dealerA.id, service: uiProvider.services[0]._id,
+          serviceName: `UI inspection ${label}`, mode: "onsite", status: "in_progress",
+          idempotencyKey: `ui-report-${label}-${runId}`,
+          startsAt: new Date(), endsAt: new Date(Date.now() + 3_600_000), occupiedUntil: new Date(Date.now() + 3_600_000),
+          vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 50_000 },
+        });
+        await page.reload();
+        const uiReport = page.locator("article").filter({ hasText: `UI inspection ${label}` });
+        await uiReport.getByText("Complete inspection report", { exact: true }).click();
+        await uiReport.getByRole("button", { name: "Submit report", exact: true }).waitFor();
+        await compare("dealer-report-form", "/business-membership", uiReport.getByRole("textbox", { name: "Inspector name", exact: true }));
+        assert.match(await uiReport.innerText(), /Provider payable · Not available/);
+        await uiReport.getByRole("button", { name: "Submit report", exact: true }).click();
+        assert.equal(await uiReport.locator('input[name="inspector"]').evaluate((node) => node.validity.valueMissing), true);
+        await uiReport.getByLabel("Inspector name", { exact: true }).fill("Browser inspector");
+        for (const field of await uiReport.locator("textarea").all()) await field.fill("Inspected in browser");
+        for (const field of await uiReport.locator("select").all()) await field.selectOption("yes");
+        const submitted = page.waitForResponse((response) => response.request().method() === "PUT" && /\/report$/.test(response.url()));
+        await uiReport.getByRole("button", { name: "Submit report", exact: true }).click();
+        assert.equal((await submitted).status(), 200);
+        await uiReport.getByRole("button", { name: "View inspection report", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Edit inspection services", exact: true }).click();
+        await page.getByRole("button", { name: "Save provider", exact: true }).waitFor();
+        await compare("dealer-setup", "/business-membership", page.getByText("Provider details", { exact: true }));
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.admin, "/admin/business-membership");
         await page.getByText(/Dealer B/i).first().waitFor({ state: "visible" });
         await page.getByText(/Auctions (available|unavailable)/).first().waitFor({ state: "attached" });
         await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });
+        await page.goto(`${origin}/admin/inspection-marketplace`);
+        await page.getByRole("heading", { name: "Inspection Marketplace", exact: true }).waitFor();
+        await compare("admin-marketplace", "/admin/business-membership");
+        await page.getByRole("button", { name: "Add provider", exact: true }).click();
+        await page.getByRole("button", { name: "Save provider", exact: true }).waitFor();
+        await compare("admin-provider-form", "/admin/business-membership", page.getByRole("heading", { name: "Add inspection provider", exact: true }));
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.customer, "/car-inspection");
         await page.getByText("Report ready", { exact: true }).waitFor({ state: "visible" });
+        const freeOffer = page.getByRole("article").filter({ hasText: `SELLO Okara office ${runId}` }).first();
+        await freeOffer.getByRole("button", { name: "Book inspection", exact: true }).click();
+        const vehicleSelect = page.getByRole("combobox", { name: "Vehicle", exact: true });
+        const savedVehicle = await vehicleSelect.locator('option[value^="saved:"]').first().getAttribute("value");
+        await vehicleSelect.selectOption(savedVehicle);
+        await page.locator('input[name="service"]').first().check();
+        await page.locator('input[name="mode"]').first().check();
+        await page.locator('input[name="time"]').first().check();
+        await page.getByLabel("Your name", { exact: true }).fill("Browser customer");
+        await page.getByLabel("Phone number", { exact: true }).fill("+923001112223");
+        await compare("customer-booking", "/sign-up", page.getByText("Vehicle and provider", { exact: true }));
+        const reserved = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/inspection-marketplace/bookings"));
+        await page.getByRole("button", { name: "Confirm free booking", exact: true }).click();
+        assert.equal((await reserved).status(), 201);
+        await page.getByRole("heading", { name: "Booking Confirmed!", exact: true }).waitFor();
+        await compare("booking-confirmation", "/business-membership", page.getByRole("heading", { name: "Booking Confirmed!", exact: true }));
         await page.getByRole("button", { name: "View inspection report", exact: true }).click();
         await page.getByText("Satisfactory", { exact: true }).waitFor({ state: "visible" });
+        await compare("customer-report", "/business-membership", page.getByRole("heading", { name: "2020 Toyota Corolla", exact: true }));
         const [download] = await Promise.all([
           page.waitForEvent("download"),
           page.getByRole("button", { name: "Download PDF", exact: true }).click(),
@@ -819,10 +1067,29 @@ test("sello_test MongoDB membership and API integration", { timeout: 300_000 }, 
         assert.equal((await page.goto(shareUrl)).status(), 200);
         await page.getByText("Satisfactory", { exact: true }).waitFor({ state: "visible" });
         await page.screenshot({ path: join(artifacts, `${label}-shared-report.png`), fullPage: true });
+        await compare("shared-report", "/privacy-policy");
+        let releaseLoading;
+        const loadingGate = new Promise((resolve) => { releaseLoading = resolve; });
+        await page.route("**/api/inspection-marketplace/inspection-share/**", async (route) => {
+          await loadingGate;
+          await route.continue();
+        });
+        expectedHttpError = true;
+        await page.goto(`${origin}/inspection-report/${"0".repeat(48)}`);
+        await page.getByText("Loading inspection report…", { exact: true }).waitFor();
+        await compare("shared-loading", "/privacy-policy");
+        releaseLoading();
+        await page.getByRole("heading", { name: "This inspection report link is unavailable" }).waitFor();
+        await compare("shared-error", "/privacy-policy");
+        await page.unroute("**/api/inspection-marketplace/inspection-share/**");
+        expectedHttpError = false;
       } finally {
-        await page.close();
+        await context.close();
       }
     }
     browserTest.diagnostic(`Playwright screenshots: ${artifacts}`);
+    await writeFile(join(artifacts, "browser-errors.json"), JSON.stringify(consoleErrors, null, 2));
+    browserTest.diagnostic(`Browser page errors and failed requests: ${consoleErrors.length}`);
+    assert.deepEqual(consoleErrors.filter((error) => !error.expected), [], "No unexpected browser errors or failed requests");
   });
 });
