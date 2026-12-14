@@ -134,6 +134,7 @@ const AuthService = {
         }
         if (!isValidEmail(normalizedEmail)) throw new Error("Invalid email format");
         if (!AuthService.validatePassword(normalizedPassword)) throw new Error("Password too short");
+        if (!["individual", "dealer"].includes(normalizedRole)) throw new Error("Invalid registration role");
 
         const existing = await User.findOne({ email: normalizedEmail });
         if (existing) throw new Error("User already exists");
@@ -551,6 +552,9 @@ export const googleLogin = async (req, res) => {
         }
         if (["inactive", "suspended"].includes(user.status)) {
             return res.status(403).json({ success: false, message: "This account is inactive or suspended." });
+        }
+        if (!user.isEmailVerified) {
+            await User.updateOne({ _id: user._id, email }, { $set: { isEmailVerified: true } });
         }
         const { accessToken, refreshToken, ttlDays } = await AuthService.generateTokens(user._id, user.email, req.headers["user-agent"], req.ip);
         setAuthCookies(res, accessToken, refreshToken, ttlDays);

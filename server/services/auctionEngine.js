@@ -19,6 +19,7 @@ import User from "../models/userModel.js";
 import Notification from "../models/notificationModel.js";
 import { evaluateAuctionBidAccess } from "../utils/auctionAccess.js";
 import { passesAuctionMembershipGate } from "./auctionMembership.js";
+import { loadDealerFeatureEligibility } from "./dealerFeatureEligibility.js";
 import Logger from "../utils/logger.js";
 
 const { MIN_BID_INCREMENT, ANTI_SNIPE_WINDOW_SECONDS, ANTI_SNIPE_EXTENSION_SECONDS, ESCROW_PAYMENT_DEADLINE_HOURS } = AUCTION_CONFIG;
@@ -219,9 +220,11 @@ export async function applyProxyBids(auctionCarId, currentAmount, excludeUserId,
     let proxyAmount = 0;
 
     for (const proxy of proxies) {
-      const proxyUser = await User.findById(proxy.bidder).select("role status dealerInfo auctionCapabilities");
+      const proxyUser = await User.findById(proxy.bidder).select("role status dealerInfo auctionCapabilities dealerFeatureBlocks");
       const access = evaluateAuctionBidAccess(proxyUser);
-      if (!access.allowed || !await passesAuctionMembershipGate(proxyUser)) {
+      const eligibility = proxyUser?.role === "dealer" ? await loadDealerFeatureEligibility(proxyUser) : null;
+      if (!proxyUser || (eligibility ? !eligibility.auctions :
+          (!access.allowed || !await passesAuctionMembershipGate(proxyUser)))) {
         proxy.isActive = false;
         await proxy.save();
         continue;

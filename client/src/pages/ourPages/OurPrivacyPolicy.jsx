@@ -205,7 +205,7 @@ const OurPrivacyPolicy = () => {
             </ul>
           </section>
 
-          <section className="mb-8">
+          <section id="paid-feature-refunds" className="mb-8 scroll-mt-24">
             <h2 className="text-2xl font-semibold mb-4">
               7. Refund &amp; Dispute Policy for Paid Features
             </h2>

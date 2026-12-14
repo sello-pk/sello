@@ -472,6 +472,22 @@ const routeSeoConfigs = [
     },
   },
   {
+    path: "/refund-policy",
+    seo: {
+      title: "Returns & Refunds | Sello.pk",
+      description: "How cancellation, refund requests, and payment disputes work for Sello services.",
+      canonical: "https://sello.pk/refund-policy",
+    },
+  },
+  {
+    path: "/service-policy",
+    seo: {
+      title: "Service Delivery Policy | Sello.pk",
+      description: "How Sello fulfills vehicle inspections, dealer memberships, and digital services.",
+      canonical: "https://sello.pk/service-policy",
+    },
+  },
+  {
     path: "/terms-condition",
     seo: {
       title: "Terms & Conditions - Sello.pk Marketplace Rules",

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { FiDownload, FiFileText } from "react-icons/fi";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
 import selloLogo from "../../../assets/images/logo.png";
+import AccordionSummary from "../../common/AccordionSummary";
 
 const sections = {
   mechanical: "Engine and mechanical condition",
@@ -26,9 +27,9 @@ const vehicleFields = (vehicle = {}) => [
   ["Registration", vehicle.registration], ["Mileage", vehicle.mileage != null ? `${vehicle.mileage} km` : null], ["VIN", vehicle.vin],
 ].filter(([, value]) => value != null && value !== "" && value !== "N/A");
 
-function InspectionReportPreview({ report }) {
+export function InspectionReportPreview({ report }) {
   return <article className="overflow-hidden rounded-2xl border bg-white text-slate-900">
-    <header className="space-y-4 border-b border-t-4 border-t-amber-400 bg-slate-50 p-5 sm:p-7">
+    <header className="space-y-4 border-b border-t-4 border-t-primary-500 bg-slate-50 p-5 sm:p-7">
       <img src={selloLogo} alt="SELLO" className="h-9 w-auto object-contain" />
       <div><p className="text-sm text-slate-600">Vehicle inspection report</p>
         <h3 className="text-2xl font-bold">{[report.vehicle?.year, report.vehicle?.make, report.vehicle?.model].filter(Boolean).join(" ")}</h3>
@@ -39,7 +40,7 @@ function InspectionReportPreview({ report }) {
       </dl>
     </header>
     <div className="space-y-6 p-5 sm:p-7">
-      {report.overall && <section className="rounded-lg border-l-4 border-amber-400 bg-amber-50 p-4">
+      {report.overall && <section className="rounded-lg border-l-4 border-primary-500 bg-primary-50 p-4">
         <h4 className="font-semibold">Overall vehicle condition</h4><p className="mt-1 whitespace-pre-wrap break-words">{report.overall}</p>
       </section>}
       <section><h4 className="mb-2 font-semibold">Vehicle information</h4>
@@ -73,8 +74,42 @@ function InspectionReportPreview({ report }) {
 
 export function DownloadInspectionReport({ id, admin = false, share = false }) {
   const [load, { isFetching, currentData, isError }] = inspectionApi.useLazyInspectionReportQuery();
+  const [createShare, { isLoading: sharing }] = inspectionApi.useCreateInspectionShareLinkMutation();
+  const [revokeShare, { isLoading: revoking }] = inspectionApi.useRevokeInspectionShareLinkMutation();
   const [open, setOpen] = useState(false);
-  const download = async () => {
+  const [generating, setGenerating] = useState(false);
+  const [shareFile, setShareFile] = useState(null);
+  const [shareLink, setShareLink] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const [includeIdentifiers, setIncludeIdentifiers] = useState(false);
+  const createLink = async () => {
+    try {
+      const { path } = await createShare({ id, includeIdentifiers }).unwrap();
+      setShareLink(`${window.location.origin}${path}`);
+      toast.success("Share link created. Anyone with the link can view this report.");
+    } catch (error) {
+      toast.error(error?.data?.message || "Could not create a share link.");
+    }
+  };
+  const stopSharing = async () => {
+    try {
+      await revokeShare(id).unwrap();
+      setShareLink(null);
+      toast.success("Share link revoked.");
+    } catch (error) {
+      toast.error(error?.data?.message || "Could not revoke the share link.");
+    }
+  };
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(shareLink);
+      setCopied(true);
+    } catch {
+      toast.error("Copy the link manually from the field.");
+    }
+  };
+  const generate = async (forSharing = false) => {
+    setGenerating(true);
     try {
       const report = await load({ id, admin }).unwrap();
       const { jsPDF } = await import("jspdf");
@@ -82,7 +117,7 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       const page = () => {
         pdf.setFillColor(15, 23, 42);
         pdf.rect(0, 0, 210, 4, "F");
-        pdf.setFillColor(251, 191, 36);
+        pdf.setFillColor(255, 166, 2);
         pdf.rect(0, 4, 210, 1, "F");
         return 22;
       };
@@ -145,26 +180,54 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
         pdf.setTextColor(71, 85, 105);
         pdf.text(`SELLO Inspection  |  ${pageNumber} / ${pdf.getNumberOfPages()}`, 18, 287);
       }
-      pdf.save(`SELLO-inspection-${report.id}.pdf`);
+      const filename = `SELLO-inspection-${report.id}.pdf`;
+      if (forSharing) {
+        const file = new File([pdf.output("blob")], filename, { type: "application/pdf" });
+        if (navigator.canShare?.({ files: [file] })) setShareFile(file);
+        else {
+          pdf.save(filename);
+          toast("PDF downloaded. Attach it in the app you want to share it through.");
+        }
+      } else pdf.save(filename);
     } catch (error) {
-      toast.error(error?.data?.message || "Could not download the inspection report.");
+      toast.error(error?.data?.message || "Could not generate the inspection PDF.");
+    } finally {
+      setGenerating(false);
     }
   };
-  const link = new URL(`/car-inspection#inspection-${id}`, window.location.origin);
-  const message = encodeURIComponent(`View the inspection report in your SELLO account: ${link.href}`);
+  const message = encodeURIComponent(`SELLO vehicle inspection report: ${shareLink || ""}`);
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-3 text-sm">
     <button type="button" aria-expanded={open} disabled={isFetching} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 font-semibold text-white" onClick={() => {
       if (!open && !currentData) load({ id, admin });
       setOpen(!open);
     }}><FiFileText aria-hidden /> {open ? "Hide report" : "View inspection report"}</button>
-    <button type="button" disabled={isFetching} className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 font-semibold" onClick={download}><FiDownload aria-hidden /> Download PDF</button>
+    <button type="button" disabled={isFetching || generating} className="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 font-semibold" onClick={() => generate()}><FiDownload aria-hidden /> Download PDF</button>
     {share && <>
-      <a className="underline" href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
-      <a className="underline" href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
-          <p className="w-full text-sm text-slate-600">The link opens SELLO. Report access requires the booking owner’s account.</p>
+      <button type="button" className="underline" disabled={isFetching || generating} onClick={async () => {
+        if (!shareFile) return generate(true);
+        try { await navigator.share({ files: [shareFile], title: "SELLO inspection report" }); }
+        catch (error) { if (error.name !== "AbortError") toast.error("Could not share the PDF. Download it to share manually."); }
+      }}>{shareFile ? "Open PDF sharing options" : "Prepare PDF to share"}</button>
+      {!shareLink && <div className="space-y-2 rounded-lg border p-3 text-sm">
+        <p>Anyone with this link can view the vehicle details, inspection findings and documentation checks for 30 days. You can revoke it here. Shared links omit report photos, customer contact details and private business documents. Review findings for personal information before sharing.</p>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={includeIdentifiers} onChange={(event) => setIncludeIdentifiers(event.target.checked)} /> Include registration number and VIN</label>
+        <button type="button" className="underline" disabled={sharing} onClick={createLink}>{sharing ? "Creating link…" : "Create share link"}</button>
+      </div>}
     </>}
     </div>
+    {share && shareLink && <div className="space-y-2 rounded-lg border bg-slate-50 p-3 text-sm">
+      <p className="font-semibold">Anyone with this link can view the report until you stop sharing.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input readOnly value={shareLink} aria-label="Inspection report share link" className="min-w-0 flex-1 rounded border bg-white p-2" onFocus={(event) => event.target.select()} />
+        <button type="button" className="rounded border bg-white px-3 py-2 font-semibold" onClick={copyLink}>{copied ? "Copied" : "Copy link"}</button>
+        <button type="button" className="rounded border bg-white px-3 py-2 font-semibold" disabled={revoking} onClick={stopSharing}>{revoking ? "Stopping…" : "Stop sharing"}</button>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <a className="underline" href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
+        <a className="underline" href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
+      </div>
+    </div>}
     {open && isFetching && <p role="status">Loading inspection report…</p>}
     {open && isError && <p role="alert">The report could not be loaded. <button type="button" className="underline" onClick={() => load({ id, admin })}>Try again</button></p>}
     {open && currentData && !isError && <InspectionReportPreview report={currentData} />}
@@ -177,8 +240,8 @@ export function InspectionReportForm({ id, template }) {
   const [saveDraft, { isLoading: savingDraft }] = inspectionApi.useSaveInspectionReportDraftMutation();
   const draftFields = ["inspector", ...Object.keys(sections), ...Object.keys(checks)];
   return (
-    <details>
-      <summary className="cursor-pointer font-semibold">Complete inspection report</summary>
+    <details className="group/accordion">
+      <AccordionSummary>Complete inspection report</AccordionSummary>
       {template?.instructions && <p className="mt-2 whitespace-pre-wrap">{template.instructions}</p>}
       {isError && <p role="alert">The report draft could not be loaded.</p>}
       {!draft && !isError && <p role="status">Loading report draft…</p>}

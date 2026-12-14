@@ -172,8 +172,9 @@ export default function CarDetail() {
   const dealerStatus =
     auctionAccess?.auctionCapabilities?.auctionDealer?.status ||
     "not_requested";
-  const hasAuctionAccess =
-    bidderStatus === "approved" || dealerStatus === "approved";
+  const hasAuctionAccess = auctionAccess?.role === "dealer"
+    ? Boolean(auctionAccess.dealerFeatureEligibility?.auctions)
+    : bidderStatus === "approved" || dealerStatus === "approved";
   const { data: detail, refetch } = useGetAuctionCarDetailQuery(auctionCarId, {
     skip: !auctionCarId,
     pollingInterval: 10000,

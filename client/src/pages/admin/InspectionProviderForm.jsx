@@ -15,7 +15,7 @@ function Field({ label, as = "input", ...props }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-medium">{label}<Control className={field} {...props} /></label>;
 }
 
-export default function InspectionProviderForm({ draft, update, save, cancel, saving }) {
+export default function InspectionProviderForm({ draft, update, save, cancel, saving, selfService = false }) {
   const patch = (key, value) => update({ ...draft, [key]: value });
   const text = (key) => ({ value: draft[key] ?? "", onChange: (event) => patch(key, event.target.value) });
   const number = (key, scale = 1) => ({
@@ -32,10 +32,10 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
       <p className="text-sm text-slate-500">Configure what customers can book and when.</p>
     </div>
     <fieldset className={group}>
-      <legend className="px-1 font-semibold">Provider and approval</legend>
+      <legend className="px-1 font-semibold">{selfService ? "Provider details" : "Provider and approval"}</legend>
       <div className={grid}>
         <Field label="Provider name" {...text("name")} required maxLength={120} />
-        <Field label="Provider type" as="select" value={draft.kind} disabled={Boolean(draft.id)} onChange={(event) => {
+        {!selfService && <><Field label="Provider type" as="select" value={draft.kind} disabled={Boolean(draft.id)} onChange={(event) => {
           const kind = event.target.value;
           update({ ...draft, kind, owner: kind === "okara_office" ? undefined : draft.owner,
             city: kind === "okara_office" ? "Okara" : draft.city });
@@ -47,11 +47,11 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
         </Field>
         {["suspended", "revoked"].includes(draft.status) && <Field label="Suspension or revocation reason" as="textarea" rows={2}
           value={draft.statusReason || ""} onChange={(event) => patch("statusReason", event.target.value)} required maxLength={500} />}
-        {!office && <Field label="Business owner user ID" {...text("owner")} required pattern="[0-9a-fA-F]{24}" readOnly={Boolean(draft.id)} />}
+        {!office && <Field label="Business owner user ID" {...text("owner")} required pattern="[0-9a-fA-F]{24}" readOnly={Boolean(draft.id)} />}</>}
         <Field label="City" {...text("city")} required maxLength={100} readOnly={office} />
         <Field label="Address" {...text("address")} required maxLength={250} />
       </div>
-      {!office && <p className="text-sm text-slate-500">Partner approval requires an eligible verified business. Use the owner’s user ID from User Management.</p>}
+      {!office && !selfService && <p className="text-sm text-slate-500">Partner approval requires an eligible verified business. Use the owner’s user ID from User Management.</p>}
       <details><summary className="cursor-pointer text-sm font-medium">Map coordinates (optional)</summary>
         <div className={grid + " mt-2"}>{[["latitude", -90, 90], ["longitude", -180, 180]].map(([key, min, max]) =>
           <Field key={key} label={key === "latitude" ? "Latitude" : "Longitude"} type="number" min={min} max={max} step="any"
@@ -68,6 +68,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
           <button type="button" className={secondary} disabled={draft.services.length === 1} onClick={() => removeRow("services", index)}>Remove</button></div>
         <div className={grid}>
           <Field label="Service name" value={service.name} required maxLength={100} onChange={(event) => setRow("services", index, { name: event.target.value })} />
+          <Field label="Public description" value={service.description ?? ""} maxLength={500} onChange={(event) => setRow("services", index, { description: event.target.value })} />
           <Field label="Duration (minutes)" type="number" value={service.durationMinutes} required min={15} max={480} onChange={(event) => setRow("services", index, { durationMinutes: event.target.value === "" ? "" : event.target.valueAsNumber })} />
           {office ? <div className="grid gap-1.5 text-sm font-medium">
             <span>Price</span><span className="rounded-lg border bg-slate-50 px-3 py-2 text-slate-700">Free · PKR 0</span>
@@ -84,7 +85,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
         </div>
       </div>)}
       <button type="button" className={secondary} onClick={() => patch("services", [...draft.services, { name: "", durationMinutes: 60, pricePaisas: office ? 0 : "", active: true, modes: ["onsite"] }])}>Add service</button>
-      {!office && <div className={grid}>
+      {!office && !selfService && <div className={grid}>
         <Field label="Commission (%)" {...number("commissionBasisPoints", 100)} min={0} max={100} step="0.01" required />
         <Field label="Fixed commission override (PKR)" {...number("commissionFixedPaisas", 100)} min={0} max={1000000} step="0.01" />
         <Field label="Tax (%)" {...number("taxBasisPoints", 100)} min={0} max={100} step="0.01" required />

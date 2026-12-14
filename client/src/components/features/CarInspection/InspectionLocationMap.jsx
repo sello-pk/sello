@@ -71,7 +71,7 @@ export default function InspectionLocationMap({ providers, provider, origin, onO
               <CircleMarker center={origin} radius={7} pathOptions={{ color: "#fff", fillColor: "#1d4ed8", fillOpacity: 1 }}><Tooltip>Your location</Tooltip></CircleMarker></>}
             {origin && target && <Polyline positions={[origin, target]} pathOptions={{ color: "#1e293b", dashArray: "6 6" }} interactive={false} />}
             {nearby.filter((item) => coords(item)).map((item) => <CircleMarker key={item.id} center={coords(item)} radius={selected?.id === item.id ? 10 : 7}
-              pathOptions={{ color: "#fff", fillColor: selected?.id === item.id ? "#b45309" : "#0f766e", fillOpacity: 1 }}
+              pathOptions={{ color: "#fff", fillColor: selected?.id === item.id ? "#FFA602" : "#0f766e", fillOpacity: 1 }}
               eventHandlers={{ click: (event) => {
                 event.originalEvent.stopPropagation();
                 setFocused(item.id);
@@ -86,7 +86,7 @@ export default function InspectionLocationMap({ providers, provider, origin, onO
           <div className="flex items-center gap-2">
             {selected.avatar ? <img src={selected.avatar} alt="" className="size-10 shrink-0 rounded-lg object-cover" /> : <FiMapPin className="shrink-0" aria-hidden />}
             <div className="min-w-0"><p className="break-words font-semibold">{selected.name}</p>
-              {selected.sellerReviewCount > 0 && Number.isFinite(selected.sellerRating) && <p className="flex items-center gap-1 text-xs"><FiStar className="text-amber-700" aria-hidden /> {selected.sellerRating.toFixed(1)} · {selected.sellerReviewCount} seller reviews</p>}
+              {selected.sellerReviewCount > 0 && Number.isFinite(selected.sellerRating) && <p className="flex items-center gap-1 text-xs"><FiStar className="text-primary-500" aria-hidden /> {selected.sellerRating.toFixed(1)} · {selected.sellerReviewCount} seller reviews</p>}
             </div>
           </div>
           <p className="break-words">{[selected.address, selected.city].filter(Boolean).join(", ")}</p>
@@ -94,11 +94,11 @@ export default function InspectionLocationMap({ providers, provider, origin, onO
           {origin && target && <p className="text-xs text-slate-600">{mode === "mobile" ? "Provider → Visit address pin" : "Your pin → Inspection center"} · straight-line preview</p>}
           {selected.id === provider?.id && totalPaisas != null && <p className="font-semibold">Total · {money(totalPaisas)}</p>}
           {selected.id !== provider?.id && <p className="text-xs text-slate-600">Contact details are shared after the provider accepts your booking.</p>}
-          {selected.id !== provider?.id && <button type="button" className="rounded-lg bg-amber-400 px-3 py-2 font-semibold text-slate-950" onClick={() => chooseProvider(selected)}>Book with this provider</button>}
+          {selected.id !== provider?.id && <button type="button" className="rounded-lg bg-primary-500 px-3 py-2 font-semibold text-slate-950" onClick={() => chooseProvider(selected)}>Book with this provider</button>}
         </div> : <p className="text-sm text-slate-600">No mapped providers with available appointments in this area.</p>}
         <ul className="max-h-48 space-y-2 overflow-y-auto">
           {nearby.map((item) => <li key={item.id} ref={(element) => { if (element) cards.current.set(item.id, element); else cards.current.delete(item.id); }}>
-            <button type="button" aria-pressed={selected.id === item.id} onClick={() => setFocused(item.id)} className={`w-full break-words rounded-lg border px-3 py-2 text-left text-sm ${selected.id === item.id ? "border-amber-400 bg-amber-50" : "border-slate-200"}`}>
+            <button type="button" aria-pressed={selected.id === item.id} onClick={() => setFocused(item.id)} className={`w-full break-words rounded-lg border px-3 py-2 text-left text-sm ${selected.id === item.id ? "border-primary-500 bg-primary-50" : "border-slate-200"}`}>
               <span className="block font-medium">{item.name}</span><span className="text-xs text-slate-600">{item.city}{origin && coords(item) ? ` · ${distanceKm(origin, coords(item)).toFixed(1)} km` : ""}</span>
             </button>
           </li>)}

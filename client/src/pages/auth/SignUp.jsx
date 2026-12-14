@@ -125,11 +125,8 @@ const SignUp = () => {
       // Redirect based on user role
       if (responseUser?.role === "admin") {
         navigate("/admin/dashboard");
-      } else if (responseUser?.role === "dealer" && responseUser?.dealerInfo?.verified) {
+      } else if (responseUser?.role === "dealer") {
         navigate("/dealer/dashboard");
-      } else if (responseUser?.role === "dealer" && !responseUser?.dealerInfo?.verified) {
-        // Unverified dealers go to seller dashboard
-        navigate("/seller/dashboard");
       } else if (responseUser?.role === "individual") {
         // Individual users go to home page, not seller dashboard
         navigate("/");

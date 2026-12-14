@@ -8,12 +8,27 @@ import mongoose from "mongoose";
 import validateEnvVars from "./utils/envValidator.js";
 import { SERVER_CONFIG, LOG_CONFIG } from "./config/index.js";
 import { expireInspectionPaymentHolds } from "./services/inspectionHoldExpiry.js";
+import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "./services/businessMembership.js";
 
 // Validate environment variables before starting server
 validateEnvVars({ strict: process.env.NODE_ENV === "production" });
 
 let server;
 let inspectionHoldExpiryTimer;
+let businessMembershipExpiryTimer;
+
+const startBusinessMembershipExpiry = () => {
+  if (businessMembershipExpiryTimer || mongoose.connection.readyState !== 1) return;
+  const run = () => {
+    void expireBusinessMemberships().catch((error) => Logger.error("Business membership expiry failed", error));
+    void reconcilePaidBusinessMemberships().then(({ failed }) => {
+      if (failed) Logger.warn("Paid business memberships need fulfillment retry", { failed });
+    }).catch((error) => Logger.error("Business membership reconciliation failed", { name: error.name }));
+  };
+  void run();
+  businessMembershipExpiryTimer = setInterval(run, 60_000);
+  businessMembershipExpiryTimer.unref?.();
+};
 
 const startInspectionHoldExpiry = () => {
   if (inspectionHoldExpiryTimer || mongoose.connection.readyState !== 1) return;
@@ -48,6 +63,7 @@ const shutdown = async (signal) => {
   }
   try {
     if (inspectionHoldExpiryTimer) clearInterval(inspectionHoldExpiryTimer);
+    if (businessMembershipExpiryTimer) clearInterval(businessMembershipExpiryTimer);
     await mongoose.disconnect();
     Logger.info("MongoDB disconnected");
   } catch (err) {
@@ -250,6 +266,7 @@ connectDB()
     // Initialize default roles only if DB is connected
     if (mongoose.connection.readyState === 1) {
       startInspectionHoldExpiry();
+      startBusinessMembershipExpiry();
       try {
         initializeRoles();
         Logger.info("🔐 Database roles initialized");

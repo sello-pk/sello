@@ -9,6 +9,7 @@ const hours = new mongoose.Schema({
 }, { _id: false });
 const service = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 100 },
+  description: { type: String, trim: true, maxlength: 500 },
   pricePaisas: integer(0, 100000000),
   durationMinutes: integer(15, 480),
   modes: [{ type: String, enum: ["onsite", "mobile"] }],
@@ -112,10 +113,19 @@ const bookingSchema = new mongoose.Schema({
       tokenTaxPaid: Boolean,
     },
   },
+  reportShare: {
+    includeIdentifiers: { type: Boolean, default: false },
+    token: { type: String, trim: true },
+    createdAt: Date,
+    expiresAt: Date,
+    revokedAt: Date,
+    createdBy: { type: ObjectId, ref: "User" },
+  },
   idempotencyKey: { type: String, required: true },
 }, { timestamps: true });
 bookingSchema.index({ customer: 1, idempotencyKey: 1 }, { unique: true });
 bookingSchema.index({ "settlement.reference": 1 }, { unique: true, sparse: true });
+bookingSchema.index({ "reportShare.token": 1 }, { unique: true, sparse: true });
 bookingSchema.index({ provider: 1, startsAt: 1, occupiedUntil: 1, status: 1 });
 
 export const InspectionProvider = mongoose.model("InspectionProvider", providerSchema);

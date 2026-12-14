@@ -58,13 +58,13 @@ const inspectionTime = (date) =>
     timeStyle: "short",
   });
 const input =
-  "w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200";
+  "w-full rounded-lg border border-slate-300 bg-white p-2.5 text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200";
 const button =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-400 px-4 py-2.5 font-semibold text-slate-950 hover:bg-amber-500 disabled:opacity-50";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 font-semibold text-slate-950 hover:ring-2 hover:ring-primary-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
 const secondary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50 text-slate-900";
 const choice = (selected) =>
-  `flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 ${selected ? "border-amber-500 bg-amber-50" : "border-slate-200 hover:bg-slate-50"}`;
+  `flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border p-3 ${selected ? "border-primary-500 bg-primary-50" : "border-slate-200 hover:bg-slate-50"}`;
 const locationName = (mode) =>
   mode === "onsite" ? "Provider location" : "Home visit";
 const zone = { timeZone: "Asia/Karachi" };
@@ -258,7 +258,7 @@ const InspectionMarketplace = () => {
     carCategoriesQuery,
     yearCategoriesQuery,
   } = useCarCategories("Car");
-  const { data: visits = [], refetch } =
+  const { data: visits = [], isFetching: visitsFetching, isError: visitsError, refetch } =
     inspectionApi.useMyInspectionVisitsQuery(undefined, {
       skip: !authenticated,
       refetchOnMountOrArgChange: true,
@@ -700,10 +700,11 @@ const InspectionMarketplace = () => {
                         className="flex flex-wrap items-baseline justify-between gap-x-2 py-2"
                         key={offer.id}
                       >
-                        <span className="font-medium">{offer.name}</span>
-                        <span className="text-slate-600">
-                          {offer.durationMinutes} min
-                        </span>
+                        <div className="min-w-0">
+                          <p className="font-medium">{offer.name}</p>
+                          <p className="text-slate-600">{offer.description || `${offer.durationMinutes}-minute vehicle inspection`}</p>
+                        </div>
+                        <span className="text-slate-600">{money(Math.min(...offer.options.map((option) => option.totalPaisas)))}</span>
                       </li>
                     ))}
                   </ul>
@@ -989,7 +990,7 @@ const InspectionMarketplace = () => {
                     </button>
                   )}
                   {!loadingSlots && !slotsError && !slots.length && (
-                    <p className="rounded-lg bg-amber-50 p-3">
+                    <p className="rounded-lg bg-primary-50 p-3">
                       No appointments in the next 14 days. Choose another
                       service or provider.
                     </p>
@@ -1091,12 +1092,12 @@ const InspectionMarketplace = () => {
                     ))}
                   </dl>
                   {option && (
-                    <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-slate-950">
+                    <div className="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 text-slate-950">
                       <dl className="space-y-2 text-sm">
                         <div className="flex justify-between gap-3"><dt>Inspection fee</dt><dd>{`PKR ${(option.totalPaisas / 100).toLocaleString("en-PK")}`}</dd></div>
                         <div className="flex justify-between gap-3"><dt>{draft.mode === "mobile" ? "Separate home visit fee" : "Service location fee"}</dt><dd>PKR 0</dd></div>
                       </dl>
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-200 pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-primary-200 pt-3">
                       <div><p className="font-semibold">Estimated total</p>
                         <p className="text-sm text-slate-600">{option.totalPaisas ? "Secure checkout with Safepay" : "No payment required"}</p></div>
                       <strong className="text-xl">
@@ -1195,12 +1196,15 @@ const InspectionMarketplace = () => {
           <section id="my-inspections" className="scroll-mt-28 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xl font-semibold">My inspections</h2>
-              <button type="button" onClick={refetch} className={secondary}>
+              <button type="button" onClick={refetch} disabled={visitsFetching} className={secondary}>
                 Refresh booking status
               </button>
             </div>
+            {visitsFetching && <p role="status">Checking your inspections…</p>}
+            {visitsError && <p role="alert">Your inspections could not be loaded. Use Refresh booking status to try again.</p>}
+            {!visitsFetching && !visitsError && visits.length === 0 && <p>You have no inspection bookings yet.</p>}
             {searchParams.get("checkout") === "cancelled" && (
-              <p role="status" className="rounded-xl bg-amber-50 p-4">
+              <p role="status" className="rounded-xl bg-primary-50 p-4">
                 Checkout was closed. Check the booking status below.
               </p>
             )}
@@ -1250,9 +1254,12 @@ const InspectionMarketplace = () => {
                     Resume payment
                   </button>
                 )}
-                {["held", "confirmed", "needs_reschedule"].includes(
+                {visit.status === "held" && !visit.canCancelHold && (
+                  <p>Checkout is open. You can resume payment or let this hold expire at {inspectionTime(visit.holdUntil)} PKT.</p>
+                )}
+                {(visit.status === "held" && visit.canCancelHold || ["confirmed", "needs_reschedule"].includes(
                   visit.status,
-                ) && (
+                )) && (
                   <button
                     type="button"
                     className="ml-2 rounded-lg border px-3 py-2"

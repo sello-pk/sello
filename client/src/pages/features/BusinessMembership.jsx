@@ -34,7 +34,7 @@ export default function BusinessMembership({ garage = false }) {
       <h1 className="text-3xl font-bold">{garage ? "Garage Dashboard" : "Business Membership"}</h1>
       {garage && <nav aria-label="Garage tools" className="flex gap-4"><Link to="/my-listings" className="underline">Inventory</Link><Link to="/my-chats" className="underline">Customer inquiries</Link></nav>}
       <BusinessMembershipPanel kind={kind} />
-      {garage && data?.business?.badge && <InspectionProviderBookings />}
+      {garage && data?.business?.kind === "garage" && <InspectionProviderBookings />}
     </main>
   );
 }

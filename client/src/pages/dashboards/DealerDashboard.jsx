@@ -5,7 +5,7 @@ import React, {
   useRef,
   useCallback,
 } from "react";
-import { useNavigate, Link, Navigate } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { buildCarUrl } from "../../utils/urlBuilders";
 import { clearAuthSession } from "../../utils/tokenManager.js";
 import { getErrorMessage } from "../../utils/errorHandler";
@@ -34,6 +34,8 @@ import {
   FiTrash2,
   FiMenu,
   FiX,
+  FiTool,
+  FiBriefcase,
 } from "react-icons/fi";
 import {
   useGetMeQuery,
@@ -48,7 +50,7 @@ import {
   useSubmitCarToAuctionMutation,
   useGetMyAuctionAnalyticsQuery,
 } from "../../redux/services/api";
-import { useGetSellerBuyerChatsQuery } from "../../redux/services/api";
+import { useGetMyAuctionAccessStatusQuery, useGetSellerBuyerChatsQuery } from "../../redux/services/api";
 import { Spinner } from "../../components/ui/Loading";
 import toast from "react-hot-toast";
 import { Image as LazyImage } from "../../components/ui/Image";
@@ -82,12 +84,40 @@ const createEmptyAuctionForm = () => ({
 });
 
 const MAX_AUCTION_INSPECTION_REPORT_BYTES = 10 * 1024 * 1024; // 10MB
+const dealerTabs = {
+  dashboard: "Dashboard",
+  auctions: "Auctions",
+  "post-ad": "Post New Ad",
+  listings: "My Listings",
+  inspections: "Vehicle Inspections",
+  membership: "Business Membership",
+  messages: "Messages",
+  payments: "Payments",
+  analytics: "Analytics",
+  settings: "Settings",
+};
 const AUCTION_DOCUMENT_ACCEPT =
   ".pdf,.doc,.docx,.xls,.xlsx,.txt,image/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain";
 
 const DealerDashboard = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("dashboard");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const activeTab = Object.hasOwn(dealerTabs, requestedTab) ? requestedTab : "dashboard";
+  const { currentData: dealerAccess } = useGetMyAuctionAccessStatusQuery(undefined, {
+    pollingInterval: 30_000, refetchOnMountOrArgChange: true,
+  });
+  const eligibility = dealerAccess?.dealerFeatureEligibility;
+  const showAuctions = Boolean(eligibility?.auctions || eligibility?.auctionSubmissions);
+  const showInspections = Boolean(eligibility?.inspections);
+  const setActiveTab = useCallback((tab, options) => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (tab === "dashboard") next.delete("tab");
+      else next.set("tab", tab);
+      return next;
+    }, options);
+  }, [setSearchParams]);
   const [activeSection, setActiveSection] = useState("");
   const [showAddCar, setShowAddCar] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -209,14 +239,12 @@ const DealerDashboard = () => {
   const {
     data: user,
     isLoading: userLoading,
-    refetch: refetchUser,
   } = useGetMeQuery(undefined, {
     pollingInterval: 30000, // Refetch every 30 seconds to check verification status
   });
   const {
     data: carsData,
     isLoading: carsLoading,
-    refetch: refetchCars,
   } = useGetMyCarsQuery(
     { page: listingsPage, limit: LISTINGS_PAGE_SIZE },
     { refetchOnMountOrArgChange: true, refetchOnFocus: true },
@@ -236,9 +264,9 @@ const DealerDashboard = () => {
   // Redirect if user is on payments tab but it's disabled
   useEffect(() => {
     if (!showSubscriptionTab && activeTab === "payments") {
-      setActiveTab("dashboard");
+      setActiveTab("dashboard", { replace: true });
     }
-  }, [showSubscriptionTab, activeTab]);
+  }, [showSubscriptionTab, activeTab, setActiveTab]);
 
   const cars = carsData?.cars || [];
   const totalCars = Number(carsData?.total || 0);
@@ -290,9 +318,7 @@ const DealerDashboard = () => {
 
   useEffect(() => {
     if (!userLoading && user) {
-      if (isDealer && !isVerified) {
-        navigate("/seller/dashboard", { replace: true });
-      } else if (!isDealer) {
+      if (!isDealer) {
         if (user.role === "admin") {
           navigate("/admin/dashboard", { replace: true });
         } else {
@@ -300,7 +326,7 @@ const DealerDashboard = () => {
         }
       }
     }
-  }, [user, userLoading, isDealer, isVerified, navigate]);
+  }, [user, userLoading, isDealer, navigate]);
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -364,7 +390,7 @@ const DealerDashboard = () => {
       clearAuthSession();
       toast.success("Logged out successfully");
       navigate("/login");
-    } catch (error) {
+    } catch {
       clearAuthSession();
       toast.error("Logout failed");
       navigate("/login");
@@ -701,14 +727,17 @@ const DealerDashboard = () => {
     );
   }
 
-  // Only verified dealers can access - redirect immediately
   if (!isVerified) {
-    return <Navigate to="/seller/dashboard" replace />;
+    return <main className="mx-auto max-w-4xl space-y-4 p-5">
+      <h1 className="text-2xl font-semibold">Dealer Dashboard</h1>
+      <BusinessMembershipPanel kind="dealer" />
+      <Link className="underline" to="/seller/dashboard">Open seller dashboard</Link>
+    </main>;
   }
 
   return (
     <div
-      className={`min-h-screen bg-gray-50 ${mobileNavOpen ? "max-lg:overflow-hidden" : ""}`}
+      className={`min-h-screen bg-slate-50 ${mobileNavOpen ? "max-lg:overflow-hidden" : ""}`}
     >
       <div className="max-w-8xl mx-auto w-full px-3 sm:px-6 lg:px-8 py-4">
         {mobileNavOpen && (
@@ -719,18 +748,21 @@ const DealerDashboard = () => {
             onClick={() => setMobileNavOpen(false)}
           />
         )}
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch lg:gap-4 min-h-[calc(100vh-2rem)]">
+        <div className="flex min-h-[calc(100vh-2rem)] flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
       {/* Sidebar */}
       <div
-        className={`fixed lg:static inset-y-0 left-0 z-[53] lg:z-auto flex h-[100dvh] max-h-[100dvh] w-[min(17rem,calc(100vw-1rem))] shrink-0 flex-col overflow-hidden border border-slate-200 bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl transition-transform duration-300 ease-out lg:h-auto lg:max-h-none lg:min-h-[calc(100vh-2rem)] lg:w-64 lg:rounded-2xl lg:pb-0 lg:shadow-sm ${
-          mobileNavOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
+        className={`fixed inset-y-0 left-0 z-[53] flex h-[100dvh] w-[min(17rem,calc(100vw-1rem))] shrink-0 flex-col overflow-hidden border border-slate-200 bg-white pb-[env(safe-area-inset-bottom,0px)] shadow-xl transition-transform duration-300 ease-out lg:static lg:z-auto lg:h-auto lg:w-64 lg:rounded-2xl lg:pb-0 lg:shadow-sm ${
+          mobileNavOpen ? "translate-x-0" : "invisible -translate-x-full lg:visible lg:translate-x-0"
         }`}
       >
         {/* Logo */}
-        <div className="flex items-start justify-between gap-2 border-b border-gray-200 p-6">
-          <div className="min-w-0">
-            <h2 className="text-2xl font-bold text-primary-500">SELLO</h2>
-            <p className="text-xs text-gray-500 mt-1">Dealer Dashboard</p>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-100 p-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary-50 text-primary-700"><FiBriefcase size={19} /></span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-slate-900">{user.dealerInfo?.businessName || user.name || "Dealer"}</p>
+              <p className="text-xs text-slate-500">Dealer account</p>
+            </div>
           </div>
           <button
             type="button"
@@ -743,9 +775,10 @@ const DealerDashboard = () => {
         </div>
 
         {/* Navigation */}
-        <nav className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-y-contain p-4">
+        <nav aria-label="Dealer dashboard" className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-y-contain p-3">
           <button
             onClick={() => setActiveTab("dashboard")}
+            aria-current={activeTab === "dashboard" ? "page" : undefined}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
               activeTab === "dashboard"
                 ? "bg-primary-500 text-white"
@@ -756,7 +789,7 @@ const DealerDashboard = () => {
             <span>Dashboard</span>
           </button>
 
-          <button
+          {showAuctions && <button
             onClick={() => setActiveTab("auctions")}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
               activeTab === "auctions"
@@ -771,7 +804,7 @@ const DealerDashboard = () => {
                 {auctionStats.activeAuctions}
               </span>
             )}
-          </button>
+          </button>}
 
           <button
             onClick={() => setActiveTab("post-ad")}
@@ -800,6 +833,32 @@ const DealerDashboard = () => {
                 {stats.totalAds}
               </span>
             )}
+          </button>
+
+          {showInspections && <button
+            type="button"
+            onClick={() => setActiveTab("inspections")}
+            aria-current={activeTab === "inspections" ? "page" : undefined}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 ${
+              activeTab === "inspections"
+                ? "bg-primary-500 text-white"
+                : "text-gray-700 hover:bg-gray-100"
+            }`}
+          >
+            <FiTool size={20} className="shrink-0" aria-hidden="true" />
+            <span className="flex-1">Vehicle Inspections</span>
+          </button>}
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("membership")}
+            aria-current={activeTab === "membership" ? "page" : undefined}
+            className={`flex w-full items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 ${
+              activeTab === "membership" ? "bg-primary-500 text-white" : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <FiBriefcase size={20} className="shrink-0" aria-hidden="true" />
+            <span>Business Membership</span>
           </button>
 
           <button
@@ -887,29 +946,29 @@ const DealerDashboard = () => {
       </div>
 
       {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <div className="w-full min-w-0 flex-1">
         {/* Top Header */}
-        <header className="bg-gradient-to-br from-slate-900 to-slate-800 px-4 py-5 sm:px-6 md:px-8 md:py-6">
+        <header className="mb-4 rounded-2xl border border-slate-200 bg-white px-4 py-5 shadow-sm sm:mb-5 sm:px-6">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex min-w-0 items-start gap-3">
               <button
                 type="button"
-                className="mt-0.5 shrink-0 rounded-lg bg-white/10 p-2 text-white hover:bg-white/20 lg:hidden"
+                className="mt-0.5 grid size-11 shrink-0 place-items-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 lg:hidden"
                 aria-label="Open menu"
                 onClick={() => setMobileNavOpen(true)}
               >
                 <FiMenu size={22} />
               </button>
               <div className="min-w-0">
-              <h2 className="text-xl font-bold capitalize text-white sm:text-2xl md:text-3xl">
-                {activeTab.replace("-", " ")}
-              </h2>
-              <p className="text-sm text-slate-400 md:text-base">
-                Manage your vehicle listings and auctions
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">
+                {dealerTabs[activeTab]}
+              </h1>
+              <p className="mt-1 text-sm text-slate-600">
+                {activeTab === "inspections" ? "Manage inspection bookings, reports, and earnings" : activeTab === "membership" ? "Review your verification, membership, and business tools" : "Manage your vehicle listings and auctions"}
               </p>
               </div>
             </div>
-            <button
+            {eligibility?.auctionSubmissions && !["inspections", "membership"].includes(activeTab) && <button
               onClick={() => {
                 // Always start the auction submission wizard from step 1.
                 // The previous code forced step 4, which feels like "going to Pricing by default".
@@ -923,84 +982,38 @@ const DealerDashboard = () => {
               <span className="text-center leading-snug">
                 Submit Vehicle to Auction
               </span>
-            </button>
+            </button>}
           </div>
         </header>
 
         {/* Content Area */}
-        <main className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-slate-50 p-4 sm:p-5 md:p-6 lg:p-8">
-          {activeTab === "dashboard" && isVerified && <InspectionProviderBookings />}
-          {activeTab === "dashboard" && <BusinessMembershipPanel kind="dealer" />}
+        <main className="min-w-0">
+          {activeTab === "inspections" && showInspections && <InspectionProviderBookings dealerSetup />}
+          {eligibility && ((activeTab === "inspections" && !showInspections) || (activeTab === "auctions" && !showAuctions)) &&
+            <p role="status">{eligibility.reasons.join(" ")} <button type="button" className="underline" onClick={() => setActiveTab("membership")}>Manage membership</button></p>}
+          {activeTab === "membership" && <BusinessMembershipPanel kind="dealer" />}
           {activeTab === "dashboard" && (
             <div className="space-y-6">
-              {/* Stats Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-                <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-gray-600">
-                      Total Ads Posted
-                    </span>
-                    <FiTrendingUp className="text-primary-500" size={20} />
+              <dl aria-label="Dealer metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+                {[
+                  { label: "Total Ads Posted", value: stats.totalAds, icon: FiTrendingUp, color: "bg-primary-50 text-primary-700" },
+                  { label: "Active Listings", value: stats.activeListings, icon: FiCheckCircle, color: "bg-emerald-50 text-emerald-700" },
+                  { label: "Pending Approval", value: stats.pendingApproval, icon: FiClock, color: "bg-amber-50 text-amber-800" },
+                  { label: "Total Inquiries", value: stats.totalInquiries, icon: FiMessageSquare, color: "bg-sky-50 text-sky-700" },
+                  { label: "Profile Completion", value: `${stats.profileCompletion}%`, icon: FiUser, color: "bg-violet-50 text-violet-700", progress: stats.profileCompletion },
+                ].map(({ label, value, icon, color, progress }) => (
+                  <div key={label} className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+                    <span aria-hidden="true" className={`grid size-9 place-items-center rounded-lg ${color}`}>{React.createElement(icon, { size: 17 })}</span>
+                    <dt className="mt-3 text-sm font-medium leading-tight text-slate-600">{label}</dt>
+                    <dd className="mt-1 text-2xl font-semibold tabular-nums tracking-tight text-slate-950">{value}</dd>
+                    {progress != null && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                      <div className="h-full rounded-full bg-primary-500" style={{ width: `${progress}%` }} />
+                    </div>}
                   </div>
-                  <div className="text-3xl font-bold text-gray-900">
-                    {stats.totalAds}
-                  </div>
-                </div>
+                ))}
+              </dl>
 
-                <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-gray-600">
-                      Active Listings
-                    </span>
-                    <FiCheckCircle className="text-green-500" size={20} />
-                  </div>
-                  <div className="text-3xl font-bold text-gray-900">
-                    {stats.activeListings}
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-gray-600">
-                      Pending Approval
-                    </span>
-                    <FiClock className="text-yellow-500" size={20} />
-                  </div>
-                  <div className="text-3xl font-bold text-gray-900">
-                    {stats.pendingApproval}
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-gray-600">
-                      Total Inquiries
-                    </span>
-                    <FiMessageSquare className="text-primary-500" size={20} />
-                  </div>
-                  <div className="text-3xl font-bold text-gray-900">
-                    {stats.totalInquiries}
-                  </div>
-                </div>
-
-                <div className="bg-white rounded-lg shadow-sm p-6 border border-gray-200">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm text-gray-600">
-                      Profile Completion
-                    </span>
-                    <FiUser className="text-purple-500" size={20} />
-                  </div>
-                  <div className="text-3xl font-bold text-gray-900">
-                    {stats.profileCompletion}%
-                  </div>
-                  <div className="mt-2 w-full bg-gray-200 rounded-full h-2">
-                    <div
-                      className="bg-primary-500 h-2 rounded-full"
-                      style={{ width: `${stats.profileCompletion}%` }}
-                    ></div>
-                  </div>
-                </div>
-              </div>
+              <BusinessMembershipPanel kind="dealer" onManage={() => setActiveTab("membership")} />
 
               {/* Auction Analytics (dealer auction stats from API) */}
               {auctionAnalytics && (
@@ -1246,7 +1259,7 @@ const DealerDashboard = () => {
             </div>
           )}
 
-          {activeTab === "auctions" && (
+          {activeTab === "auctions" && showAuctions && (
             <div className="space-y-6">
               {/* Enhanced Auction Stats */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

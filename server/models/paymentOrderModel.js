@@ -19,6 +19,7 @@ const paymentOrderSchema = new mongoose.Schema(
     safepayEnvironment: { type: String, enum: ["sandbox", "production"] },
     checkoutClaimedAt: { type: Date, select: false },
     checkoutReserved: { type: Boolean, select: false },
+    fulfillmentRetryAfter: Date,
     payment: {
       eventId: { type: String, select: false },
       verifiedAt: Date,

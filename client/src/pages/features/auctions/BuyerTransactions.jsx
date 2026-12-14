@@ -226,8 +226,9 @@ export default function BuyerTransactions() {
   const dealerStatus =
     auctionAccess?.auctionCapabilities?.auctionDealer?.status ||
     "not_requested";
-  const hasAuctionAccess =
-    bidderStatus === "approved" || dealerStatus === "approved";
+  const hasAuctionAccess = auctionAccess?.role === "dealer"
+    ? Boolean(auctionAccess.dealerFeatureEligibility?.auctions)
+    : bidderStatus === "approved" || dealerStatus === "approved";
 
   const tokenPayments = tokenData?.payments || [];
   const verifiedTokenAmount = tokenData?.tokenBalance || 0;

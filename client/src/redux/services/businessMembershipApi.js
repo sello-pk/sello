@@ -26,7 +26,7 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
     updateBusinessProfile: builder.mutation({ query: (body) => ({ url: "/business-membership/profile", method: "PATCH", body }), invalidatesTags: ["BusinessMembership"] }),
     uploadGarageMedia: builder.mutation({ query: (body) => ({ url: "/business-membership/garage-media", method: "PUT", body }), invalidatesTags: ["BusinessMembership"] }),
     businessCheckout: builder.mutation({
-      query: ({ planId, key }) => ({ url: "/business-membership/checkout", method: "POST", headers: { "Idempotency-Key": key }, body: { planId } }),
+      query: ({ planId, orderId, key }) => ({ url: "/business-membership/checkout", method: "POST", headers: { "Idempotency-Key": key }, body: { planId, orderId } }),
       transformResponse: unwrap,
     }),
     businessResale: builder.mutation({
@@ -34,10 +34,23 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
       transformResponse: unwrap,
     }),
     adminBusinessMemberships: builder.query({ query: (params) => ({ url: "/admin/business-membership", params }), transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    adminLegacyDealerEligibility: builder.query({ query: () => "/admin/business-membership/legacy-eligibility", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    setDealerFeatureBlock: builder.mutation({
+      query: ({ owner, ...body }) => ({ url: `/admin/business-membership/dealer-access/${owner}`, method: "PATCH", body }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
+    saveBusinessPaymentSettings: builder.mutation({
+      query: (body) => ({ url: "/admin/business-membership/payment-settings", method: "PUT", body }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
     saveBusinessPlan: builder.mutation({ query: (body) => ({ url: "/admin/business-membership/plans", method: "POST", body }), invalidatesTags: ["BusinessMembership"] }),
     archiveBusinessPlan: builder.mutation({ query: (id) => ({ url: `/admin/business-membership/plans/${id}`, method: "DELETE" }), invalidatesTags: ["BusinessMembership"] }),
     reviewBusinessMembership: builder.mutation({
       query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
+    grantComplimentaryBusinessMembership: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}/complimentary-grant`, method: "POST", body }),
       invalidatesTags: ["BusinessMembership"],
     }),
   }),

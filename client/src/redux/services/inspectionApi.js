@@ -20,6 +20,7 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
     startInspectionCheckout: builder.mutation({
       query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/checkout`, method: "POST" }),
       transformResponse: (response) => response.data,
+      invalidatesTags: ["InspectionBookings"],
     }),
     myInspectionVisits: builder.query({
       query: () => "/inspection-marketplace/my-bookings",
@@ -39,6 +40,16 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       transformResponse: (response) => response.data,
       providesTags: ["InspectionBookings"],
     }),
+    dealerInspectionSettings: builder.query({
+      query: () => "/inspection-marketplace/provider/settings",
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionProviders"],
+    }),
+    saveDealerInspectionSettings: builder.mutation({
+      query: (body) => ({ url: "/inspection-marketplace/provider/settings", method: "PUT", body }),
+      transformResponse: (response) => response.data,
+      invalidatesTags: ["InspectionProviders", "InspectionBookings"],
+    }),
     inspectionWallet: builder.query({
       query: () => "/inspection-marketplace/provider/wallet",
       transformResponse: (response) => response.data,
@@ -49,7 +60,7 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       invalidatesTags: ["InspectionWallet"],
     }),
     adminInspectionWithdrawals: builder.query({
-      query: () => "/admin/inspection-marketplace/withdrawals",
+      query: (params) => ({ url: "/admin/inspection-marketplace/withdrawals", params }),
       transformResponse: (response) => response.data,
       providesTags: ["InspectionWallet"],
     }),
@@ -83,6 +94,19 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
     }),
     inspectionReport: builder.query({
       query: ({ id, admin }) => admin ? `/admin/inspection-marketplace/bookings/${id}/report` : `/inspection-marketplace/bookings/${id}/report`,
+      transformResponse: (response) => response.data,
+      keepUnusedDataFor: 0,
+    }),
+    createInspectionShareLink: builder.mutation({
+      query: (input) => ({ url: `/inspection-marketplace/bookings/${typeof input === "string" ? input : input.id}/share`, method: "POST",
+        body: { includeIdentifiers: typeof input === "object" && input.includeIdentifiers === true } }),
+      transformResponse: (response) => response.data,
+    }),
+    revokeInspectionShareLink: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/share`, method: "DELETE" }),
+    }),
+    sharedInspectionReport: builder.query({
+      query: (token) => `/inspection-marketplace/inspection-share/${encodeURIComponent(token)}`,
       transformResponse: (response) => response.data,
       keepUnusedDataFor: 0,
     }),

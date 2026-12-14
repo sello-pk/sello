@@ -20,6 +20,7 @@ import {
 } from "../utils/helpers.js";
 import mongoose from "mongoose";
 import { AUCTION_REQUEST_TYPES, normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
+import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 /* -------------------------------------------------------------------------- */
 /*                               PROFILE SECTION                              */
@@ -590,7 +591,7 @@ export const submitAuctionAccessRequest = async (req, res) => {
 export const getMyAuctionAccessStatus = async (req, res) => {
   try {
     const user = await User.findById(req.user._id)
-      .select("role dealerInfo auctionCapabilities")
+      .select("role status dealerInfo auctionCapabilities subscription dealerFeatureBlocks")
       .populate("auctionCapabilities.auctionBidder.reviewedBy", "name email")
       .populate("auctionCapabilities.auctionDealer.reviewedBy", "name email");
 
@@ -601,6 +602,7 @@ export const getMyAuctionAccessStatus = async (req, res) => {
       data: {
         role: user.role,
         dealerVerified: !!user?.dealerInfo?.verified,
+        dealerFeatureEligibility: user.role === "dealer" ? await loadDealerFeatureEligibility(user) : undefined,
         auctionCapabilities: normalizeAuctionCapabilities(user),
       },
     });
