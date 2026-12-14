@@ -342,18 +342,22 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.notEqual((await User.findById(reviewed.id)).auctionCapabilities?.auctionDealer?.status, "approved");
     const requestAudit = await AuditLog.findOne({ target: reviewed._id, "details.operation": "auction_access_review" }).lean();
     assert.ok(requestAudit?.details.before); assert.ok(requestAudit?.details.after);
-    const office = await InspectionProvider.create({ kind: "okara_office", status: "approved", name: `Audit office ${runId}`, city: "Okara", address: "Audit-only office", services: [{ name: "Office inspection", pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] });
+    const office = await InspectionProvider.create({ kind: "okara_office", status: "approved", name: `Audit office ${runId}`, city: "Okara", address: "Audit-only office", hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 540, closes: 1020 })), slotMinutes: 30, bufferMinutes: 0, services: [{ name: "Office inspection", pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] });
     const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: users.customer.id, service: office.services[0]._id, serviceName: "Audit inspection", mode: "onsite", status: "confirmed", providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 10000 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 0, idempotencyKey: `audit-${runId}` });
     const path = `/inspection-marketplace/provider/bookings/${booking.id}`;
+    const nextSlot = listInspectionSlots(office, office.services[0], [], new Date())[0];
+    assert.ok(nextSlot);
+    assert.equal((await request(`${path}/propose-reschedule`, users.dealerA, "PATCH", { start: nextSlot.startsAt.toISOString(), reason: "Not the owner" })).status, 404);
+    assert.equal((await request(`${path}/propose-reschedule`, users.admin, "PATCH", { start: nextSlot.startsAt.toISOString(), reason: "Admin office proposal" })).status, 200);
     assert.equal((await request(`${path}/progress`, users.admin, "PATCH", { status: "in_progress" })).status, 200);
     assert.equal((await request(`${path}/report-draft`, users.admin, "PUT", { inspector: "Audit inspector", mechanical: "Checked" })).status, 200);
     const findings = { inspector: "Audit inspector", mechanical: "Engine checked", body: "Paint checked", tyres: "Tyres checked", electrical: "Lights checked", interior: "Belts checked", remarks: "Inspection recorded", overall: "Satisfactory", documentation: { biometricVerification: false, smartCardAvailable: true, tokenTaxPaid: false } };
     assert.equal((await request(`${path}/report`, users.admin, "PUT", findings)).status, 200);
     const audits = await AuditLog.find({ "details.bookingId": booking.id }).sort({ timestamp: 1 }).lean();
-    assert.deepEqual(audits.map(row => row.details.operation), ["inspection_started", "inspection_report_draft_saved", "inspection_report_completed"]);
-    assert.equal(audits[0].details.before.status, "confirmed");
-    assert.equal(audits[0].details.after.status, "in_progress");
-    assert.equal(audits[2].details.after.status, "completed");
+    assert.deepEqual(audits.map(row => row.details.operation), ["inspection_reschedule_proposed", "inspection_started", "inspection_report_draft_saved", "inspection_report_completed"]);
+    assert.equal(audits[1].details.before.status, "confirmed");
+    assert.equal(audits[1].details.after.status, "in_progress");
+    assert.equal(audits[3].details.after.status, "completed");
     for (const row of audits) { assert.equal(row.actorEmail, users.admin.email); assert.ok(row.timestamp); assert.ok(Object.hasOwn(row.details, "before")); assert.ok(Object.hasOwn(row.details, "after")); assert.doesNotMatch(JSON.stringify(row.details), /password|evidence|bytes|customer.*email/i); }
   });
 

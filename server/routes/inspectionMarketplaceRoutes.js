@@ -529,8 +529,9 @@ router.patch("/inspection-marketplace/provider/bookings/:id/propose-reschedule",
       start <= now || +start - +now > 14 * 86400000 || !reason || reason.length > 500) {
     fail(400, "Choose a future appointment within 14 days and enter a reason.");
   }
-  await mongoose.connection.transaction(async (session) => {
-    const providers = await InspectionProvider.find({ owner: req.user._id }).session(session);
+  let before;
+  const updated = await mongoose.connection.transaction(async (session) => {
+    const providers = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).session(session);
     const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: providers.map((row) => row._id) },
       status: "confirmed", "providerDecision.status": "accepted" }).session(session);
     if (!booking) fail(404, "Accepted booking not available to this provider.");
@@ -541,10 +542,13 @@ router.patch("/inspection-marketplace/provider/bookings/:id/propose-reschedule",
     const rows = await Booking.find({ ...activeBookings(provider._id, now), _id: { $ne: booking._id },
       startsAt: { $lt: window.occupiedUntil }, occupiedUntil: { $gt: start } }).session(session).lean();
     if (!hasInspectionCapacity(rows, start, window.occupiedUntil, provider.capacity)) fail(409, "That appointment is full.");
+    before = bookingAuditState(booking);
     booking.rescheduleProposal = { startsAt: start, requestedAt: now, reason };
     await booking.save({ session });
     await notifyInspection(booking, "Inspection reschedule proposed", "Review the proposed new appointment in My Inspections.", session);
+    return booking;
   });
+  await auditAdminInspection(req, "inspection_reschedule_proposed", before, bookingAuditState(updated));
   send(res, { startsAt: start });
 }));
 
