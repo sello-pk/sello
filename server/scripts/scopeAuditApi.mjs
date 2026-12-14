@@ -124,7 +124,7 @@ async function seed() {
       interior: "Checked", remarks: "Older record", overall: "Satisfactory", completedAt: new Date(),
       documentation: { biometricVerification: true, smartCardAvailable: true, tokenTaxPaid: true } } });
   return { users: Object.fromEntries(Object.entries(users).map(([name, user]) => [name, { id: user.id, email: user.email, role: user.role }])),
-    carId: String(carId), auctionId: auction.id, lots, bookingId: String(bookingId), legacyProviderId: legacyProvider.id, staleProviderId: staleProvider.id };
+    carId: String(carId), auctionId: auction.id, lots, bookingId: String(bookingId), legacyProviderId: legacyProvider.id, staleProviderId: staleProvider.id, staleServiceId: staleProvider.services[0].id };
 }
 process.on("message", async ({ id, operation, args }) => {
   try {

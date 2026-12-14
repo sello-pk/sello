@@ -116,6 +116,7 @@ try {
           const consent = page.getByRole("button", { name: "Got it", exact: true });
           if (await consent.isVisible()) await consent.click();
           if (action) await action(page, variant);
+          if (name.endsWith("-guide")) await page.waitForTimeout(450);
           await page.evaluate(async () => { await document.fonts.ready; });
           const text = await page.locator("body").innerText();
           const crashed = /Something went wrong|unexpected error occurred|useGoogleLogin.*GoogleOAuthProvider|application error/i.test(text);
@@ -127,6 +128,10 @@ try {
             bodyFont: await page.evaluate(() => getComputedStyle(document.body).fontFamily) };
           if (name === "login") row.variants[variant].formVisible = await page.getByPlaceholder("Enter your email").isVisible();
           if (name === "sign-up") row.variants[variant].formVisible = await page.getByRole("button", { name: "Sign Up as a Dealer", exact: true }).isVisible();
+          await page.evaluate(async () => {
+            await Promise.all([...document.images].filter((image) => image.getBoundingClientRect().bottom > 0 &&
+              image.getBoundingClientRect().top < innerHeight).map((image) => image.decode().catch(() => {})));
+          });
           buffers[variant] = await page.screenshot({ animations: "disabled" });
         } catch (error) {
           row.variants[variant] = { status: "FAIL", error: safe(error.message), diagnostics: [...diagnostics] };
@@ -140,11 +145,20 @@ try {
           .png().toFile(join(artifacts, `${width}-${name}-compare.png`));
         const a = await sharp(buffers.main).removeAlpha().raw().toBuffer();
         const b = await sharp(buffers.feature).removeAlpha().raw().toBuffer();
-        let changed = 0;
-        for (let i = 0; i < a.length; i += 3) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 30) changed++;
+        let changed = 0, exactChangedPixels = 0, maxChannelDifference = 0;
+        for (let i = 0; i < a.length; i += 3) {
+          const difference = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2]));
+          if (difference > 30) changed++;
+          if (difference > 0) exactChangedPixels++;
+          maxChannelDifference = Math.max(maxChannelDifference, difference);
+        }
+        row.exactChangedPixels = exactChangedPixels;
+        row.maxChannelDifference = maxChannelDifference;
+        row.changedPixels = changed;
         row.pixelDifferencePercent = +(100 * changed / (width * height)).toFixed(3);
         row.evidence = join(artifacts, `${width}-${name}-compare.png`);
       }
+      if (name.endsWith("-guide")) row.guideVisualStatus = row.changedPixels === 0 ? "PASS" : "FAIL";
       rows.push(row);
       await writeFile(join(artifacts, "browser-results.json"), JSON.stringify({ prefix, rows, probes }, null, 2));
       console.log(`${width} ${name}: main=${row.variants.main.status}, feature=${row.variants.feature.status}, image difference=${row.pixelDifferencePercent ?? "n/a"}%`);
@@ -173,7 +187,8 @@ try {
       }
       rows.push(authRow);
       for (const [name, path] of [["car-loan-guide", "/car-loan-calculator"], ["car-compare-guide", "/car-compare"],
-        ["car-insurance-guide", "/car-insurance"], ["fuel-guide", "/fuel-prices"], ["verification-guide", "/vehicle-verification"]]) {
+        ["car-insurance-guide", "/car-insurance"], ["fuel-guide", "/fuel-prices"], ["verification-guide", "/vehicle-verification"], ["estimator-guide", "/car-estimator"],
+        ["auction-guide", "/auctions"], ["province-guide", "/vehicle-verification/punjab"]]) {
         await capture(name, path, "public", async (page) => {
           const button = page.getByRole("button", { name: "Read More", exact: true }).first();
           if (await button.count()) await button.click();
@@ -253,10 +268,10 @@ try {
       legacyListed: entries.some((row) => row.id === fixtures.legacyProviderId),
       suspendedLegacyListed: entries.some((row) => row.id === fixtures.staleProviderId) });
     const stale = entries.find((row) => row.id === fixtures.staleProviderId);
-    if (stale) {
-      const slots = await host.rpc("request", { path: `/inspection-marketplace/providers/${stale.id}/slots?service=${stale.services[0].id}` });
+    {
+      const slots = await host.rpc("request", { path: `/inspection-marketplace/providers/${fixtures.staleProviderId}/slots?service=${stale?.services[0].id ?? fixtures.staleServiceId}` });
       probes.push({ variant, probe: "suspended-legacy-slot-access", http: slots.status,
-        status: variant === "feature" && slots.status === 404 ? "FAIL" : "PASS",
+        status: slots.status === (stale ? 200 : 404) ? "PASS" : "FAIL",
         expected: "A publicly listed provider should not be rejected as ineligible by its slot endpoint" });
     }
   }
@@ -274,7 +289,7 @@ try {
       const providers = await hosts[variant].rpc("request", { path: "/inspection-marketplace/providers" });
       const entry = providers.body.data?.find((row) => row.id === fixtures.legacyProviderId);
       const slots = entry && await hosts[variant].rpc("request", { path: `/inspection-marketplace/providers/${entry.id}/slots?service=${entry.services[0].id}` });
-      probes.push({ variant, probe: "legacy-pending-application-public-list-vs-slots", listed: Boolean(entry), slotsStatus: slots?.status });
+      probes.push({ variant, probe: "legacy-pending-application-public-list-vs-slots", listed: Boolean(entry), slotsStatus: slots?.status, status: Boolean(entry) && slots?.status === 200 ? "PASS" : "FAIL" });
     }
   }
 } catch (error) {

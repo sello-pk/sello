@@ -19,6 +19,9 @@ import AuditLog from "../models/auditLogModel.js";
 import { BusinessMembership, BusinessMembershipPlan } from "../models/businessMembershipModel.js";
 import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
+import Car from "../models/carModel.js";
+import { Auction, AuctionCar, Bid, ProxyBid, TokenPayment } from "../models/auctionModel.js";
+import { Wallet } from "../models/paymentModel.js";
 import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "../services/businessMembership.js";
 import { hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
 import { listInspectionSlots } from "../services/inspectionAvailability.js";
@@ -399,6 +402,57 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal((await request(`/admin/business-membership/dealer-access/${users.dealerB.id}`, users.admin,
       "PATCH", { feature: "auctions", blocked: false, reason: "QA admin restore" })).status, 200);
     assert.equal((await eligibilityOf(users.dealerB)).auctions, true);
+  });
+
+  await t.test("bidding hotfix: automatic normal and proxy bids, legacy approval, and safe denials", async () => {
+    const automatic = await User.create({ name: "Automatic bidder", role: "dealer", status: "active",
+      email: `auto-bid-${runId}@example.test`, password: passwordHash, isEmailVerified: true });
+    const legacy = await User.create({ name: "Legacy bidder", role: "dealer", status: "active",
+      email: `legacy-bid-${runId}@example.test`, password: passwordHash, isEmailVerified: true,
+      auctionCapabilities: { auctionBidder: { status: "approved" } } });
+    const denied = await User.create({ name: "Ineligible bidder", role: "dealer", status: "active",
+      email: `denied-bid-${runId}@example.test`, password: passwordHash, isEmailVerified: true });
+    await BusinessMembership.create({ owner: automatic.id, kind: "dealer", name: "Automatic bidder",
+      verification: "approved", membership: "enabled", startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + day) });
+    for (const bidder of [automatic, legacy, denied]) {
+      await Wallet.create({ user: bidder.id, balance: 2_000_000, totalDeposited: 2_000_000 });
+      await TokenPayment.create({ user: bidder.id, amount: 2_000_000, paymentMethod: "bank_transfer",
+        transactionId: `${runId}-${bidder.id}`, status: "verified", verifiedBy: users.admin.id,
+        verifiedAt: new Date(), walletCreditedAt: new Date() });
+    }
+    const auction = await Auction.create({ title: "Bidding regression", createdBy: users.admin.id,
+      status: "live", startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day) });
+    const makeLot = async () => {
+      const car = await Car.create({ postedBy: legacy.id, title: "Bidding regression Toyota Corolla", make: "Toyota",
+        model: "Corolla", year: 2020, condition: "Used", price: 3_500_000, city: "Okara",
+        contactNumber: "+923001112223", isApproved: true, status: "active", vehicleType: "Car",
+        listingType: "auction", geoLocation: { type: "Point", coordinates: [73.45, 30.81] } });
+      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: legacy.id,
+        startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
+    };
+    const normal = await makeLot(), manual = await makeLot(), proxy = await makeLot();
+    for (const [bidder, lot] of [[automatic, normal], [legacy, manual]]) {
+      const response = await request("/auctions/bid", bidder, "POST", { auctionCarId: lot.id, amount: 150_000 });
+      assert.equal(response.status, 200, await response.text());
+      assert.equal(await Bid.countDocuments({ auctionCar: lot.id, bidder: bidder.id, amount: 150_000 }), 1);
+      assert.equal((await Wallet.findOne({ user: bidder.id })).balance, 1_850_000);
+    }
+    const configured = await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: proxy.id, maxAmount: 250_000 });
+    assert.equal(configured.status, 200, await configured.text());
+    assert.equal(await ProxyBid.countDocuments({ auctionCar: proxy.id, bidder: automatic.id, isActive: true }), 1);
+    // A competing normal bid exercises actual proxy execution, not just configuration.
+    assert.equal((await request("/auctions/bid", legacy, "POST", { auctionCarId: proxy.id, amount: 150_000 })).status, 200);
+    const proxyResult = await AuctionCar.findById(proxy.id);
+    assert.equal(String(proxyResult.currentBidder), automatic.id);
+    assert.equal(proxyResult.currentBid, 200_000);
+    for (const path of ["/auctions/bid", "/auctions/proxy-bid"]) {
+      assert.equal((await request(path, denied, "POST", { auctionCarId: normal.id, amount: 200_000, maxAmount: 250_000 })).status, 403);
+    }
+    await Auction.updateOne({ _id: auction.id }, { $set: { endTime: new Date(Date.now() - day), status: "completed" } });
+    assert.equal((await request("/auctions/bid", automatic, "POST", { auctionCarId: normal.id, amount: 250_000 })).status, 400);
+    assert.equal((await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: normal.id, maxAmount: 250_000 })).status, 400);
+    assert.equal((await request("/auctions/bid", automatic, "POST", { auctionCarId: new mongoose.Types.ObjectId(), amount: 250_000 })).status, 404);
+    assert.equal((await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: new mongoose.Types.ObjectId(), maxAmount: 250_000 })).status, 400);
   });
 
   await t.test("Q: legacy manually assigned dealers keep access and appear in the report", async () => {
