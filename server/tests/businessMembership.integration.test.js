@@ -419,6 +419,43 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal(row.eligibility.legacy.auctions, true);
   });
 
+  await t.test("provider eligibility: public listing and slots agree for every membership state", async () => {
+    const states = {
+      none: null,
+      pending: { verification: "pending" },
+      "more-info": { verification: "pending", inspectionApplication: { requestedDocuments: "Proof" } },
+      "rejected-never-approved": { verification: "rejected" },
+      "approved-active": { verification: "approved", startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + day) },
+      "approved-expired": { verification: "approved", startsAt: new Date(Date.now() - 2 * day), expiresAt: new Date(Date.now() - day) },
+      suspended: { verification: "approved", membership: "suspended" },
+      cancelled: { verification: "approved", membership: "cancelled" },
+    };
+    for (const legacy of [false, true]) for (const [state, fields] of Object.entries(states)) {
+      const dealer = await User.create({ name: `Provider ${state}`, role: "dealer", status: "active", isEmailVerified: true,
+        email: `provider-${legacy}-${state}-${runId}@example.test`, password: passwordHash,
+        dealerInfo: { verified: legacy },
+        ...(legacy && { subscription: { plan: "dealer", isActive: true, endDate: new Date(Date.now() + day) },
+          auctionCapabilities: { auctionBidder: { status: "approved" } } }) });
+      if (fields) await BusinessMembership.create({ owner: dealer.id, name: `Provider ${state}`, kind: "dealer", ...fields });
+      const provider = await InspectionProvider.create({ owner: dealer.id, name: `Provider ${legacy} ${state}`, kind: "dealer",
+        status: "approved", city: "Okara", address: "Test provider, Okara",
+        services: [{ name: "Inspection", pricePaisas: 100000, durationMinutes: 30, modes: ["onsite"], active: true }] });
+      const expected = state === "approved-active" || (legacy && ["none", "pending", "more-info", "rejected-never-approved"].includes(state));
+      const check = async (allowed) => {
+        const list = await request("/inspection-marketplace/providers");
+        assert.equal(list.status, 200);
+        assert.equal((await list.json()).data.some((row) => row.id === provider.id), allowed, `${legacy}/${state}: public list`);
+        const slots = await request(`/inspection-marketplace/providers/${provider.id}/slots?service=${provider.services[0].id}`);
+        assert.equal(slots.status, allowed ? 200 : 404, `${legacy}/${state}: slots`);
+      };
+      await check(expected);
+      if (expected) {
+        await User.updateOne({ _id: dealer.id }, { $set: { "dealerFeatureBlocks.inspections": true } });
+        await check(false);
+      }
+    }
+  });
+
   await t.test("N: free Okara office inspection and paid provider inspection complete through the real status flow", async () => {
     const inspectionCustomer = await User.create({
       name: "Inspection customer", role: "individual", email: `inspection-customer-${runId}@example.test`,

@@ -5,8 +5,8 @@ import { getDealerFeatureEligibility, loadDealerFeatureEligibility } from "./dea
 export const eligibleInspectionOwnerIds = async (now, kind, owner, session = null) => {
   const ownerFilter = owner ? { owner } : {};
   if (kind === "dealer") {
-    const memberships = await BusinessMembership.find({ ...ownerFilter, kind, verification: "approved", membership: "enabled",
-      startsAt: { $lte: now }, expiresAt: { $gt: now } }).session(session).lean();
+    // Load every state so a suspended/expired term cannot masquerade as no membership.
+    const memberships = await BusinessMembership.find({ ...ownerFilter, kind }).session(session).lean();
     const dealers = await User.find({ ...(owner ? { _id: owner } : {}), role: "dealer", status: "active",
       $or: [{ _id: { $in: memberships.map((membership) => membership.owner) } },
         { "subscription.isActive": true, "subscription.endDate": { $gt: now } }],
