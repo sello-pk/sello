@@ -7,10 +7,19 @@ import { hasApprovedAuctionBidAccess } from "../utils/auctionAccess.js";
 export function getDealerFeatureEligibility(dealer, membership, now = new Date(), legacySubscriptions = process.env.INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED !== "true") {
   const activeDealer = dealer?.role === "dealer" && dealer.status === "active";
   const automatic = Boolean(activeDealer && membership?.kind === "dealer" && hasActiveBusinessMembership(membership, now));
+  // Applications with no previous term must not revoke pre-existing access.
+  // Explicit administrative stops and elapsed terms block every legacy allow.
+  const legacyStopped = Boolean(membership && (
+    ["suspended", "cancelled"].includes(membership.membership) ||
+    ["suspended", "revoked"].includes(membership.verification) ||
+    (membership.startsAt && membership.expiresAt && new Date(membership.startsAt) <= now &&
+      (new Date(membership.expiresAt) <= now || membership.verification !== "approved"))
+  ));
+  const legacyAllowed = activeDealer && !legacyStopped;
   const legacy = {
-    auctions: Boolean(activeDealer && hasApprovedAuctionBidAccess(dealer)),
-    submissions: Boolean(activeDealer && !membership && dealer.dealerInfo?.verified),
-    inspections: Boolean(activeDealer && !membership && legacySubscriptions && dealer.dealerInfo?.verified &&
+    auctions: Boolean(legacyAllowed && hasApprovedAuctionBidAccess(dealer)),
+    submissions: Boolean(legacyAllowed && dealer.dealerInfo?.verified),
+    inspections: Boolean(legacyAllowed && legacySubscriptions && dealer.dealerInfo?.verified &&
       dealer.subscription?.isActive && new Date(dealer.subscription.endDate) > now &&
       ["basic", "premium", "dealer"].includes(dealer.subscription.plan)),
   };
@@ -25,6 +34,7 @@ export function getDealerFeatureEligibility(dealer, membership, now = new Date()
       reasons.push("A current membership term is required.");
     }
   }
+  if (legacyStopped) reasons.push("Business Membership access has been suspended, cancelled, revoked or expired.");
   const blocked = dealer?.dealerFeatureBlocks ?? {};
   if (blocked.auctions) reasons.push("Admin has revoked auction access.");
   if (blocked.inspections) reasons.push("Admin has revoked inspection access.");
@@ -32,7 +42,7 @@ export function getDealerFeatureEligibility(dealer, membership, now = new Date()
     automatic, legacy, reasons, blocked: { auctions: Boolean(blocked.auctions), inspections: Boolean(blocked.inspections) },
     auctions: !blocked.auctions && (automatic || legacy.auctions),
     auctionSubmissions: !blocked.auctions && (automatic || legacy.submissions ||
-      (activeDealer && dealer.auctionCapabilities?.auctionDealer?.status === "approved")),
+      (legacyAllowed && dealer.auctionCapabilities?.auctionDealer?.status === "approved")),
     inspections: !blocked.inspections && (automatic || legacy.inspections),
   };
 }
