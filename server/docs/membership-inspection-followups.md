@@ -35,3 +35,23 @@ index 45c1a7a..a8c6b5c 100644
                  />
                  {post.category && <div className="absolute top-5 left-5">
 ```
+
+## Non-dealer auction enforcement default
+
+Main defaults to off. Dealer eligibility is enforced independently in the dealer route guard. DEBUG_AUTH already defaults to false on main, so that setting has no behavioral delta.
+
+```diff
+diff --git a/server/config/index.js b/server/config/index.js
+index 3c146fb..328e2e3 100644
+--- a/server/config/index.js
++++ b/server/config/index.js
+@@ -157,7 +157,7 @@ export const FEATURE_CONFIG = {
+   ENABLE_EMAIL_NOTIFICATIONS: process.env.ENABLE_EMAIL_NOTIFICATIONS === "true",
+   ENABLE_IMAGE_QUALITY_VALIDATION:
+     process.env.ENABLE_IMAGE_QUALITY_VALIDATION === "true",
+-  AUCTION_ACCESS_ENFORCEMENT: process.env.AUCTION_ACCESS_ENFORCEMENT || "off", // off | soft | hard
++  AUCTION_ACCESS_ENFORCEMENT: process.env.AUCTION_ACCESS_ENFORCEMENT || (process.env.NODE_ENV === "production" ? "hard" : "off"), // off | soft | hard
+   AUCTION_ACCESS_GRACE_DAYS: parseInt(process.env.AUCTION_ACCESS_GRACE_DAYS || "14"),
+ };
+ 
+```

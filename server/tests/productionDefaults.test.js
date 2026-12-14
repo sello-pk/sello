@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { getDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
-test("production defaults enforce hard auction approval and disable auth debugging", () => {
+test("production preserves main non-dealer auction default and disables auth debugging", () => {
   const env = { ...process.env, NODE_ENV: "production", AUCTION_ACCESS_ENFORCEMENT: "", DEBUG_AUTH: "" };
   const child = spawnSync(process.execPath, ["--input-type=module", "-e",
     'const {FEATURE_CONFIG,LOG_CONFIG}=await import("./config/index.js"); console.log(JSON.stringify([FEATURE_CONFIG.AUCTION_ACCESS_ENFORCEMENT,LOG_CONFIG.DEBUG_AUTH]));'],
   { env, encoding: "utf8" });
   assert.equal(child.status, 0);
-  assert.ok(child.stdout.includes('["hard",false]'));
+  assert.ok(child.stdout.includes('["off",false]'));
 });
 
 test("legacy subscriptions cannot bypass a suspended Business Membership", () => {
