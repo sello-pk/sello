@@ -9,6 +9,14 @@ test("local seed accepts only explicitly named local development databases", () 
     assert.throws(() => validateLocalSeedUri(uri, "development"));
   }
   assert.throws(() => validateLocalSeedUri("mongodb://localhost/sello_test", "production"));
+  const previous = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = "production";
+    assert.throws(() => validateLocalSeedUri("mongodb://localhost/sello_test", "development"));
+  } finally {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  }
 });
 test("local seed IDs are repeatable and isolated by fixture key", () => {
   assert.equal(String(seedId("user:admin")), String(seedId("user:admin")));

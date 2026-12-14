@@ -18,7 +18,7 @@ export const source = "sello_seed_local_v1";
 export const marker = { _localSeedSource: source };
 export const seedId = (key) => new mongoose.Types.ObjectId(createHash("sha256").update(`${source}:${key}`).digest("hex").slice(0, 24));
 export function validateLocalSeedUri(uri, environment) {
-  if (environment === "production") throw new Error("Local seed refuses NODE_ENV=production.");
+  if (environment === "production" || process.env.NODE_ENV === "production") throw new Error("Local seed refuses NODE_ENV=production.");
   let parsed;
   try { parsed = new URL(uri); } catch { throw new Error("Local seed requires an explicit local MongoDB URI."); }
   if (parsed.protocol !== "mongodb:" || !["127.0.0.1", "localhost"].includes(parsed.hostname) ||
@@ -62,6 +62,7 @@ export async function localSeed({ uri, environment = process.env.NODE_ENV, unsee
         const collection = db.collection(model.collection.name), _id = seedId(key);
         const old = await collection.findOne({ _id }, { session });
         if (old && old._localSeedSource !== source) throw new Error("Seed ID collision with an unmarked record.");
+        if (old && model === User && old.email !== values.email) throw new Error("Local seed account configuration changed; unseed before changing the free email.");
         if (!old && natural) {
           const existing = await collection.findOne(natural, { session, collation: { locale: "en", strength: 2 } });
           if (existing) {
@@ -92,7 +93,7 @@ export async function localSeed({ uri, environment = process.env.NODE_ENV, unsee
       }
       const admin = accounts.admin._id;
       const category = (key, name, type, subType, extra = {}) => put(Category, `category:${key}`,
-        { name, slug: `local-${key}`, type, subType, isActive: true, createdBy: admin, ...extra },
+        { name, slug: subType === "model" ? key.replace(/^model-/, "") : name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), type, subType, isActive: true, createdBy: admin, ...extra },
         { name, type, subType, ...(type === "car" && subType !== "year" && { vehicleType: extra.vehicleType }),
           ...(extra.parentCategory && { parentCategory: extra.parentCategory }) });
       const country = await category("pakistan", "Pakistan", "location", "country");
