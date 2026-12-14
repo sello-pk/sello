@@ -276,6 +276,12 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const before = await BusinessMembership.findOne({ owner: users.free.id });
     assert.equal((await request("/admin/business-membership/plans", users.admin, "POST",
       { id: plan.id, pricePaisas: 120_000, durationDays: 45 })).status, 200);
+    const audit = await AuditLog.findOne({ "details.operation": "business_membership_plan_saved", "details.plan": plan.id }).sort({ timestamp: -1 }).lean();
+    assert.equal(audit.details.before.pricePaisas, plan.pricePaisas);
+    assert.equal(audit.details.after.pricePaisas, 120_000);
+    assert.equal(audit.details.after.durationDays, 45);
+    assert.equal(audit.actorEmail, users.admin.email);
+    assert.ok(audit.timestamp);
     const response = await request("/business-membership/plans");
     assert.equal(response.status, 200);
     const { data } = await response.json();
@@ -318,6 +324,28 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const contents = JSON.stringify(await report.json());
     assert.match(contents, /Satisfactory/);
     assert.match(contents, /50000/);
+  });
+
+  await t.test("Admin feature audit: dealer verification and inspection changes retain actor, time and before/after without private evidence", async () => {
+    const reviewed = await User.create({ name: `Audit dealer ${runId}`, email: `audit-${runId}@example.test`, password: "Local-fixture-only-123!", role: "dealer", status: "active", dealerInfo: { businessName: "Audit business", verified: false } });
+    assert.equal((await request(`/admin/dealers/${reviewed.id}/verify`, users.admin, "PUT", { verified: true })).status, 200);
+    const registrationAudit = await AuditLog.findOne({ target: reviewed._id, action: "dealer_approved" }).lean();
+    assert.ok(registrationAudit);
+    assert.equal(registrationAudit.details.before.verified, false);
+    assert.equal(registrationAudit.details.after.verified, true);
+    const office = await InspectionProvider.create({ kind: "okara_office", status: "approved", name: `Audit office ${runId}`, city: "Okara", address: "Audit-only office", services: [{ name: "Office inspection", pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] });
+    const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: users.customer.id, service: office.services[0]._id, serviceName: "Audit inspection", mode: "onsite", status: "confirmed", providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 10000 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 0, idempotencyKey: `audit-${runId}` });
+    const path = `/inspection-marketplace/provider/bookings/${booking.id}`;
+    assert.equal((await request(`${path}/progress`, users.admin, "PATCH", { status: "in_progress" })).status, 200);
+    assert.equal((await request(`${path}/report-draft`, users.admin, "PUT", { inspector: "Audit inspector", mechanical: "Checked" })).status, 200);
+    const findings = { inspector: "Audit inspector", mechanical: "Engine checked", body: "Paint checked", tyres: "Tyres checked", electrical: "Lights checked", interior: "Belts checked", remarks: "Inspection recorded", overall: "Satisfactory", documentation: { biometricVerification: false, smartCardAvailable: true, tokenTaxPaid: false } };
+    assert.equal((await request(`${path}/report`, users.admin, "PUT", findings)).status, 200);
+    const audits = await AuditLog.find({ "details.bookingId": booking.id }).sort({ timestamp: 1 }).lean();
+    assert.deepEqual(audits.map(row => row.details.operation), ["inspection_started", "inspection_report_draft_saved", "inspection_report_completed"]);
+    assert.equal(audits[0].details.before.status, "confirmed");
+    assert.equal(audits[0].details.after.status, "in_progress");
+    assert.equal(audits[2].details.after.status, "completed");
+    for (const row of audits) { assert.equal(row.actorEmail, users.admin.email); assert.ok(row.timestamp); assert.ok(Object.hasOwn(row.details, "before")); assert.ok(Object.hasOwn(row.details, "after")); assert.doesNotMatch(JSON.stringify(row.details), /password|evidence|bytes|customer.*email/i); }
   });
 
   await t.test("Q: paid membership plus approved verification makes BOTH auctions and inspections eligible automatically", async () => {

@@ -736,7 +736,7 @@ export const verifyDealer = async (req, res) => {
         };
 
     const user = await User.findByIdAndUpdate(req.params.userId, update, {
-      new: true,
+      new: false,
     }).select("-password");
     if (!user) {
       return res.status(404).json({ success: false, message: "User not found" });
@@ -744,16 +744,19 @@ export const verifyDealer = async (req, res) => {
 
     await createAuditLog(
       req.user,
-      "dealer_verification",
+      verified ? "dealer_approved" : "dealer_rejected",
       {
         action: verified ? "verified" : "unverified",
         targetUserId: req.params.userId,
+        before: { verified: Boolean(user.dealerInfo?.verified), auctionDealer: user.auctionCapabilities?.auctionDealer?.status ?? null },
+        after: { verified, auctionDealer: verified ? "approved" : "rejected" },
       },
       user._id,
       req,
     );
 
-    return res.status(200).json({ success: true, data: user });
+    const updated = await User.findById(user._id).select("-password");
+    return res.status(200).json({ success: true, data: updated });
   } catch (error) {
     Logger.error("verifyDealer", error);
     return res.status(500).json({ success: false, message: "Failed to update dealer" });
