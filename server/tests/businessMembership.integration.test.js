@@ -342,8 +342,17 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.notEqual((await User.findById(reviewed.id)).auctionCapabilities?.auctionDealer?.status, "approved");
     const requestAudit = await AuditLog.findOne({ target: reviewed._id, "details.operation": "auction_access_review" }).lean();
     assert.ok(requestAudit?.details.before); assert.ok(requestAudit?.details.after);
+    const auditPage = await request(`/admin/audit-logs?actor=${encodeURIComponent(users.admin.email)}&action=settings_changed&limit=1`, users.admin);
+    assert.equal(auditPage.status, 200);
+    const auditRows = await auditPage.json();
+    assert.ok(Array.isArray(auditRows.data)); assert.equal(auditRows.data.length, 1);
+    assert.equal(auditRows.pagination.limit, 1); assert.ok(auditRows.pagination.total > 1);
+    assert.equal(auditRows.data[0].actorEmail, users.admin.email);
+    const secondPage = await (await request(`/admin/audit-logs?actor=${encodeURIComponent(users.admin.email)}&action=settings_changed&limit=1&page=2`, users.admin)).json();
+    assert.notEqual(secondPage.data[0]._id, auditRows.data[0]._id);
+
     const office = await InspectionProvider.create({ kind: "okara_office", status: "approved", name: `Audit office ${runId}`, city: "Okara", address: "Audit-only office", hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 540, closes: 1020 })), slotMinutes: 30, bufferMinutes: 0, services: [{ name: "Office inspection", pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] });
-    const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: users.customer.id, service: office.services[0]._id, serviceName: "Audit inspection", mode: "onsite", status: "confirmed", providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 10000 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 0, idempotencyKey: `audit-${runId}` });
+    const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: reviewed.id, service: office.services[0]._id, serviceName: "Audit inspection", mode: "onsite", status: "confirmed", providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 10000 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 0, idempotencyKey: `audit-${runId}` });
     const path = `/inspection-marketplace/provider/bookings/${booking.id}`;
     const nextSlot = listInspectionSlots(office, office.services[0], [], new Date())[0];
     assert.ok(nextSlot);

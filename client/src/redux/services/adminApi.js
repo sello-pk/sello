@@ -313,7 +313,9 @@ export const adminApi = createApi({
         return `/admin/audit-logs?${searchParams}`;
       },
       providesTags: ["AuditLogs"],
-      transformResponse: (response) => response?.data || response,
+      transformResponse: (response) => Array.isArray(response?.data)
+        ? { logs: response.data, pagination: response.pagination || {} }
+        : response?.data || response,
     }),
 
     // Dealers
