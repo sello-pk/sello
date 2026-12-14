@@ -721,10 +721,7 @@ export const verifyDealer = async (req, res) => {
       ? {
           "dealerInfo.verified": true,
           "dealerInfo.verifiedAt": reviewedAt,
-          "auctionCapabilities.auctionDealer.status": "approved",
-          "auctionCapabilities.auctionDealer.reviewedAt": reviewedAt,
-          "auctionCapabilities.auctionDealer.reviewedBy": req.user._id,
-          "auctionCapabilities.auctionDealer.rejectionReason": "",
+          "dealerInfo.membershipEligibilityRequired": true,
           role: "dealer",
         }
       : {
@@ -748,8 +745,8 @@ export const verifyDealer = async (req, res) => {
       {
         action: verified ? "verified" : "unverified",
         targetUserId: req.params.userId,
-        before: { verified: Boolean(user.dealerInfo?.verified), auctionDealer: user.auctionCapabilities?.auctionDealer?.status ?? null },
-        after: { verified, auctionDealer: verified ? "approved" : "rejected" },
+        before: { verified: Boolean(user.dealerInfo?.verified), auctionDealer: user.auctionCapabilities?.auctionDealer?.status ?? null, membershipEligibilityRequired: Boolean(user.dealerInfo?.membershipEligibilityRequired) },
+        after: { verified, auctionDealer: verified ? user.auctionCapabilities?.auctionDealer?.status ?? null : "rejected", membershipEligibilityRequired: verified || Boolean(user.dealerInfo?.membershipEligibilityRequired) },
       },
       user._id,
       req,
@@ -930,6 +927,9 @@ export const reviewAuctionAccessRequest = async (req, res) => {
       user.dealerInfo = {};
     }
 
+    const accessState = () => ({ role: user.role, verified: Boolean(user.dealerInfo?.verified), membershipEligibilityRequired: Boolean(user.dealerInfo?.membershipEligibilityRequired),
+      bidder: user.auctionCapabilities?.auctionBidder?.status ?? null, dealer: user.auctionCapabilities?.auctionDealer?.status ?? null });
+    const before = accessState();
     const reviewedAt = new Date();
     const updateCapability = (key) => {
       user.auctionCapabilities[key].status =
@@ -946,7 +946,7 @@ export const reviewAuctionAccessRequest = async (req, res) => {
 
     if (type === "auctionBidder" || type === "both")
       updateCapability("auctionBidder");
-    if (type === "auctionDealer" || type === "dealer" || type === "both")
+    if (type === "auctionDealer" || type === "both")
       updateCapability("auctionDealer");
 
     if (type === "dealer" || type === "auctionDealer" || type === "both") {
@@ -954,6 +954,7 @@ export const reviewAuctionAccessRequest = async (req, res) => {
         user.role = "dealer";
         user.dealerInfo.verified = true;
         user.dealerInfo.verifiedAt = reviewedAt;
+        if (type === "dealer") user.dealerInfo.membershipEligibilityRequired = true;
       } else if (action === "reject" || action === "revoke") {
         user.dealerInfo.verified = false;
         if (action === "revoke" && user.role === "dealer") {
@@ -968,11 +969,9 @@ export const reviewAuctionAccessRequest = async (req, res) => {
 
     await createAuditLog(
       req.user,
-      "auction_access_review",
+      "settings_changed",
       {
-        type,
-        action,
-        rejectionReason,
+        operation: "auction_access_review", type, action, rejectionReason, before, after: accessState(),
       },
       user._id,
       req,

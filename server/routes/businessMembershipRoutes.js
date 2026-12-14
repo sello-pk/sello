@@ -336,7 +336,7 @@ router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
   const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
   const [plans, records, total, pendingFulfillmentCount, pendingFulfillmentOrders] = await Promise.all([
     Plan.find().sort("-createdAt").lean(),
-    BusinessMembership.find(filter).populate("owner", "name email role status isEmailVerified dealerInfo.verified auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks")
+    BusinessMembership.find(filter).populate("owner", "name email role status isEmailVerified dealerInfo.verified dealerInfo.membershipEligibilityRequired auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks")
       .sort("-updatedAt").skip((page - 1) * 25).limit(25),
     BusinessMembership.countDocuments(filter),
     PaymentOrder.countDocuments(pendingBusinessFulfillment),
@@ -362,7 +362,7 @@ router.get("/admin/business-membership/legacy-eligibility", ...admin, handle(asy
     { "auctionCapabilities.auctionBidder.status": "approved" },
     { "auctionCapabilities.auctionDealer.status": "approved" },
     { "dealerInfo.verified": true },
-  ] }).select("name email role status dealerInfo.verified auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks").sort("_id").lean();
+  ] }).select("name email role status dealerInfo.verified dealerInfo.membershipEligibilityRequired auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks").sort("_id").lean();
   const memberships = await BusinessMembership.find({ owner: { $in: dealers.map(({ _id }) => _id) } }).lean();
   const byOwner = new Map(memberships.map((membership) => [String(membership.owner), membership]));
   const rows = dealers.flatMap((dealer) => {

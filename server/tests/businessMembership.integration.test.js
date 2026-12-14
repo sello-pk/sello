@@ -333,6 +333,15 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.ok(registrationAudit);
     assert.equal(registrationAudit.details.before.verified, false);
     assert.equal(registrationAudit.details.after.verified, true);
+    const registeredUser = await User.findById(reviewed.id);
+    assert.equal(registeredUser.dealerInfo.membershipEligibilityRequired, true);
+    assert.notEqual(registeredUser.auctionCapabilities?.auctionDealer?.status, "approved");
+    const registrationAccess = (await (await request("/users/auction-access/status", registeredUser)).json()).data.dealerFeatureEligibility;
+    assert.equal(registrationAccess.auctions, false); assert.equal(registrationAccess.auctionSubmissions, false); assert.equal(registrationAccess.inspections, false);
+    assert.equal((await request(`/admin/auction-access/review/${reviewed.id}`, users.admin, "PUT", { type: "dealer", action: "approve" })).status, 200);
+    assert.notEqual((await User.findById(reviewed.id)).auctionCapabilities?.auctionDealer?.status, "approved");
+    const requestAudit = await AuditLog.findOne({ target: reviewed._id, "details.operation": "auction_access_review" }).lean();
+    assert.ok(requestAudit?.details.before); assert.ok(requestAudit?.details.after);
     const office = await InspectionProvider.create({ kind: "okara_office", status: "approved", name: `Audit office ${runId}`, city: "Okara", address: "Audit-only office", services: [{ name: "Office inspection", pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] });
     const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: users.customer.id, service: office.services[0]._id, serviceName: "Audit inspection", mode: "onsite", status: "confirmed", providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 10000 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 0, idempotencyKey: `audit-${runId}` });
     const path = `/inspection-marketplace/provider/bookings/${booking.id}`;

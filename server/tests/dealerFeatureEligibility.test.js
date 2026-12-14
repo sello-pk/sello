@@ -95,3 +95,23 @@ test("dealer eligibility is independent of the non-dealer auction enforcement fl
     else process.env.AUCTION_ACCESS_ENFORCEMENT = before;
   }
 });
+
+
+test("new registration approval cannot become a legacy auction bypass", () => {
+  const registered = { ...dealer, dealerInfo: { verified: true, membershipEligibilityRequired: true } };
+  const pending = { kind: "dealer", verification: "pending", membership: "enabled" };
+  for (const membership of [null, pending, { ...pending, verification: "approved" }]) {
+    const result = getDealerFeatureEligibility(registered, membership, now);
+    assert.equal(result.auctions, false);
+    assert.equal(result.auctionSubmissions, false);
+    assert.equal(result.inspections, false);
+  }
+  const active = getDealerFeatureEligibility(registered, term, now);
+  assert.equal(active.auctions, true); assert.equal(active.auctionSubmissions, true); assert.equal(active.inspections, true);
+});
+
+test("registration review preserves explicit legacy auction approvals", () => {
+  const legacy = { ...dealer, dealerInfo: { verified: true, membershipEligibilityRequired: true }, auctionCapabilities: { auctionDealer: { status: "approved" } } };
+  const result = getDealerFeatureEligibility(legacy, null, now);
+  assert.equal(result.auctions, true); assert.equal(result.auctionSubmissions, true);
+});

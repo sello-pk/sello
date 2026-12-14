@@ -200,6 +200,8 @@ const userSchema = new mongoose.Schema(
       area: { type: String, default: null },
       vehicleTypes: { type: String, default: null },
       verified: { type: Boolean, default: false },
+      // New registration approvals use Business Membership; existing legacy access remains valid.
+      membershipEligibilityRequired: { type: Boolean, default: false },
       verifiedAt: { type: Date, default: null },
       // Enhanced dealer fields (PakWheels/Dubizzle style)
       description: { type: String, default: null },
