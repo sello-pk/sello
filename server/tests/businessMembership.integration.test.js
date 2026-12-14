@@ -812,6 +812,8 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     // Warm the first page outside the browser so a cold Vite transform cannot
     // consume the Playwright navigation timeout on slower machines.
     assert.equal((await fetch(`${origin}/refund-policy`)).status, 200);
+    await Promise.all(["/src/pages/dashboards/DealerDashboard.jsx", "/src/components/features/CarInspection/InspectionProviderBookings.jsx"]
+      .map(path => vite.warmupRequest(path)));
     const browser = await chromium.launch({ channel: "chrome" });
     browserTest.after(() => browser.close());
     const artifacts = await mkdtemp(join(tmpdir(), "sello-playwright-"));
@@ -844,7 +846,9 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           const reference = await page.context().newPage();
           try {
             await reference.goto(`${origin}${referencePath}`, { waitUntil: "domcontentloaded" });
-            await reference.locator("main").first().waitFor({ state: "visible" });
+            if (referencePath === "/dealer/dashboard") {
+              await reference.getByRole("heading", { name: "Dashboard", exact: true }).waitFor({ state: "visible" });
+            } else await reference.locator("main").first().waitFor({ state: "visible" });
             await reference.locator("h1:visible, h2:visible").first().waitFor({ state: "visible" });
             for (const surface of [page, reference]) {
               const consent = surface.getByRole("button", { name: "Got it", exact: true });
@@ -863,7 +867,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           } finally { await reference.close(); }
         };
         for (const path of ["refund-policy", "service-policy", "privacy-policy", "terms-conditions"]) {
-          assert.equal((await page.goto(`${origin}/${path}`)).status(), 200);
+          assert.equal((await page.goto(`${origin}/${path}`, { waitUntil: "domcontentloaded" })).status(), 200);
           if (await page.getByRole("button", { name: "Got it", exact: true }).isVisible()) {
             await page.getByRole("button", { name: "Got it", exact: true }).click();
           }
@@ -872,16 +876,16 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           assert.equal(await page.locator('footer a[href="tel:+923122221474"]').count(), 1);
         }
         const login = async (user, next) => {
-          await page.goto(`${origin}/login`);
+          await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });
           await page.getByPlaceholder("Enter your email").fill(user.email);
           await page.getByPlaceholder("Enter your password").fill(password);
           const response = page.waitForResponse((result) => result.request().method() === "POST" && /\/login$/.test(result.url()));
           await page.getByRole("button", { name: "Sign In", exact: true }).click();
           assert.equal((await response).status(), 200);
           await page.waitForURL((url) => url.pathname !== "/login");
-          await page.goto(`${origin}${next}`);
+          await page.goto(`${origin}${next}`, { waitUntil: "domcontentloaded" });
         };
-        await page.goto(`${origin}/car-inspection`);
+        await page.goto(`${origin}/car-inspection`, { waitUntil: "domcontentloaded" });
         for (let index = 1; index <= 8; index += 1) {
           const offer = page.getByRole("listitem").filter({ hasText: `SELLO inspection offer ${index}` }).first();
           await offer.getByText(`Published inspection package ${index} with a written report.`, { exact: true }).waitFor();
@@ -908,7 +912,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
             callback(null, { secure_url: `${origin}/favicon.png` }); done();
           } }));
         try {
-          await page.goto(`${origin}/sign-up`);
+          await page.goto(`${origin}/sign-up`, { waitUntil: "domcontentloaded" });
           await page.getByRole("button", { name: "Sign Up as a Dealer", exact: true }).click();
           for (const [name, value] of Object.entries({
             businessName: `Browser dealer ${label} ${runId}`, ownerFullName: `Browser applicant ${label}`,
@@ -1000,7 +1004,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         assert.equal(new URL(page.url()).pathname, "/business-membership");
         assert.doesNotMatch(await page.locator("main").first().innerText(), /PKR NaN/);
         await page.screenshot({ path: join(artifacts, `${label}-dealer-membership.png`) });
-        await page.goto(`${origin}/dealer/dashboard?tab=inspections`);
+        await page.goto(`${origin}/dealer/dashboard?tab=inspections`, { waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Inspection bookings", exact: true }).waitFor({ state: "visible" });
         assert.ok(await page.getByText("Vehicle Inspections", { exact: true }).count() >= 1);
         assert.ok(await page.getByText("Auctions", { exact: true }).count() >= 1);
@@ -1052,7 +1056,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.getByText(/Dealer B/i).first().waitFor({ state: "visible" });
         await page.getByText(/Auctions (available|unavailable)/).first().waitFor({ state: "attached" });
         await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });
-        await page.goto(`${origin}/admin/inspection-marketplace`);
+        await page.goto(`${origin}/admin/inspection-marketplace`, { waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Inspection Marketplace", exact: true }).waitFor();
         await compare("admin-marketplace", "/admin/business-membership");
         await page.getByRole("button", { name: "Add provider", exact: true }).click();
@@ -1097,7 +1101,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         assert.match(shareUrl, /\/inspection-report\/[A-Za-z0-9_-]{32,64}$/);
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
-        assert.equal((await page.goto(shareUrl)).status(), 200);
+        assert.equal((await page.goto(shareUrl, { waitUntil: "domcontentloaded" })).status(), 200);
         await page.getByText("Satisfactory", { exact: true }).waitFor({ state: "visible" });
         await page.screenshot({ path: join(artifacts, `${label}-shared-report.png`), fullPage: true });
         await compare("shared-report", "/privacy-policy");
@@ -1108,7 +1112,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           await route.continue();
         });
         expectedHttpError = true;
-        await page.goto(`${origin}/inspection-report/${"0".repeat(48)}`);
+        await page.goto(`${origin}/inspection-report/${"0".repeat(48)}`, { waitUntil: "domcontentloaded" });
         await page.getByText("Loading inspection report…", { exact: true }).waitFor();
         await compare("shared-loading", "/privacy-policy");
         releaseLoading();
@@ -1117,6 +1121,12 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.unroute("**/api/inspection-marketplace/inspection-share/**");
         expectedHttpError = false;
       } finally {
+        await page.screenshot({ path: join(artifacts, `${label}-last-state.png`) }).catch(() => {});
+        await writeFile(join(artifacts, `${label}-last-state.json`), JSON.stringify({
+          path: new URL(page.url()).pathname,
+          headings: await page.locator("h1, h2").allTextContents().catch(() => []),
+          diagnostics: consoleErrors,
+        }, null, 2));
         await context.close();
       }
     }
