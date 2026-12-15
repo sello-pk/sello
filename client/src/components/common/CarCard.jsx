@@ -1,3 +1,4 @@
+import { sellerContactLinks } from "../../utils/pakistanPhone.js";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
@@ -123,32 +124,13 @@ const CarCard = ({
   };
   const isClickable = Boolean(car?._id);
 
-  const contactNumber = car?.contactNumber || "";
-  const waNumber =
-    whatsappNumber ||
-    car?.whatsappNumber ||
-    car?.contactNumber ||
-    car?.postedBy?.dealerInfo?.whatsappNumber ||
-    "";
-  const listingUrl =
-    typeof window !== "undefined" && car?._id
-      ? `${window.location.origin}${buildCarUrl(car)}`
-      : "";
-  const waDigits = waNumber ? waNumber.replace(/\D/g, "") : "";
-  const waCode = waDigits.startsWith("92") ? waDigits : `92${waDigits.replace(/^0/, "")}`;
-  const whatsappUrl =
-    waCode.length > 2
-      ? `https://wa.me/${waCode}?text=${encodeURIComponent(
-          `Hi, I'm interested in this car: ${displayTitle}. ${listingUrl ? `Link: ${listingUrl}` : ""}`.trim(),
-        )}`
-      : "";
-  const phoneUrl = contactNumber ? `tel:${contactNumber.replace(/\s/g, "")}` : "";
-  const callSellerLabel = contactNumber?.trim()
-    ? `Call seller at ${contactNumber.trim()}`
-    : "Call seller";
-  const whatsappSellerLabel = displayTitle
-    ? `WhatsApp seller about ${displayTitle}`
-    : "Chat on WhatsApp";
+  const listingUrl = typeof window !== "undefined" && car?._id
+    ? `${window.location.origin}${buildCarUrl(car)}` : "";
+  const contacts = sellerContactLinks({ ...car, title: displayTitle, whatsappNumber: whatsappNumber || car?.whatsappNumber }, listingUrl);
+  const phoneUrl = contacts.tel || "";
+  const whatsappUrl = contacts.whatsapp || "";
+  const callSellerLabel = "Call seller";
+  const whatsappSellerLabel = displayTitle ? `WhatsApp seller about ${displayTitle}` : "WhatsApp seller";
   const showPhone = showContactButtons && !car?.isSold && !!phoneUrl;
   const showWhatsAppBtn = showContactButtons && !car?.isSold && !!whatsappUrl;
 
@@ -316,7 +298,7 @@ const CarCard = ({
                     <a
                       href={phoneUrl}
                       onClick={(e) => e.stopPropagation()}
-                      className="p-2.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
+                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
                       title={callSellerLabel}
                       aria-label={callSellerLabel}
                     >
@@ -332,7 +314,7 @@ const CarCard = ({
                         trackContact();
                         e.stopPropagation();
                       }}
-                      className="p-2.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
+                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
                       title={whatsappSellerLabel}
                       aria-label={whatsappSellerLabel}
                     >
@@ -523,7 +505,7 @@ const CarCard = ({
               <a
                 href={phoneUrl}
                 onClick={(e) => e.stopPropagation()}
-                className="p-1.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
+                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
                 title={callSellerLabel}
                 aria-label={callSellerLabel}
               >
@@ -539,7 +521,7 @@ const CarCard = ({
                   trackContact();
                   e.stopPropagation();
                 }}
-                className="p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
+                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
                 title={whatsappSellerLabel}
                 aria-label={whatsappSellerLabel}
               >

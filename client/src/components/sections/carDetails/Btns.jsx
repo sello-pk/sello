@@ -1,3 +1,4 @@
+import SellerContactActions from "../../common/SellerContactActions";
 import React, { useState, useEffect } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -18,16 +19,15 @@ import {
   FaRegHeart,
   FaShareAlt,
   FaRegStar,
-  FaPhone,
   FaCommentDots,
-  FaWhatsapp,
 } from "react-icons/fa";
 import { extractCarIdFromSlug } from "../../../utils/urlBuilders";
-import { trackContact } from "../../../utils/metaPixel.js";
+
 
 const Btns = () => {
   const navigate = useNavigate();
-  const { hash } = useLocation();
+  const location = useLocation();
+  const { hash } = location;
   const { id: routeParam } = useParams();
   const extractedCarId = extractCarIdFromSlug(routeParam);
   const token = localStorage.getItem("token");
@@ -86,11 +86,11 @@ const Btns = () => {
     }
   };
 
-  const isSold = !!car?.isSold;
+  const isSold = !!(car?.isSold || car?.status === "sold");
 
   const handleChat = () => {
     if (!currentUser) {
-      toast.error("Please login to chat with seller");
+      navigate("/login", { state: { from: location } });
       return;
     }
     if (car && currentUser._id === car.postedBy?._id) {
@@ -102,43 +102,6 @@ const Btns = () => {
       return;
     }
     setShowChat(true);
-  };
-
-  const handleCall = () => {
-    if (isSold) {
-      toast.error("This car has been sold. Calling is disabled.");
-      return;
-    }
-    if (car && car.contactNumber) {
-      window.location.href = `tel:${car.contactNumber}`;
-    } else {
-      toast.error("Contact number not available");
-    }
-  };
-
-  const handleWhatsApp = () => {
-    if (isSold) {
-      toast.error("This car has been sold. WhatsApp is disabled.");
-      return;
-    }
-    // Listing contact first (per-post seller / staff), then dealer profile fallback
-    const number =
-      (car?.whatsappNumber && String(car.whatsappNumber).trim()) ||
-      (car?.contactNumber && String(car.contactNumber).trim()) ||
-      (car?.postedBy?.dealerInfo?.whatsappNumber &&
-        String(car.postedBy.dealerInfo.whatsappNumber).trim()) ||
-      "";
-    if (!number) {
-      toast.error("WhatsApp number not available");
-      return;
-    }
-    const digits = number.replace(/\D/g, "");
-    const waNumber = digits.startsWith("92") ? digits : `92${digits.replace(/^0/, "")}`;
-    const detailsUrl = typeof window !== "undefined" ? window.location.href : "";
-    const defaultMessage = `Hi, I'm interested in this car listing on Sello: ${detailsUrl}`;
-    const waUrl = `https://wa.me/${waNumber}?text=${encodeURIComponent(defaultMessage)}`;
-    trackContact();
-    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   const handleSaveListing = async () => {
@@ -167,46 +130,12 @@ const Btns = () => {
         <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between w-full min-w-0">
           {/* Left Side - Action Buttons */}
           <div className="flex flex-wrap gap-2 sm:gap-3 md:gap-4 items-center min-w-0">
-            {/* Contact Seller / Chat Button */}
-            {!isSold && (
-              <button
-                onClick={handleChat}
-                disabled={
-                  !currentUser || (car && currentUser._id === car.postedBy?._id)
-                }
-                className="flex items-center gap-2 bg-primary-500 text-white px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <FaCommentDots />
-                {currentUser && car && currentUser._id === car.postedBy?._id
-                  ? "Your Listing"
-                  : "Contact Seller"}
-              </button>
-            )}
-
-            {/* Call Button */}
-            {!isSold && car?.contactNumber && (
-              <button
-                onClick={handleCall}
-                className="flex items-center gap-2 bg-primary-500 text-white px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition-colors"
-              >
-                <FaPhone />
-                Call Now
-              </button>
-            )}
-
-            {/* WhatsApp Button */}
-            {!isSold &&
-              (car?.whatsappNumber ||
-                car?.contactNumber ||
-                car?.postedBy?.dealerInfo?.whatsappNumber) && (
-              <button
-                onClick={handleWhatsApp}
-                className="flex items-center gap-2 bg-[#25D366] text-white px-6 py-3 rounded-lg font-semibold hover:opacity-90 transition-colors"
-              >
-                <FaWhatsapp size={20} />
-                WhatsApp
-              </button>
-            )}
+            {!isSold && car?.postedBy?._id && (currentUser?._id === car?.postedBy?._id
+              ? <span className="px-3 py-2 text-sm text-slate-600">Your listing</span>
+              : <button type="button" onClick={handleChat} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-500 px-5 py-3 font-semibold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
+                <FaCommentDots aria-hidden /> {currentUser ? "Contact Seller" : "Sign in to chat"}
+              </button>)}
+            <SellerContactActions car={car} />
 
             {/* Save Listing Button */}
             {currentUser && (

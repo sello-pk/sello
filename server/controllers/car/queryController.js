@@ -1,3 +1,4 @@
+import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
 import { AuctionCar, Auction } from "../../models/auctionModel.js";
 import { buildCarQuery } from "../../utils/parseArray.js";
@@ -15,7 +16,7 @@ export const getAllCars = async (req, res) => {
     const now = new Date();
 
     const baseQuery = {
-      $and: [
+      $and: [publicRecordFilter(["title"]),
         { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] },
         { status: { $nin: ["deleted", "expired"] } },
         {
@@ -94,10 +95,10 @@ export const getAllCars = async (req, res) => {
         { $limit: limit },
         { $project: projection },
       ]);
-      await Car.populate(carsDocuments, { path: "postedBy", select: "name email role sellerRating isVerified profileIdentityVerified dealerInfo" });
+      await Car.populate(carsDocuments, { path: "postedBy", select: "name role sellerRating isVerified profileIdentityVerified dealerInfo.businessName dealerInfo.businessPhone dealerInfo.whatsappNumber dealerInfo.verified dealerInfo.city" });
     } else {
       carsDocuments = await Car.find(query).select(fields).skip(skip).limit(limit)
-        .populate("postedBy", "name email role sellerRating isVerified profileIdentityVerified dealerInfo")
+        .populate("postedBy", "name role sellerRating isVerified profileIdentityVerified dealerInfo.businessName dealerInfo.businessPhone dealerInfo.whatsappNumber dealerInfo.verified dealerInfo.city")
         .sort({ featured: -1, status: 1, createdAt: -1 }).lean();
     }
 
@@ -168,7 +169,7 @@ export const getSingleCar = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid ID" });
     }
 
-    const car = await Car.findById(id).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
+    const car = await Car.findOne({ $and: [{ _id: id }, publicRecordFilter(["title"])] }).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
     // AI Price Analysis
@@ -179,9 +180,10 @@ export const getSingleCar = async (req, res) => {
       Logger.warn("Price analysis failed for single car", { carId: car._id });
     }
 
-    // Increment views
-    car.views = (car.views || 0) + 1;
-    await car.save();
+    // A read must still work for legacy listings without today's required contact fields.
+    // Increment only the view counter; do not revalidate or rewrite the whole listing.
+    const viewed = await Car.findByIdAndUpdate(car._id, { $inc: { views: 1 } }, { new: true }).select("views");
+    car.views = viewed?.views ?? car.views;
 
     const carData = car.toObject();
     const paidFeatured = hasPaidFeatured(carData);
@@ -223,6 +225,7 @@ export const getSingleCar = async (req, res) => {
 export const getCarCountsByMake = async (req, res) => {
   try {
     const match = {
+      ...publicRecordFilter(["title"]),
       status: { $nin: ["deleted", "expired"] },
       $or: [
         { isApproved: true },
@@ -262,6 +265,7 @@ export const getModelsByMake = async (req, res) => {
     }
     
     const match = {
+      ...publicRecordFilter(["title"]),
       status: { $nin: ["deleted", "expired"] },
       $or: [{ isApproved: true }, { isApproved: { $exists: false } }],
       make: { $regex: new RegExp(`^${escapeRegex(make)}$`, 'i') }
@@ -357,6 +361,7 @@ export const getYears = async (req, res) => {
     const { make, model } = req.query;
     
     const query = {
+      ...publicRecordFilter(["title"]),
       status: { $nin: ["deleted", "expired"] },
       year: { $exists: true, $ne: null }
     };

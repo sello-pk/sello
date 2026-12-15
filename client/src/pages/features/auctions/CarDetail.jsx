@@ -1,3 +1,4 @@
+import SellerContactActions from "../../../components/common/SellerContactActions";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -1028,6 +1029,7 @@ export default function CarDetail() {
                 </div>
               </div>
               {/* ✅ End Merged Panel */}
+              <SellerContactActions car={car} lookupListingId={car?._id} className="mt-4" />
 
               {/* Buy Now */}
               {canBuyNow && (
