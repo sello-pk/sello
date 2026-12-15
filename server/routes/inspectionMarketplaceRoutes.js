@@ -795,12 +795,16 @@ router.put("/admin/inspection-marketplace/bookings/:id/manual-refund", ...admin,
   const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
   if (!objectId(req.params.id) || !["record", "verify"].includes(action) ||
       (action === "record" && (!reference || reference.length > 120))) fail(400, "Enter a valid refund action and transfer reference.");
+  let before, after;
   try {
     await mongoose.connection.transaction(async (session) => {
       const booking = await Booking.findOne({ _id: req.params.id, status: "cancelled", "cancellation.refundRequired": true }).session(session);
       if (!booking?.order) fail(409, "This booking is not awaiting a refund.");
       const order = await PaymentOrder.findOne({ _id: booking.order, target: booking._id, type: "inspection_booking", status: "paid" }).session(session);
       if (!order || order.adjustment?.state) fail(409, "An eligible, unadjusted payment is required.");
+      const refundState = () => ({ refundRequired: Boolean(booking.cancellation?.refundRequired), fulfillment: order.fulfillment?.status ?? null,
+        status: order.inspectionRefund?.status ?? null, reference: order.inspectionRefund?.manualReference ?? null });
+      before = refundState();
       const existing = order.inspectionRefund;
       if (action === "record") {
         if (existing?.requestedAt) fail(409, "An existing refund request must be reconciled first.");
@@ -819,21 +823,23 @@ router.put("/admin/inspection-marketplace/bookings/:id/manual-refund", ...admin,
         await notifyInspection(booking, "Inspection refund reviewed", "SELLO verified the external refund transfer.", session);
       }
       await order.save({ session });
+      after = refundState();
     });
   } catch (error) {
     if (error.code === 11000) fail(409, "That external transfer reference is already recorded.");
     throw error;
   }
-  await createAuditLog(req.user, "settings_changed", { operation: "inspection_manual_refund", bookingId: req.params.id, action }, null, req);
+  await createAuditLog(req.user, "settings_changed", { operation: "inspection_manual_refund", bookingId: req.params.id, action, before, after }, null, req);
   send(res, { status: action === "record" ? "needs_review" : "completed" });
 }));
 
 router.post("/admin/inspection-marketplace/bookings/:id/settlement", ...admin, handle(async (req, res) => {
   const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
   if (!objectId(req.params.id) || !reference || reference.length > 120) fail(400, "Enter a valid payout reference.");
-  let booking;
+  let booking, before, changed;
   try {
     booking = await mongoose.connection.transaction(async (session) => {
+      changed = false;
       const record = await Booking.findById(req.params.id).session(session);
       if (!record) fail(404, "Booking not found.");
       if (record.settlement?.reference === reference) return record;
@@ -847,14 +853,18 @@ router.post("/admin/inspection-marketplace/bookings/:id/settlement", ...admin, h
         status: "paid", "fulfillment.status": "active",
       }).session(session);
       if (!order || order.adjustment?.state) fail(409, "The payment requires review before settlement.");
+      before = { settlement: Object.fromEntries(["reference", "amountPaisas", "recordedAt", "recordedBy"].map(key => [key, record.settlement?.[key] ?? null])) };
       record.settlement = { reference, amountPaisas: record.providerPayablePaisas, recordedAt: new Date(), recordedBy: req.user._id };
       await record.save({ session });
+      changed = true;
       return record;
     });
   } catch (error) {
     if (error.code === 11000) fail(409, "That payout reference is already recorded.");
     throw error;
   }
+  if (changed) await createAuditLog(req.user, "settings_changed", { operation: "inspection_settlement_recorded", bookingId: booking.id,
+    before, after: { settlement: Object.fromEntries(["reference", "amountPaisas", "recordedAt", "recordedBy"].map(key => [key, booking.settlement[key]])) } }, null, req);
   send(res, booking.settlement);
 }));
 

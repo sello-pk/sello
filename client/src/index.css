@@ -320,16 +320,20 @@ div[style*="border"]:focus {
 }
 
 /* Admin dark-mode compatibility layer (scoped to admin layout only) */
+.dark .admin-theme {
+  color: #f9fafb;
+}
+
 .dark .admin-theme .bg-white {
-  background-color: #111827 !important;
+  background-color: #050B20 !important;
 }
 
 .dark .admin-theme .bg-gray-50 {
-  background-color: #1f2937 !important;
+  background-color: #050B20 !important;
 }
 
 .dark .admin-theme .bg-gray-100 {
-  background-color: #111827 !important;
+  background-color: #050B20 !important;
 }
 
 .dark .admin-theme .text-gray-900,
@@ -358,23 +362,46 @@ div[style*="border"]:focus {
 .dark .admin-theme .hover\:bg-gray-50:hover,
 .dark .admin-theme .hover\:bg-gray-100:hover,
 .dark .admin-theme .hover\:bg-gray-200:hover {
-  background-color: #1f2937 !important;
+  background-color: #050B20 !important;
 }
 
 .dark .admin-theme input,
 .dark .admin-theme textarea,
 .dark .admin-theme select {
-  background-color: #111827 !important;
+  background-color: #050B20 !important;
   color: #f9fafb !important;
   border-color: #374151 !important;
 }
 
 .dark .admin-theme .custom-scrollbar::-webkit-scrollbar-track {
-  background: #111827;
+  background: #050B20;
 }
 
 .dark .admin-theme .custom-scrollbar::-webkit-scrollbar-thumb {
   background: #4b5563;
+}
+
+.dark .admin-theme .bg-gray-800,
+.dark .admin-theme .bg-gray-900,
+.dark .admin-theme .bg-slate-50,
+.dark .admin-theme .bg-slate-800,
+.dark .admin-theme .bg-slate-900,
+.dark .admin-theme .bg-slate-950 {
+  background-color: #050B20 !important;
+}
+.dark .admin-theme .bg-gradient-to-br {
+  background-color: #050B20 !important;
+  background-image: none !important;
+}
+.dark .admin-theme .text-slate-950,
+.dark .admin-theme .text-slate-900,
+.dark .admin-theme .text-slate-800 {
+  color: #f9fafb !important;
+}
+.dark .admin-theme .text-slate-700,
+.dark .admin-theme .text-slate-600,
+.dark .admin-theme .text-slate-500 {
+  color: #d1d5db !important;
 }
 
 /* Improve mobile table usability across admin pages */

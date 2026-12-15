@@ -562,11 +562,33 @@ export const rejectCar = async (req, res) => {
 
 export const getAuditLogs = async (req, res) => {
   try {
-    const logs = await AuditLog.find()
-      .populate("actor", "name email")
-      .sort({ timestamp: -1 })
-      .limit(100);
-    return res.status(200).json({ success: true, data: logs });
+    const filter = {};
+    for (const key of ["actor", "target"]) {
+      const value = typeof req.query[key] === "string" ? req.query[key].trim().slice(0, 150) : "";
+      if (value) {
+        if (mongoose.isValidObjectId(value)) filter[key] = value;
+        else filter[`${key}Email`] = { $regex: escapeRegex(value), $options: "i" };
+      }
+    }
+    if (typeof req.query.action === "string" && req.query.action) filter.action = req.query.action;
+    if (req.query.dateFrom || req.query.dateTo) {
+      filter.timestamp = {};
+      for (const [key, operator] of [["dateFrom", "$gte"], ["dateTo", "$lte"]]) {
+        if (!req.query[key]) continue;
+        const value = new Date(req.query[key]);
+        if (!Number.isFinite(+value)) return res.status(400).json({ success: false, message: "Choose a valid audit date range." });
+        if (key === "dateTo" && /^\d{4}-\d{2}-\d{2}$/.test(req.query[key])) value.setUTCHours(23, 59, 59, 999);
+        filter.timestamp[operator] = value;
+      }
+    }
+    const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
+    const limit = Math.max(1, Math.min(100, parseInt(req.query.limit, 10) || 50));
+    const [logs, total] = await Promise.all([
+      AuditLog.find(filter).populate("actor", "name email").populate("target", "name email")
+        .sort({ timestamp: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
+      AuditLog.countDocuments(filter),
+    ]);
+    return res.status(200).json({ success: true, data: logs, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } });
   } catch (error) {
     Logger.error("getAuditLogs error", error);
     return res.status(500).json({ success: false, message: "Failed to fetch audit logs" });

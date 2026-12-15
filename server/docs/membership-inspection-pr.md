@@ -1,52 +1,83 @@
 # Automatic dealer eligibility and inspection privacy with end-to-end coverage
 
-Status: **DRAFT — READY FOR REVIEW AND STAGING**. Merge/deployment and Safepay acknowledgement remain gated by staging and external evidence below. Nothing has been pushed or changed in the remote PR.
+Status: **DRAFT FOR REVIEW / STAGING. Production release is NOT VERIFIED.** No push, PR edit, merge or deployment was performed by the housekeeping run.
 
-## Summary
+## Problem and resulting behavior
 
-An Admin-approved, active Business Membership automatically enables both dealer auctions and inspection services. The API computes access from one shared function and the dashboard/sidebar reflects it; no manual assignment is needed. Payment and verification remain separate. Explicit Admin revoke and suspension/cancellation/expiry deny access. A pending, more-info or rejected-never-approved application preserves independent existing legacy auction approvals and verified inspection subscriptions. Free terms still require the sole authorized email and an Admin grant; no automatic badges are issued.
+An active Business Membership plus Admin-approved business verification enables Auctions and Vehicle Inspections automatically. Payment and verification remain separate. Expiry, suspension, cancellation and explicit Admin feature revocation remove access. Only the authorized free-membership email may receive an Admin-granted complimentary term; no automatic term or badge is granted.
 
-Inspection work includes consistent SELLO controls/states, report validation, accurate legacy-value display, report/PDF download, owner-approved sharing with identifiers hidden by default, privacy allowlists and revocation. Payment recovery and expiry retain idempotent transactional behavior. Public provider lists and slot endpoints now agree across membership states.
+The current diff against `main` completes Admin audit visibility/pagination, financial mutation history, the scoped navy theme, and final regression/documentation coverage. The underlying membership/inspection feature and the first three Admin fixes below are already on `main` via PR #3; the seven-commit table records the full relevant change history rather than claiming all seven are unmerged.
 
-## Scope and files
+Inspection coverage includes booking/status changes, validated findings and vehicle data, draft/report persistence, PDFs, explicit share-link consent, identifiers hidden by default, privacy allowlists and link revocation. Verified-payment recovery and expiry are idempotent and transaction-backed. Paid behavior is retained.
 
-The full classification and risks for every changed file are in [membership-inspection-scope-audit.md](membership-inspection-scope-audit.md): **60 files — A 37 core/test/docs; B 16 shared; C 7 auction consumers/hotfix**. No feature was removed. Schema changes on the feature branch are additive; this final bounded pass changes no schema file.
+## Registration approval is a deliberate behavior change
 
-Kept: automatic eligibility integrations, pending-payment messages, optional Google widget guards preventing password-auth crashes, legacy price fallbacks, inspection/share privacy, expiry/reconciliation, tests and docs.
+`ba1de62` separates registration verification from auction approval. Approving a **new dealer registration**, through either the verify action or a `type=dealer` request review, sets registration verification but does not manufacture legacy auction flags. An approved new dealer without an active approved Business Membership receives **403** for a valid funded bid. Once the active approved term exists, the same bid succeeds.
 
-Restored to main: `client/src/components/common/GuideCards.jsx`, `server/config/index.js`, and unrelated runtime SASLprep/semver lock entries. Only Playwright/core dev dependencies remain new. Three reusable split-out patches are recorded and apply-checked in [membership-inspection-followups.md](membership-inspection-followups.md). The non-dealer auction default is `off`; dealer eligibility is enforced independently. DEBUG_AUTH was already false when unset on main.
+Existing dealers retain access through their explicit legacy flags. `dealerInfo.membershipEligibilityRequired` is optional and defaults false; no fields are renamed/removed and no destructive migration is needed. The new real-database regression inserts a 2020 old-shaped dealer without that field, proves successful bidding without a Business Membership, and proves that re-verifying the registration preserves the explicit legacy approval. This is membership eligibility coverage, not a real-payment certification.
 
-**Cherry-pickable production bidding hotfix: `44a5f74`.** It imports mongoose and saves one wallet-ledger document with the transaction session. Branch-specific bidding regression tests are in the separate regression commit, so the hotfix does not depend on a newly added integration test file.
+## Seven Admin QA commits
 
-This final audit supersedes the earlier review snapshots and their old test counts/defaults. The current non-dealer default is off; the current full suite is 87/87.
+| Commit | Change | Already on current main? |
+|---|---|---|
+| `936cce1` | Membership/plan/override/evidence before/after audits; valid dealer audit action; office progress/draft/report/provider/withdrawal auditing. | Yes |
+| `ba1de62` | New registration approval no longer creates legacy auction access; explicit legacy access remains compatible. | Yes |
+| `4882c93` | Admin office reschedule uses the proper office fulfillment scope instead of requiring provider ownership. | Yes |
+| `414a70c` | Repair Activity Log array/object response adaptation; add server-side filtering and additive pagination. | No |
+| `5230ec9` | Before/after manual-refund and settlement audits; independent refund reviewer and one settlement/audit for five concurrent retries. | No |
+| `5eeb53f` | Match Admin dark backgrounds/sidebar to footer navy `#050B20`, preserving primary accents and semantic status colors. | No |
+| `49dbd81` | Browser DOM navigation, cold Vite warm-up, real Dashboard reference assertion and failure screenshots/diagnostics. | No |
 
-## Validation
+`c50d5ae` records the detailed Admin audit. This housekeeping adds the explicit registration/bidding contract test and a reproducible Admin-only dark paired comparison; it adds no application feature.
 
-- Initial disconnected baseline: 35 pass / 1 blocked integration parent failure, resolved by starting Docker. Connected lock-revert checkpoint: **52/52**. Final full `node --test`: **87/87**, zero fail/skip (68 unit, 17 API children, one desktop/mobile browser child, one integration parent).
-- Real Docker database: only `127.0.0.1:27151/sello_test`, setName `partner-qa`, writable primary. Unique fixture markers and exact-prefix cleanup; no dropDatabase, other database, destructive migration or real message delivery.
-- New coverage: 32 eligibility state combinations plus explicit revoke checks; pending application true -> true; actual normal/proxy execution with wallet balance checks, legacy approval, 403 denial and invalid/ended 4xx; provider list/slots agreement for 16 state combinations and revoke.
-- Existing coverage rerun: concurrent signed replay/recovery, expiry, permissions, pricing snapshots, free-email checks, old-shaped records, paid/free inspection flow, report validation, share privacy/revocation, dealer registration/upload/request/resubmission and approval/rejection state sync. External Cloudinary upload is substituted only at its SDK boundary; signed local webhooks are not real gateway delivery.
-- Full membership/inspection browser matrix at 1366/390: **50 PNGs, 30 paired comparisons, two downloaded PDFs**; zero unexpected browser errors. Two intentional unavailable-share 404s are recorded.
-- Paired non-inspection regression at both widths: **110 rows, 108 feature PASS, 2 pre-existing excluded listing-detail failures**. All 23 ordinary Admin pages render at both widths with 0% threshold pixel difference. Eligible/legacy browser bids return 200; ineligible returns 403. Main's original bid 500s are retained in evidence.
-- Eight guide pages at both widths: 13/16 strictly pixel-identical; three image-only RGB differences up to 10/255, none above the visual threshold of 30. All 225 common built image assets are byte-identical. Exact pixel counts and screenshots are retained; no literal all-zero-pixel claim.
-- `npm ci` server/client passes; sandbox builds pass (feature 4,111 modules, main 4,107). Production VITE_API_URL HTTPS guard unchanged. Google intentionally unconfigured for the paired auth build.
-- Client lint matches main: **115 errors / 47 warnings**, zero new normalized diagnostics. This is a passing comparison, not a clean repository lint result. Controller/engine `no-undef`: **0** after the bidding fix.
+## Shared-code review
 
-Evidence and the per-item/per-page tables are in the scope audit. Key logs: `C:/Users/Lenovo/AppData/Local/Temp/sello-fix-final-suite-2.log`; browser evidence: `C:\Users\Lenovo\AppData\Local\Temp\sello-scope-MfwvJo` and `C:/Users/Lenovo/AppData/Local/Temp/sello-playwright-l7z5md`.
+- `client/src/redux/services/adminApi.js`: only the `getAuditLogs` response adapter changed. Its consumer, Activity Log, expects `{logs, pagination}`. The other API endpoints are unchanged.
+- `server/controllers/adminController.js`: audit responses retain the existing `data` array contract and add pagination/filtering. Registration review no longer implicitly grants an auction capability; valid audit event names and before/after values are retained. Admin approval still controls verification.
+- `server/models/userModel.js` and `server/services/dealerFeatureEligibility.js`: optional compatibility field and shared eligibility computation. Explicit legacy approvals remain stored and honored, subject to terminal state and Admin revoke.
+- `client/src/components/features/admin/AdminLayout.jsx` and `client/src/index.css`: theme-only change. New CSS is scoped to `.admin-theme`; public pages and the global primary token are unchanged. Text contrast and the theme-toggle neutral surface are supporting palette adjustments. Commit `5eeb53f` passed a reverse-patch applicability check without being reverted.
+- Auction consumers and the earlier independent bidding fix remain documented in [the scope audit](membership-inspection-scope-audit.md). No unrelated behavior was added in this housekeeping pass.
 
-## Risks and rollout
+## Admin QA A–K
 
-Backend-first rollout is required for the additive eligibility response and shared public report route. Legacy flags remain stored; explicit terminal Business Membership state/revoke intentionally overrides them. Review the read-only legacy eligibility report before release. Payment fulfillment/recovery and bidding transactions require a replica set; test topology is not proof of production topology. Report free text still requires owner review before sharing. The scoped lint comparison does not remove existing lint debt, public listing-review 401s or API-served CSS/CSP issues excluded from this pass.
+The UI runs used 1366px and 390px with real local API/database state. The full steps, expected/actual results, screenshots and limitations are in [the Admin audit](admin-panel-local-qa-2026-12-14.md).
 
-Follow [membership-inspection-deployment.md](membership-inspection-deployment.md): verify a restorable backup first; review production replica-set topology and share-token index preflight; deploy backend, then the HTTPS-configured frontend; smoke-test dealer/inspection states and paid orders. Roll back matching backend/frontend revisions while preserving additive fields, indexes and payment records; reconcile verified payments before reopening checkout. Never restore an old snapshot blindly over newer payment activity.
+| Check | Result and scope |
+|---|---|
+| A — Plans/pricing | PASS for create/edit/disable/enable/archive, validation, dealer quote updates and old snapshot preservation. Actual gateway purchase excluded. |
+| B — Dealer requests | PASS for search, filters, 25/2 pagination, evidence upload/download, more-info/resubmission, approval/rejection and dealer status synchronization. |
+| C — Free grant | PASS for authorized email plus Admin approval/grant, absence of automatic access/badge, and refusal for other dealers. |
+| D — Lifecycle | PASS for local suspension, reactivation, extension, cancellation, renewal/date math and expiry gating; paid states were marked test fixtures. |
+| E — Eligibility/legacy | PASS for computed reasons, legacy report/access, and Admin revoke/restore. |
+| F — Payments | PASS for local paid-awaiting-approval message/alert, once-only activation, history, totals and exact-reference CSV. Not real Safepay delivery. |
+| G — Inspection | PASS for provider/offers/availability/status, pagination, office reschedule, report validation/draft/completion, customer Report ready, PDF, copy/share/revoke. |
+| H — Audit | PASS for persisted actor/action/time/before/after and visible Activity Log; independent refund review and idempotent settlement audits. |
+| I — Permissions | PASS for exercised dealer/customer/inspector/anonymous denials, plus owner/document isolation in API tests. |
+| J — Other Admin pages | Earlier comparison: 46 paired captures matched main before navy; final post-theme comparison is recorded below. Historical avatar DNS warnings occurred on both variants. |
+| K — Conditional controls | Local tool/payment settings, provider row controls, withdrawal/manual-refund/payout and share controls exercised. Real gateway refund/status and native external sharing outcomes remain NOT VERIFIED. No exhaustive conditional-control claim. |
 
-## Manual staging / production verification checklist
+## Final housekeeping validation
 
-- [ ] Real Safepay sandbox E/F: supply a public HTTPS host and registered `/api/billing/webhook/safepay`; configure sandbox variable names from the environment inventory securely. Run purchase, renewal and cancelled/failed checkout. Capture gateway delivery, Admin payment record and exactly-one term change. Currently **BLOCKED**; no host supplied.
-- [ ] Real Cloudinary document upload through registration with an approved staging account/destination. Currently **NOT VERIFIED**.
-- [ ] Verified backup, production replica set, read-only legacy report and share-token index preflight. Currently **NOT VERIFIED**; no production data was accessed.
-- [ ] Live/staging privacy, refund, service, terms, Pakistan office address/phone and 8+ actual offers with price/description. Local seeded checks pass; production catalogue is **NOT VERIFIED**.
-- [ ] UI-driven verification of every Admin financial action (plans/prices, activation/grants/revoke, suspension/reactivation, order recovery, inspection refunds/payouts) with approved test roles/funds. Read-only page rendering is not this coverage. Currently **NOT VERIFIED**.
-- [ ] Confirm deployment `FREE_MEMBERSHIP_EMAIL`, DEBUG_AUTH disabled and payment environment settings through the approved operations process. Do not put values in the PR.
+- Git reconciliation: all seven commits present; clean starting branch. Main-only commits were the PR #2 and PR #3 merge records, not unrelated work. Main was ahead by two merge commits; its tree equaled `4882c93`. Five later feature commits were task-related.
+- Baseline full suite: **93/93 passed**, zero failures/skips. New registration-to-bidding test: **PASS**, real funded bids prove legacy 200, both new-registration paths 403 without membership, and 200 after an active approved term.
+- Final full suite: **94/94 passed**, zero failures/skips (120.698 seconds). The increase from 93 is one registration/bidding child test. Sandbox build: **PASS**, `npm run build:spa -- --mode sandbox`, 4,111 modules. Production HTTPS guard unchanged.
+- Lint against current main: both **115 errors / 47 warnings**, **zero new normalized diagnostics**. This is parity, not clean lint.
+- Paired post-theme Admin comparison: **46 pairs / 92 page renders, zero failed variants**, against main `5097e67` in a dedicated detached worktree; dark mode at 1366px and 390px. Only control/layout difference: Activity Log now displays real records and pagination. Beyond navy, base text is lighter and the theme toggle uses a translucent neutral surface. Historical avatar DNS warnings occur on both branches. Screenshots/metadata: `C:/Users/Lenovo/AppData/Local/Temp/sello-scope-JwS91s/`. The pixel threshold alone is not a visual-equivalence assertion; paired screenshots and control geometry were also reviewed.
+- Reverse applicability of the isolated theme commit: **PASS**, `git apply --reverse --check`; no revert performed.
+- Secret review: no known local secret values or common secret token formats in added lines against main; no environment file changes. The unchanged tracked `client/.env` is baseline public client configuration, not a newly added server secret file. The housekeeping commit contains only the test, comparison tool and documentation. See [the final evidence report](membership-inspection-housekeeping-2026-12-15.md) for commands, artifacts and the clean-tree gate.
 
-Client summary: local fixes and regression evidence are ready for review/staging. Production and real payment readiness are not certified. **Do not reply “Acknowledge” to Safepay until the external gates pass.**
+## NOT VERIFIED — release gates
+
+- [ ] **Real Safepay E/F:** sandbox purchase, renewal, cancelled/failed checkout, delivered signed webhook, Admin record, exactly-once term change and redelivery. Signed local replay/recovery tests are not real gateway delivery.
+- [ ] **Real Cloudinary upload:** registration browser tests replace only the external SDK boundary. Private membership evidence storage/upload is locally exercised; a real Cloudinary destination still needs staging verification.
+- [ ] **Native share completion:** PDF preparation/download fallback, clipboard and anonymous link/revoke pass locally. OS share-sheet completion and sending via real email/WhatsApp have not been verified.
+- [ ] **Real refunds/payouts:** local fixtures prove validation, independent Admin review, wallet/record transitions and auditing. No real bank refund/payout or Safepay refund was executed.
+- [ ] **Production replica set and backup/index preflight:** transactions are required by fulfillment/recovery, inspection finance and bidding. Local `partner-qa` success does not prove production topology or index safety.
+- [ ] **Production catalogue/policies/contact:** local seeded offers and policy/footer renders pass. Eight actual production offers, their live price/description, policies and the real office contact details still need staging/production confirmation.
+- [ ] Confirm production `FREE_MEMBERSHIP_EMAIL`, `DEBUG_AUTH` off and payment environment settings through the approved operations process; do not put values in the PR.
+
+Follow [the deployment runbook](membership-inspection-deployment.md): verify a restorable backup, review the read-only legacy report and share-token index preflight, deploy backend before frontend, then smoke-test access and paid orders. Roll back matching application versions without removing additive fields or overwriting newer payment activity.
+
+## Client-facing summary
+
+The dealer membership, verification, automatic access and inspection workflows have been exercised locally, including Admin decisions, PDFs, share links and audit history. The Admin dark theme now matches the footer navy. Final local regression evidence is included for review; real payment delivery, external uploads/sharing/refunds and production checks remain release gates. Do not describe this as 100% production-ready or reply “Acknowledge” to Safepay yet.
