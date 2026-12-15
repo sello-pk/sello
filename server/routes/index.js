@@ -20,8 +20,10 @@ import escrowRoutes from "./escrowRoutes.js";
 import paymentRoutes from "./paymentRoutes.js";
 import insuranceRoutes from "./insuranceRoutes.js";
 import listingFeedbackRoutes from "./listingFeedbackRoutes.js";
+import publicSiteRoutes from "./publicSiteRoutes.js";
 
 // Mapping
+router.use("/", publicSiteRoutes);
 router.use("/auth", authRoutes); // Auth remains separate as it's the core entry point
 router.use("/", contentRoutes); // /banners, /blogs, /testimonials, /newsletter, /categories
 router.use("/", messagingRoutes); // /support-chat, /car-chat, /chat, /contact

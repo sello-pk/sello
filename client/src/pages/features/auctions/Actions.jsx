@@ -1,3 +1,4 @@
+import { usePublicStats, formatPublicCount } from "../../../redux/services/publicSiteApi";
 import React from "react";
 import { Link } from "react-router-dom";
 import {
@@ -106,6 +107,7 @@ const Button = ({
 };
 
 export default function AuctionsActions() {
+  const publicStats = usePublicStats();
   const { data: liveAuction } = useGetLiveAuctionQuery();
   const { data: recentAuctions } = useGetAuctionsQuery({ limit: 6 });
   const { data: liveAuctionCars } = useGetAuctionCarsQuery(
@@ -141,15 +143,11 @@ export default function AuctionsActions() {
     : "Register Now";
 
   const stats = [
-    { value: liveAuction?.totalCars || "—", label: "Cars Listed", icon: Car },
-    {
-      value: liveAuction?.totalBids || "—",
-      label: "Total Bids",
-      icon: TrendingUp,
-    },
-    { value: liveAuction?.totalSold || "—", label: "Cars Sold", icon: Users },
-    { value: "48hrs", label: "Quick Delivery", icon: Clock },
-  ];
+    { value: formatPublicCount(publicStats?.activeListings), label: "Active listings", icon: Car },
+    { value: formatPublicCount(publicStats?.registeredUsers), label: "Registered users", icon: TrendingUp },
+    { value: formatPublicCount(publicStats?.carsSold), label: "Cars sold", icon: Users },
+    { value: formatPublicCount(publicStats?.verifiedDealers), label: "Verified dealers", icon: Shield },
+  ].filter(item => item.value !== null);
 
   const howItWorks = [
     {

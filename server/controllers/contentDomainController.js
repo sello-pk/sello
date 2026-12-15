@@ -1,4 +1,5 @@
 import Banner from "../models/bannerModel.js";
+import { publicRecordFilter } from "../services/publicRecordVisibility.js";
 import Testimonial, { testimonialPages } from "../models/testimonialModel.js";
 import Newsletter from "../models/newsletterModel.js";
 import { Blog, BlogView } from "../models/blogModel.js";
@@ -50,7 +51,7 @@ export const getPublicTestimonials = async (req, res) => {
   }
 
   try {
-    const filter = { isActive: true, placements: placement };
+    const filter = { ...publicRecordFilter(["name", "company", "text"]), isActive: true, placements: placement };
     if (placement === "home") {
       delete filter.placements;
       filter.$or = [{ placements: "home" }, { placements: { $exists: false } }];

@@ -1,3 +1,4 @@
+import { usePublicStats, formatPublicCount } from "../../../redux/services/publicSiteApi";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -197,33 +198,6 @@ const faqs = [
   },
 ];
 
-const stats = [
-  {
-    icon: ShieldCheck,
-    value: "150K+",
-    title: "Verified Listings",
-    desc: "Every listing is checked for authenticity.",
-  },
-  {
-    icon: Users,
-    value: "80K+",
-    title: "Real Sellers",
-    desc: "Connect directly with genuine sellers.",
-  },
-  {
-    icon: BadgeCheck,
-    value: "1M+",
-    title: "Happy Users",
-    desc: "Thousands of buyers trust Sello every day.",
-  },
-  {
-    icon: MapPin,
-    value: "25+",
-    title: "Cities Covered",
-    desc: "From big cities to small towns across Pakistan.",
-  },
-];
-
 const exploreLinks = [
   {
     to: "/car-estimator",
@@ -266,6 +240,13 @@ const scrollToId = (id) => (event) => {
 };
 
 const VehicleVerificationPage = () => {
+  const live = usePublicStats();
+  const stats = [
+    { icon: ShieldCheck, value: formatPublicCount(live?.activeListings), title: "Active listings", desc: "Published vehicle listings on SELLO." },
+    { icon: Users, value: formatPublicCount(live?.registeredUsers), title: "Registered users", desc: "Active buyer and seller accounts." },
+    { icon: BadgeCheck, value: formatPublicCount(live?.verifiedDealers), title: "Verified dealers", desc: "Businesses with approved verification." },
+    { icon: MapPin, value: formatPublicCount(live?.listingCities), title: "Cities with listings", desc: "Cities represented by active listings." },
+  ].filter(item => item.value !== null);
   const [openFaq, setOpenFaq] = useState(null);
 
   return (
@@ -628,20 +609,11 @@ const VehicleVerificationPage = () => {
                   </p>
                 </div>
               ))}
-              <div className="rounded-2xl border border-white/20 px-5 py-6 text-center flex flex-col items-center justify-center">
-                <div className="text-3xl font-bold text-white mb-2">4.8/5</div>
-                <div className="flex items-center gap-1 mb-3">
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <Star
-                      key={i}
-                      className="w-4 h-4 text-yellow-400 fill-yellow-400"
-                    />
-                  ))}
-                </div>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  Based on 10,000+ reviews from our users
-                </p>
-              </div>
+              {Number.isFinite(live?.averageRating) && <div className="rounded-2xl border border-white/20 px-5 py-6 text-center flex flex-col items-center justify-center">
+                <div className="text-3xl font-bold text-white mb-2">{live.averageRating.toLocaleString("en-PK", { maximumFractionDigits: 1 })}</div>
+                <Star className="mb-3 w-5 h-5 text-primary-500" aria-hidden />
+                <p className="text-xs text-slate-300">Average across {formatPublicCount(live.publishedReviews)} published reviews</p>
+              </div>}
             </div>
           </div>
         </div>

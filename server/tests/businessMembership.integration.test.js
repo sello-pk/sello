@@ -922,6 +922,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
+      // Replace only the external map iframe boundary; app/API failures remain failures.
+      await context.route(/https:\/\/(?:www\.)?google\.com\/maps/, route => route.fulfill({
+        status: 200, contentType: "text/html", body: "<html><body>Map omitted in offline QA.</body></html>",
+      }));
       let expectedHttpError = false;
       page.on("console", (message) => {
         if (message.type() === "error") consoleErrors.push({
