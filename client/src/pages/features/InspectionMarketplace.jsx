@@ -603,6 +603,8 @@ const InspectionMarketplace = () => {
               className="rounded-xl border border-red-200 bg-white p-5"
             >
               <p>Could not load inspection providers.</p>
+              <p className="mt-2 text-sm text-slate-600">Please try again, or contact SELLO for inspection availability.</p>
+              <Link className={secondary + " my-3 mr-2"} to="/contact">Contact SELLO</Link>
               <button
                 type="button"
                 className={secondary}
@@ -614,10 +616,12 @@ const InspectionMarketplace = () => {
           )}
           {!isFetching && !isError && !visibleProviders.length && (
             <div className="rounded-xl border border-dashed border-slate-300 bg-white p-6">
-              <h3 className="font-semibold">No providers match this search</h3>
+              <h3 className="font-semibold">{(providers.length || filters.location || filters.city || visitType || availableOnly) ? "No providers match this search" : "Inspection appointments are being updated"}</h3>
               <p className="mt-1 text-sm text-slate-600">
-                Try a different city or clear your filters to see more options.
+                {(providers.length || filters.location || filters.city || visitType || availableOnly) ? "Try a different city or clear your filters to see more options."
+                  : "No approved providers are currently listed here. Contact SELLO to ask about office inspections and upcoming availability."}
               </p>
+              <Link className={button + " mt-3 mr-2"} to="/contact">Contact SELLO</Link>
               <button
                 type="button"
                 className={secondary + " mt-3"}
