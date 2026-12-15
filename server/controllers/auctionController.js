@@ -1,5 +1,7 @@
 import Settings from "../models/settingsModel.js";
 import { publicContactSettings } from "../services/publicSiteSettings.js";
+import { publicRecordFilter } from "../services/publicRecordVisibility.js";
+import { publicAuctionMatch } from "../services/publicAuctionView.js";
 import mongoose from "mongoose";
 import {
   Auction,
@@ -553,11 +555,10 @@ const getEditableAuctionSubmission = async (carId, user) => {
 export const getAuctions = async (req, res) => {
   try {
     const { status, page = 1, limit = 20 } = req.query;
-    const filter = { isActive: true };
-    if (status && status !== "all") filter.status = status;
+    const filter = publicAuctionMatch(status, new Date());
 
     const auctions = await Auction.find(filter)
-      .sort({ startTime: -1 })
+      .sort({ startTime: status === "scheduled" ? 1 : -1 })
       .skip((page - 1) * limit)
       .limit(Number(limit))
       .lean();
@@ -595,8 +596,8 @@ export const getAuctionById = async (req, res) => {
 
 export const getLiveAuction = async (req, res) => {
   try {
-    const auction = await Auction.findOne({ status: "live" })
-      .sort({ startTime: -1 })
+    const auction = await Auction.findOne(publicAuctionMatch("live"))
+      .sort({ endTime: 1 })
       .lean();
     res.json({ success: true, data: auction || null });
   } catch (error) {
@@ -629,17 +630,18 @@ export const getAuctionCars = async (req, res) => {
       limit = 30,
     } = req.query;
 
-    const auction = await Auction.findById(auctionId).select("status").lean();
+    const auction = await Auction.findOne({ $and: [{ _id: auctionId }, publicAuctionMatch("all")] }).select("status").lean();
+    if (!auction) return res.status(404).json({ success: false, message: "Auction not found" });
     const visibleStatuses = ["approved", "live"];
 
     const filter = {
-      auction: auctionId,
+      ...publicRecordFilter([]), auction: auctionId,
       status: { $in: visibleStatuses },
     };
 
     const cars = await AuctionCar.find(filter)
       .populate({
-        path: "car",
+        path: "car", match: publicRecordFilter(["title"]),
         select:
           "title make model year condition mileage fuelType transmission images colorExterior registrationCity vehicleType price",
       })
@@ -714,7 +716,7 @@ export const getLiveAuctionByCarId = async (req, res) => {
   try {
     const { carId } = req.params;
     const ac = await AuctionCar.findOne({
-      car: carId,
+      ...publicRecordFilter([]), car: carId,
       status: { $in: ["approved", "live"] },
     })
       .populate("auction", "title status startTime endTime")
@@ -727,7 +729,9 @@ export const getLiveAuctionByCarId = async (req, res) => {
       });
     }
     const auctionStatus = ac.auction.status;
-    if (auctionStatus !== "live" && auctionStatus !== "scheduled") {
+    const visibleAuction = await Auction.exists({ $and: [{ _id: ac.auction._id }, publicAuctionMatch("all")],
+      endTime: { $gt: new Date() } });
+    if (!visibleAuction || (auctionStatus !== "live" && auctionStatus !== "scheduled")) {
       return res.status(404).json({
         success: false,
         data: null,
@@ -755,17 +759,17 @@ export const getLiveAuctionByCarId = async (req, res) => {
 
 export const getAuctionCarDetail = async (req, res) => {
   try {
-    const ac = await AuctionCar.findById(req.params.id)
+    const ac = await AuctionCar.findOne({ ...publicRecordFilter([]), _id: req.params.id })
       .populate({
-        path: "car",
+        path: "car", match: publicRecordFilter(["title"]),
         select:
           "title make model variant year condition mileage fuelType transmission images colorExterior colorInterior registrationCity engineCapacity features description vehicleType price",
       })
       .populate("winner", "name")
-      .populate("auction", "title startTime endTime status location")
+      .populate({ path: "auction", select: "title startTime endTime status location", match: publicAuctionMatch("all") })
       .lean();
 
-    if (!ac)
+    if (!ac || !ac.car || !ac.auction)
       return res
         .status(404)
         .json({ success: false, message: "Auction car not found" });

@@ -1,3 +1,4 @@
+import { publicAuctionMatch } from "../../services/publicAuctionView.js";
 import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
 import { AuctionCar, Auction } from "../../models/auctionModel.js";
@@ -107,14 +108,16 @@ export const getAllCars = async (req, res) => {
       carsDocuments.map(async (c) => {
         if (c.listingType === "auction") {
           try {
-            const ac = await AuctionCar.findOne({ car: c._id, status: { $ne: "withdrawn" } })
-              .populate("auction", "endTime status")
+            const ac = await AuctionCar.findOne({ ...publicRecordFilter([]), car: c._id, status: { $ne: "withdrawn" } })
+              .populate({ path: "auction", select: "startTime endTime status", match: publicAuctionMatch("all") })
               .lean();
             if (ac && ac.auction) {
               return {
                 ...c,
                 currentBid: ac.currentBid || 0,
                 startingBid: ac.startingBid || 0,
+                auctionStartTime: ac.auction.startTime,
+                auctionEventStatus: ac.auction.status,
                 auctionEndTime: ac.auction.endTime,
                 auctionStatus: ac.auction.status,
                 lotStatus: ac.status
@@ -194,13 +197,15 @@ export const getSingleCar = async (req, res) => {
     // Enrichment: For auction-flagged items, join minimal auction data (timer/bid)
     if (carData.listingType === "auction") {
       try {
-        const ac = await AuctionCar.findOne({ car: carData._id, status: { $ne: "withdrawn" } })
-          .populate("auction", "endTime status")
+        const ac = await AuctionCar.findOne({ ...publicRecordFilter([]), car: carData._id, status: { $ne: "withdrawn" } })
+          .populate({ path: "auction", select: "startTime endTime status", match: publicAuctionMatch("all") })
           .lean();
         if (ac && ac.auction) {
           carData.currentBid = ac.currentBid || 0;
           carData.startingBid = ac.startingBid || 0;
           carData.auctionEndTime = ac.auction.endTime;
+          carData.auctionStartTime = ac.auction.startTime;
+          carData.auctionEventStatus = ac.auction.status;
           carData.auctionStatus = ac.auction.status;
           carData.lotStatus = ac.status;
         }

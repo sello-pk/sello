@@ -1,3 +1,5 @@
+import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
+import useAuctionClock from "../../../hooks/useAuctionClock";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -53,10 +55,9 @@ const statusColors = {
   cancelled: "bg-red-100 text-red-500",
 };
 
-const AuctionCard = ({ auction }) => {
-  const isLive = auction.status === "live";
-  const start = new Date(auction.startTime);
-  const end = new Date(auction.endTime);
+const AuctionCard = ({ auction, now }) => {
+  const display = auctionDisplay(auction, now);
+  const isLive = display.state === "live";
 
   return (
     <motion.div
@@ -77,9 +78,10 @@ const AuctionCard = ({ auction }) => {
           </div>
           <Badge className={statusColors[auction.status] || ""}>
             {isLive && <Zap className="w-3 h-3 mr-1" />}
-            {auction.status?.toUpperCase()}
+            {display.state === "ended" ? "PAST AUCTION" : display.state === "upcoming" ? "UPCOMING" : display.state.toUpperCase()}
           </Badge>
         </div>
+        <p className="mb-3 text-sm text-slate-600">{display.label}{display.date ? ` ${formatAuctionDate(display.date)}` : ""}</p>
         <div className="grid grid-cols-3 gap-4 mb-4">
           <div className="text-center bg-slate-50 rounded-xl p-3">
             <Car className="w-5 h-5 mx-auto text-[#FFA602] mb-1" />
@@ -89,35 +91,23 @@ const AuctionCard = ({ auction }) => {
           <div className="text-center bg-slate-50 rounded-xl p-3">
             <Calendar className="w-5 h-5 mx-auto text-[#FFA602] mb-1" />
             <p className="font-bold text-slate-900">
-              {start.toLocaleDateString("en-PK", {
-                month: "short",
-                day: "numeric",
-              })}
+              {formatAuctionDate(auction.startTime) || "To be confirmed"}
             </p>
             <p className="text-xs text-slate-500">
-              {start.toLocaleTimeString("en-PK", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
+              {"Scheduled start"}
             </p>
           </div>
           <div className="text-center bg-slate-50 rounded-xl p-3">
             <Clock className="w-5 h-5 mx-auto text-[#FFA602] mb-1" />
             <p className="font-bold text-slate-900">
-              {end.toLocaleDateString("en-PK", {
-                month: "short",
-                day: "numeric",
-              })}
+              {formatAuctionDate(auction.endTime) || "To be confirmed"}
             </p>
             <p className="text-xs text-slate-500">
-              {end.toLocaleTimeString("en-PK", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
+              {display.state === "ended" ? "Ended" : "Scheduled end"}
             </p>
           </div>
         </div>
-        {auction.status === "completed" && (
+        {display.state === "ended" && (
           <div className="bg-emerald-50 rounded-xl p-3 flex items-center gap-2 mb-4">
             <CheckCircle className="w-5 h-5 text-emerald-600" />
             <span className="text-sm text-emerald-700 font-medium">
@@ -135,7 +125,7 @@ const AuctionCard = ({ auction }) => {
                 <Zap className="w-4 h-4 mr-2" />
                 Join Live Auction
               </>
-            ) : auction.status === "scheduled" ? (
+            ) : display.state === "upcoming" ? (
               <>
                 <Calendar className="w-4 h-4 mr-2" />
                 View Details
@@ -154,6 +144,7 @@ const AuctionCard = ({ auction }) => {
 };
 
 export default function AuctionSchedule() {
+  const now = useAuctionClock();
   const [statusFilter, setStatusFilter] = useState("all");
 
   const { data: auctions = [], isLoading } = useGetAuctionsQuery(
@@ -161,11 +152,18 @@ export default function AuctionSchedule() {
     { pollingInterval: 60000 },
   );
 
+  const displayAuctions = auctions.filter(auction => !["hidden", "unknown"].includes(auctionDisplay(auction, now).state));
+  const currentAuctions = displayAuctions.filter(auction => ["live", "upcoming"].includes(auctionDisplay(auction, now).state))
+    .sort((a, b) => +new Date(a.startTime) - +new Date(b.startTime));
+  const pastAuctions = displayAuctions.filter(auction => ["ended", "cancelled"].includes(auctionDisplay(auction, now).state));
+  const { data: nextRows = [] } = useGetAuctionsQuery({ status: "scheduled", limit: 1 });
+  const nextAuction = nextRows.find(auction => auctionDisplay(auction, now).state === "upcoming");
+
   const tabs = [
     { value: "all", label: "All Auctions" },
     { value: "live", label: "Live Now" },
     { value: "scheduled", label: "Upcoming" },
-    { value: "completed", label: "Completed" },
+    { value: "completed", label: "Past auctions" },
   ];
 
   return (
@@ -216,27 +214,22 @@ export default function AuctionSchedule() {
             ))}
           </div>
 
-          {isLoading ? (
-            <div className="text-center py-20 text-slate-500">
-              Loading auctions...
-            </div>
-          ) : auctions.length === 0 ? (
-            <div className="text-center py-20">
-              <Calendar className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-              <h3 className="text-xl font-semibold text-slate-700 mb-2">
-                No auctions found
-              </h3>
-              <p className="text-slate-500">
-                Check back later for new auctions
-              </p>
-            </div>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {auctions.map((auction) => (
-                <AuctionCard key={auction._id} auction={auction} />
-              ))}
-            </div>
-          )}
+          {isLoading ? <div className="py-20 text-center text-slate-500">Loading auctions...</div> : <>
+            {currentAuctions.length > 0 && <section aria-label="Live and upcoming auctions" className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {currentAuctions.map(auction => <AuctionCard key={auction._id} auction={auction} now={now} />)}
+            </section>}
+            {currentAuctions.length === 0 && statusFilter !== "completed" && <div className="py-12 text-center">
+              <Calendar className="mx-auto mb-4 size-12 text-slate-300" aria-hidden />
+              <h3 className="text-xl font-semibold text-slate-700">Coming soon</h3>
+              <p className="mt-2 text-slate-500">{nextAuction ? `Next auction: ${formatAuctionDate(nextAuction.startTime)}` : "Confirmed dates will appear here when the next auction is scheduled."}</p>
+            </div>}
+            {pastAuctions.length > 0 && <section aria-labelledby="past-auctions-heading" className="mt-10">
+              <h2 id="past-auctions-heading" className="mb-5 text-2xl font-semibold text-slate-900">Past auctions</h2>
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">{pastAuctions.map(auction => <AuctionCard key={auction._id} auction={auction} now={now} />)}</div>
+            </section>}
+            {statusFilter === "completed" && pastAuctions.length === 0 && <p className="py-12 text-center text-slate-500">No past auctions are listed yet.</p>}
+          </>}
+
         </div>
       </div>
     </>

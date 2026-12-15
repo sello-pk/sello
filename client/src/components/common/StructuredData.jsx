@@ -1,3 +1,4 @@
+import { auctionEventWindow } from "../../utils/auctionDisplay.js";
 /**
  * Structured Data (JSON-LD) Component
  * Adds structured data for SEO and rich snippets
@@ -1338,38 +1339,7 @@ export const VehicleVerificationPageSchema = () => {
   return null;
 };
 
-// Fallback window for the weekly live auction when the API has no upcoming
-// auction (or the only "live" auction has already finished).
-const AUCTION_EVENT_FALLBACK = {
-  startDate: "2026-09-25T10:00:00+05:00",
-  endDate: "2026-09-28T22:00:00+05:00",
-};
-
-// Same idea for the /auctions/live broadcast session.
-const LIVE_EVENT_FALLBACK = {
-  startDate: "2026-09-21T15:00:00+05:00",
-  endDate: "2026-09-21T21:00:00+05:00",
-};
-
-/**
- * Resolve an Event window: prefer the real auction times, but only while that
- * auction is still ahead of us. A stale "live" auction would otherwise publish
- * an Event for a session that ended months ago.
- */
-const resolveEventWindow = (auction, fallback) => {
-  const end = auction?.endTime ? new Date(auction.endTime) : null;
-  const start = auction?.startTime ? new Date(auction.startTime) : null;
-  if (end && !Number.isNaN(end.getTime()) && end.getTime() > Date.now()) {
-    return {
-      startDate: (
-        start && !Number.isNaN(start.getTime()) ? start : new Date()
-      ).toISOString(),
-      endDate: end.toISOString(),
-    };
-  }
-  return fallback;
-};
-
+// Event metadata is emitted only for an actual published live/upcoming schedule.
 const AUCTION_HOW_TO_STEPS = [
   {
     "@type": "HowToStep",
@@ -1410,10 +1380,10 @@ export const AuctionsPageSchema = ({ auction, cars = [] }) => {
 
     // Only trust API dates when that auction has not already finished,
     // otherwise the Event would advertise a window that has already passed.
-    const eventDates = resolveEventWindow(auction, AUCTION_EVENT_FALLBACK);
+    const eventDates = auctionEventWindow(auction) || {};
 
     // Auction lots are returned as { car, startingBid, currentBid, ... } rows.
-    const lots = (Array.isArray(cars) ? cars : [])
+    const lots = (eventDates.startDate && Array.isArray(cars) ? cars : [])
       .filter((lot) => lot && (lot.car?._id || lot._id))
       .slice(0, 10);
 
@@ -1552,6 +1522,7 @@ export const AuctionsPageSchema = ({ auction, cars = [] }) => {
       ],
     };
 
+    schema["@graph"] = schema["@graph"].filter(node => node["@type"] !== "Event" || (eventDates.startDate && eventDates.endDate));
     addStructuredData(schema);
   }, [auction, cars]);
 
@@ -1569,7 +1540,7 @@ export const LiveAuctionPageSchema = ({ auction, cars = [] }) => {
       SITE_URL;
     const pageUrl = `${baseUrl}/auctions/live`;
 
-    const eventDates = resolveEventWindow(auction, LIVE_EVENT_FALLBACK);
+    const eventDates = auctionEventWindow(auction) || {};
 
     // Only advertise the stream as live while the session window is open.
     const startMs = new Date(eventDates.startDate).getTime();
@@ -1577,7 +1548,7 @@ export const LiveAuctionPageSchema = ({ auction, cars = [] }) => {
     const isLiveBroadcast =
       !Number.isNaN(startMs) && !Number.isNaN(endMs) && Date.now() >= startMs && Date.now() <= endMs;
 
-    const lots = (Array.isArray(cars) ? cars : [])
+    const lots = (eventDates.startDate && Array.isArray(cars) ? cars : [])
       .filter((lot) => lot && (lot.car?._id || lot._id))
       .slice(0, 10);
 
@@ -1717,6 +1688,7 @@ export const LiveAuctionPageSchema = ({ auction, cars = [] }) => {
       ],
     };
 
+    schema["@graph"] = schema["@graph"].filter(node => node["@type"] !== "Event" || (eventDates.startDate && eventDates.endDate));
     addStructuredData(schema);
   }, [auction, cars]);
 

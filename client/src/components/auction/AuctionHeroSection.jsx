@@ -1,12 +1,18 @@
+import { auctionDisplay, formatAuctionDate } from "../../utils/auctionDisplay.js";
+import useAuctionClock from "../../hooks/useAuctionClock";
 import { usePublicStats, formatPublicCount } from "../../redux/services/publicSiteApi";
 import React from "react";
 import { Link } from "react-router-dom";
-import { useGetLiveAuctionQuery, useGetAuctionStatsQuery } from "@redux/services/api";
+import { useGetLiveAuctionQuery, useGetAuctionStatsQuery, useGetAuctionsQuery } from "@redux/services/api";
 import CountdownTimer from "./CountdownTimer";
 
 export default function AuctionHeroSection() {
   const publicStats = usePublicStats();
-  const { data: liveAuction, isLoading } = useGetLiveAuctionQuery(undefined, { pollingInterval: 60000 });
+  const now = useAuctionClock();
+  const { data: upcoming = [] } = useGetAuctionsQuery({ status: "scheduled", limit: 1 });
+  const { data: liveData, isLoading } = useGetLiveAuctionQuery(undefined, { pollingInterval: 60000 });
+  const liveAuction = auctionDisplay(liveData, now).state === "live" ? liveData : null;
+  const nextAuction = upcoming.find(item => auctionDisplay(item, now).state === "upcoming");
   const auctionId = liveAuction?._id;
   const { data: statsData } = useGetAuctionStatsQuery(auctionId, { skip: !auctionId, pollingInterval: 30000 });
   const statsBar = [
@@ -16,9 +22,11 @@ export default function AuctionHeroSection() {
     { value: formatPublicCount(publicStats?.verifiedDealers), label: "Verified dealers" },
   ].filter(item => item.value !== null);
 
-  if (isLoading || !liveAuction) return null;
-
-  const targetDate = liveAuction.endTime || new Date(Date.now() + 86400000 * 2);
+  if (isLoading) return null;
+  if (!liveAuction) return <section className="border-y border-slate-200 bg-slate-50 p-6 text-center"><h2 className="text-xl font-semibold">Coming soon</h2>
+    <p className="mt-2 text-sm text-slate-600">{nextAuction ? `Next auction: ${formatAuctionDate(nextAuction.startTime)}` : "Confirmed dates will appear in the auction schedule."}</p>
+    <Link className="mt-3 inline-flex min-h-11 items-center underline" to="/auctions/schedule">View auction schedule</Link></section>;
+  const targetDate = liveAuction.endTime;
   const activeBidders = formatPublicCount(statsData?.activeBidders);
 
   return (

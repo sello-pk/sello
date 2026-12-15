@@ -1,3 +1,5 @@
+import { auctionDisplay, formatAuctionDate } from "../../utils/auctionDisplay.js";
+import useAuctionClock from "../../hooks/useAuctionClock";
 import { sellerContactLinks } from "../../utils/pakistanPhone.js";
 import React from "react";
 import { useNavigate } from "react-router-dom";
@@ -124,6 +126,8 @@ const CarCard = ({
   };
   const isClickable = Boolean(car?._id);
 
+  const auctionNow = useAuctionClock(isAuction);
+  const auctionView = auctionDisplay({ status: car?.auctionEventStatus || car?.auctionStatus, startTime: car?.auctionStartTime, endTime: car?.auctionEndTime }, auctionNow);
   const listingUrl = typeof window !== "undefined" && car?._id
     ? `${window.location.origin}${buildCarUrl(car)}` : "";
   const contacts = sellerContactLinks({ ...car, title: displayTitle, whatsappNumber: whatsappNumber || car?.whatsappNumber }, listingUrl);
@@ -289,7 +293,8 @@ const CarCard = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-2 sm:gap-3 mt-2 sm:mt-3 pt-2 sm:pt-3 border-t border-[#e5e7eb]">
             <div className="min-w-0 flex-1">
               <p className="text-base sm:text-lg font-bold text-primary-500 truncate">PKR {priceFormatted}</p>
-              {isAuction && <CountdownTimer targetDate={car?.auctionEndTime} />}
+              {isAuction && (auctionView.state === "live" ? <CountdownTimer targetDate={car?.auctionEndTime} />
+                : <span className="block text-xs text-slate-600">{auctionView.label}{auctionView.date ? ` · ${formatAuctionDate(auctionView.date)}` : ""}</span>)}
             </div>
             {(showPhone || showWhatsAppBtn || showViewCta) && (
               <div className="flex items-center justify-between gap-1 sm:gap-2 flex-wrap min-w-0">
@@ -396,7 +401,8 @@ const CarCard = ({
             <p className="text-white font-bold text-sm sm:text-base lg:text-lg tracking-tight drop-shadow-lg truncate">
               PKR {priceFormatted}
             </p>
-            {isAuction && <CountdownTimer targetDate={car?.auctionEndTime} />}
+            {isAuction && (auctionView.state === "live" ? <CountdownTimer targetDate={car?.auctionEndTime} />
+                : <span className="block text-xs text-slate-600">{auctionView.label}{auctionView.date ? ` · ${formatAuctionDate(auctionView.date)}` : ""}</span>)}
           </div>
         </div>
         <span

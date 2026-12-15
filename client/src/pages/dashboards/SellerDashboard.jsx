@@ -883,7 +883,7 @@ const SellerDashboard = () => {
                         <span className="font-medium text-gray-900">{a.title}</span>
                         <span className="text-xs bg-blue-100 text-blue-600 px-2 py-1 rounded">{a.totalCars || 0} Cars</span>
                       </div>
-                      <div className="text-sm text-gray-600">Starts: {new Date(a.startTime).toLocaleDateString("en-PK", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
+                      <div className="text-sm text-gray-600">Starts: {new Date(a.startTime).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
                     </div>
                   )) : !liveAuction && (
                     <p className="text-sm text-gray-500 text-center py-4">No upcoming auctions</p>
