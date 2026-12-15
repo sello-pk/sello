@@ -19,6 +19,8 @@ const secret = randomBytes(32).toString("hex");
 const hosts = {};
 const previews = [];
 const rows = [], probes = [];
+const adminOnly = process.argv.includes("--admin-only");
+const theme = process.argv.includes("--dark") ? "dark" : "light";
 const safe = (value) => String(value).replace(/https?:\/\/\S+/g, "[URL]").slice(0, 700);
 console.log(`Evidence: ${artifacts}`);
 
@@ -73,8 +75,9 @@ try {
     async function getPage(variant, role = "public") {
       const key = `${variant}-${role}`;
       if (pages[key]) return pages[key];
-      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce" });
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", colorScheme: theme });
       contexts.push(context);
+      if (role === "admin") await context.addInitScript(theme => localStorage.setItem("admin-theme", theme), theme);
       if (role !== "public") {
         const response = await context.request.post(`${hosts[variant].origin}/api/auth/login`, {
           data: { email: fixtures.users[role].email, password },
@@ -112,6 +115,7 @@ try {
         try {
           const response = await page.goto(`${hosts[variant].origin}${path}`, { waitUntil: "domcontentloaded" });
           await page.locator("main").first().waitFor({ state: "visible" });
+          if (role === "admin" && theme === "dark") await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
           await page.waitForLoadState("networkidle", { timeout: 5000 }).catch(() => {});
           const consent = page.getByRole("button", { name: "Got it", exact: true });
           if (await consent.isVisible()) await consent.click();
@@ -126,6 +130,15 @@ try {
             diagnostics: [...diagnostics], status: crashed || response.status() >= 400 || diagnostics.some((entry) =>
               entry.type === "pageerror" || (entry.type === "http" && entry.status >= 400 && !entry.expected)) ? "FAIL" : "PASS",
             bodyFont: await page.evaluate(() => getComputedStyle(document.body).fontFamily) };
+          if (adminOnly) row.variants[variant].structure = await page.evaluate(() => {
+            const visible = node => !!(node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+            const controls = [...document.querySelectorAll("main button, main input, main select, main textarea, main summary")].filter(visible);
+            const root = document.querySelector(".admin-theme");
+            const toggle = root?.querySelector('aside button[aria-label^="Switch to"]');
+            return { controls: controls.map(node => ({ tag: node.tagName, label: node.getAttribute("aria-label") || node.getAttribute("placeholder") || node.textContent.trim().slice(0, 150), disabled: !!node.disabled,
+              box: [node.getBoundingClientRect().x, node.getBoundingClientRect().y, node.getBoundingClientRect().width, node.getBoundingClientRect().height].map(Math.round) })),
+              rootText: root && getComputedStyle(root).color, toggleBackground: toggle && getComputedStyle(toggle).backgroundColor };
+          });
           if (name === "login") row.variants[variant].formVisible = await page.getByPlaceholder("Enter your email").isVisible();
           if (name === "sign-up") row.variants[variant].formVisible = await page.getByRole("button", { name: "Sign Up as a Dealer", exact: true }).isVisible();
           await page.evaluate(async () => {
@@ -158,12 +171,18 @@ try {
         row.pixelDifferencePercent = +(100 * changed / (width * height)).toFixed(3);
         row.evidence = join(artifacts, `${width}-${name}-compare.png`);
       }
+      if (adminOnly && row.variants.main.structure && row.variants.feature.structure) {
+        row.nonPaletteDifferences = ["headings", "overflow", "bodyFont"].filter(key => JSON.stringify(row.variants.main[key]) !== JSON.stringify(row.variants.feature[key]));
+        if (JSON.stringify(row.variants.main.structure.controls) !== JSON.stringify(row.variants.feature.structure.controls)) row.nonPaletteDifferences.push("controls-or-layout");
+        row.themeSupportDifferences = ["rootText", "toggleBackground"].filter(key => row.variants.main.structure[key] !== row.variants.feature.structure[key]);
+      }
       if (name.endsWith("-guide")) row.guideVisualStatus = row.changedPixels === 0 ? "PASS" : "FAIL";
       rows.push(row);
       await writeFile(join(artifacts, "browser-results.json"), JSON.stringify({ prefix, rows, probes }, null, 2));
       console.log(`${width} ${name}: main=${row.variants.main.status}, feature=${row.variants.feature.status}, image difference=${row.pixelDifferencePercent ?? "n/a"}%`);
     }
     try {
+      if (!adminOnly) {
       for (const [name, path] of [["login", "/login"], ["sign-up", "/sign-up"], ["home", "/"],
         ["listings", "/listings"], ["listing-detail", `/cars/${fixtures.carId}`], ["auctions", "/auctions"],
         ["auction-detail", `/auctions/car-detail?id=${fixtures.lots.main.legacy}`]]) await capture(name, path);
@@ -205,11 +224,13 @@ try {
       await capture("auction-transactions", "/auctions/transactions", "legacy");
       await capture("auction-token", "/auctions/token-payment", "legacy");
       await capture("auction-watchlist", "/auctions/watchlist", "legacy");
+      }
       for (const path of ["dashboard", "users", "listings", "valuations", "dealers", "categories", "blogs", "blogs/categories",
         "blogs/comments", "blogs/media", "promotions", "notifications", "payments", "analytics", "activity-log",
         "account-deletion-requests", "chat-monitoring", "support-chat", "customer-requests", "banners", "testimonials", "auctions", "settings"]) {
         await capture(`admin-${path.replaceAll("/", "-")}`, `/admin/${path}`, "admin");
       }
+      if (!adminOnly) {
       for (const role of ["automatic", "legacy", "ineligible"]) {
         const row = { page: `bid-${role}`, viewport: width, expected: role === "ineligible" ? "Access denied; API 403" : "Eligible bid accepted", variants: {} };
         for (const variant of ["main", "feature"]) {
@@ -253,9 +274,11 @@ try {
         await page.getByRole("button", { name: "View inspection report", exact: true }).click();
         await page.getByText("Satisfactory", { exact: true }).waitFor();
       });
+      }
     } finally { for (const context of contexts) await context.close(); }
   }
-  for (const variant of ["main", "feature"]) {
+  if (adminOnly) assert.equal(rows.length, 46, "Run all 23 Admin pages at both widths.");
+  if (!adminOnly) for (const variant of ["main", "feature"]) {
     const host = hosts[variant];
     for (const role of ["legacy", "automatic", "ineligible", "stale"]) {
       const response = await host.rpc("request", { user: fixtures.users[role].id, path: "/users/auction-access/status" });
@@ -306,7 +329,7 @@ try {
     } catch (error) { probes.push({ probe: `${variant}-cleanup`, status: "FAIL", error: safe(error.message) }); }
   }
   await writeFile(join(artifacts, "browser-results.json"), JSON.stringify({ prefix, rows, probes }, null, 2));
-  const failures = rows.filter((row) => row.variants.feature?.status === "FAIL").length + probes.filter((probe) => probe.status === "FAIL").length;
+  const failures = rows.filter((row) => row.variants.feature?.status === "FAIL" || (adminOnly && row.variants.main?.status === "FAIL")).length + probes.filter((probe) => probe.status === "FAIL").length;
   if (failures) process.exitCode = 1;
   console.log(`Feature failure rows/probes: ${failures}`);
   console.log(`Rows executed: ${rows.length}. Evidence: ${artifacts}`);

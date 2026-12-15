@@ -529,6 +529,62 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal((await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: new mongoose.Types.ObjectId(), maxAmount: 250_000 })).status, 400);
   });
 
+  await t.test("registration approval bidding contract: pre-change legacy flags survive; new approved dealers require active membership", async () => {
+    const oldId = new mongoose.Types.ObjectId();
+    // Deliberately use the old stored shape, before membershipEligibilityRequired existed.
+    await User.collection.insertOne({ _id: oldId, name: "Pre-change legacy bidder", email: `old-registration-${runId}@example.test`,
+      password: passwordHash, role: "dealer", status: "active", isEmailVerified: true, dealerInfo: { verified: true },
+      auctionCapabilities: { auctionBidder: { status: "approved" } }, createdAt: new Date("2020-01-01"), updatedAt: new Date("2020-01-01") });
+    const old = await User.findById(oldId);
+    assert.equal(Object.hasOwn(await User.collection.findOne({ _id: oldId }), "membershipEligibilityRequired"), false);
+    assert.equal(Object.hasOwn((await User.collection.findOne({ _id: oldId })).dealerInfo, "membershipEligibilityRequired"), false);
+    const fresh = await User.create({ name: "New registration bidder", email: `new-registration-${runId}@example.test`, password: passwordHash,
+      role: "dealer", status: "active", isEmailVerified: true });
+    const reviewed = await User.create({ name: "New dealer request bidder", email: `new-request-${runId}@example.test`, password: passwordHash,
+      role: "dealer", status: "active", isEmailVerified: true, auctionCapabilities: { auctionDealer: { status: "pending" } } });
+    assert.equal((await request(`/admin/dealers/${fresh.id}/verify`, users.admin, "PUT", { verified: true })).status, 200);
+    assert.equal((await request(`/admin/auction-access/review/${reviewed.id}`, users.admin, "PUT", { type: "dealer", action: "approve" })).status, 200);
+    for (const dealer of [fresh, reviewed]) {
+      const stored = await User.findById(dealer.id);
+      assert.equal(stored.dealerInfo.verified, true); assert.equal(stored.dealerInfo.membershipEligibilityRequired, true);
+      assert.notEqual(stored.auctionCapabilities?.auctionDealer?.status, "approved");
+      assert.notEqual(stored.auctionCapabilities?.auctionBidder?.status, "approved");
+    }
+    for (const dealer of [old, fresh, reviewed]) {
+      await Wallet.create({ user: dealer.id, balance: 2_000_000, totalDeposited: 2_000_000 });
+      await TokenPayment.create({ user: dealer.id, amount: 2_000_000, paymentMethod: "bank_transfer", transactionId: `registration-${runId}-${dealer.id}`,
+        status: "verified", verifiedBy: users.admin.id, verifiedAt: new Date(), walletCreditedAt: new Date() });
+    }
+    const auction = await Auction.create({ title: "Registration gate regression", createdBy: users.admin.id, status: "live",
+      startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day) });
+    const lot = async () => {
+      const car = await Car.create({ postedBy: old.id, title: "Registration gate Corolla", make: "Toyota", model: "Corolla", year: 2020,
+        condition: "Used", price: 3_500_000, city: "Okara", contactNumber: "+923001112223", isApproved: true, status: "active", vehicleType: "Car",
+        listingType: "auction", geoLocation: { type: "Point", coordinates: [73.45, 30.81] } });
+      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: old.id, startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
+    };
+    const legacyLot = await lot(), newLot = await lot(), reviewedLot = await lot();
+    const bid = (user, listing) => request("/auctions/bid", user, "POST", { auctionCarId: listing.id, amount: 150_000 });
+    assert.equal((await bid(old, legacyLot)).status, 200);
+    assert.equal((await bid(fresh, newLot)).status, 403);
+    assert.equal((await bid(reviewed, reviewedLot)).status, 403);
+    assert.equal(await Bid.countDocuments({ bidder: fresh.id }), 0);
+    // Re-verifying an old dealer must preserve the explicit manual approval too.
+    assert.equal((await request(`/admin/dealers/${old.id}/verify`, users.admin, "PUT", { verified: true })).status, 200);
+    assert.equal((await User.findById(old.id)).auctionCapabilities.auctionBidder.status, "approved");
+    const repeatLegacyLot = await lot(); assert.equal((await bid(old, repeatLegacyLot)).status, 200);
+    // Active approved paid-term state is a local fixture, not evidence of gateway payment.
+    const plan = await BusinessMembershipPlan.create({ name: `Registration paid plan ${runId}`, period: "monthly", pricePaisas: 100_000, durationDays: 30, active: true });
+    const term = await BusinessMembership.create({ owner: fresh.id, kind: "dealer", name: "Approved paid registration business", verification: "approved", membership: "enabled",
+      startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + 29 * day) });
+    await PaymentOrder.create({ buyer: fresh.id, type: "business_membership", target: term.id, product: plan.id, amountPaisas: plan.pricePaisas,
+      productSnapshot: { name: plan.name, durationDays: 30 }, idempotencyKey: `registration-term-${runId}`, status: "paid", fulfillment: { status: "active", activatedAt: new Date(), expiresAt: term.expiresAt } });
+    assert.equal((await bid(fresh, newLot)).status, 200);
+    assert.equal(await Bid.countDocuments({ auctionCar: newLot.id, bidder: fresh.id, amount: 150_000 }), 1);
+    assert.equal((await Wallet.findOne({ user: fresh.id })).balance, 1_850_000);
+    assert.equal(await BusinessMembership.countDocuments({ owner: old.id }), 0, "Legacy success must not be explained by an active term");
+  });
+
   await t.test("Q: legacy manually assigned dealers keep access and appear in the report", async () => {
     const legacy = await User.create({
       name: "Legacy dealer", role: "dealer", email: `legacy-${runId}@example.test`, password: passwordHash,
