@@ -1,3 +1,4 @@
+import OfficialContact from "../../../components/common/OfficialContact";
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate, Link } from "react-router-dom";
@@ -101,7 +102,6 @@ export default function TokenPayment() {
 
   const tokenDepositAmount = tokenMeta?.tokenDepositAmount || tokenData?.tokenDepositAmount || 10000;
   const paymentWindowHours = tokenMeta?.paymentWindowHours || tokenData?.paymentWindowHours || 48;
-  const supportPhone = tokenMeta?.supportPhone || "0300-1234567";
 
   const methods = useMemo(() => {
     const fallback = [
@@ -458,9 +458,7 @@ export default function TokenPayment() {
                 <div className="p-4">
                   <h4 className="font-semibold text-slate-900 text-sm mb-1.5">Need help?</h4>
                   <p className="text-xs text-slate-600 mb-2">Contact support for payment assistance.</p>
-                  <a href={`tel:${supportPhone}`} className="inline-flex items-center gap-2 text-primary font-semibold text-sm">
-                    <Phone className="w-4 h-4" /> {supportPhone}
-                  </a>
+                  <OfficialContact whatsapp={false} />
                 </div>
 
                 <div className="p-4">

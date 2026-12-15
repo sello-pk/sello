@@ -44,3 +44,10 @@ With the API on 4000 and sandbox frontend on 5173, run `node scripts/checkLocalS
 Current local Google configuration rejects both `http://localhost:5173` and `http://127.0.0.1:5173` with `GSI_LOGGER: The given origin is not allowed for the given client ID`. Password login works, but the zero-browser-errors acceptance check remains FAIL until those intended origins are authorized for the configured Google OAuth client (or Google is explicitly left unconfigured for local password-only testing). This seed does not edit OAuth settings, environment files, production code or the running services to hide the error.
 
 Full results, counts and screenshot paths: [local-seed-verification.md](local-seed-verification.md).
+# Official contact setting and public data
+
+The local seeder also creates the optional Admin setting `officialContactPhone` with the explicitly fake value `+92 300 0000000`. It carries `_localSeedSource`, is removed by the existing scoped unseed command, and never overwrites an unmarked Admin setting. Public contact settings accept this marked fixture only from `sello_test` outside production.
+
+Admin Settings → **Official contact number** → **Save contact number** updates the public footer, contact pages and WhatsApp links. Clearing it hides phone controls without inserting a fallback. Set the genuine approved number through Admin before production deployment.
+
+Seeded sale listings, auction events, testimonials and inspection providers are intentionally excluded from public inventory. They remain available for local Admin management tests. Reference catalogue makes/models remain useful for forms. Real approved providers/services must be added through Admin for public availability; the integration harness uses temporary production-shaped records only inside `sello_test` for positive public-directory tests.

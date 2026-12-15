@@ -1,3 +1,5 @@
+import Settings from "../models/settingsModel.js";
+import { publicContactSettings } from "../services/publicSiteSettings.js";
 import mongoose from "mongoose";
 import {
   Auction,
@@ -1682,6 +1684,8 @@ export const getMyTokenPayments = async (req, res) => {
 export const getTokenPaymentMeta = async (req, res) => {
   try {
     const settings = await getAuctionSettings();
+    const contactSetting = await Settings.findOne({ key: "officialContactPhone" }).select("value _localSeedSource _qaRunPrefix").lean();
+    const { officialContactPhone } = publicContactSettings(contactSetting, { database: Settings.db.name, environment: process.env.NODE_ENV });
     res.json({
       success: true,
       data: {
@@ -1710,7 +1714,7 @@ export const getTokenPaymentMeta = async (req, res) => {
             accountValue: "A/C: 349170949 | IBAN: PK95UNIL0109000349170949",
           },
         ],
-        supportPhone: "0300-1234567",
+        supportPhone: officialContactPhone,
       },
     });
   } catch (error) {

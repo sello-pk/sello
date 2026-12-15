@@ -2,10 +2,10 @@ import React from "react";
 import { footerData } from "../assets/assets";
 import { Link } from "react-router-dom";
 import { facebook, instagram } from "../assets/assets";
-import { trackContact } from "../utils/metaPixel.js";
-import { FaYoutube, FaWhatsapp } from "react-icons/fa";
+import { FaYoutube } from "react-icons/fa";
 import { FaTiktok, FaXTwitter } from "react-icons/fa6";
 import { SOCIAL_LINKS } from "../config/socialLinks";
+import OfficialContact from "./common/OfficialContact";
 
 const Footer = () => {
   const resolveFooterPath = (path) => {
@@ -99,15 +99,7 @@ const Footer = () => {
                     RFJW+4XR Okara, Pakistan
                   </a>
                 </p>
-                <p>
-                  <span className="font-medium text-white">Phone:</span>{" "}
-                  <a
-                    href="tel:+923122221474"
-                    className="hover:text-white transition-colors duration-200"
-                  >
-                    +923122221474
-                  </a>
-                </p>
+                <OfficialContact />
                 <p>
                   <span className="font-medium text-white">Email:</span>{" "}
                   <a
@@ -115,19 +107,6 @@ const Footer = () => {
                     className="hover:text-white transition-colors duration-200"
                   >
                     info@sello.pk
-                  </a>
-                </p>
-                <p>
-                  <span className="font-medium text-white">WhatsApp:</span>{" "}
-                  <a
-                    href="https://wa.me/923134211023"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => trackContact()}
-                    className="hover:text-white transition-colors duration-200 inline-flex items-center gap-2"
-                  >
-                    <FaWhatsapp size={16} />
-                    +92 313 4211023
                   </a>
                 </p>
               </div>

@@ -1,5 +1,6 @@
 import React from "react";
 import SEO from "../../components/common/SEO";
+import OfficialContact from "../../components/common/OfficialContact";
 
 const OurPrivacyPolicy = () => {
   return (
@@ -265,8 +266,7 @@ const OurPrivacyPolicy = () => {
                 info@sello.pk
               </a>
             </p>
-            <p className="mb-1">Phone: +92 312 2221474</p>
-            <p className="mb-1">WhatsApp: +92 313 4211023</p>
+            <OfficialContact />
             <p className="mb-1">Address: Gateway Mall, Okara 56300, Pakistan</p>
           </section>
 

@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import OfficialContact from "../../components/common/OfficialContact";
 import {
   ArrowRight,
   CarFront,
@@ -7,7 +8,6 @@ import {
   Gavel,
   Mail,
   MessageCircle,
-  Phone,
   Search,
   ShieldCheck,
   Tag,
@@ -205,10 +205,7 @@ const HelpCenter = () => {
                 <MessageCircle aria-hidden="true" className="h-4 w-4" />
                 Contact support
               </Link>
-              <a href="tel:+923122221474" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 hover:underline">
-                <Phone aria-hidden="true" className="h-4 w-4 shrink-0" />
-                +92 312 2221474
-              </a>
+              <OfficialContact whatsapp={false} />
               <a href={`mailto:${supportEmail}`} className="inline-flex min-h-11 min-w-0 items-center gap-2 text-sm font-medium text-slate-700 hover:underline">
                 <Mail aria-hidden="true" className="h-4 w-4 shrink-0" />
                 <span className="break-all">{supportEmail}</span>

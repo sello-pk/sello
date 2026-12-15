@@ -4,6 +4,7 @@
  */
 
 import { useEffect } from "react";
+import { useOfficialContact } from "../../redux/services/publicSiteApi.js";
 import { SOCIAL_SAME_AS } from "../../config/socialLinks";
 import {
   generateBreadcrumbSchema,
@@ -1882,6 +1883,7 @@ export const AboutPageSchema = () => {
  * contact details, BreadcrumbList and the ContactPage.
  */
 export const ContactPageSchema = () => {
+  const { phone } = useOfficialContact();
   useEffect(() => {
     const baseUrl =
       SITE_URL;
@@ -1904,13 +1906,13 @@ export const ContactPageSchema = () => {
           name: "Sello.pk",
           url: baseUrl,
           logo: LOGO_URL,
-          telephone: "+923122221474",
+          ...(phone && { telephone: phone }),
           email: "info@sello.pk",
           sameAs: SOCIAL_SAME_AS,
-          contactPoint: [
+          contactPoint: phone ? [
             {
               "@type": "ContactPoint",
-              telephone: "+923122221474",
+              telephone: phone,
               contactType: "customer support",
               email: "support@sello.pk",
               areaServed: "PK",
@@ -1918,14 +1920,14 @@ export const ContactPageSchema = () => {
             },
             {
               "@type": "ContactPoint",
-              telephone: "+923134211023",
+              telephone: phone,
               contactType: "WhatsApp Support",
               // No contactOption: this is a regular mobile number, not a
               // toll-free line, so "TollFree" would be inaccurate.
               areaServed: "PK",
               availableLanguage: ["en", "ur"],
             },
-          ],
+          ] : [],
           address: {
             "@type": "PostalAddress",
             addressLocality: "Okara",
@@ -1989,7 +1991,7 @@ export const ContactPageSchema = () => {
     };
 
     addStructuredData(schema);
-  }, []);
+  }, [phone]);
 
   return null;
 };

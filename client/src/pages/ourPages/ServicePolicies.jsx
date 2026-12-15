@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import SEO from "../../components/common/SEO";
+import OfficialContact from "../../components/common/OfficialContact";
 import { getRouteSeo } from "../../utils/routeSeo";
 
 function PolicyPage({ title, path, children }) {
@@ -13,6 +14,7 @@ function PolicyPage({ title, path, children }) {
           <p className="text-slate-600">{meta.description}</p>
         </header>
         {children}
+        <OfficialContact />
         <p className="border-t border-slate-200 pt-5 text-sm text-slate-600">
           For questions about a booking or payment, <Link className="font-semibold underline" to="/contact">contact Sello support</Link> and include your order or booking reference.
         </p>
