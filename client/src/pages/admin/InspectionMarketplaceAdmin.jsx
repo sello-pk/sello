@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { FiArrowRight, FiCalendar, FiClock, FiEdit2, FiMapPin, FiPlus, FiSearch, FiTool } from "react-icons/fi";
+import { FiArrowRight, FiCalendar, FiClock, FiEdit2, FiMapPin, FiPlus, FiSearch, FiTool, FiRefreshCw, FiX, FiCreditCard } from "react-icons/fi";
+import { ChevronDown } from "lucide-react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { inspectionApi } from "../../redux/services/inspectionApi";
 import { DownloadInspectionReport } from "../../components/features/CarInspection/InspectionReport";
@@ -26,8 +27,8 @@ function InspectionWithdrawals() {
   const { currentData: data, isFetching, isError } = inspectionApi.useAdminInspectionWithdrawalsQuery(filters);
   const [review, { isLoading }] = inspectionApi.useReviewInspectionWithdrawalMutation();
   const [message, setMessage] = useState("");
-  return <details className={panel + " space-y-3 p-4"}>
-    <summary className="cursor-pointer text-lg font-semibold">Provider withdrawals</summary>
+  return <section className={panel + " space-y-4 p-4 sm:p-6"}>
+    <h2 className="text-lg font-semibold">Provider withdrawals</h2>
     {isFetching && <p role="status">Loading withdrawals…</p>}
     {isError && <p role="alert">Could not load withdrawals.</p>}
     {message && <p role="status">{message}</p>}
@@ -70,13 +71,13 @@ function InspectionWithdrawals() {
       <span>Page {filters.page}</span>
       <button type="button" className={action} disabled={filters.page * 25 >= data.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
     </div>}
-  </details>;
+  </section>;
 }
 
 function ProviderDetails({ provider, edit, showBookings }) {
   if (!provider) return null;
   return <aside className="min-w-0 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" aria-label="Provider details">
-    <header className="space-y-3 bg-slate-950 p-4 text-white sm:p-5">
+    <header className="space-y-3 bg-[#050B20] p-4 text-white sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-300">
         <span>{kindLabels[provider.kind] || "Provider"}</span><span className={badge(provider.status)}>{human(provider.status)}</span>
       </div>
@@ -113,14 +114,19 @@ function ProviderDetails({ provider, edit, showBookings }) {
 }
 
 export default function InspectionMarketplaceAdmin() {
-  const [filters, setFilters] = useState({ provider: "", status: "", page: 1 });
-  const { data, isLoading, isError, isFetching } = inspectionApi.useInspectionAdminRecordsQuery(filters);
+  const [searchParams] = useSearchParams();
+  const [section, setSection] = useState(() => searchParams.get("owner") ? "providers" : "bookings");
+  const [filters, setFilters] = useState({ provider: "", status: "", q: "", page: 1, limit: 10 });
+  const [bookingSearch, setBookingSearch] = useState("");
+  const [providerPage, setProviderPage] = useState(1);
+  const { currentData: data, isLoading, isError, isFetching, refetch } = inspectionApi.useInspectionAdminRecordsQuery(filters, {
+    refetchOnMountOrArgChange: true, pollingInterval: section === "bookings" ? 15000 : 0,
+  });
   const [save, { isLoading: saving }] = inspectionApi.useSaveInspectionProviderMutation();
   const [recordSettlement, { isLoading: recording }] = inspectionApi.useRecordInspectionSettlementMutation();
   const [refreshRefund, { isLoading: refreshing }] = inspectionApi.useRefreshInspectionRefundMutation();
   const [requestRefund, { isLoading: requesting }] = inspectionApi.useRequestInspectionRefundMutation();
   const [manualRefund, { isLoading: reviewingManual }] = inspectionApi.useReviewManualInspectionRefundMutation();
-  const [searchParams] = useSearchParams();
   const [draft, setDraft] = useState(() => {
     const owner = searchParams.get("owner");
     const kind = searchParams.get("kind");
@@ -137,12 +143,24 @@ export default function InspectionMarketplaceAdmin() {
   const query = search.trim().toLowerCase();
   const providers = (data?.providers || []).filter((provider) =>
     [provider.name, provider.city, kindLabels[provider.kind]].some((value) => value?.toLowerCase().includes(query)));
-  const selectedProvider = providers.find((provider) => provider._id === selectedId) || providers[0];
+  const selectedProvider = providers.find((provider) => provider._id === selectedId);
+  const providerPages = Math.max(1, Math.ceil(providers.length / 8));
+  const currentProviderPage = Math.min(providerPage, providerPages);
+  const visibleProviders = providers.slice((currentProviderPage - 1) * 8, currentProviderPage * 8);
+  const tabs = [
+    { id: "bookings", label: "Bookings", icon: <FiCalendar aria-hidden /> },
+    { id: "providers", label: "Providers", icon: <FiTool aria-hidden /> },
+    { id: "office", label: "Office desk", icon: <FiMapPin aria-hidden /> },
+    { id: "withdrawals", label: "Withdrawals", icon: <FiCreditCard aria-hidden /> },
+  ];
   const showBookings = (provider) => {
-    setFilters({ provider, status: "", page: 1 });
-    bookingsHeading.current?.focus();
+    setFilters({ provider, status: "", q: "", page: 1, limit: 10 });
+    setBookingSearch("");
+    setSection("bookings");
+    requestAnimationFrame(() => bookingsHeading.current?.focus());
   };
   const edit = (provider) => {
+    setSection("providers");
     setNotice("");
     requestAnimationFrame(() => editor.current?.focus());
     if (!provider) return setDraft(template);
@@ -182,59 +200,75 @@ export default function InspectionMarketplaceAdmin() {
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Inspection Marketplace</h1>
-              <p className="mt-2 text-sm text-slate-600">Manage providers, inspection services, and customer bookings.</p>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Find incoming bookings, manage providers and keep inspection work moving.</p>
             </div>
             <button className={inspectionPrimary} type="button" onClick={() => edit(null)}>
               <FiPlus aria-hidden /> Add provider
             </button>
         </header>
-        {isLoading && <InspectionLoading>Loading marketplace records…</InspectionLoading>}
-        {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Could not load marketplace records.</p>}
-        <section className={panel}>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6 dark:border-slate-700">
-            <h2 className="flex items-center gap-2 text-lg font-semibold"><FiTool aria-hidden /> Providers</h2>
-            <label className="relative w-full sm:max-w-xs">
-              <span className="sr-only">Find providers</span>
-              <FiSearch className="pointer-events-none absolute left-3 top-3 text-slate-500" aria-hidden />
-              <input type="search" placeholder="Search name or city" className={filterControl + " pl-9"} value={search} onChange={(event) => setSearch(event.target.value)} />
-            </label>
-          </div>
-          <div className="grid items-start gap-4 p-4 sm:p-6 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,0.85fr)]">
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          {data && !providers.length && <p className={muted}>{query ? "No providers match your search." : "No inspection providers configured."}</p>}
-          {providers.map((provider) => (
-            <article key={provider._id} className={`flex min-w-0 flex-col gap-3 rounded-xl border p-4 ${selectedProvider?._id === provider._id ? "border-primary-500 bg-primary-50" : "border-slate-200 dark:border-slate-700"}`}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{kindLabels[provider.kind] || "Provider"}</span>
-                <span className={badge(provider.status)}>{human(provider.status)}</span>
-              </div>
-              <div className="grow">
-                <h3 className="break-words font-semibold">{provider.name}</h3>
-                <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300"><FiMapPin aria-hidden /> {provider.city}</p>
-                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{provider.services?.filter((service) => service.active).length ?? 0} active services</p>
-              </div>
-              <button type="button" className={action + " self-start"} aria-label={`View details for ${provider.name}`} aria-pressed={selectedProvider?._id === provider._id} onClick={() => {
-                setSelectedId(provider._id);
-                requestAnimationFrame(() => providerDetails.current?.focus());
-              }}>
-                View details <FiArrowRight aria-hidden />
-              </button>
-            </article>
-          ))}
-          </div>
-          {selectedProvider && <div ref={providerDetails} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
-            <ProviderDetails provider={selectedProvider} edit={edit} showBookings={showBookings} />
-          </div>}
-          </div>
-          {draft && <div ref={editor} tabIndex={-1} className="scroll-mt-4 border-t border-slate-200 p-4 outline-none sm:p-6 dark:border-slate-700">
+        <nav aria-label="Inspection sections" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:flex dark:border-slate-700 dark:bg-slate-900">
+          {tabs.map(({ id, label, icon }) => <button key={id} type="button" aria-current={section === id ? "page" : undefined}
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}
+            onClick={() => { setSection(id); setNotice(""); }}>{icon}{label}</button>)}
+        </nav>
+        {notice && <p role="status" className={panel + " px-4 py-3 text-sm"}>{notice}</p>}
+        {isError && <div role="alert" className={panel + " flex flex-wrap items-center justify-between gap-3 p-4"}>
+          <p>Could not load marketplace records.</p><button type="button" className={action} onClick={refetch}>Try again</button>
+        </div>}
+        {section === "providers" && <section className={panel} aria-label="Provider management">
+          {draft ? <div ref={editor} tabIndex={-1} className="scroll-mt-4 p-4 outline-none sm:p-6">
             <InspectionProviderForm draft={draft} update={setDraft} save={saveProvider}
               cancel={() => { setDraft(null); setNotice(""); }} saving={saving} />
-          </div>}
-        </section>
-        {notice && <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900">{notice}</p>}
+          </div> : <>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 dark:border-slate-700">
+              <div><h2 className="font-semibold">Inspection providers <span className={muted}>({data?.providers.length ?? 0})</span></h2>
+                <p className={muted}>Select a provider to see services, availability or bookings.</p></div>
+              <label className="relative w-full sm:max-w-xs"><span className="sr-only">Find providers</span>
+                <FiSearch className="pointer-events-none absolute left-3 top-3.5 text-slate-500" aria-hidden />
+                <input type="search" placeholder="Search name or city" className={filterControl + " pl-9"} value={search}
+                  onChange={(event) => { setSearch(event.target.value); setProviderPage(1); }} /></label>
+            </div>
+            {isLoading && <InspectionLoading>Loading providers…</InspectionLoading>}
+            <div className={`grid items-start gap-4 p-4 ${selectedProvider ? "xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.8fr)]" : ""}`}>
+              <div className="min-w-0">
+                {data && !providers.length && <p className="p-6 text-center text-sm text-slate-500">{query ? "No providers match your search." : "No inspection providers configured."}</p>}
+                <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                  {visibleProviders.map((provider) => <article key={provider._id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0 flex-1"><h3 className="break-words text-sm font-semibold">{provider.name}</h3>
+                      <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{kindLabels[provider.kind] || "Provider"} · {provider.city} · {provider.services?.filter(service => service.active).length ?? 0} active services</p>
+                    </div>
+                    <span className={badge(provider.status)}>{human(provider.status)}</span>
+                    <button type="button" className={action + " text-xs"} aria-label={`View details for ${provider.name}`} aria-pressed={selectedProvider?._id === provider._id}
+                      onClick={() => { setSelectedId(provider._id); requestAnimationFrame(() => providerDetails.current?.focus()); }}>View details <FiArrowRight aria-hidden /></button>
+                  </article>)}
+                </div>
+                {providers.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
+                  <span>Page {currentProviderPage} of {providerPages} · {providers.length} providers</span><div className="flex gap-2">
+                    <button type="button" className={action} disabled={currentProviderPage === 1} onClick={() => setProviderPage(currentProviderPage - 1)}>Previous providers</button>
+                    <button type="button" className={action} disabled={currentProviderPage === providerPages} onClick={() => setProviderPage(currentProviderPage + 1)}>Next providers</button>
+                  </div>
+                </div>}
+              </div>
+              {selectedProvider && <div ref={providerDetails} tabIndex={-1} className="min-w-0 scroll-mt-4 outline-none">
+                <button type="button" className={action + " mb-3"} onClick={() => setSelectedId("")}><FiX aria-hidden /> Close details</button>
+                <ProviderDetails provider={selectedProvider} edit={edit} showBookings={showBookings} />
+              </div>}
+            </div>
+          </>}
+        </section>}
+        {section === "bookings" && <>
         <section className={panel + " space-y-4 p-4 sm:p-6"}>
-          <h2 ref={bookingsHeading} tabIndex={-1} className="flex scroll-mt-4 items-center gap-2 text-lg font-semibold outline-none"><FiCalendar aria-hidden /> Recent bookings</h2>
-          <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h2 ref={bookingsHeading} tabIndex={-1} className="scroll-mt-4 text-lg font-semibold outline-none">Incoming bookings</h2>
+              <p className={muted}>Newest bookings first. Open a row for payment, report and refund actions.</p></div>
+            <button type="button" className={action} disabled={isFetching} onClick={refetch}><FiRefreshCw aria-hidden className={isFetching ? "animate-spin" : ""} /> Refresh bookings</button>
+          </div>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setFilters({ ...filters, q: bookingSearch.trim(), page: 1 }); }}>
+            <label className="grid w-full min-w-0 flex-none gap-1.5 text-sm font-medium sm:w-auto sm:flex-1">Find a booking
+              <input type="search" maxLength={100} placeholder="Customer, email, vehicle or booking ID" className={filterControl} value={bookingSearch} onChange={event => setBookingSearch(event.target.value)} /></label>
+            <button type="submit" className={action + " w-full sm:w-auto"}><FiSearch aria-hidden /> Search bookings</button>
+          </form>
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">Provider <select className={filterControl} value={filters.provider} onChange={(event) => setFilters({ ...filters, provider: event.target.value, page: 1 })}>
               <option value="">All providers</option>
               {data?.providers.map((provider) => <option key={provider._id} value={provider._id}>{provider.name}</option>)}
@@ -245,19 +279,30 @@ export default function InspectionMarketplaceAdmin() {
                 <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
             </select></label>
           </div>
+          {(filters.q || filters.provider || filters.status) && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <p>{data?.totalBookings ?? "…"} matching bookings{filters.q ? ` for “${filters.q}”` : ""}</p>
+            <button type="button" className={action} onClick={() => { setBookingSearch(""); setFilters({ provider: "", status: "", q: "", page: 1, limit: 10 }); }}>Clear filters</button>
+          </div>}
           {isFetching && <p role="status">Loading bookings…</p>}
-          {!isFetching && data?.bookings.length === 0 && <p>No bookings match these filters.</p>}
+          {!isFetching && data?.bookings.length === 0 && <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center">
+            <p className="font-medium">No bookings match these filters.</p><p className={muted}>Clear the filters or refresh to check for new appointments.</p></div>}
           {data?.bookings.map((booking) => (
-            <article className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700" key={booking._id}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><h3 className="font-semibold">{booking.serviceName}</h3>
-                  <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                    {[data.providers.find((provider) => provider._id === booking.provider)?.name,
-                      booking.startsAt && new Date(booking.startsAt).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" })].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-                <span className={badge(booking.status)}>{human(booking.status)}</span>
-              </div>
+            <details className="group/booking rounded-xl border border-slate-200 dark:border-slate-700" key={booking._id}>
+              <summary className="flex min-w-0 cursor-pointer list-none items-center gap-3 rounded-xl p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 [&::-webkit-details-marker]:hidden">
+                <span className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
+                  <span className="min-w-0"><span className="block break-words text-sm font-semibold">{booking.customer?.name || booking.contact?.name || "Customer"}</span>
+                    <span className="block break-all text-xs text-slate-600 dark:text-slate-300">{booking.customer?.email || `Booking ${booking._id.slice(-8)}`}</span></span>
+                  <span className="min-w-0"><span className="block text-sm font-medium">{[booking.vehicle?.make, booking.vehicle?.model, booking.vehicle?.year].filter(Boolean).join(" ") || booking.serviceName}</span>
+                    <span className="block break-words text-xs text-slate-600 dark:text-slate-300">{booking.startsAt && new Date(booking.startsAt).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" })} PKT</span></span>
+                  <span className="flex flex-wrap items-center gap-2"><span className={badge(booking.status)}>{human(booking.status)}</span><span className="text-xs font-semibold">{money(booking.totalPaisas)}</span></span>
+                </span>
+                <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open/booking:rotate-180 motion-reduce:transition-none" />
+              </summary>
+              <div className="space-y-3 border-t border-slate-200 p-4 dark:border-slate-700">
+                <p className="font-semibold">{booking.serviceName}</p>
+                <p className={muted}>{data.providers.find(provider => provider._id === booking.provider)?.name || "Provider unavailable"} · Booking {booking._id}</p>
+                {booking.status === "held" && <p className={muted}>Awaiting payment. This slot is held until {new Date(booking.holdUntil).toLocaleTimeString("en-PK", { timeZone: "Asia/Karachi" })} PKT.</p>}
+                {booking.status === "expired" && <p className={muted}>The payment hold expired. The customer must choose a new appointment; this is not a confirmed booking.</p>}
               <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 px-3 py-2.5 text-sm sm:grid-cols-3 dark:bg-slate-800">
                 <div><dt className="text-slate-600 dark:text-slate-300">Payment</dt><dd className="font-semibold capitalize">{human(booking.order?.status || (booking.totalPaisas ? "No order" : "Free booking"))}</dd></div>
                 <div><dt className="text-slate-600 dark:text-slate-300">Booking total</dt><dd className="font-semibold">{money(booking.totalPaisas)}</dd></div>
@@ -338,16 +383,21 @@ export default function InspectionMarketplaceAdmin() {
                   </form>
                 )}
               {booking.status === "completed" && <DownloadInspectionReport id={booking._id} admin />}
-            </article>
+              </div>
+            </details>
           ))}
         </section>
-        {data && <div className="flex gap-3">
+        {data && <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <button type="button" className={action} disabled={isFetching || filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous bookings</button>
-          <span>Page {filters.page}</span>
-          <button type="button" className={action} disabled={isFetching || filters.page * 25 >= data.totalBookings} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next bookings</button>
+          <span>Page {filters.page} of {Math.max(1, Math.ceil(data.totalBookings / filters.limit))} · {data.totalBookings} bookings</span>
+          <button type="button" className={action} disabled={isFetching || filters.page * filters.limit >= data.totalBookings} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next bookings</button>
         </div>}
-        <InspectionProviderBookings office />
-        <InspectionWithdrawals />
+        </>}
+        {section === "office" && <>
+          <p className={muted}>Start and complete SELLO office appointments here. Partner dealers manage their own inspections from Vehicle Inspections.</p>
+          <InspectionProviderBookings office compact />
+        </>}
+        {section === "withdrawals" && <InspectionWithdrawals />}
       </main>
     </AdminLayout>
   );

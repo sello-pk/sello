@@ -724,6 +724,40 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal((await mine.json()).data.filter(({ id }) => id === paidBooking.id)[0].paymentStatus, "paid");
   });
 
+  await t.test("Admin inspection inbox: customer search, literal input, newest-first order and pagination", async () => {
+    const customer = await User.create({ name: `Inbox customer ${runId}`, email: `inbox-${runId}@example.test`, password: passwordHash,
+      role: "individual", status: "active" });
+    const office = await InspectionProvider.create({ kind: "okara_office", status: "approved", name: `Inbox office ${runId}`, city: "Okara", address: "Prefix-scoped QA office, Okara",
+      services: [{ name: `Inbox service ${runId}`, pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] });
+    await InspectionProvider.create(Array.from({ length: 8 }, (_, index) => ({ kind: "okara_office", status: "approved",
+      name: `Inbox provider page ${index} ${runId}`, city: "Okara", address: "Prefix-scoped pagination fixture, Okara",
+      services: [{ name: "Pagination service", pricePaisas: 0, durationMinutes: 30, modes: ["onsite"], active: true }] })));
+    const now = Date.now();
+    const records = await MarketplaceInspectionBooking.create(Array.from({ length: 27 }, (_, index) => ({
+      provider: office.id, customer: customer.id, service: office.services[0]._id, serviceName: `Inbox service ${runId}`,
+      mode: "onsite", status: "confirmed", idempotencyKey: `inbox-${runId}-${index}`,
+      vehicle: { make: "Toyota", model: "Corolla", year: 2020 }, contact: { name: `Inbox customer ${runId}` },
+      startsAt: new Date(now + (index + 1) * day), endsAt: new Date(now + (index + 1) * day + 1800000),
+      occupiedUntil: new Date(now + (index + 1) * day + 1800000), createdAt: new Date(now - index * 1000),
+    })));
+    const base = `/admin/inspection-marketplace?q=${encodeURIComponent(customer.email)}`;
+    const firstResponse = await request(`${base}&limit=10`, users.admin);
+    assert.equal(firstResponse.status, 200); const first = await firstResponse.json(); assert.equal(first.data.totalBookings, 27); assert.equal(first.data.bookings.length, 10);
+    assert.equal(first.data.bookings[0]._id, records[0].id, "Inbox sorts creation time, not appointment date");
+    assert.equal(first.data.bookings[0].customer.email, customer.email);
+    assert.equal(first.data.bookings[0].customer.name, customer.name);
+    assert.equal(Object.hasOwn(first.data.bookings[0].customer, "password"), false);
+    const third = await (await request(`${base}&limit=10&page=3`, users.admin)).json();
+    assert.equal(third.data.bookings.length, 7); assert.equal(third.data.bookings[0]._id, records[20].id);
+    assert.equal((await (await request(base, users.admin)).json()).data.bookings.length, 25, "Existing callers retain the 25-row default");
+    assert.equal((await (await request(`${base}&status=expired`, users.admin)).json()).data.totalBookings, 0);
+    const exact = await (await request(`/admin/inspection-marketplace?q=${records[0].id}`, users.admin)).json();
+    assert.equal(exact.data.totalBookings, 1);
+    const literal = await request(`/admin/inspection-marketplace?q=${encodeURIComponent(`[${runId}].*`)}`, users.admin);
+    assert.equal(literal.status, 200); assert.equal((await literal.json()).data.totalBookings, 0, "Search input is literal, not executable regex");
+    assert.equal((await request(base, users.dealerA)).status, 403);
+  });
+
   await t.test("O: public offers expose eight priced services with descriptions and still render legacy services", async () => {
     const garage = await InspectionProvider.findById(provider.id);
     for (let index = 1; index <= 8; index += 1) {
@@ -846,12 +880,17 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
   });
 
   await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {
-    const { createServer } = await import("../../client/node_modules/vite/dist/node/index.js");
+    const { createServer, preview } = await import("../../client/node_modules/vite/dist/node/index.js");
     const root = fileURLToPath(new URL("../../client/", import.meta.url));
     const previousDirectory = process.cwd();
     process.chdir(root);
     browserTest.after(() => process.chdir(previousDirectory));
-    const vite = await createServer({
+    // A prebuilt sandbox client avoids thousands of dev-module requests on low-memory Windows hosts.
+    // Run client/scripts/build-sandbox-qa.mjs first; API/database assertions stay real.
+    const useBuiltClient = process.env.SELLO_TEST_BUILT_CLIENT === "true";
+    const proxy = { "^/(?:api(?:/|$)|socket\\.io(?:/|$))": { target: new URL(api).origin } };
+    const vite = useBuiltClient ? await preview({ root, mode: "sandbox",
+      preview: { host: "127.0.0.1", port: 5199, strictPort: false, proxy } }) : await createServer({
       root,
       mode: "sandbox",
       // This suite exercises password authentication, not third-party OAuth.
@@ -862,13 +901,17 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         proxy: { "^/(?:api(?:/|$)|socket\\.io(?:/|$))": { target: new URL(api).origin } },
       },
     });
-    browserTest.after(() => vite.close());
-    await vite.listen();
+    browserTest.after(async () => {
+      if (!useBuiltClient) return vite.close();
+      vite.httpServer.closeAllConnections();
+      await new Promise(resolve => vite.httpServer.close(resolve));
+    });
+    if (!useBuiltClient) await vite.listen();
     const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
     // Warm the first page outside the browser so a cold Vite transform cannot
     // consume the Playwright navigation timeout on slower machines.
     assert.equal((await fetch(`${origin}/refund-policy`)).status, 200);
-    await Promise.all(["/src/pages/dashboards/DealerDashboard.jsx", "/src/components/features/CarInspection/InspectionProviderBookings.jsx"]
+    if (!useBuiltClient) await Promise.all(["/src/pages/dashboards/DealerDashboard.jsx", "/src/components/features/CarInspection/InspectionProviderBookings.jsx"]
       .map(path => vite.warmupRequest(path)));
     const browser = await chromium.launch({ channel: "chrome" });
     browserTest.after(() => browser.close());
@@ -1114,6 +1157,44 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });
         await page.goto(`${origin}/admin/inspection-marketplace`, { waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Inspection Marketplace", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Incoming bookings", exact: true }).waitFor();
+        await page.screenshot({ path: join(artifacts, `${label}-admin-inbox-overview.png`), animations: "disabled" });
+        const sections = page.getByRole("navigation", { name: "Inspection sections" });
+        assert.equal(await sections.getByRole("button", { name: "Bookings", exact: true }).getAttribute("aria-current"), "page");
+        assert.equal(await page.getByRole("heading", { name: "Inspection providers", exact: false }).count(), 0);
+        const searchResponse = page.waitForResponse(response => response.url().includes("/admin/inspection-marketplace?") && response.url().includes("q=inbox-"));
+        await page.getByRole("searchbox", { name: "Find a booking", exact: true }).fill(`inbox-${runId}@example.test`);
+        await page.getByRole("button", { name: "Search bookings", exact: true }).click();
+        assert.equal((await searchResponse).status(), 200);
+        await page.getByText(`Inbox customer ${runId}`, { exact: true }).first().waitFor();
+        assert.equal(await page.locator('details[class~="group/booking"]').count(), 10);
+        const inboxRow = page.locator("details").filter({ hasText: `Inbox customer ${runId}` }).first();
+        await inboxRow.locator("summary").click();
+        await inboxRow.getByText(`Inbox service ${runId}`, { exact: true }).waitFor();
+        await page.screenshot({ path: join(artifacts, `${label}-admin-inbox.png`), fullPage: true });
+        await inboxRow.locator("summary").click();
+        await page.getByRole("button", { name: "Next bookings", exact: true }).click();
+        await page.getByText("Page 2 of 3 · 27 bookings", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+        await sections.getByRole("button", { name: "Providers", exact: true }).click();
+        await page.getByRole("heading", { name: /Inspection providers/ }).waitFor();
+        assert.ok(await page.getByRole("button", { name: /^View details for / }).count() <= 8);
+        await page.getByRole("button", { name: "Next providers", exact: true }).click();
+        await page.getByRole("button", { name: "Previous providers", exact: true }).click();
+        await page.getByRole("button", { name: /^View details for / }).first().click();
+        await page.getByRole("complementary", { name: "Provider details" }).waitFor();
+        await page.screenshot({ path: join(artifacts, `${label}-admin-compact-providers.png`), fullPage: true });
+        await page.getByRole("button", { name: "View bookings", exact: true }).click();
+        await page.getByRole("heading", { name: "Incoming bookings", exact: true }).waitFor();
+        await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+        await sections.getByRole("button", { name: "Office desk", exact: true }).click();
+        await page.getByRole("heading", { name: "Okara office inspections", exact: true }).waitFor();
+        await page.getByRole("combobox", { name: "Office booking status", exact: true }).selectOption("confirmed");
+        await page.locator("article details summary").first().click();
+        await page.getByRole("button", { name: "Start inspection", exact: true }).first().waitFor();
+        await sections.getByRole("button", { name: "Withdrawals", exact: true }).click();
+        await page.getByRole("heading", { name: "Provider withdrawals", exact: true }).waitFor();
+        await sections.getByRole("button", { name: "Bookings", exact: true }).click();
         await compare("admin-marketplace", "/admin/business-membership");
         await page.getByRole("button", { name: "Add provider", exact: true }).click();
         await page.getByRole("button", { name: "Save provider", exact: true }).waitFor();
