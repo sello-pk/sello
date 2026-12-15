@@ -94,8 +94,14 @@ function DealerInspectionSetup() {
   </>;
 }
 
-export default function InspectionProviderBookings({ office = false, dealerSetup = false }) {
+export default function InspectionProviderBookings({ office = false, dealerSetup = false, compact = false }) {
   const { data, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const [officePage, setOfficePage] = useState(1);
+  const [officeStatus, setOfficeStatus] = useState("");
+  const officeRows = (data || []).filter(booking => !officeStatus || booking.status === officeStatus);
+  const page = Math.min(officePage, Math.max(1, Math.ceil(officeRows.length / 8)));
+  const rows = compact ? officeRows.slice((page - 1) * 8, page * 8) : data;
+  const BookingContainer = compact ? "details" : "div";
   const [update, { isLoading: saving }] = inspectionApi.useUpdateInspectionProgressMutation();
   const [decide, { isLoading: deciding }] = inspectionApi.useDecideInspectionBookingMutation();
   const [propose, { isLoading: proposing }] = inspectionApi.useProposeInspectionRescheduleMutation();
@@ -107,8 +113,16 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
       {isLoading && <InspectionLoading>Loading bookings…</InspectionLoading>}
       {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Could not load bookings.</p>}
       {data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">No inspection bookings.</p>}
-      {data?.map((booking) => (
+      {compact && <label className="grid max-w-xs gap-1.5 text-sm font-medium">Office booking status
+        <select className={inspectionInput} value={officeStatus} onChange={event => { setOfficeStatus(event.target.value); setOfficePage(1); }}>
+          <option value="">All statuses</option>{["confirmed", "in_progress", "completed", "held", "expired", "cancelled", "needs_reschedule"].map(status => <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
+        </select></label>}
+      {compact && data && !officeRows.length && data.length > 0 && <p>No office bookings match this status.</p>}
+      {rows?.map((booking) => (
         <article className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4 text-sm" key={booking._id}>
+          <BookingContainer className={compact ? "group/accordion" : "space-y-3"}>
+          {compact && <AccordionSummary>{[booking.customer?.name || booking.contact?.name || "Customer", booking.vehicle?.make, booking.vehicle?.model, booking.status.replaceAll("_", " ")].filter(Boolean).join(" · ")}</AccordionSummary>}
+          <div className={compact ? "space-y-3 pt-3" : "space-y-3"}>
           <p className="font-semibold">{booking.serviceName} · {booking.vehicle.make} {booking.vehicle.model}</p>
           <p className="break-words">{booking.customer?.name} · {booking.customer?.email}</p>
           {(booking.contact?.name || booking.contact?.phone) && <p>{[booking.contact.name, booking.contact.phone].filter(Boolean).join(" · ")}</p>}
@@ -154,8 +168,16 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
           </details>}
           {booking.status === "in_progress" && <InspectionReportForm id={booking._id} template={booking.provider?.reportTemplate} />}
           {booking.status === "completed" && <DownloadInspectionReport id={booking._id} admin={office} />}
+          </div>
+          </BookingContainer>
         </article>
       ))}
+      {compact && officeRows.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span>Page {page} of {Math.max(1, Math.ceil(officeRows.length / 8))} · {officeRows.length} office bookings</span><div className="flex gap-2">
+          <button type="button" className={inspectionSecondary} disabled={page === 1} onClick={() => setOfficePage(page - 1)}>Previous office bookings</button>
+          <button type="button" className={inspectionSecondary} disabled={page * 8 >= officeRows.length} onClick={() => setOfficePage(page + 1)}>Next office bookings</button>
+        </div>
+      </div>}
     </section>
   );
 }

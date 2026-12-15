@@ -733,13 +733,25 @@ router.get("/inspection-marketplace/inspection-share/:token", handle(async (req,
 router.get("/admin/inspection-marketplace", ...admin, handle(async (req, res) => {
   const { provider, status } = req.query;
   const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
+  const limit = [10, 25, 50].includes(Number(req.query.limit)) ? Number(req.query.limit) : 25;
+  const query = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
   if ((provider && !objectId(provider)) ||
     (status && !Booking.schema.path("status").enumValues.includes(status))) fail(400, "Choose a valid provider and booking status.");
   const filter = { ...(provider && { provider }), ...(status && { status }) };
+  if (query) {
+    const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = { $regex: literal, $options: "i" };
+    const customers = await User.find({ $or: [{ name: match }, { email: match }] }).distinct("_id");
+    filter.$or = ["contact.name", "contact.phone", "vehicle.make", "vehicle.model", "vehicle.registration", "serviceName"]
+      .map((field) => ({ [field]: match }));
+    filter.$or.push({ customer: { $in: customers } });
+    if (objectId(query)) filter.$or.push({ _id: query });
+  }
   const [providers, bookings, totalBookings] = await Promise.all([
     InspectionProvider.find().sort("name"),
-    Booking.find(filter).sort({ "cancellation.refundRequired": -1, startsAt: -1, _id: -1 })
-      .skip((page - 1) * 25).limit(25)
+    Booking.find(filter).sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit).limit(limit)
+      .populate("customer", "name email")
       .populate("order", "status payment.verifiedAt adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt"),
     Booking.countDocuments(filter),
   ]);
