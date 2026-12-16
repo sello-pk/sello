@@ -42,7 +42,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
       }
       await db.collection(name).deleteMany({ _qaRunPrefix: marker });
     }
-    for (const [name, ids] of [...owned].reverse()) await db.collection(name).deleteMany({ _id: { $in: ids }, _qaRunPrefix: marker });
+    for (const [name, ids] of [...owned].reverse()) await db.collection(name).deleteMany({ _id: { $in: ids } });
     await writeFile(join(evidence, "state-sync.json"), JSON.stringify({ marker, rows }, null, 2));
     await mongoose.disconnect();
   });
@@ -100,6 +100,85 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     const inbox = await read("/admin/inspection-marketplace", users.admin);
     assert.ok(inbox.providers.some(x => String(x.owner) === users.eligible.id));
   });
+  await t.test("Admin gap report is read-only, five concurrent backfills create once, picker searches dealers", async () => {
+    const owner = await insert("users", { name: "Gap workshop owner", email: `${marker}.gap@example.test`, role: "dealer", status: "active" });
+    await insert("businessmemberships", { owner: owner._id, kind: "dealer", name: "Gap workshop", verification: "approved", membership: "enabled",
+      startsAt: new Date(now - 1000), expiresAt: new Date(now + 86400000) });
+    const gaps = await read(`/admin/inspection-marketplace/provider-gaps?owners=${owner.id}`, users.admin);
+    assert.deepEqual(gaps.missing.map(x => x.owner), [owner.id]); assert.equal(gaps.backfillAllowed, true);
+    assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 0);
+    const results = await Promise.all(Array.from({ length: 5 }, async () => {
+      const response = await request("/admin/inspection-marketplace/provider-backfill", users.admin, "POST", { owners: [owner.id] });
+      assert.equal(response.status, 200); return (await response.json()).data;
+    }));
+    assert.equal(results.reduce((sum, x) => sum + x.created, 0), 1);
+    assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 1);
+    assert.equal((await read(`/admin/inspection-marketplace/provider-gaps?owners=${owner.id}`, users.admin)).missing.length, 0);
+    const picker = await read("/admin/inspection-marketplace/owners?q=Gap%20workshop", users.admin);
+    assert.ok(picker.some(x => String(x._id) === owner.id));
+    assert.equal((await request("/admin/inspection-marketplace/provider-backfill", owner, "POST", { owners: [owner.id] })).status, 403);
+  });
+  await t.test("provider visibility and slots follow lifecycle immediately and preserve the same profile", async () => {
+    const provider = await db.collection("inspectionproviders").findOne({ owner: users.eligible._id });
+    const serviceId = id();
+    // Exact prefix-owned positive public probe: production shape, never emailed.
+    await db.collection("users").updateOne({ _id: users.eligible._id }, { $set: { name: "Kasur workshop owner", email: `${prefix}@sello.pk` }, $unset: { _qaRunPrefix: 1 } });
+    const setup = { id: String(provider._id), name: "Kasur inspection centre", city: "Kasur", address: "Workshop road, Kasur", latitude: 31.1, longitude: 74.4,
+      hours: [0,1,2,3,4,5,6].map(weekday => ({ weekday, opens: 540, closes: 1020 })),
+      services: [{ _id: String(serviceId), name: "Mechanical inspection", description: "Mechanical checks", pricePaisas: 150000, durationMinutes: 30, modes: ["onsite"], active: true }] };
+    const save = await request("/inspection-marketplace/provider/settings", users.eligible, "PUT", setup);
+    assert.equal(save.status, 200, await save.text());
+    const check = async expected => {
+      const list = await read("/inspection-marketplace/providers", null);
+      assert.equal(list.some(x => x.id === String(provider._id)), expected);
+      const slots = await request(`/inspection-marketplace/providers/${provider._id}/slots?service=${serviceId}`, null);
+      assert.equal(slots.status, expected ? 200 : 404);
+      assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: users.eligible._id }), 1);
+    };
+    await check(true);
+    const member = await db.collection("businessmemberships").findOne({ owner: users.eligible._id });
+    for (const state of ["suspended", "enabled", "cancelled"]) {
+      const response = await request(`/admin/business-membership/${member._id}`, users.admin, "PATCH", { membership: state, reason: "Local lifecycle verification" });
+      assert.equal(response.status, 200, await response.text()); await check(state === "enabled");
+    }
+    await db.collection("businessmemberships").updateOne({ _id: member._id }, { $set: { membership: "enabled", startsAt: new Date(now-1000), expiresAt: new Date(now+86400000) } });
+    await check(true);
+    const { expireBusinessMemberships, fulfillBusinessMembership } = await import("../services/businessMembership.js");
+    await db.collection("businessmemberships").updateOne({ _id: member._id }, { $set: { expiresAt: new Date(now-1000) } });
+    await Promise.all([expireBusinessMemberships(new Date(), [member._id]), expireBusinessMemberships(new Date(), [member._id])]); await check(false);
+    const paid = await insert("paymentorders", { buyer: users.eligible._id, type: "business_membership", target: member._id, product: id(),
+      amountPaisas: 150000, currency: "PKR", status: "paid", idempotencyKey: `${marker}-renewal`, productSnapshot: { name: "Local paid fixture", period: "monthly", durationDays: 30, graceDays: 0 } });
+    await Promise.all(Array.from({ length: 5 }, () => fulfillBusinessMembership(paid._id))); await check(true);
+    const renewed = await db.collection("businessmemberships").findOne({ _id: member._id });
+    assert.ok(+renewed.expiresAt > now+29*86400000 && +renewed.expiresAt < Date.now()+31*86400000);
+    const revoke = await request(`/admin/business-membership/${member._id}`, users.admin, "PATCH", { verification: "revoked", reason: "Local revoked verification" });
+    assert.equal(revoke.status, 200, await revoke.text()); await check(false);
+    await db.collection("businessmemberships").updateOne({ _id: member._id }, { $set: { verification: "approved" } }); await check(true);
+    rows.push({ shape: "eligible", lifecycle: "setup, suspension, reinstatement, cancellation, expiry, paid renewal, revocation", providerIdentityPreserved: true, listAndSlotsAgree: true });
+  });
+  await t.test("approval, paid activation and authorized free grant provision without dashboard reads", async () => {
+    const { fulfillBusinessMembership } = await import("../services/businessMembership.js");
+    const owner = await insert("users", { name: "Lifecycle dealer", email: `${marker}.lifecycle@example.test`, role: "dealer", status: "active", dealerInfo: { verified: true } });
+    const member = await insert("businessmemberships", { owner: owner._id, kind: "dealer", name: "Lifecycle workshop", verification: "pending", membership: "enabled",
+      startsAt: new Date(now-1000), expiresAt: new Date(now+86400000), inspectionApplication: { submittedAt: new Date() } });
+    const approval = await request(`/admin/business-membership/${member._id}`, users.admin, "PATCH", { verification: "approved", reason: "Documents reviewed locally" });
+    assert.equal(approval.status, 200, await approval.text());
+    assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 1);
+    const paidOwner = await insert("users", { name: "Paid lifecycle dealer", email: `${marker}.paid@example.test`, role: "dealer", status: "active" });
+    const paidMember = await insert("businessmemberships", { owner: paidOwner._id, kind: "dealer", name: "Paid workshop", verification: "approved", membership: "enabled" });
+    const paid = await insert("paymentorders", { buyer: paidOwner._id, target: paidMember._id, product: id(), type: "business_membership", status: "paid", currency: "PKR", amountPaisas: 150000,
+      idempotencyKey: `${marker}-activation`, productSnapshot: { name: "Local verified payment fixture", period: "monthly", durationDays: 30, graceDays: 0 } });
+    await Promise.all(Array.from({ length: 5 }, () => fulfillBusinessMembership(paid._id)));
+    assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: paidOwner._id }), 1);
+    const free = await insert("users", { name: "Authorized free dealer", email: `${marker}.free@example.test`, role: "dealer", status: "active", isEmailVerified: true });
+    const freeMember = await insert("businessmemberships", { owner: free._id, kind: "dealer", name: "Authorized workshop", verification: "approved", membership: "enabled" });
+    const plan = await insert("businessmembershipplans", { name: "Local paid plan", period: "monthly", durationDays: 30, graceDays: 0, pricePaisas: 150000, discountPaisas: 0, active: true });
+    process.env.FREE_MEMBERSHIP_EMAIL = free.email;
+    const grant = await request(`/admin/business-membership/${freeMember._id}/complimentary-grant`, users.admin, "POST", { planId: plan.id, reason: "Authorized local test" });
+    assert.equal(grant.status, 201, await grant.text());
+    assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: free._id }), 1);
+    assert.equal((await db.collection("users").findOne({ _id: free._id })).dealerInfo?.verified, undefined);
+  });
   if (process.env.SELLO_AUTO_BROWSER === "true") await t.test("real dealer dashboard states at desktop and mobile", { timeout: 240000 }, async browserTest => {
     const { preview } = await import("../../client/node_modules/vite/dist/node/index.js");
     const { chromium } = await import("playwright");
@@ -107,7 +186,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     const root = fileURLToPath(new URL("../../client/", import.meta.url));
     const previous = process.cwd(); process.chdir(root);
     const vite = await preview({ root, mode: "sandbox", preview: { host: "127.0.0.1", port: 5251,
-      strictPort: false, proxy: { "/api": { target: new URL(api).origin } } } });
+      strictPort: false, proxy: { "/api": { target: new URL(api).origin }, "/socket.io": { target: new URL(api).origin, ws: true } } } });
     const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
     const browser = await chromium.launch({ channel: "chrome" });
     browserTest.after(async () => {
@@ -121,7 +200,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         try {
           await context.addInitScript(({ token, user }) => {
             localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
-          }, { token: jwt.sign({ id: account.id, type: "access" }, process.env.JWT_SECRET), user: account });
+          }, { token: jwt.sign({ id: account.id, type: "access" }, process.env.JWT_SECRET), user: { ...account, _id: account.id } });
           const page = await context.newPage(); const errors = [];
           page.on("pageerror", error => errors.push(error.message));
           await page.goto(`${origin}/dealer/dashboard`);
@@ -136,6 +215,27 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         } finally { await context.close(); }
       });
     }
+    for (const width of [1366, 390]) await browserTest.test(`${width}: Admin sees automatic profile and selects a dealer by search`, async () => {
+      const context = await browser.newContext({ viewport: { width, height: 900 } });
+      try {
+        const account = users.admin;
+        await context.addInitScript(({ token, user }) => { localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user)); },
+          { token: jwt.sign({ id: account.id, type: "access" }, process.env.JWT_SECRET), user: { ...account, _id: account.id } });
+        const page = await context.newPage();
+        await page.goto(`${origin}/admin/inspection-marketplace`);
+        await page.getByRole("button", { name: "Providers", exact: true }).click();
+        await page.getByPlaceholder("Search name or city").fill("Kasur inspection centre");
+        await page.getByRole("heading", { name: "Kasur inspection centre", exact: true }).waitFor();
+        await page.screenshot({ path: join(evidence, `after-${width}-admin-auto-provider.png`), fullPage: true });
+        await page.getByRole("button", { name: "Add provider", exact: true }).click();
+        await page.getByRole("combobox", { name: /^Provider type/ }).selectOption("dealer");
+        await page.getByLabel("Find business owner by name or email", { exact: true }).fill(users.newDealer.email);
+        await page.getByRole("option", { name: new RegExp(users.newDealer.email.replaceAll(".", "\\.")) }).waitFor({ state: "attached" });
+        await page.getByRole("combobox", { name: /^Business owner/ }).selectOption(users.newDealer.id);
+        assert.equal(await page.getByRole("combobox", { name: /^Business owner/ }).inputValue(), users.newDealer.id);
+        await page.screenshot({ path: join(evidence, `after-${width}-admin-dealer-picker.png`), fullPage: true });
+      } finally { await context.close(); }
+    });
   });
   console.log(`Automatic flow state evidence: ${evidence}`);
 });

@@ -21,6 +21,7 @@ import { uploadCloudinary } from "../utils/cloudinary.js";
 import { getIdentityImageType } from "../services/profileVerificationRules.js";
 import { InspectionProvider } from "../models/inspectionMarketplaceModel.js";
 import { getDealerOnboarding } from "../services/dealerOnboarding.js";
+import { ensureDealerInspectionProvider } from "../services/dealerInspectionProvisioning.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePayments")];
@@ -139,6 +140,7 @@ router.get("/business-membership/me", auth, handle(async (req, res) => {
     .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment createdAt")
     .sort({ createdAt: -1 }).limit(30).lean() : [];
   const eligibility = req.user.role === "dealer" ? await loadDealerFeatureEligibility(req.user) : undefined;
+  if (eligibility?.inspections) await ensureDealerInspectionProvider(req.user);
   const provider = req.user.role === "dealer" ? await InspectionProvider.findOne({ owner: req.user._id, kind: "dealer" })
     .select("setupComplete services hours status").lean() : null;
   send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled(), eligibility,
@@ -464,6 +466,7 @@ router.post("/admin/business-membership/:id/complimentary-grant", ...admin, hand
     });
     business.history.push({ action: "complimentary_membership_granted", actor: req.user._id, reason: reason.trim(), at: now });
     await business.save({ session });
+    await ensureDealerInspectionProvider(business.owner, { session });
     return business;
   });
   await createAuditLog(req.user, "settings_changed", {
@@ -520,6 +523,7 @@ router.patch("/admin/business-membership/:id", ...admin, handle(async (req, res)
     for (const order of orders) await fulfillBusinessMembership(order._id);
   }
   const updated = await BusinessMembership.findById(record._id);
+  await ensureDealerInspectionProvider(updated.owner);
   await createAuditLog(req.user, "settings_changed", {
     operation: action, business: record.id, verification: updated.verification, membership: updated.membership, reason: reason.trim(), before, after: membershipAudit(updated),
   }, null, req);

@@ -1,5 +1,6 @@
 import { inspectionInput as field, inspectionSecondary as secondary, inspectionPrimary } from "../../components/features/CarInspection/inspectionStyles";
 import AccordionSummary from "../../components/common/AccordionSummary";
+import InspectionDealerPicker from "./InspectionDealerPicker";
 const group = "space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700";
 const grid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -47,14 +48,14 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
         </Field>
         {["suspended", "revoked"].includes(draft.status) && <Field label="Suspension or revocation reason" as="textarea" rows={2}
           value={draft.statusReason || ""} onChange={(event) => patch("statusReason", event.target.value)} required maxLength={500} />}
-        {!office && <Field label="Business owner user ID" {...text("owner")} required pattern="[0-9a-fA-F]{24}" readOnly={Boolean(draft.id)} />}</>}
+        {!office && <InspectionDealerPicker kind={draft.kind} value={draft.owner} onChange={value => patch("owner", value)} readOnly={Boolean(draft.id)} />}</>}
         <Field label="City" {...text("city")} required maxLength={100} readOnly={office} />
         <Field label="Address" {...text("address")} required maxLength={250} />
       </div>
-      {!office && !selfService && <p className="text-sm text-slate-500">Partner approval requires an eligible verified business. Use the owner’s user ID from User Management.</p>}
-      <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950"><AccordionSummary>Map coordinates (optional)</AccordionSummary>
+      {!office && !selfService && <p className="text-sm text-slate-500">Eligible dealers receive a provider profile automatically. This form is an optional Admin override.</p>}
+      <details open={!office} className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950"><AccordionSummary>Map coordinates {office ? "(optional)" : "(required)"}</AccordionSummary>
         <div className={grid + " mt-2"}>{[["latitude", -90, 90], ["longitude", -180, 180]].map(([key, min, max]) =>
-          <Field key={key} label={key === "latitude" ? "Latitude" : "Longitude"} type="number" min={min} max={max} step="any"
+          <Field key={key} label={key === "latitude" ? "Latitude" : "Longitude"} type="number" min={min} max={max} step="any" required={!office}
             value={draft[key] ?? ""} onChange={(event) => patch(key, event.target.value === "" ? "" : event.target.valueAsNumber)} />)}</div>
       </details>
       {!office && <Field label="Home inspection radius (km)" type="number" min={1} max={100} step="any"

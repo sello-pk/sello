@@ -7,6 +7,7 @@ import { inspectionApi } from "../../redux/services/inspectionApi";
 import { DownloadInspectionReport } from "../../components/features/CarInspection/InspectionReport";
 import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
 import InspectionProviderForm from "./InspectionProviderForm";
+import InspectionProviderGaps from "./InspectionProviderGaps";
 import { inspectionProviderTemplate as template } from "../../components/features/CarInspection/inspectionProviderDefaults";
 import { inspectionPrimary, inspectionSecondary, inspectionInput, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
@@ -197,6 +198,7 @@ export default function InspectionMarketplaceAdmin() {
   return (
     <AdminLayout>
       <main className="mx-auto max-w-7xl space-y-6 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
+        <InspectionProviderGaps />
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Inspection Marketplace</h1>

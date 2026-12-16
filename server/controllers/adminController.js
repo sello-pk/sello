@@ -1,3 +1,4 @@
+import { ensureDealerInspectionProvider } from "../services/dealerInspectionProvisioning.js";
 import mongoose from "mongoose";
 import Car from "../models/carModel.js";
 import User from "../models/userModel.js";
@@ -775,6 +776,7 @@ export const verifyDealer = async (req, res) => {
     );
 
     const updated = await User.findById(user._id).select("-password");
+    if (verified) await ensureDealerInspectionProvider(updated);
     return res.status(200).json({ success: true, data: updated });
   } catch (error) {
     Logger.error("verifyDealer", error);

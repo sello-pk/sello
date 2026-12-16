@@ -41,12 +41,16 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
   assert.equal(database, "sello_test", "Refusing to connect: the test URI must explicitly name sello_test.");
   const client = new mongoose.mongo.MongoClient(uri, { serverSelectionTimeoutMS: 5_000 });
   const trackedCollections = new Set();
+  const publicFixtures = new Map();
   let fixturePrefix;
   t.after(async () => {
     if (fixturePrefix && client.db().databaseName === "sello_test") {
       for (const collection of trackedCollections) {
         await client.db().collection(collection).deleteMany({ _qaRunPrefix: fixturePrefix });
       }
+    }
+    if (client.db().databaseName === "sello_test") for (const [name, ids] of publicFixtures) {
+      await client.db().collection(name).deleteMany({ _id: { $in: ids } });
     }
     await client.close();
   });
@@ -106,15 +110,30 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
 
   const password = randomBytes(16).toString("hex");
   const passwordHash = await bcrypt.hash(password, 12);
+  // Public-directory probes deliberately have the production shape: no seed labels,
+  // test email domains or QA marker fields. They are isolated by a cryptographically
+  // unique ObjectId prefix and cleaned only by the exact IDs recorded here.
+  // Runtime visibility filters have no bypass or test-only environment branch.
+  let publicCounter = 0;
+  const publicFixture = async (Model, values) => {
+    const _id = new mongoose.Types.ObjectId(runId + (++publicCounter).toString(16).padStart(12, "0"));
+    const record = new Model({ ...values, _id }); await record.validate();
+    const name = Model.collection.name;
+    if (!publicFixtures.has(name)) publicFixtures.set(name, []);
+    publicFixtures.get(name).push(_id);
+    await client.db().collection(name).insertOne(record.toObject());
+    return Model.hydrate(record.toObject());
+  };
   const users = {};
   for (const [name, role] of Object.entries({
     admin: "admin", dealerA: "dealer", dealerB: "dealer", free: "dealer", customer: "individual", inspector: "individual",
   })) {
-    users[name] = await User.create({ name, role, email: `${name.toLowerCase()}-${runId}@example.test`, password: passwordHash,
-      status: "active", isEmailVerified: true });
+    const values = { name, role, email: ["inspector", "dealerB"].includes(name) ? `${name}.${runId}@sello.pk` : `${name.toLowerCase()}-${runId}@example.test`, password: passwordHash,
+      status: "active", isEmailVerified: true };
+    users[name] = ["inspector", "dealerB"].includes(name) ? await publicFixture(User, values) : await User.create(values);
   }
-  const provider = await InspectionProvider.create({ owner: users.inspector.id, kind: "garage", status: "approved",
-    name: "Integration inspection provider", city: "Okara", address: "Integration fixture, Okara" });
+  const provider = await publicFixture(InspectionProvider, { owner: users.inspector.id, kind: "garage", status: "approved",
+    name: "Vehicle inspection centre", city: "Okara", address: "Main road, Okara" });
   await PaymentOrder.init();
   const request = (path, user, method = "GET", body) => fetch(`${api}${path}`, {
     method, body: body && JSON.stringify(body),
@@ -403,9 +422,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const record = await BusinessMembership.findOne({ owner: users.dealerB.id });
     assert.ok(record);
     assert.equal(record.requiresActivationApproval, true);
-    const dealerProvider = await InspectionProvider.create({
-      owner: users.dealerB.id, kind: "dealer", status: "approved", name: `Dealer B inspections ${runId}`,
-      city: "Okara", address: "Integration fixture, Okara",
+    const dealerProvider = await publicFixture(InspectionProvider, {
+      owner: users.dealerB.id, kind: "dealer", status: "approved", name: `Dealer inspection centre ${runId}`,
+      hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 540, closes: 1020 })),
+      city: "Okara", address: "Main road, Okara",
       services: [{ name: "Dealer inspection", pricePaisas: 50_000, durationMinutes: 30, modes: ["onsite"], active: true }],
     });
     const listed = async () => {
@@ -615,14 +635,15 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
       cancelled: { verification: "approved", membership: "cancelled" },
     };
     for (const legacy of [false, true]) for (const [state, fields] of Object.entries(states)) {
-      const dealer = await User.create({ name: `Provider ${state}`, role: "dealer", status: "active", isEmailVerified: true,
-        email: `provider-${legacy}-${state}-${runId}@example.test`, password: passwordHash,
+      const dealer = await publicFixture(User, { name: `Provider ${state}`, role: "dealer", status: "active", isEmailVerified: true,
+        email: `provider-${legacy}-${state}-${runId}@sello.pk`, password: passwordHash,
         dealerInfo: { verified: legacy },
         ...(legacy && { subscription: { plan: "dealer", isActive: true, endDate: new Date(Date.now() + day) },
           auctionCapabilities: { auctionBidder: { status: "approved" } } }) });
       if (fields) await BusinessMembership.create({ owner: dealer.id, name: `Provider ${state}`, kind: "dealer", ...fields });
-      const provider = await InspectionProvider.create({ owner: dealer.id, name: `Provider ${legacy} ${state}`, kind: "dealer",
-        status: "approved", city: "Okara", address: "Test provider, Okara",
+      const provider = await publicFixture(InspectionProvider, { owner: dealer.id, name: `Provider ${legacy} ${state}`, kind: "dealer",
+        status: "approved", city: "Okara", address: "Inspection centre, Okara",
+        hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 540, closes: 1020 })),
         services: [{ name: "Inspection", pricePaisas: 100000, durationMinutes: 30, modes: ["onsite"], active: true }] });
       const expected = state === "approved-active" || (legacy && ["none", "pending", "more-info", "rejected-never-approved"].includes(state));
       const check = async (allowed) => {
@@ -646,9 +667,9 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
       password: passwordHash, status: "active", isEmailVerified: true,
     });
     const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opens: 540, closes: 1020 }));
-    const office = await InspectionProvider.create({
-      kind: "okara_office", status: "approved", name: `SELLO Okara office ${runId}`, city: "Okara",
-      address: "SELLO integration office, Okara", capacity: 2, slotMinutes: 30, bufferMinutes: 0,
+    const office = await publicFixture(InspectionProvider, {
+      kind: "okara_office", status: "approved", name: `SELLO office ${runId}`, city: "Okara",
+      address: "SELLO office, Okara", capacity: 2, slotMinutes: 30, bufferMinutes: 0,
       hours, services: [{ name: "Okara office inspection", pricePaisas: 0, durationMinutes: 45, modes: ["onsite"], active: true }],
     });
     const book = async (provider, service, key) => {
@@ -1203,7 +1224,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.customer, "/car-inspection");
         await page.getByText("Report ready", { exact: true }).waitFor({ state: "visible" });
-        const freeOffer = page.getByRole("article").filter({ hasText: `SELLO Okara office ${runId}` }).first();
+        const freeOffer = page.getByRole("article").filter({ hasText: `SELLO office ${runId}` }).first();
         await freeOffer.getByRole("button", { name: "Book inspection", exact: true }).click();
         const vehicleSelect = page.getByRole("combobox", { name: "Vehicle", exact: true });
         const savedVehicle = await vehicleSelect.locator('option[value^="saved:"]').first().getAttribute("value");

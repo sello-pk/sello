@@ -2,6 +2,18 @@ import { api } from "./api";
 
 export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBookings", "InspectionProviders", "InspectionWallet"] }).injectEndpoints({
   endpoints: (builder) => ({
+    inspectionOwnerSearch: builder.query({
+      query: params => ({ url: "/admin/inspection-marketplace/owners", params }),
+      transformResponse: response => response.data,
+    }),
+    inspectionProviderGaps: builder.query({
+      query: params => ({ url: "/admin/inspection-marketplace/provider-gaps", params }),
+      transformResponse: response => response.data, providesTags: ["InspectionProviders"],
+    }),
+    backfillInspectionProviders: builder.mutation({
+      query: owners => ({ url: "/admin/inspection-marketplace/provider-backfill", method: "POST", body: { owners } }),
+      transformResponse: response => response.data, invalidatesTags: ["InspectionProviders"],
+    }),
     inspectionProviders: builder.query({
       query: (params) => ({ url: "/inspection-marketplace/providers", params }),
       transformResponse: (response) => response.data,

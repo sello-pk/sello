@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import { BusinessMembership } from "../models/businessMembershipModel.js";
 import { hasActiveBusinessMembership } from "./businessMembershipRules.js";
+import { ensureDealerInspectionProvider } from "./dealerInspectionProvisioning.js";
 
 export const pendingBusinessFulfillment = {
   type: "business_membership", status: "paid", "fulfillment.status": { $exists: false },
@@ -40,6 +41,7 @@ export const fulfillBusinessMembership = async (id) => mongoose.connection.trans
   if (!claim.modifiedCount) return;
   business.set({ startsAt, expiresAt, graceUntil, planSnapshot: order.productSnapshot });
   await business.save({ session });
+  await ensureDealerInspectionProvider(business.owner, { session, now });
 });
 
 export const reconcilePaidBusinessMemberships = async (now = new Date(), orderIds) => {

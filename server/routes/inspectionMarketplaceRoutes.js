@@ -21,6 +21,8 @@ import { reconcileInspectionRefund } from "../services/inspectionPayment.js";
 import { eligibleInspectionOwnerIds, isEligibleInspectionProvider as isEligible } from "../services/inspectionProviderEligibility.js";
 import { creditInspectionWallet } from "../services/inspectionWallet.js";
 import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
+import { ensureDealerInspectionProvider, eligibleDealerInspectionGaps, inspectionSetupComplete } from "../services/dealerInspectionProvisioning.js";
+import { publicRecordFilter } from "../services/publicRecordVisibility.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePlatformSettings")];
@@ -81,15 +83,15 @@ router.get("/inspection-marketplace/providers", handle(async (req, res) => {
   const [dealerIds, garageIds] = await Promise.all([
     eligibleInspectionOwnerIds(now, "dealer"), eligibleInspectionOwnerIds(now, "garage"),
   ]);
-  const active = await User.find({ _id: { $in: [...dealerIds, ...garageIds] }, status: "active" }).distinct("_id");
+  const active = await User.find({ ...publicRecordFilter(["name", "email"]), _id: { $in: [...dealerIds, ...garageIds] }, status: "active" }).distinct("_id");
   const activeOwners = new Set(active.map(String));
   const providers = await InspectionProvider.find({
-    status: "approved", "services.active": true,
+    ...publicRecordFilter(["name", "address"]), status: "approved", "services.active": true,
     $or: [{ kind: "okara_office" },
       { kind: "dealer", owner: { $in: dealerIds.filter((id) => activeOwners.has(String(id))) } },
       { kind: "garage", owner: { $in: garageIds.filter((id) => activeOwners.has(String(id))) } }],
     ...(city ? { city } : {}),
-    ...(locationMatch ? { $and: [{ $or: [{ city: locationMatch }, { address: locationMatch }] }] } : {}),
+    ...(locationMatch ? { $and: [...publicRecordFilter(["name", "address"]).$and, { $or: [{ city: locationMatch }, { address: locationMatch }] }] } : {}),
   }).collation({ locale: "en", strength: 2 }).sort("name").limit(100);
   const owners = providers.flatMap((provider) => provider.owner ? [provider.owner] : []);
   const [accounts, profiles] = await Promise.all([
@@ -99,7 +101,7 @@ router.get("/inspection-marketplace/providers", handle(async (req, res) => {
   ]);
   const accountById = new Map(accounts.map((account) => [String(account._id), account]));
   const profileByOwner = new Map(profiles.map((profile) => [String(profile.owner), profile]));
-  const results = await Promise.all(providers.map(async (provider) => {
+  const results = await Promise.all(providers.filter(inspectionSetupComplete).map(async (provider) => {
     const account = accountById.get(String(provider.owner));
     const profile = profileByOwner.get(String(provider.owner));
     const rows = await Booking.find({ ...activeBookings(provider._id, now), occupiedUntil: { $gt: now } })
@@ -125,9 +127,12 @@ router.get("/inspection-marketplace/providers/:id/slots", handle(async (req, res
   const { id } = req.params;
   if (!objectId(id) || !objectId(req.query.service)) fail(400, "Choose a provider and service.");
   const now = new Date();
-  const provider = await InspectionProvider.findOne({ _id: id, status: "approved" });
+  const provider = await InspectionProvider.findOne({ ...publicRecordFilter(["name", "address"]), _id: id, status: "approved" });
   const service = provider?.services.id(req.query.service);
-  if (!service?.active || !await isEligible(provider, now)) fail(404, "Inspection service unavailable.");
+  const realOwner = provider?.kind === "okara_office" || (provider?.owner && await User.exists({
+    ...publicRecordFilter(["name", "email"]), _id: provider.owner, status: "active",
+  }));
+  if (!service?.active || !realOwner || !inspectionSetupComplete(provider) || !await isEligible(provider, now)) fail(404, "Inspection service unavailable.");
   const rows = await Booking.find({ ...activeBookings(provider._id, now), occupiedUntil: { $gt: now } })
     .select("startsAt occupiedUntil").lean();
   send(res, listInspectionSlots(provider, service, rows, now));
@@ -730,6 +735,38 @@ router.get("/inspection-marketplace/inspection-share/:token", handle(async (req,
     ...Object.fromEntries(fields.map((key) => [key, scrub(booking.report[key])])) });
 }));
 
+router.get("/admin/inspection-marketplace/owners", ...admin, handle(async (req, res) => {
+  const kind = req.query.kind === "garage" ? "garage" : "dealer";
+  const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 100) : "";
+  const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+  const selected = objectId(req.query.selected) ? req.query.selected : null;
+  const filter = { status: "active", ...(kind === "dealer" ? { role: "dealer" } : { role: { $in: ["dealer", "individual"] } }),
+    ...(q ? { $or: [{ name: pattern }, { email: pattern }, { "dealerInfo.businessName": pattern }] } : selected ? { _id: selected } : {}) };
+  send(res, await User.find(filter).select("name email dealerInfo.businessName").sort("name _id").limit(25).lean());
+}));
+
+router.get("/admin/inspection-marketplace/provider-gaps", ...admin, handle(async (req, res) => {
+  if (req.query.after && !objectId(req.query.after)) fail(400, "Invalid report cursor.");
+  const owners = typeof req.query.owners === "string" ? req.query.owners.split(",") : undefined;
+  if (owners && (owners.length > 100 || owners.some(id => !objectId(id)))) fail(400, "Choose valid dealer accounts.");
+  send(res, { ...await eligibleDealerInspectionGaps({ after: req.query.after, owners }),
+    backfillAllowed: mongoose.connection.name === "sello_test" && process.env.NODE_ENV !== "production" });
+}));
+
+router.post("/admin/inspection-marketplace/provider-backfill", ...admin, handle(async (req, res) => {
+  if (mongoose.connection.name !== "sello_test" || process.env.NODE_ENV === "production") fail(403, "Provider backfill is enabled only for the local sello_test database.");
+  const owners = req.body?.owners;
+  if (!Array.isArray(owners) || !owners.length || owners.length > 100 || owners.some(id => !objectId(id))) fail(400, "Choose up to 100 dealer accounts from the gap report.");
+  let created = 0;
+  const providers = [];
+  for (const owner of [...new Set(owners)]) {
+    const provider = await ensureDealerInspectionProvider(owner);
+    if (provider) { created += provider.$locals.autoProvisionCreated ? 1 : 0; providers.push(provider.id); }
+  }
+  await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_backfill", created, providers }, null, req);
+  send(res, { created, providers });
+}));
+
 router.get("/admin/inspection-marketplace", ...admin, handle(async (req, res) => {
   const { provider, status } = req.query;
   const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
@@ -893,12 +930,13 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
   if (selfService) {
     if (!(await loadDealerFeatureEligibility(req.user)).inspections) fail(403, "Inspection access requires an eligible dealer account.");
     const scope = { owner: req.user._id, kind: "dealer" };
-    provider = await InspectionProvider.findOne(id ? { ...scope, _id: id } : scope).sort({ createdAt: 1, _id: 1 });
-    if (!provider && !id) provider = new InspectionProvider({ _id: req.user._id, ...scope });
+    provider = id ? await InspectionProvider.findOne({ ...scope, _id: id }) : await ensureDealerInspectionProvider(req.user);
     if (["suspended", "revoked"].includes(provider?.status)) fail(403, "Admin has restricted this inspection provider.");
     input.status = "approved";
   } else {
-    provider = id ? await InspectionProvider.findById(id) : new InspectionProvider();
+    provider = id ? await InspectionProvider.findById(id) : input.kind === "dealer" && objectId(input.owner)
+      ? await ensureDealerInspectionProvider(input.owner) : new InspectionProvider();
+    if (!provider && !id) provider = new InspectionProvider();
   }
   if (!provider) fail(404, "Provider not found.");
   const before = provider.isNew ? null : Object.fromEntries(fields.map(field => [field, provider.toObject()[field] ?? null]));
@@ -939,6 +977,8 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
     }
   }
   const created = provider.isNew;
+  provider.setupComplete = inspectionSetupComplete({ ...provider.toObject(), setupComplete: undefined });
+  if (provider.status === "approved" && !provider.setupComplete) fail(400, "Complete the provider address, working hours and at least one bookable service.");
   await provider.save();
   await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_saved", providerId: provider.id,
     status: provider.status, reason: provider.statusReason, before,
@@ -948,7 +988,7 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
 
 router.get("/inspection-marketplace/provider/settings", auth, authorize("dealer"), handle(async (req, res) => {
   if (!(await loadDealerFeatureEligibility(req.user)).inspections) fail(403, "Inspection access requires an eligible dealer account.");
-  send(res, await InspectionProvider.findOne({ owner: req.user._id, kind: "dealer" }).sort({ createdAt: 1, _id: 1 }));
+  send(res, await ensureDealerInspectionProvider(req.user));
 }));
 router.put("/inspection-marketplace/provider/settings", auth, authorize("dealer"), saveInspectionProvider(true));
 router.post("/admin/inspection-marketplace/providers", ...admin, saveInspectionProvider());

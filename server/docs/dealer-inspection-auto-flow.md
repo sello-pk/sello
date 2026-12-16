@@ -49,3 +49,17 @@ The Navbar and legacy Seller Dashboard now route dealer-role accounts to the ful
 Executed: five onboarding/configuration unit tests PASS; all ten dashboard/browser states PASS. Reproduction aggregate is now 13 PASS / 8 FAIL, with the remaining failures in the not-yet-fixed provider, pending-count and notification items. Evidence: `C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-item2.log`, screenshots/state file in `sello-auto-flow-508becd455ad` under the same Temp directory.
 
 The reserved `LEGACY_DEALER_GRACE_UNTIL` configuration is informational and explicitly disabled, even if a date is supplied. No grace entitlement has been implemented. Existing shared eligibility remains the only permission source.
+
+## Resumed provider checkpoint (item 3)
+
+The reported WIP commit was not present in this checkout; the preserved working diff was reviewed and tested before further implementation. Docker is reachable and the guarded tests confirmed writable replica set partner-qa / sello_test.
+
+Automatic deterministic profile creation now runs during approval, payment activation/renewal, reinstatement and authorized complimentary grants, and repairs eligible dashboard reads. Existing provider IDs, services and Admin restrictions remain intact. Empty profiles stay private until service setup is valid; public listing and slots use the same membership and readiness gates. Paid partner services cannot be zero-priced.
+
+Admin now has a searchable owner picker and a paginated read-only gap report. Backfill requires explicit owners and is refused outside non-production sello_test; no production backfill was run. The read-only CLI is server/scripts/reportDealerInspectionGaps.js and accepts only the authorized local test URI.
+
+Executed provider checkpoint: 23 tests passed, zero failed. This invocation explicitly excluded the unfinished application queue/notification tests. It includes five concurrent profile reads, five concurrent backfills, approval, activation, authorized free grant, suspension, reinstatement, cancellation, expiry, paid renewal, verification revocation, public-list/slots agreement, legacy optional-field compatibility, ten dealer dashboard states and the Admin automatic profile/picker at both 1366 and 390 px.
+
+Evidence: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-provider-verified.log. The evidence directory is printed in that log. Initial full reproduction still failed only on the unimplemented pending badge/application notifications (sello-auto-provider-lifecycle.log: 9 pass / 7 fail, including aggregate parents). A first core regression browser run crashed while overlapping the build; that run is not counted as a pass. Existing positive public fixtures now have complete hours and production-shaped exact-prefix-owned records; seed data remains excluded from the inspection directory.
+
+Remaining: queue/badge, lifecycle and submission notifications/redirects; full regression and paired evidence; session/cache/cross-tab work. Safepay delivery and production deployment checks remain unverified. LEGACY_DEALER_GRACE_UNTIL remains off.

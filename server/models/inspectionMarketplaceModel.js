@@ -21,6 +21,10 @@ const providerSchema = new mongoose.Schema({
   kind: { type: String, enum: ["dealer", "garage", "okara_office"], required: true },
   status: { type: String, enum: ["pending", "approved", "suspended", "revoked"], default: "pending" },
   statusReason: { type: String, trim: true, maxlength: 500 },
+  // Absent on older providers: readiness is derived from their existing setup.
+  setupComplete: { type: Boolean, default: undefined },
+  autoProvisioned: { type: Boolean, default: false },
+  autoProvisionedAt: Date,
   name: { type: String, required: true, trim: true, maxlength: 120 },
   city: { type: String, required: true, trim: true, maxlength: 100 },
   address: { type: String, required: true, trim: true, maxlength: 250 },
