@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { inspectionInput as input, inspectionPrimary as button, inspectionSecondary as secondary, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 import { useEffect, useRef, useState } from "react";
@@ -452,6 +453,9 @@ const InspectionMarketplace = () => {
         requestAnimationFrame(() => confirmationHeading.current?.focus());
         setDraft(fresh);
         key.current = null;
+        toast.success("Inspection booked successfully. Your booking is confirmed.");
+        navigate("/car-inspection#my-inspections", { replace: true });
+        requestAnimationFrame(() => document.getElementById("my-inspections")?.scrollIntoView({ behavior: "smooth" }));
       } else if (booking.status === "held") {
         setNotice("Your appointment is held while you pay.");
         await startPayment(booking.id);

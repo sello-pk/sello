@@ -88,11 +88,16 @@ export const updateProfile = async (req, res) => {
 /*                            NOTIFICATIONS SECTION                           */
 /* -------------------------------------------------------------------------- */
 
+const notificationAudience = user => ({ $or: [
+  { recipient: user._id },
+  { recipient: null, targetRole: { $in: [null, user.role] } },
+] });
+
 export const getUserNotifications = async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
-    const query = { $or: [{ recipient: req.user._id }, { recipient: null }] };
+    const query = notificationAudience(req.user);
     if (req.query.isRead !== undefined) query.isRead = req.query.isRead === "true";
 
     const notifications = await Notification.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit);
@@ -106,7 +111,9 @@ export const getUserNotifications = async (req, res) => {
 
 export const markAsRead = async (req, res) => {
   try {
-    await Notification.findByIdAndUpdate(req.params.notificationId, { isRead: true, readAt: new Date() });
+    if (!mongoose.isObjectIdOrHexString(req.params.notificationId)) return res.status(404).json({ success: false, message: "Notification unavailable." });
+    const record = await Notification.findOneAndUpdate({ _id: req.params.notificationId, ...notificationAudience(req.user) }, { isRead: true, readAt: new Date() });
+    if (!record) return res.status(404).json({ success: false, message: "Notification unavailable." });
     return res.status(200).json({ success: true, message: "Marked as read" });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Server error" });
@@ -115,7 +122,7 @@ export const markAsRead = async (req, res) => {
 
 export const markAllAsRead = async (req, res) => {
   try {
-    await Notification.updateMany({ $or: [{ recipient: req.user._id }, { recipient: null }], isRead: false }, { isRead: true, readAt: new Date() });
+    await Notification.updateMany({ ...notificationAudience(req.user), isRead: false }, { isRead: true, readAt: new Date() });
     return res.status(200).json({ success: true, message: "All marked as read" });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Server error" });

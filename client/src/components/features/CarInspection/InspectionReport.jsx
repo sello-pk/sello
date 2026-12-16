@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom";
+import { useGetMeQuery } from "../../../redux/services/api";
 import { inspectionInput, inspectionPrimary, inspectionSecondary, inspectionDanger, inspectionLink } from "./inspectionStyles";
 import InspectionLoading from "./InspectionLoading";
 import toast from "react-hot-toast";
@@ -238,6 +240,8 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
 }
 
 export function InspectionReportForm({ id, template }) {
+  const navigate = useNavigate();
+  const { data: user } = useGetMeQuery();
   const [complete, { isLoading }] = inspectionApi.useCompleteInspectionReportMutation();
   const { data: draft, isError } = inspectionApi.useInspectionReportDraftQuery(id);
   const [saveDraft, { isLoading: savingDraft }] = inspectionApi.useSaveInspectionReportDraftMutation();
@@ -256,7 +260,8 @@ export function InspectionReportForm({ id, template }) {
         const body = new FormData();
         body.set("report", JSON.stringify({ ...report, documentation }));
         for (const file of data.getAll("photos")) if (file.size) body.append("photos", file);
-        try { await complete({ id, body }).unwrap(); toast.success("Inspection completed."); }
+        try { await complete({ id, body }).unwrap(); toast.success("Inspection completed. Report ready.");
+          navigate(user?.role === "admin" ? "/admin/inspection-marketplace?status=completed" : user?.role === "dealer" ? "/dealer/dashboard?tab=inspections" : "/business-membership", { replace: true }); }
         catch (error) { toast.error(error?.data?.message || "Could not complete the inspection."); }
       }}>
         <label className="block text-sm font-medium">Inspector name<input name="inspector" defaultValue={draft.inspector} required maxLength={120} className={inspectionInput + " mt-1.5"} /></label>

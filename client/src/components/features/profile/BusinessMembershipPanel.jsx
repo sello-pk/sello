@@ -1,5 +1,6 @@
+import toast from "react-hot-toast";
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { FaCheckCircle } from "react-icons/fa";
 import { businessMembershipApi as api } from "../../../redux/services/businessMembershipApi";
 import { exportToCSV } from "../../../utils/exportUtils";
@@ -12,6 +13,7 @@ export const businessButton = "rounded-lg bg-primary-500 px-4 py-2 font-semibold
 const formatDate = (value) => new Date(value).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi" });
 
 function InspectionEvidenceForm({ business }) {
+  const navigate = useNavigate();
   const [path, setPath] = useState(business.inspectionApplication?.path || "secp");
   const [message, setMessage] = useState("");
   const [submit, { isLoading }] = api.useSubmitInspectionEvidenceMutation();
@@ -22,7 +24,8 @@ function InspectionEvidenceForm({ business }) {
       event.preventDefault();
       try {
         await submit(new FormData(event.currentTarget)).unwrap();
-        setMessage("Evidence submitted for admin review.");
+        toast.success("Evidence submitted. Business verification is pending Admin review.");
+        navigate(business.kind === "dealer" ? "/dealer/dashboard?tab=membership" : "/business-membership", { replace: true });
       } catch (failure) {
         setMessage(failure?.data?.message || "Could not submit inspection evidence.");
       }
@@ -208,6 +211,7 @@ function BusinessTools({ disabledTools }) {
 }
 
 export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
+  const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = api.useMyBusinessMembershipQuery(undefined, {
     refetchOnMountOrArgChange: true, pollingInterval: 30000,
   });
@@ -276,7 +280,9 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
         <form className="space-y-3" onSubmit={async (event) => {
           event.preventDefault();
           const name = new FormData(event.currentTarget).get("name");
-          try { await apply({ kind, name }).unwrap(); setError(""); }
+          try { await apply({ kind, name }).unwrap(); setError("");
+            toast.success("Application submitted. Business verification is pending Admin review.");
+            navigate(kind === "dealer" ? "/dealer/dashboard?tab=membership" : "/business-membership", { replace: true }); }
           catch (failure) { setError(failure?.data?.message || "Could not create the application."); }
         }}>
           <label>Business name<input name="name" maxLength={120} required className={businessInput} /></label>
@@ -311,7 +317,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
                   <h3 className="font-semibold">{plan.name} · {plan.durationDays} days</h3>
                   {plan.discountPaisas > 0 && <p>{businessPrice(plan.pricePaisas)} less {businessPrice(plan.discountPaisas)}</p>}
                   <p>{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
-                  {plan.benefits.map((benefit) => <p key={benefit}>{benefit}</p>)}
+                  {(plan.benefits || []).map((benefit) => <p key={benefit}>{benefit}</p>)}
                   <button type="button" className={businessButton} disabled={paying || Boolean(pending) || data.checkoutEnabled === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
                 </article>
               ))}

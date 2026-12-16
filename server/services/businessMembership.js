@@ -1,3 +1,4 @@
+import { notifyBusinessEvent } from "./businessMembershipEvents.js";
 import mongoose from "mongoose";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import { BusinessMembership } from "../models/businessMembershipModel.js";
@@ -29,6 +30,7 @@ export const fulfillBusinessMembership = async (id) => mongoose.connection.trans
   const business = await BusinessMembership.findOne({ _id: order.target, owner: order.buyer }).session(session);
   if (!business || business.verification !== "approved" || business.membership !== "enabled" || business.requiresActivationApproval) return;
   const now = new Date();
+  const renewal = Boolean(business.startsAt && business.expiresAt);
   const startsAt = hasActiveBusinessMembership(business, now)
     ? new Date(Math.min(+business.startsAt, +now)) : now;
   const termStart = business.expiresAt > now ? business.expiresAt : now;
@@ -42,6 +44,7 @@ export const fulfillBusinessMembership = async (id) => mongoose.connection.trans
   business.set({ startsAt, expiresAt, graceUntil, planSnapshot: order.productSnapshot });
   await business.save({ session });
   await ensureDealerInspectionProvider(business.owner, { session, now });
+  await notifyBusinessEvent(business, renewal ? "membership_renewed" : "membership_activated", { session, key: String(order._id) });
 });
 
 export const reconcilePaidBusinessMemberships = async (now = new Date(), orderIds) => {

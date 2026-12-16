@@ -63,3 +63,17 @@ Executed provider checkpoint: 23 tests passed, zero failed. This invocation expl
 Evidence: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-provider-verified.log. The evidence directory is printed in that log. Initial full reproduction still failed only on the unimplemented pending badge/application notifications (sello-auto-provider-lifecycle.log: 9 pass / 7 fail, including aggregate parents). A first core regression browser run crashed while overlapping the build; that run is not counted as a pass. Existing positive public fixtures now have complete hours and production-shaped exact-prefix-owned records; seed data remains excluded from the inspection directory.
 
 Remaining: queue/badge, lifecycle and submission notifications/redirects; full regression and paired evidence; session/cache/cross-tab work. Safepay delivery and production deployment checks remain unverified. LEGACY_DEALER_GRACE_UNTIL remains off.
+
+## Notification, queue and submission checkpoint
+
+Business Membership now has an Admin sidebar entry with a permission-gated pending-count badge (15-second refresh). The default review queue is Pending, with an explicit All filter and literal business/name/email search. An existing approved term is not reset by a repeated application; it remains in All rather than being falsely returned to Pending. All five dealer shapes were checked against the corresponding queue.
+
+Application and evidence/resubmission notices target Admin; review, more-information, activation/renewal, reinstatement, suspension/cancellation and complimentary grants notify the dealer. Existing transactional expiry notices remain in place. Inspection customer and partner notices now carry booking references; office notices reach Admin. The shared notification API previously ignored targetRole: a failing real-DB test proved the leak, then role visibility and read ownership were fixed.
+
+Application/evidence submissions show a success toast and return dealers to dashboard membership status. Free booking confirms then opens My inspections; paid booking still proceeds to the gateway. Report completion returns to the appropriate inspection dashboard. The mobile Admin X now closes its menu rather than collapsing behind the overlay. Missing optional plan benefits no longer crash dealer/Admin membership views; older evidence without a path also renders safely.
+
+Executed: expanded API reproduction 15/15; existing payment/expiry/inspection API regression 22/22 including customer/provider notice assertions; focused real submission browser suite 19/19 including both widths, application/evidence success and redirect, pending badge, Admin request-more-info, resubmission, rejection with reason, public page and private notification permissions. Logs: sello-auto-notifications-expanded.log, sello-auto-notifications-core-api.log, sello-auto-submission-ui.log in C:/Users/Lenovo/AppData/Local/Temp. Sandbox QA build passed. Lint matched main at 115 errors / 47 warnings, no added diagnostics (to be repeated at final gate).
+
+Remaining regression finding: the public inspection page's shared auction banner still shows a local seeded auction. This is not counted as a clean public-page pass; seed exclusion in that public read path is next. Full suite and paired evidence remain pending. The Google/session item remains pending.
+
+A documentation read inadvertently echoed the repository's local-only demo password in tool output. No database, OAuth or gateway credential was printed or written; subsequent documentation reads exclude credential lines.

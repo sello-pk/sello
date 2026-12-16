@@ -117,7 +117,7 @@ function ProviderDetails({ provider, edit, showBookings }) {
 export default function InspectionMarketplaceAdmin() {
   const [searchParams] = useSearchParams();
   const [section, setSection] = useState(() => searchParams.get("owner") ? "providers" : "bookings");
-  const [filters, setFilters] = useState({ provider: "", status: "", q: "", page: 1, limit: 10 });
+  const [filters, setFilters] = useState({ provider: "", status: ["confirmed", "in_progress", "completed"].includes(searchParams.get("status")) ? searchParams.get("status") : "", q: "", page: 1, limit: 10 });
   const [bookingSearch, setBookingSearch] = useState("");
   const [providerPage, setProviderPage] = useState(1);
   const { currentData: data, isLoading, isError, isFetching, refetch } = inspectionApi.useInspectionAdminRecordsQuery(filters, {

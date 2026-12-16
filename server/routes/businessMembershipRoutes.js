@@ -1,3 +1,4 @@
+import { notifyBusinessEvent } from "../services/businessMembershipEvents.js";
 import express from "express";
 import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
@@ -221,6 +222,7 @@ router.post("/business-membership/application", auth, limiter, handle(async (req
       history: [{ action: "application", actor: req.user._id, at: new Date() }] },
   }, { upsert: true, new: true, runValidators: true });
   if (record.kind !== kind) fail(409, "This account already has a different business type.");
+  if (record.verification === "pending") await notifyBusinessEvent(record, "application", { admin: true, key: String(record._id) });
   send(res, memberView(record));
 }));
 
@@ -262,6 +264,7 @@ router.put("/business-membership/inspection-evidence", auth, inspectionEvidenceL
   });
   business.history.push({ action: "inspection_evidence_submitted", actor: req.user._id, at: new Date() });
   await business.save();
+  await notifyBusinessEvent(business, "inspection_evidence_submitted", { admin: true });
   send(res, memberView(business));
 }));
 
@@ -282,6 +285,7 @@ router.post("/admin/business-membership/:id/request-inspection-evidence", ...adm
   business.set("inspectionApplication.requestedDocuments", reason);
   business.history.push({ action: "inspection_evidence_requested", actor: req.user._id, reason, at: new Date() });
   await business.save();
+  await notifyBusinessEvent(business, "inspection_evidence_requested", { reason });
   await createAuditLog(req.user, "settings_changed", { operation: "inspection_evidence_requested", business: business.id, reason, before, after: { requestedDocuments: reason } }, null, req);
   send(res, memberView(business));
 }));
@@ -330,19 +334,26 @@ router.post("/business-membership/checkout", auth, limiter, handle(async (req, r
   send(res, { url, amountPaisas: order.amountPaisas });
 }));
 
+router.get("/admin/business-membership/pending-count", ...admin, handle(async (_req, res) => {
+  send(res, { pendingCount: await BusinessMembership.countDocuments({ verification: "pending" }) });
+}));
+
 router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
-  const { kind, verification, membership, planId } = req.query;
+  const { kind, membership, planId } = req.query;
+  const verification = req.query.verification ?? "pending";
   const filter = {};
   if (["dealer", "garage"].includes(kind)) filter.kind = kind;
   if (Object.hasOwn(businessVerificationTransitions, verification || "")) filter.verification = verification;
   if (["enabled", "suspended", "cancelled"].includes(membership)) filter.membership = membership;
   if (membership === "expired") filter.expiresAt = { $lte: new Date() };
   if (typeof req.query.search === "string" && req.query.search.trim()) {
-    filter.name = { $regex: req.query.search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    const match = { $regex: req.query.search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    const owners = await User.find({ $or: [{ name: match }, { email: match }] }).distinct("_id");
+    filter.$or = [{ name: match }, { owner: { $in: owners } }];
   }
   if (idValid(planId)) filter._id = { $in: await PaymentOrder.find({ ...paymentQuery, product: planId }).distinct("target") };
   const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
-  const [plans, records, total, pendingFulfillmentCount, pendingFulfillmentOrders] = await Promise.all([
+  const [plans, records, total, pendingFulfillmentCount, pendingFulfillmentOrders, pendingCount] = await Promise.all([
     Plan.find().sort("-createdAt").lean(),
     BusinessMembership.find(filter).populate("owner", "name email role status isEmailVerified dealerInfo.verified dealerInfo.membershipEligibilityRequired auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks")
       .sort("-updatedAt").skip((page - 1) * 25).limit(25),
@@ -351,11 +362,12 @@ router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
     PaymentOrder.find(pendingBusinessFulfillment)
       .select("target buyer amountPaisas currency productSnapshot.name payment.verifiedAt createdAt")
       .populate("buyer", "name email").sort("createdAt _id").limit(25).lean(),
+    BusinessMembership.countDocuments({ verification: "pending" }),
   ]);
   const orders = await PaymentOrder.find({ ...paymentQuery, target: { $in: records.map((record) => record._id) } })
     .select("target amountPaisas currency status productSnapshot payment.verifiedAt fulfillment createdAt +safepayTracker")
     .sort("-createdAt").limit(500).lean();
-  send(res, { plans, total, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), records: records.map((record) => ({
+  send(res, { plans, total, pendingCount, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), records: records.map((record) => ({
     ...memberView(record), owner: record.owner, history: record.history,
     eligibility: record.owner?.role === "dealer" ? getDealerFeatureEligibility(record.owner, record) : undefined,
     canGrantComplimentary: record.kind === "dealer" && record.verification === "approved" &&
@@ -472,6 +484,7 @@ router.post("/admin/business-membership/:id/complimentary-grant", ...admin, hand
   await createAuditLog(req.user, "settings_changed", {
     operation: "complimentary_membership_granted", business: record.id, plan: planId, reason: req.body.reason.trim(), before, after: membershipAudit(record),
   }, null, req);
+  await notifyBusinessEvent(record, "complimentary_membership_granted");
   send(res, memberView(record), 201);
 }));
 
@@ -517,6 +530,7 @@ router.patch("/admin/business-membership/:id", ...admin, handle(async (req, res)
     verification ? `verification_${verification}` : `membership_${membership}`;
   record.history.push({ action, actor: req.user._id, reason: reason.trim(), at: new Date() });
   await record.save();
+  await notifyBusinessEvent(record, action, { reason });
   if (record.verification === "approved" && record.membership === "enabled" && !record.requiresActivationApproval) {
     const orders = await PaymentOrder.find({ ...paymentQuery, buyer: record.owner, target: record._id, status: "paid", "fulfillment.status": { $exists: false } })
       .sort("createdAt").select("_id").lean();

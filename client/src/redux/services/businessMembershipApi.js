@@ -33,6 +33,7 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
       query: (body) => ({ url: "/business-membership/tools/resale", method: "POST", body }),
       transformResponse: unwrap,
     }),
+    adminBusinessPendingCount: builder.query({ query: () => "/admin/business-membership/pending-count", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
     adminBusinessMemberships: builder.query({ query: (params) => ({ url: "/admin/business-membership", params }), transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
     adminLegacyDealerEligibility: builder.query({ query: () => "/admin/business-membership/legacy-eligibility", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
     setDealerFeatureBlock: builder.mutation({

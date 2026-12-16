@@ -8,7 +8,7 @@ import { join } from "node:path";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 
-test("dealer automatic-flow client reproduction on guarded sello_test", { timeout: 180000 }, async t => {
+test("dealer automatic-flow client reproduction on guarded sello_test", { timeout: 480000 }, async t => {
   const uri = process.env.SELLO_TEST_URI;
   assert.ok(uri, "Explicit SELLO_TEST_URI is required.");
   const target = new URL(uri);
@@ -179,7 +179,58 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: free._id }), 1);
     assert.equal((await db.collection("users").findOne({ _id: free._id })).dealerInfo?.verified, undefined);
   });
-  if (process.env.SELLO_AUTO_BROWSER === "true") await t.test("real dealer dashboard states at desktop and mobile", { timeout: 240000 }, async browserTest => {
+  await t.test("all dealer shapes synchronize with Admin queues without resetting an approved paid term", async () => {
+    for (const key of ["newDealer", "legacy", "googleDealer", "applicant", "eligible"]) {
+      const before = await db.collection("businessmemberships").findOne({ owner: users[key]._id });
+      const response = await request("/business-membership/application", users[key], "POST", { kind: "dealer", name: `Flow ${key} business` });
+      assert.equal(response.status, 200);
+      const all = await read(`/admin/business-membership?verification=all&search=${encodeURIComponent(users[key].email === users.eligible.email && key === "eligible" ? prefix+"@sello.pk" : users[key].email)}`, users.admin);
+      assert.ok(all.records.some(x => String(x.owner?._id) === users[key].id), key);
+      const pending = await read("/admin/business-membership", users.admin);
+      assert.equal(pending.records.some(x => String(x.owner?._id) === users[key].id), key !== "eligible");
+      if (key === "eligible") assert.equal(+(await db.collection("businessmemberships").findOne({ owner: users[key]._id })).expiresAt, +before.expiresAt);
+    }
+    assert.ok((await read("/admin/business-membership/pending-count", users.admin)).pendingCount >= 4);
+    for (const user of [users.newDealer, null]) assert.equal((await request("/admin/business-membership/pending-count", user)).status, user ? 403 : 401);
+  });
+  await t.test("evidence resubmission, more-information, rejection and paid lifecycle create private in-app notices", async () => {
+    const account = users.applicant;
+    const upload = async () => {
+      const form = new FormData();
+      for (const [key, value] of Object.entries({ path: "secp", representative: "Local representative", city: "Kasur", address: "Local workshop", contact: "+923000000000" })) form.set(key,value);
+      form.set("proof", new Blob(["%PDF-1.4 local QA document"], { type: "application/pdf" }), "business-proof.pdf");
+      const response = await fetch(api+"/business-membership/inspection-evidence", { method: "PUT", body: form, headers: { Authorization: `Bearer ${jwt.sign({ id: account.id, type: "access" }, process.env.JWT_SECRET)}` } });
+      assert.equal(response.status, 200, await response.text());
+    };
+    await upload();
+    const business = await db.collection("businessmemberships").findOne({ owner: account._id });
+    const more = await request(`/admin/business-membership/${business._id}/request-inspection-evidence`, users.admin, "POST", { reason: "Provide a readable registration proof" });
+    assert.equal(more.status, 200);
+    assert.match((await read("/business-membership/me", account)).business.inspectionApplication.requestedDocuments, /readable/);
+    await upload();
+    assert.equal((await read("/business-membership/me", account)).business.inspectionApplication.requestedDocuments, undefined);
+    const rejected = await request(`/admin/business-membership/${business._id}`, users.admin, "PATCH", { verification: "rejected", reason: "Registration proof needs correction" });
+    assert.equal(rejected.status, 200);
+    const notices = await db.collection("notifications").find({ "metadata.businessOwner": account.id }).toArray();
+    assert.equal(notices.filter(x => x.metadata.event === "inspection_evidence_submitted").length, 2);
+    assert.ok(notices.some(x => x.metadata.event === "inspection_evidence_requested" && String(x.recipient) === account.id && /readable/.test(x.message)));
+    assert.ok(notices.some(x => x.metadata.event === "verification_rejected" && String(x.recipient) === account.id && /correction/.test(x.message)));
+    for (const event of ["membership_suspended", "membership_enabled", "membership_cancelled", "membership_renewed", "verification_revoked"]) {
+      assert.equal(await db.collection("notifications").countDocuments({ recipient: users.eligible._id, "metadata.event": event }), 1, event);
+    }
+    assert.equal(await db.collection("notifications").countDocuments({ "metadata.event": "membership_activated", "metadata.businessOwner": { $in: owned.get("users").map(String) } }), 1);
+  });
+  await t.test("Admin application notices are invisible and unreadable to a dealer", async () => {
+    const notice = await db.collection("notifications").findOne({ targetRole: "admin", "metadata.businessOwner": users.googleDealer.id });
+    assert.ok(notice);
+    const adminNotices = await read("/notifications/me?limit=100", users.admin);
+    assert.ok(adminNotices.notifications.some(x => String(x._id) === String(notice._id)));
+    const dealerNotices = await read("/notifications/me?limit=100", users.newDealer);
+    assert.equal(dealerNotices.notifications.some(x => x.targetRole === "admin"), false);
+    assert.equal((await request(`/notifications/${notice._id}/read`, users.newDealer, "PUT", {})).status, 404);
+    assert.equal((await db.collection("notifications").findOne({ _id: notice._id })).isRead, false);
+  });
+  if (process.env.SELLO_AUTO_BROWSER === "true") await t.test("real dealer dashboard states at desktop and mobile", { timeout: 360000 }, async browserTest => {
     const { preview } = await import("../../client/node_modules/vite/dist/node/index.js");
     const { chromium } = await import("playwright");
     const { fileURLToPath } = await import("node:url");
@@ -215,13 +266,77 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         } finally { await context.close(); }
       });
     }
+    for (const width of [1366, 390]) await browserTest.test(`${width}: application, evidence, queue badge, more-info and rejection synchronize through real UI`, async () => {
+      const account = await insert("users", { name: `Browser dealer ${width}`, email: `${marker}.browser${width}@example.test`, role: "dealer", status: "active", isEmailVerified: true, dealerInfo: { verified: true } });
+      const contexts = [];
+      const open = async (user, path) => {
+        const context = await browser.newContext({ viewport: { width, height: 900 } }); contexts.push(context);
+        await context.addInitScript(({ token, user }) => { localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user)); },
+          { token: jwt.sign({ id: user.id, type: "access" }, process.env.JWT_SECRET), user: { ...user, _id: user.id } });
+        const page = await context.newPage(); page.setDefaultTimeout(12000);
+        page.on("console", message => { if (message.type() === "error" && message.text().includes("ErrorBoundary caught")) console.log("Browser render error:", message.text().slice(0, 500)); });
+        await page.goto(origin+path);
+        const consent = page.getByRole("button", { name: "Got it", exact: true }); if (await consent.isVisible()) await consent.click();
+        return page;
+      };
+      try {
+        const page = await open(account, "/business-membership");
+        await page.getByLabel("Business name", { exact: true }).fill(`Browser workshop ${width}`);
+        await page.getByRole("button", { name: "Request Business Membership", exact: true }).click();
+        await page.waitForURL(/dealer\/dashboard\?tab=membership/);
+        await page.getByText("Application submitted. Business verification is pending Admin review.", { exact: true }).waitFor();
+        await page.screenshot({ path: join(evidence, `after-${width}-application-success-redirect.png`), fullPage: true });
+        const evidenceForm = async () => {
+          await page.getByText("Business verification documents", { exact: true }).click();
+          const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Submit evidence", exact: true }) });
+          await form.getByLabel("Owner or authorized representative", { exact: true }).fill("Local representative");
+          await form.getByLabel("City", { exact: true }).fill("Kasur");
+          await form.getByLabel("Business address", { exact: true }).fill("Local workshop road");
+          await form.getByLabel("Business contact", { exact: true }).fill("+923000000000");
+          await form.getByLabel("Registration proof", { exact: true }).setInputFiles({ name: "business-proof.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 local QA document") });
+          await form.getByRole("button", { name: "Submit evidence", exact: true }).click();
+          await page.getByText("Evidence submitted. Business verification is pending Admin review.", { exact: true }).waitFor();
+        };
+        await evidenceForm();
+        await page.screenshot({ path: join(evidence, `after-${width}-evidence-success-redirect.png`), fullPage: true });
+        const adminPage = await open(users.admin, "/admin/business-membership");
+        await adminPage.getByRole("textbox", { name: "Business name", exact: true }).fill(account.email);
+        await adminPage.getByRole("button", { name: "Search", exact: true }).click();
+        const card = adminPage.getByRole("article").filter({ hasText: account.email });
+        await card.waitFor();
+        if (width === 390) await adminPage.getByRole("button", { name: "Toggle menu", exact: true }).click();
+        await adminPage.getByLabel(/pending business applications$/).waitFor();
+        await adminPage.screenshot({ path: join(evidence, `after-${width}-applications-queue-badge.png`), fullPage: true });
+        if (width === 390) await adminPage.getByRole("button", { name: "Close menu", exact: true }).click();
+        await card.getByText("Private inspection evidence", { exact: true }).click();
+        await card.getByLabel("Additional evidence needed", { exact: true }).fill("Upload a clearer business proof");
+        await card.getByRole("button", { name: "Request documents", exact: true }).click();
+        await adminPage.getByText("Document request recorded.", { exact: true }).waitFor();
+        await page.reload(); await page.getByText(/Admin requested additional evidence/).waitFor({ state: "attached" });
+        await evidenceForm();
+        await adminPage.reload();
+        await card.getByRole("button", { name: "Verification → rejected", exact: true }).click();
+        await card.getByLabel("Decision reason", { exact: true }).fill("Proof requires correction before approval");
+        await card.getByRole("button", { name: "Confirm rejected", exact: true }).click();
+        await adminPage.getByText("Decision recorded.", { exact: true }).waitFor();
+        await page.reload();
+        await page.getByText("Proof requires correction before approval", { exact: true }).waitFor();
+        await page.screenshot({ path: join(evidence, `after-${width}-dealer-rejection-reason.png`), fullPage: true });
+        await adminPage.getByRole("combobox", { name: "Verification status", exact: true }).selectOption("all");
+        await card.waitFor();
+        await adminPage.screenshot({ path: join(evidence, `after-${width}-admin-eligibility.png`), fullPage: true });
+        await page.goto(origin+"/car-inspection");
+        await page.getByRole("heading", { name: "Kasur inspection centre", exact: true }).waitFor();
+        await page.screenshot({ path: join(evidence, `after-${width}-public-inspections.png`), fullPage: true });
+      } finally { for (const context of contexts) await context.close(); }
+    });
     for (const width of [1366, 390]) await browserTest.test(`${width}: Admin sees automatic profile and selects a dealer by search`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
       try {
         const account = users.admin;
         await context.addInitScript(({ token, user }) => { localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user)); },
           { token: jwt.sign({ id: account.id, type: "access" }, process.env.JWT_SECRET), user: { ...account, _id: account.id } });
-        const page = await context.newPage();
+        const page = await context.newPage(); page.setDefaultTimeout(12000);
         await page.goto(`${origin}/admin/inspection-marketplace`);
         await page.getByRole("button", { name: "Providers", exact: true }).click();
         await page.getByPlaceholder("Search name or city").fill("Kasur inspection centre");

@@ -1,3 +1,4 @@
+import { businessMembershipApi } from "../../../redux/services/businessMembershipApi";
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -43,6 +44,9 @@ const AdminLayout = ({ children }) => {
   const {
     data: user,
   } = useGetMeQuery(undefined, { skip: !token });
+  const { data: pendingApplications } = businessMembershipApi.useAdminBusinessPendingCountQuery(undefined, {
+    skip: !canAccessMenu(user, "/admin/business-membership"), pollingInterval: 15000, refetchOnMountOrArgChange: true,
+  });
   const [logout] = useLogoutMutation();
   const sidebarNavRef = useRef(null);
   const mainContentRef = useRef(null);
@@ -131,6 +135,7 @@ const AdminLayout = ({ children }) => {
       label: "Account Deletion",
     },
     { path: "/admin/promotions", icon: FiHeart, label: "Promotions" },
+    { path: "/admin/business-membership", icon: FiBriefcase, label: "Business Membership" },
     { path: "/admin/payments", icon: FiCreditCard, label: "Payments" },
     { path: "/admin/notifications", icon: FiBell, label: "Notifications" },
     { path: "/admin/auctions", icon: FiActivity, label: "Auction Management" },
@@ -191,7 +196,8 @@ const AdminLayout = ({ children }) => {
             </Link>
           )}
           <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
+            aria-label={mobileMenuOpen ? "Close menu" : sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            onClick={() => mobileMenuOpen ? setMobileMenuOpen(false) : setSidebarOpen(!sidebarOpen)}
             className="p-2 hover:opacity-90 rounded-lg text-white"
           >
             {sidebarOpen ? <FiX size={20} /> : <FiMenu size={20} />}
@@ -229,6 +235,9 @@ const AdminLayout = ({ children }) => {
                 <Icon size={20} />
                 {sidebarOpen && (
                   <span className="font-medium text-sm">{item.label}</span>
+                )}
+                {item.path === "/admin/business-membership" && pendingApplications?.pendingCount > 0 && (
+                  <span aria-label={`${pendingApplications.pendingCount} pending business applications`} className="ml-auto rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-[#050B20]">{pendingApplications.pendingCount}</span>
                 )}
               </Link>
             );

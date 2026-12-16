@@ -743,6 +743,11 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const mine = await request("/inspection-marketplace/my-bookings", inspectionCustomer);
     assert.equal(mine.status, 200);
     assert.equal((await mine.json()).data.filter(({ id }) => id === paidBooking.id)[0].paymentStatus, "paid");
+    const notices = await client.db().collection("notifications").find({ "metadata.inspectionBooking": { $in: [freeBooking.id, paidBooking.id] } }).toArray();
+    for (const booking of [freeBooking, paidBooking]) {
+      assert.ok(notices.some(x => x.metadata.inspectionBooking === booking.id && String(x.recipient) === inspectionCustomer.id), "Customer booking/report notice");
+      assert.ok(notices.some(x => x.metadata.inspectionBooking === booking.id && (booking === freeBooking ? x.targetRole === "admin" : String(x.recipient) === users.inspector.id)), "Provider/Admin booking/report notice");
+    }
   });
 
   await t.test("Admin inspection inbox: customer search, literal input, newest-first order and pagination", async () => {
@@ -1086,7 +1091,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
             name: "registration-proof.pdf", mimeType: "application/pdf", buffer: proofPdf,
           });
           await evidence.getByRole("button", { name: "Submit evidence" }).click();
-          await page.getByText("Evidence submitted for admin review.", { exact: true }).waitFor({ state: "visible" });
+          await page.getByText("Evidence submitted. Business verification is pending Admin review.", { exact: true }).waitFor({ state: "visible" });
         };
         await submitEvidence();
         await page.screenshot({ path: join(artifacts, `${label}-dealer-apply-pending.png`), fullPage: true });
@@ -1173,6 +1178,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.admin, "/admin/business-membership");
+        await page.getByRole("combobox", { name: "Verification status", exact: true }).selectOption("all");
         await page.getByText(/Dealer B/i).first().waitFor({ state: "visible" });
         await page.getByText(/Auctions (available|unavailable)/).first().waitFor({ state: "attached" });
         await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });

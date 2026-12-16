@@ -40,7 +40,7 @@ function InspectionEvidenceVideo({ businessId }) {
 }
 
 export default function BusinessMembershipAdmin() {
-  const [filters, setFilters] = useState({ page: 1 });
+  const [filters, setFilters] = useState({ page: 1, verification: "pending" });
   const [search, setSearch] = useState("");
   const [edit, setEdit] = useState(null);
   const [decision, setDecision] = useState(null);
@@ -122,7 +122,7 @@ export default function BusinessMembershipAdmin() {
               <p>{plan.name} · {plan.period} · {businessPrice(plan.pricePaisas - plan.discountPaisas)} · {plan.archivedAt ? "Archived" : plan.active ? "Active" : "Inactive"}</p>
               {!plan.archivedAt && <>
                 <button type="button" className="underline" onClick={() => setEdit({ ...plan, id: plan._id,
-                  price: String(plan.pricePaisas / 100), discount: String(plan.discountPaisas / 100), benefits: plan.benefits.join("\n") })}>Edit</button>
+                  price: String(plan.pricePaisas / 100), discount: String((plan.discountPaisas || 0) / 100), benefits: (plan.benefits || []).join("\n") })}>Edit</button>
                 <button type="button" className="underline" onClick={() => {
                   if (window.confirm("Archive this plan? Existing orders and membership history will be retained.")) {
                     process(() => archive(plan._id).unwrap(), "Plan archived.");
@@ -158,8 +158,8 @@ export default function BusinessMembershipAdmin() {
             <select aria-label="Business type" className="rounded border p-2" value={filters.kind || ""} onChange={(event) => filter("kind", event.target.value)}>
               <option value="">All business types</option><option value="dealer">Dealer</option><option value="garage">Garage</option>
             </select>
-            <select aria-label="Verification status" className="rounded border p-2" value={filters.verification || ""} onChange={(event) => filter("verification", event.target.value)}>
-              <option value="">All verification statuses</option>{Object.keys(decisions).map((key) => <option key={key}>{key}</option>)}
+            <select aria-label="Verification status" className="rounded border p-2" value={filters.verification || "all"} onChange={(event) => filter("verification", event.target.value)}>
+              <option value="all">All verification statuses</option>{Object.keys(decisions).map((key) => <option key={key}>{key}</option>)}
             </select>
             <select aria-label="Membership state" className="rounded border p-2" value={filters.membership || ""} onChange={(event) => filter("membership", event.target.value)}>
               <option value="">All membership states</option>{["enabled", "expired", "suspended", "cancelled"].map((key) => <option key={key}>{key}</option>)}
@@ -185,7 +185,7 @@ export default function BusinessMembershipAdmin() {
               </Link>}
               {business.inspectionApplication && <details>
                 <summary>Private inspection evidence</summary>
-                <p>{business.inspectionApplication.path.toUpperCase()} · {business.inspectionApplication.representative}</p>
+                <p>{(business.inspectionApplication.path || "Submitted").toUpperCase()} · {business.inspectionApplication.representative}</p>
                 <div className="flex flex-wrap gap-3">
                   {(business.inspectionApplication.documentKinds || ["proof", ...(business.inspectionApplication.path === "unregistered" ? ["video"] : []), "support"]).map((kind) => (
                     <button type="button" className="underline" key={kind} onClick={() => process(async () => {
