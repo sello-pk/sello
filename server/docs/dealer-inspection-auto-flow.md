@@ -41,3 +41,11 @@ There is no cross-tab synchronization or Google disableAutoSelect call in the cu
 Implementation, after-fix state table, scenario a–h verdicts, notification/redirect tests, provider setup/backfill tests, two-context session tests, regression counts and screenshots will be recorded as they execute. No unexecuted case is marked PASS.
 
 `LEGACY_DEALER_GRACE_UNTIL` will remain unset/off. No grace period or new free access is authorized.
+
+## Item 2: dealer dashboard and separate states
+
+The Navbar and legacy Seller Dashboard now route dealer-role accounts to the full Dealer Dashboard independently of the old verification flag. The membership-only early return was removed. Auctions and Vehicle Inspections remain visible in the sidebar with Locked labels when unavailable; their server permissions were not changed. A Dealer onboarding region displays separate verification, paid-term and service-setup states and next actions from server-derived eligibility. The membership request button now says Request Business Membership rather than Apply as a dealer.
+
+Executed: five onboarding/configuration unit tests PASS; all ten dashboard/browser states PASS. Reproduction aggregate is now 13 PASS / 8 FAIL, with the remaining failures in the not-yet-fixed provider, pending-count and notification items. Evidence: `C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-item2.log`, screenshots/state file in `sello-auto-flow-508becd455ad` under the same Temp directory.
+
+The reserved `LEGACY_DEALER_GRACE_UNTIL` configuration is informational and explicitly disabled, even if a date is supplied. No grace entitlement has been implemented. Existing shared eligibility remains the only permission source.

@@ -592,23 +592,14 @@ const Navbar = () => {
                     Admin
                   </Link>
                 )}
-                {user?.role === "dealer" && user?.dealerInfo?.verified && (
+                {user?.role === "dealer" && (
                   <Link
                     to="/dealer/dashboard"
                     className="hidden md:block text-xs px-2.5 py-1 bg-primary-500 rounded-md hover:opacity-90 text-white transition-colors"
                   >
-                    Dealer
+                    Dealer Dashboard
                   </Link>
                 )}
-                {user?.role === "dealer" && !user?.dealerInfo?.verified && (
-                  <Link
-                    to="/seller/dashboard"
-                    className="hidden md:block text-xs px-2.5 py-1 bg-primary-500 rounded-md hover:opacity-90 text-white transition-colors"
-                  >
-                    Dashboard
-                  </Link>
-                )}
-
                 {/* Notification Bell */}
                 <NotificationBell />
 
@@ -892,25 +883,13 @@ const Navbar = () => {
                   </Link>
                 )}
                 {!isLoading &&
-                  user?.role === "dealer" &&
-                  user?.dealerInfo?.verified && (
+                  user?.role === "dealer" && (
                     <Link
                       to="/dealer/dashboard"
                       onClick={closeDrawer}
                       className="mt-2 flex items-center gap-2 text-primary-500 border-t border-primary-300 pt-4 text-base sm:text-lg px-2"
                     >
                       <span>Dealer Dashboard</span>
-                    </Link>
-                  )}
-                {!isLoading &&
-                  user?.role === "dealer" &&
-                  !user?.dealerInfo?.verified && (
-                    <Link
-                      to="/seller/dashboard"
-                      onClick={closeDrawer}
-                      className="mt-2 flex items-center gap-2 text-primary-500 border-t border-primary-300 pt-4 text-base sm:text-lg px-2"
-                    >
-                      <span>My Dashboard</span>
                     </Link>
                   )}
               </div>

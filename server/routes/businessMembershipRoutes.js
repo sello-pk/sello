@@ -19,6 +19,8 @@ import { calculateResaleValue } from "../controllers/valuationController.js";
 import Car from "../models/carModel.js";
 import { uploadCloudinary } from "../utils/cloudinary.js";
 import { getIdentityImageType } from "../services/profileVerificationRules.js";
+import { InspectionProvider } from "../models/inspectionMarketplaceModel.js";
+import { getDealerOnboarding } from "../services/dealerOnboarding.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePayments")];
@@ -136,7 +138,11 @@ router.get("/business-membership/me", auth, handle(async (req, res) => {
   const orders = record ? await PaymentOrder.find({ ...paymentQuery, target: record._id, buyer: req.user._id })
     .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment createdAt")
     .sort({ createdAt: -1 }).limit(30).lean() : [];
-  send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled() });
+  const eligibility = req.user.role === "dealer" ? await loadDealerFeatureEligibility(req.user) : undefined;
+  const provider = req.user.role === "dealer" ? await InspectionProvider.findOne({ owner: req.user._id, kind: "dealer" })
+    .select("setupComplete services hours status").lean() : null;
+  send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled(), eligibility,
+    onboarding: req.user.role === "dealer" ? getDealerOnboarding({ business: record, orders, eligibility, provider }) : undefined });
 }));
 
 router.get("/businesses/:id", handle(async (req, res) => {

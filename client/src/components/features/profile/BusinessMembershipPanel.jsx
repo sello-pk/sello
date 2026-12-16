@@ -280,7 +280,8 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
           catch (failure) { setError(failure?.data?.message || "Could not create the application."); }
         }}>
           <label>Business name<input name="name" maxLength={120} required className={businessInput} /></label>
-          <button disabled={applying} className={businessButton}>Apply as {kind === "garage" ? "a garage" : "a dealer"}</button>
+          <p className="text-sm text-slate-600">{kind === "dealer" ? "Your account is already a Dealer. Request Business Membership and business verification here." : "Request membership for your garage business."}</p>
+          <button disabled={applying} className={businessButton}>Request {kind === "garage" ? "Garage" : "Business"} Membership</button>
         </form>
       )}
       {business && (

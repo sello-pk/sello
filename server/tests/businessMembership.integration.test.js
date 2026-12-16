@@ -1041,7 +1041,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await login(applicant, "/business-membership");
         await page.getByText("No Membership", { exact: true }).waitFor({ state: "visible" });
         await page.getByLabel("Business name").fill(`Browser dealer ${label} ${runId}`);
-        await page.getByRole("button", { name: "Apply as a dealer", exact: true }).click();
+        await page.getByRole("button", { name: "Request Business Membership", exact: true }).click();
         await page.getByText("Business verification · pending", { exact: true }).waitFor({ state: "visible" });
         await page.getByText("Verification Pending", { exact: true }).waitFor({ state: "visible" });
         const businessRecord = await BusinessMembership.findOne({ owner: applicant._id });

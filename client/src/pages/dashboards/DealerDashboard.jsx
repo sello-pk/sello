@@ -58,6 +58,7 @@ import { images } from "../../assets/assets";
 import AccountDeletionRequest from "../../components/features/profile/AccountDeletionRequest";
 import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
 import BusinessMembershipPanel from "../../components/features/profile/BusinessMembershipPanel";
+import DealerOnboarding from "../../components/features/profile/DealerOnboarding";
 import SearchableSelect from "../../components/common/SearchableSelect";
 import { useCarCategories } from "../../hooks/useCarCategories";
 
@@ -314,7 +315,6 @@ const DealerDashboard = () => {
   }, [showAddCar, refetchAuctions]);
 
   const isDealer = user?.role === "dealer";
-  const isVerified = user?.dealerInfo?.verified === true;
 
   useEffect(() => {
     if (!userLoading && user) {
@@ -652,12 +652,12 @@ const DealerDashboard = () => {
     } catch (error) {
       // Dismiss progress toast and show error
       toast.dismiss(progressToast);
-      
+
       const errorMessage = getErrorMessage(error);
-      
+
       // Ensure we always have a meaningful error message
       const displayMessage = errorMessage || "Failed to submit vehicle to auction. Please try again.";
-      
+
       if (displayMessage.includes("Auction not accepting submissions")) {
         toast.error("Selected auction is not open for submissions. Please choose a draft, scheduled, or live auction.");
       } else {
@@ -671,7 +671,7 @@ const DealerDashboard = () => {
     return null;
   }
 
-  // Check if user is a verified dealer — DealerDashboard is ONLY for VERIFIED dealers
+  // Dealer identity opens the dashboard; paid feature access uses server eligibility.
   if (!user || !isDealer) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -696,7 +696,7 @@ const DealerDashboard = () => {
           </h2>
           <p className="text-gray-600 mb-6">
             {!isDealer
-              ? "You need to be a verified dealer to access this dashboard."
+              ? "A dealer account is required to open this dashboard."
               : "Your dealer account is pending verification. Please wait for admin approval."}
           </p>
           <div className="flex gap-3 justify-center">
@@ -727,13 +727,6 @@ const DealerDashboard = () => {
     );
   }
 
-  if (!isVerified) {
-    return <main className="mx-auto max-w-4xl space-y-4 p-5">
-      <h1 className="text-2xl font-semibold">Dealer Dashboard</h1>
-      <BusinessMembershipPanel kind="dealer" />
-      <Link className="underline" to="/seller/dashboard">Open seller dashboard</Link>
-    </main>;
-  }
 
   return (
     <div
@@ -789,7 +782,7 @@ const DealerDashboard = () => {
             <span>Dashboard</span>
           </button>
 
-          {showAuctions && <button
+          <button
             onClick={() => setActiveTab("auctions")}
             className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
               activeTab === "auctions"
@@ -799,12 +792,13 @@ const DealerDashboard = () => {
           >
             <FiActivity size={20} />
             <span>Auctions</span>
+            {!showAuctions && <span className="ml-auto text-xs">Locked</span>}
             {auctionStats.activeAuctions > 0 && (
               <span className="ml-auto bg-primary-500 text-white text-xs px-2 py-0.5 rounded-full">
                 {auctionStats.activeAuctions}
               </span>
             )}
-          </button>}
+          </button>
 
           <button
             onClick={() => setActiveTab("post-ad")}
@@ -835,7 +829,7 @@ const DealerDashboard = () => {
             )}
           </button>
 
-          {showInspections && <button
+          <button
             type="button"
             onClick={() => setActiveTab("inspections")}
             aria-current={activeTab === "inspections" ? "page" : undefined}
@@ -847,7 +841,8 @@ const DealerDashboard = () => {
           >
             <FiTool size={20} className="shrink-0" aria-hidden="true" />
             <span className="flex-1">Vehicle Inspections</span>
-          </button>}
+            {!showInspections && <span className="text-xs">Locked</span>}
+          </button>
 
           <button
             type="button"
@@ -988,6 +983,7 @@ const DealerDashboard = () => {
 
         {/* Content Area */}
         <main className="min-w-0">
+          <DealerOnboarding />
           {activeTab === "inspections" && showInspections && <InspectionProviderBookings dealerSetup />}
           {eligibility && ((activeTab === "inspections" && !showInspections) || (activeTab === "auctions" && !showAuctions)) &&
             <p role="status">{eligibility.reasons.join(" ")} <button type="button" className="underline" onClick={() => setActiveTab("membership")}>Manage membership</button></p>}

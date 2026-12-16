@@ -195,7 +195,7 @@ const SellerDashboard = () => {
       }
 
       // Redirect verified dealers to dealer dashboard
-      if (user.role === "dealer" && user.dealerInfo?.verified) {
+      if (user.role === "dealer") {
         navigate("/dealer/dashboard", { replace: true });
         return;
       }
