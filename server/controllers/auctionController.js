@@ -1,3 +1,4 @@
+import { publicRecordFilter } from "../services/publicRecordVisibility.js";
 import mongoose from "mongoose";
 import {
   Auction,
@@ -551,7 +552,7 @@ const getEditableAuctionSubmission = async (carId, user) => {
 export const getAuctions = async (req, res) => {
   try {
     const { status, page = 1, limit = 20 } = req.query;
-    const filter = { isActive: true };
+    const filter = { ...publicRecordFilter(["title"]), isActive: true };
     if (status && status !== "all") filter.status = status;
 
     const auctions = await Auction.find(filter)
@@ -593,7 +594,7 @@ export const getAuctionById = async (req, res) => {
 
 export const getLiveAuction = async (req, res) => {
   try {
-    const auction = await Auction.findOne({ status: "live" })
+    const auction = await Auction.findOne({ ...publicRecordFilter(["title"]), status: "live" })
       .sort({ startTime: -1 })
       .lean();
     res.json({ success: true, data: auction || null });

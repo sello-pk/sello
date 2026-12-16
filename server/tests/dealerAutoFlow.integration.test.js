@@ -8,7 +8,7 @@ import { join } from "node:path";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
 
-test("dealer automatic-flow client reproduction on guarded sello_test", { timeout: 480000 }, async t => {
+test("dealer automatic-flow client reproduction on guarded sello_test", { timeout: 900000 }, async t => {
   const uri = process.env.SELLO_TEST_URI;
   assert.ok(uri, "Explicit SELLO_TEST_URI is required.");
   const target = new URL(uri);
@@ -118,6 +118,14 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     assert.ok(picker.some(x => String(x._id) === owner.id));
     assert.equal((await request("/admin/inspection-marketplace/provider-backfill", owner, "POST", { owners: [owner.id] })).status, 403);
   });
+  await t.test("removing an Admin inspection override provisions a newly eligible dealer immediately", async () => {
+    const owner = await insert("users", { name: "Reinstated owner", email: `${marker}.reinstated@example.test`, role: "dealer", status: "active", dealerFeatureBlocks: { inspections: true } });
+    await insert("businessmemberships", { owner: owner._id, kind: "dealer", name: "Reinstated business", verification: "approved", membership: "enabled", startsAt: new Date(now-1000), expiresAt: new Date(now+86400000) });
+    assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 0);
+    const response = await request(`/admin/business-membership/dealer-access/${owner.id}`, users.admin, "PATCH", { feature: "inspections", blocked: false, reason: "Restore approved paid dealer" });
+    assert.equal(response.status, 200);
+    assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 1);
+  });
   await t.test("provider visibility and slots follow lifecycle immediately and preserve the same profile", async () => {
     const provider = await db.collection("inspectionproviders").findOne({ owner: users.eligible._id });
     const serviceId = id();
@@ -181,14 +189,17 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
   });
   await t.test("all dealer shapes synchronize with Admin queues without resetting an approved paid term", async () => {
     for (const key of ["newDealer", "legacy", "googleDealer", "applicant", "eligible"]) {
-      const before = await db.collection("businessmemberships").findOne({ owner: users[key]._id });
-      const response = await request("/business-membership/application", users[key], "POST", { kind: "dealer", name: `Flow ${key} business` });
+      const { _id: _old, id: _id, ...shape } = users[key];
+      const account = await insert("users", { ...shape, email: `${marker}.queue-${key}@example.test` });
+      let before;
+      if (key === "eligible") before = await insert("businessmemberships", { owner: account._id, kind: "dealer", name: "Approved business", verification: "approved", membership: "enabled", startsAt: new Date(now-1000), expiresAt: new Date(now+86400000) });
+      const response = await request("/business-membership/application", account, "POST", { kind: "dealer", name: `Flow ${key} business` });
       assert.equal(response.status, 200);
-      const all = await read(`/admin/business-membership?verification=all&search=${encodeURIComponent(users[key].email === users.eligible.email && key === "eligible" ? prefix+"@sello.pk" : users[key].email)}`, users.admin);
-      assert.ok(all.records.some(x => String(x.owner?._id) === users[key].id), key);
+      const all = await read(`/admin/business-membership?verification=all&search=${encodeURIComponent(account.email)}`, users.admin);
+      assert.ok(all.records.some(x => String(x.owner?._id) === account.id), key);
       const pending = await read("/admin/business-membership", users.admin);
-      assert.equal(pending.records.some(x => String(x.owner?._id) === users[key].id), key !== "eligible");
-      if (key === "eligible") assert.equal(+(await db.collection("businessmemberships").findOne({ owner: users[key]._id })).expiresAt, +before.expiresAt);
+      assert.equal(pending.records.some(x => String(x.owner?._id) === account.id), key !== "eligible");
+      if (key === "eligible") assert.equal(+(await db.collection("businessmemberships").findOne({ owner: account._id })).expiresAt, +before.expiresAt);
     }
     assert.ok((await read("/admin/business-membership/pending-count", users.admin)).pendingCount >= 4);
     for (const user of [users.newDealer, null]) assert.equal((await request("/admin/business-membership/pending-count", user)).status, user ? 403 : 401);
@@ -230,7 +241,20 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     assert.equal((await request(`/notifications/${notice._id}/read`, users.newDealer, "PUT", {})).status, 404);
     assert.equal((await db.collection("notifications").findOne({ _id: notice._id })).isRead, false);
   });
-  if (process.env.SELLO_AUTO_BROWSER === "true") await t.test("real dealer dashboard states at desktop and mobile", { timeout: 360000 }, async browserTest => {
+  await t.test("public catalogues and the shared auction header exclude seeds while older real-shaped records render", async () => {
+    const seed = await insert("auctions", { title: "[Local] seeded auction probe", status: "live", isActive: true, startTime: new Date("2035-01-01"), endTime: new Date("2035-01-02"), createdBy: users.admin._id });
+    const auction = await insert("auctions", { title: "Vehicle auction catalogue probe", status: "live", isActive: true, startTime: new Date(now-1000), endTime: new Date(now+86400000), createdBy: users.admin._id });
+    await db.collection("auctions").updateOne({ _id: auction._id }, { $unset: { _qaRunPrefix: 1 } });
+    assert.equal((await read("/auctions/live", null))._id, auction.id);
+    const auctions = await read("/auctions?status=live&limit=100", null);
+    assert.ok(auctions.some(x => x._id === auction.id)); assert.equal(auctions.some(x => x._id === seed.id), false);
+    const seededCar = await insert("cars", { title: "[Local] seeded catalogue probe", make: "Toyota", model: "Corolla", year: 2020, price: 1500000, city: "Kasur", postedBy: users.eligible._id, status: "active", isApproved: true });
+    const car = await insert("cars", { title: "Vehicle catalogue probe", make: "Toyota", model: "Corolla", year: 2020, price: 1500000, city: "Kasur", postedBy: users.eligible._id, status: "active", isApproved: true });
+    await db.collection("cars").updateOne({ _id: car._id }, { $unset: { _qaRunPrefix: 1 } });
+    const catalogue = await read(`/cars?limit=100&qa=${marker}`, null);
+    assert.ok(catalogue.cars.some(x => x._id === car.id)); assert.equal(catalogue.cars.some(x => x._id === seededCar.id), false);
+  });
+  if (process.env.SELLO_AUTO_BROWSER === "true") await t.test("real dealer dashboard states at desktop and mobile", { timeout: 780000 }, async browserTest => {
     const { preview } = await import("../../client/node_modules/vite/dist/node/index.js");
     const { chromium } = await import("playwright");
     const { fileURLToPath } = await import("node:url");
@@ -305,7 +329,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         const card = adminPage.getByRole("article").filter({ hasText: account.email });
         await card.waitFor();
         if (width === 390) await adminPage.getByRole("button", { name: "Toggle menu", exact: true }).click();
-        await adminPage.getByLabel(/pending business applications$/).waitFor();
+        await adminPage.getByLabel(/pending business applications$/).scrollIntoViewIfNeeded();
         await adminPage.screenshot({ path: join(evidence, `after-${width}-applications-queue-badge.png`), fullPage: true });
         if (width === 390) await adminPage.getByRole("button", { name: "Close menu", exact: true }).click();
         await card.getByText("Private inspection evidence", { exact: true }).click();
@@ -351,6 +375,92 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         await page.screenshot({ path: join(evidence, `after-${width}-admin-dealer-picker.png`), fullPage: true });
       } finally { await context.close(); }
     });
+    if (process.env.SELLO_AUTO_COMPARE_MAIN === "true") {
+      const { default: sharp } = await import("../../client/node_modules/sharp/lib/index.js");
+      const mainRoot = "C:/Users/Lenovo/.codex/worktrees/scope-main/sello/client";
+      const mainPreview = await preview({ root: mainRoot, mode: "sandbox", preview: { host: "127.0.0.1", port: 5252,
+        strictPort: false, proxy: { "/api": { target: new URL(api).origin }, "/socket.io": { target: new URL(api).origin, ws: true } } } });
+      const mainOrigin = `http://127.0.0.1:${mainPreview.httpServer.address().port}`;
+      // Same after-fix test API and owned state on both sides: this is a frontend comparison,
+      // not a claim that main already has automatic provisioning or the notification fixes.
+      await db.collection("businessmembershipplans").updateMany({ _id: { $in: owned.get("businessmembershipplans") || [] }, _qaRunPrefix: marker }, { $set: { benefits: [] } });
+      try {
+        const cases = [
+          ...["newDealer", "legacy", "googleDealer", "applicant", "eligible"].map(key => ({ name: key, user: users[key], path: "/dealer/dashboard" })),
+          { name: "admin-auto-provider", user: users.admin, path: "/admin/inspection-marketplace", providers: true },
+          { name: "applications-queue", user: users.admin, path: "/admin/business-membership" },
+          { name: "public-inspections", path: "/car-inspection" },
+          { name: "admin-eligibility", user: users.admin, path: "/admin/business-membership", eligibility: true },
+        ];
+        for (const width of [1366, 390]) for (const item of cases) {
+          const shots = [];
+          console.log(`Paired comparison: ${width} ${item.name}`);
+          for (const [side, base] of [["main", mainOrigin], ["branch", origin]]) {
+            const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+            try {
+              if (item.user) await context.addInitScript(({ token, user }) => { localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user)); },
+                { token: jwt.sign({ id: item.user.id, type: "access" }, process.env.JWT_SECRET), user: { ...item.user, _id: item.user.id } });
+              const page = await context.newPage(); page.setDefaultTimeout(12000);
+              await page.goto(base+item.path);
+              await page.locator("h1:visible, h2:visible").first().waitFor();
+              const consent = page.getByRole("button", { name: "Got it", exact: true }); if (await consent.isVisible()) await consent.click();
+              if (item.providers) {
+                await page.getByRole("button", { name: "Providers", exact: true }).click();
+                await page.getByPlaceholder("Search name or city").fill("Kasur inspection centre");
+                await page.getByRole("heading", { name: "Kasur inspection centre", exact: true }).waitFor();
+              }
+              if (item.eligibility) {
+                await page.getByRole("textbox", { name: "Business name", exact: true }).fill(`${prefix}@sello.pk`);
+                await page.getByRole("button", { name: "Search", exact: true }).click();
+                await page.getByRole("combobox", { name: "Verification status", exact: true }).selectOption(side === "main" ? "" : "all");
+                await page.getByRole("article").filter({ hasText: `${prefix}@sello.pk` }).waitFor();
+                await page.getByRole("article").filter({ hasText: `${prefix}@sello.pk` }).scrollIntoViewIfNeeded();
+              }
+              if (item.name === "public-inspections") {
+                await page.getByRole("heading", { name: "Kasur inspection centre", exact: true }).waitFor();
+                assert.equal(await page.getByText(/\[Local\]/).count(), 0, "No local seed label on the public inspection page");
+              }
+              const shot = join(evidence, `${side}-${width}-${item.name}.png`);
+              await page.screenshot({ path: shot, animations: "disabled" }); shots.push(shot);
+            } finally { await context.close(); }
+          }
+          const paired = join(evidence, `paired-${width}-${item.name}.png`);
+          await sharp({ create: { width: width*2, height: 900, channels: 4, background: "#ffffff" } })
+            .composite([{ input: shots[0], left: 0, top: 0 }, { input: shots[1], left: width, top: 0 }]).png().toFile(paired);
+          rows.push({ comparison: item.name, width, mainScreenshot: shots[0], branchScreenshot: shots[1], paired, sameAfterFixTestApi: true });
+        }
+        for (const width of [1366, 390]) {
+          const account = await insert("users", { name: `Main comparison dealer ${width}`, email: `${marker}.main${width}@example.test`, role: "dealer", status: "active", isEmailVerified: true, dealerInfo: { verified: true } });
+          const context = await browser.newContext({ viewport: { width, height: 900 } });
+          try {
+            await context.addInitScript(({ token, user }) => { localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user)); },
+              { token: jwt.sign({ id: account.id, type: "access" }, process.env.JWT_SECRET), user: { ...account, _id: account.id } });
+            const page = await context.newPage(); page.setDefaultTimeout(12000); await page.goto(mainOrigin+"/business-membership");
+            const consent = page.getByRole("button", { name: "Got it", exact: true }); if (await consent.isVisible()) await consent.click();
+            await page.getByLabel("Business name", { exact: true }).fill(`Comparison workshop ${width}`);
+            await page.getByRole("button", { name: "Apply as a dealer", exact: true }).click();
+            await page.getByText("Business verification · pending", { exact: true }).waitFor();
+            assert.equal(new URL(page.url()).pathname, "/business-membership", "Main stays on the form instead of redirecting");
+            await page.screenshot({ path: join(evidence, `main-${width}-application-success-redirect.png`) });
+            await page.getByText("Business verification documents", { exact: true }).click();
+            const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Submit evidence", exact: true }) });
+            for (const [label, value] of Object.entries({ "Owner or authorized representative": "Local representative", City: "Kasur", "Business address": "Local workshop road", "Business contact": "+923000000000" })) await form.getByLabel(label, { exact: true }).fill(value);
+            await form.getByLabel("Registration proof", { exact: true }).setInputFiles({ name: "business-proof.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 local QA document") });
+            await form.getByRole("button", { name: "Submit evidence", exact: true }).click();
+            await page.getByText("Evidence submitted for admin review.", { exact: true }).waitFor();
+            await page.screenshot({ path: join(evidence, `main-${width}-evidence-success-redirect.png`) });
+            for (const stage of ["application", "evidence"]) {
+              const before = join(evidence, `main-${width}-${stage}-success-redirect.png`), after = join(evidence, `after-${width}-${stage}-success-redirect.png`);
+              const crop = await sharp(after).extract({ left: 0, top: 0, width, height: 900 }).png().toBuffer();
+              const paired = join(evidence, `paired-${width}-${stage}-success-redirect.png`);
+              await sharp({ create: { width: width*2, height: 900, channels: 4, background: "#ffffff" } })
+                .composite([{ input: before, left: 0, top: 0 }, { input: crop, left: width, top: 0 }]).png().toFile(paired);
+              rows.push({ comparison: stage+" submission", width, mainScreenshot: before, branchScreenshot: after, paired, sameAfterFixTestApi: true });
+            }
+          } finally { await context.close(); }
+        }
+      } finally { mainPreview.httpServer.closeAllConnections(); await new Promise(resolve => mainPreview.httpServer.close(resolve)); }
+    }
   });
   console.log(`Automatic flow state evidence: ${evidence}`);
 });

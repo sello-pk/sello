@@ -405,6 +405,7 @@ router.patch("/admin/business-membership/dealer-access/:owner", ...admin, handle
   await createAuditLog(req.user, "settings_changed", { operation: "dealer_feature_access_changed",
     dealer: dealer.id, feature, blocked, reason: reason.trim(), before: { blocked: Boolean(dealer.dealerFeatureBlocks?.[feature]) }, after: { blocked } }, null, req);
   dealer.set(`dealerFeatureBlocks.${feature}`, blocked);
+  await ensureDealerInspectionProvider(dealer);
   send(res, await loadDealerFeatureEligibility(dealer));
 }));
 

@@ -77,3 +77,55 @@ Executed: expanded API reproduction 15/15; existing payment/expiry/inspection AP
 Remaining regression finding: the public inspection page's shared auction banner still shows a local seeded auction. This is not counted as a clean public-page pass; seed exclusion in that public read path is next. Full suite and paired evidence remain pending. The Google/session item remains pending.
 
 A documentation read inadvertently echoed the repository's local-only demo password in tool output. No database, OAuth or gateway credential was printed or written; subsequent documentation reads exclude credential lines.
+
+## Regression checkpoint (priority 3)
+
+Final executed command: `node --test --test-concurrency=1`, with SELLO_TEST_URI set to the authorized local sello_test replica set, SELLO_AUTO_BROWSER=true and SELLO_TEST_BUILT_CLIENT=true. **136 tests passed, 0 failed, 0 skipped**, 148.86 seconds. Baseline was 95/95. The original 21-case reproduction subset now passes; its expanded suite has **33/33** passing cases, covering the additional lifecycle, privacy, public-read and Admin/browser scenarios. Do not confuse the separate 21-test API-only/provider invocation with that original 21-case reproduction subset.
+
+The full gate includes existing desktop/mobile registration, evidence, membership, inspection booking, report, PDF download and sharing checks. Registration's external Cloudinary upload boundary is stubbed; its real hosted upload remains a deployment check. Payment replay/recovery cases use locally signed test events and verified-payment fixtures, not a delivered gateway webhook.
+
+Two regression defects were reproduced and fixed: public catalogue/header reads exposed marked seed data; removing an Admin inspection block did not immediately provision a newly eligible dealer. Public auction/catalogue reads now exclude known test/seed records without changing bidding, end processing or private inventory. The override route now invokes the same provisioning hook. A booking redirect remount also cleared the confirmation: the destination now reloads that specific confirmed booking from the authenticated customer's actual bookings instead of trusting client-provided report/payment state.
+
+Both branch and clean main sandbox QA builds passed (`node scripts/build-sandbox-qa.mjs`, from their respective client directories). Final lint comparison: main **115 errors / 47 warnings**, branch **115 / 47**, **zero added diagnostics**. Credential-pattern scan of `git diff main` found no database URI credentials, private keys or live signing-key patterns; no environment file changed. This scan does not erase the earlier local-demo-password read incident documented above.
+
+Evidence:
+- Full gate: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-full-final.log
+- Expanded after-fix screenshots/state: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-edf99444a25b
+- Paired comparison run: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-paired-regression.log (21/21 focused tests, with dashboard/picker cases excluded here because they were run in the full gate).
+- **22 paired screenshots** at 1366 and 390 px: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-2a81072d3331. See [visual evidence index](dealer-auto-flow-evidence.md).
+- Successful final branch build: sello-auto-regression-build.log; clean-main build: sello-auto-main-comparison-build.log (same Temp directory).
+- Intentionally failing reproduction logs before their fixes: sello-auto-notice-privacy-before.log, sello-auto-public-seed-before.log, sello-auto-override-before.log. Earlier failing full runs were superseded by the final 136/136 run; only executed final results above are passes.
+
+Main comparison differences are intentional: full dealer dashboard and separate onboarding states, explicit Locked labels, Admin membership navigation/badge, the read-only provider-gap control, and toast/redirect feedback. Navy colors remain unchanged. Before/after screenshot pairs use matched record shapes; exact record IDs and current countdown seconds differ. Main and branch screenshot previews have no socket server in this isolated harness, so the existing connecting notice may appear; this is not reported as a real-time delivery pass.
+
+### State-sync chain after fixes
+
+| Chain | Before | After / executed evidence |
+| --- | --- | --- |
+| Registration | Existing active Dealer can still be sent to a membership-only stub | Role remains Dealer; local registration/browser flow passes. Real Cloudinary boundary remains unverified |
+| Dealer role | Old verification flag controls dashboard/nav | Full dealer dashboard opens independently; new, legacy, Google-shaped, applicant and eligible states tested at both widths |
+| Verification request | Stored application without submission feedback | Separate business status/checklist; documents submit/resubmit privately; success feedback and dashboard return |
+| Admin queue | No membership sidebar entry/count; default list unfiltered | Permission-gated sidebar/badge; Pending default; explicit All and business/name/email search; five shapes checked without resetting an approved term |
+| Decision | Status saved without dealer notice | More-info/reject/approve reason and private in-app notice persist; dealer views tested |
+| Notification | No Admin application notice; shared API ignores role target | Application/resubmission, review/lifecycle and inspection notices; role visibility/read authorization tested |
+| Payment | Payment and verification already separate | Still separate. Local signed replay/recovery and exactly-once term tests pass; real Safepay E/F are not run |
+| Membership term | Eligible state does not provision a provider | Approval, activation, renewal, reinstatement, free grant and override restoration call the shared hook; expiry/stop gates apply immediately |
+| Feature eligibility | Shared API rule can disagree with dashboard gate | Dashboard reflects shared rule; explicit legacy auction allowance preserved; stopped/unpaid dealers do not gain new paid access |
+| Provider | Zero profiles after repeated eligible reads | Deterministic profile, five-way creation/backfill concurrency, no duplicate created; existing provider IDs/setup preserved |
+| Dashboard | Missing inspection navigation/whole sidebar | Dedicated Vehicle Inspections and Business Membership sections, separate setup/verification/term states and next steps |
+| Admin inspections | No automatic provider record | Newly eligible dealer appears without typing/copying an ID; optional searchable owner picker; paginated gap report and local-only backfill |
+| Public listing / slots | Missing setup connection and seed rows visible | Eligible AND complete setup required; list and slots agree through suspension/cancellation/expiry/revocation/restoration; no marked seed record in the tested inspection directory/header/catalogue lists |
+| Booking / report feedback | Inline/no redirect, then new redirect lost local confirmation | Success and correct destination; confirmed booking recovered from the customer's own API records; report-ready/PDF/share checks pass |
+| Session / Google logout | Only auth/User cache tags are invalidated; no cross-tab synchronization | **Unchanged and not completed in this pass**; requires the separate optional priority-4 implementation and two-account/two-context tests |
+
+### Safety and remaining work
+
+All writes/seeding/tests in this run used only `sello_test` on `127.0.0.1:27151`, replica set partner-qa. No production database was connected, migrated, dropped or backfilled. Read-only post-check confirmed the seeded Admin, authorized-free, customer and inspector accounts remain; six seeded dealers, nine seeded users, five memberships, three providers, four cars and three auctions remain. Completed reproduction markers were cleaned; cleanup only used owned IDs/unique run prefixes. Existing user videos were left untouched. No push, PR edit, tunnel action or production payment occurred. LEGACY_DEALER_GRACE_UNTIL stays off.
+
+Mandatory priorities 1–3 are verified locally. The optional Google/session priority is left for a separate bounded execution pass: clear every account-specific cache/state, disable Google's auto-selection on Sello logout, synchronize tabs, show the signed-in email, and prove server identity in two browser contexts. **No local variable is missing for that remaining code work.** No claim is made that Google-side logout can be detected.
+
+Production checks still needed: actual Cloudinary registration upload; real Safepay sandbox purchase/renewal/cancellation with delivered signed webhook (E/F); production replica-set/configuration and scheduled jobs; authorized FREE_MEMBERSHIP_EMAIL; actual public service setup/prices/catalogue; deployment smoke tests and client acceptance. The existing gap report can identify older eligible dealers; this task did not authorize any production backfill, and the write endpoint refuses it outside local sello_test. Native OS sharing and production refunds are not newly verified here.
+
+Client decisions: whether a legacy grace policy should ever be added (currently off), the single authorized production free-email account, and acceptance of provider service/pricing/setup. None was guessed or enabled in code.
+
+Verdict: **mandatory local fixes verified; overall release NOT READY** while the known session/logout item and external deployment/payment checks remain open.

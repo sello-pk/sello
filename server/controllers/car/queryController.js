@@ -1,3 +1,4 @@
+import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
 import { AuctionCar, Auction } from "../../models/auctionModel.js";
 import { buildCarQuery } from "../../utils/parseArray.js";
@@ -16,6 +17,7 @@ export const getAllCars = async (req, res) => {
 
     const baseQuery = {
       $and: [
+        ...publicRecordFilter(["title"]).$and,
         { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] },
         { status: { $nin: ["deleted", "expired"] } },
         {

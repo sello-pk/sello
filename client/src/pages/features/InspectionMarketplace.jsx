@@ -267,7 +267,9 @@ const InspectionMarketplace = () => {
   const [cancel, { isLoading: cancelling }] =
     inspectionApi.useCancelInspectionVisitMutation();
   const returnedBooking = returnedOrder && visits.find((visit) => visit.order === returnedOrder);
-  const confirmedBooking = confirmation || (returnedBooking?.paymentStatus === "paid" &&
+  const booked = visits.find(visit => visit.id === searchParams.get("booking") &&
+    ["confirmed", "in_progress", "completed"].includes(visit.status) && (!visit.totalPaisas || visit.paymentStatus === "paid"));
+  const confirmedBooking = confirmation || booked || (returnedBooking?.paymentStatus === "paid" &&
     ["confirmed", "in_progress", "completed"].includes(returnedBooking.status) ? returnedBooking : null);
   const confirmedProvider = confirmedBooking && providers.find((item) => item.id === confirmedBooking.provider);
   const awaitingReturn = Boolean(returnedOrder && (!returnedBooking || returnedBooking.status === "held"));
@@ -454,7 +456,7 @@ const InspectionMarketplace = () => {
         setDraft(fresh);
         key.current = null;
         toast.success("Inspection booked successfully. Your booking is confirmed.");
-        navigate("/car-inspection#my-inspections", { replace: true });
+        navigate(`/car-inspection?booking=${booking.id}#my-inspections`, { replace: true });
         requestAnimationFrame(() => document.getElementById("my-inspections")?.scrollIntoView({ behavior: "smooth" }));
       } else if (booking.status === "held") {
         setNotice("Your appointment is held while you pay.");
