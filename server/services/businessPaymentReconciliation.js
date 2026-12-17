@@ -59,7 +59,7 @@ export async function reconcileAwaitingBusinessPayments(now = new Date(), orderI
     // exact internal marker fields, never email/name/title heuristics.
     ...(orderIds ? { _id: { $in: orderIds } } : publicRecordFilter()),
     $or: [{ "payment.nextStatusCheckAt": null }, { "payment.nextStatusCheckAt": { $lte: now } }],
-  }).sort({ createdAt: 1, _id: 1 }).limit(10).select("+safepayTracker");
+  }).sort({ "payment.nextStatusCheckAt": 1, createdAt: 1, _id: 1 }).limit(10).select("+safepayTracker");
   const results = await Promise.allSettled(orders.map(async order => {
     const claim = await PaymentOrder.updateOne({ _id: order._id, status: "awaiting_payment",
       $or: [{ "payment.nextStatusCheckAt": null }, { "payment.nextStatusCheckAt": { $lte: now } }] },

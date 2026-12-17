@@ -119,6 +119,18 @@ test("completed Safepay membership payments recover without a webhook on guarded
     assert.equal((await request(`/business-membership/orders/${f.order._id}/refresh`, null, "POST")).status, 401);
     assert.equal((await request(`/business-membership/orders/${f.order._id}/refresh`, other.user, "POST")).status, 404);
   });
+  await t.test("background batches reach newer orders instead of repeatedly checking the oldest ten", async () => {
+    const orders = [];
+    for (let n = 0; n < 12; n++) {
+      const f = await fixture(); trackers.get(f.order.safepayTracker).state = "TRACKER_PENDING"; orders.push(f.order._id);
+    }
+    const now = new Date();
+    await reconcileAwaitingBusinessPayments(now, orders);
+    assert.equal(await PaymentOrder.countDocuments({ _id: { $in: orders }, "payment.nextStatusCheckAt": { $exists: true } }), 10);
+    await reconcileAwaitingBusinessPayments(new Date(+now + 61000), orders);
+    assert.equal(await PaymentOrder.countDocuments({ _id: { $in: orders }, "payment.nextStatusCheckAt": { $exists: true } }), 12);
+    assert.equal(await PaymentOrder.countDocuments({ _id: { $in: orders }, status: "paid" }), 0);
+  });
   if (process.env.SELLO_PAYMENT_BROWSER === "true") await t.test("payment confirmation and Admin approval synchronize in real browser UI", { timeout: 120000 }, async browserTest => {
     const { preview } = await import("../../client/node_modules/vite/dist/node/index.js"), { chromium } = await import("playwright");
     const { fileURLToPath } = await import("node:url"), { mkdir, writeFile } = await import("node:fs/promises"), { tmpdir } = await import("node:os");
