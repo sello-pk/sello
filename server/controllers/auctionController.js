@@ -552,7 +552,7 @@ const getEditableAuctionSubmission = async (carId, user) => {
 export const getAuctions = async (req, res) => {
   try {
     const { status, page = 1, limit = 20 } = req.query;
-    const filter = { ...publicRecordFilter(["title"]), isActive: true };
+    const filter = { ...publicRecordFilter(), isActive: true };
     if (status && status !== "all") filter.status = status;
 
     const auctions = await Auction.find(filter)
@@ -594,7 +594,7 @@ export const getAuctionById = async (req, res) => {
 
 export const getLiveAuction = async (req, res) => {
   try {
-    const auction = await Auction.findOne({ ...publicRecordFilter(["title"]), status: "live" })
+    const auction = await Auction.findOne({ ...publicRecordFilter(), status: "live" })
       .sort({ startTime: -1 })
       .lean();
     res.json({ success: true, data: auction || null });

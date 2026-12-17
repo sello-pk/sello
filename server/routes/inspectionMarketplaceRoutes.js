@@ -84,15 +84,15 @@ router.get("/inspection-marketplace/providers", handle(async (req, res) => {
   const [dealerIds, garageIds] = await Promise.all([
     eligibleInspectionOwnerIds(now, "dealer"), eligibleInspectionOwnerIds(now, "garage"),
   ]);
-  const active = await User.find({ ...publicRecordFilter(["name", "email"]), _id: { $in: [...dealerIds, ...garageIds] }, status: "active" }).distinct("_id");
+  const active = await User.find({ ...publicRecordFilter(), _id: { $in: [...dealerIds, ...garageIds] }, status: "active" }).distinct("_id");
   const activeOwners = new Set(active.map(String));
   const providers = await InspectionProvider.find({
-    ...publicRecordFilter(["name", "address"]), status: "approved", "services.active": true,
+    ...publicRecordFilter(), status: "approved", "services.active": true,
     $or: [{ kind: "okara_office" },
       { kind: "dealer", owner: { $in: dealerIds.filter((id) => activeOwners.has(String(id))) } },
       { kind: "garage", owner: { $in: garageIds.filter((id) => activeOwners.has(String(id))) } }],
     ...(city ? { city } : {}),
-    ...(locationMatch ? { $and: [...publicRecordFilter(["name", "address"]).$and, { $or: [{ city: locationMatch }, { address: locationMatch }] }] } : {}),
+    ...(locationMatch ? { $and: [...publicRecordFilter().$and, { $or: [{ city: locationMatch }, { address: locationMatch }] }] } : {}),
   }).collation({ locale: "en", strength: 2 }).sort("name").limit(100);
   const owners = providers.flatMap((provider) => provider.owner ? [provider.owner] : []);
   const [accounts, profiles] = await Promise.all([
@@ -128,10 +128,10 @@ router.get("/inspection-marketplace/providers/:id/slots", handle(async (req, res
   const { id } = req.params;
   if (!objectId(id) || !objectId(req.query.service)) fail(400, "Choose a provider and service.");
   const now = new Date();
-  const provider = await InspectionProvider.findOne({ ...publicRecordFilter(["name", "address"]), _id: id, status: "approved" });
+  const provider = await InspectionProvider.findOne({ ...publicRecordFilter(), _id: id, status: "approved" });
   const service = provider?.services.id(req.query.service);
   const realOwner = provider?.kind === "okara_office" || (provider?.owner && await User.exists({
-    ...publicRecordFilter(["name", "email"]), _id: provider.owner, status: "active",
+    ...publicRecordFilter(), _id: provider.owner, status: "active",
   }));
   if (!service?.active || !realOwner || !inspectionSetupComplete(provider) || !await isEligible(provider, now)) fail(404, "Inspection service unavailable.");
   const rows = await Booking.find({ ...activeBookings(provider._id, now), occupiedUntil: { $gt: now } })

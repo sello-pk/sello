@@ -17,7 +17,7 @@ export const getAllCars = async (req, res) => {
 
     const baseQuery = {
       $and: [
-        ...publicRecordFilter(["title"]).$and,
+        ...publicRecordFilter().$and,
         { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] },
         { status: { $nin: ["deleted", "expired"] } },
         {

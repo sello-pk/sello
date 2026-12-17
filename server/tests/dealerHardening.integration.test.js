@@ -94,4 +94,24 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     const retry=await apply([account.id]);assert.equal(retry.status,200);assert.equal((await retry.json()).data.created,1);
     assert.equal(await db.collection("auditlogs").countDocuments({"details.operation":"inspection_provider_backfill_created",target:account._id}),1);
   });
+  await t.test("public reads use exact markers only and preserve test/local/demo titles and emails",async()=>{
+    const owner=await insert("users",{name:"Local demo test dealership",email:`demo.${prefix}@example.test`,role:"dealer",status:"active",isEmailVerified:true},true);
+    await currentMember(owner);
+    const car=await insert("cars",{title:"My local demo test vehicle",make:"Toyota",model:"Corolla",year:2020,price:1500000,city:"Kasur",postedBy:owner._id,status:"active",isApproved:true},true);
+    const excluded=[];
+    for(const field of ["_localSeedSource","_localSeedKey","_qaRunPrefix","_scopeAuditPrefix","_adminQaPrefix","_testRunPrefix"]) excluded.push(await insert("cars",{title:"Ordinary vehicle",make:"Toyota",model:"Corolla",year:2020,price:1500000,city:"Kasur",postedBy:owner._id,status:"active",isApproved:true,[field]:marker},true));
+    const catalogue=await read(`/cars?limit=1000&hardening=${marker}`,null);
+    assert.ok(catalogue.cars.some(x=>x._id===car.id),"An unmarked real-looking title containing local/demo/test must be visible");
+    assert.ok(excluded.every(record=>!catalogue.cars.some(x=>x._id===record.id)),"Every explicit marker is excluded");
+    const auction=await insert("auctions",{title:"Local demo test auction",status:"live",isActive:true,startTime:new Date(),endTime:new Date(Date.now()+86400000),createdBy:admin._id},true);
+    const markedAuction=await insert("auctions",{title:"Ordinary auction",status:"live",isActive:true,startTime:new Date("2099-01-01"),endTime:new Date("2099-01-02"),createdBy:admin._id});
+    const auctions=await read("/auctions?status=live&limit=1000",null);
+    assert.ok(auctions.some(x=>x._id===auction.id));assert.equal(auctions.some(x=>x._id===markedAuction.id),false);
+    assert.equal((await read("/auctions/live",null))._id,auction.id,"Header lookup keeps the unmarked title and excludes the later marked one");
+    const profile=await insert("inspectionproviders",{owner:owner._id,kind:"dealer",status:"approved",name:"Local demo test workshop",city:"Kasur",address:"Local test road",
+      hours:Array.from({length:7},(_,weekday)=>({weekday,opens:540,closes:1020})),capacity:1,slotMinutes:15,bufferMinutes:15,blockedDates:[],
+      services:[{_id:id(),name:"Mechanical inspection",pricePaisas:150000,durationMinutes:30,modes:["onsite"],active:true}]},true);
+    assert.ok((await read("/inspection-marketplace/providers",null)).some(x=>x.id===profile.id),"Unmarked business names, addresses and emails are not inferred to be test data");
+  });
+
 });
