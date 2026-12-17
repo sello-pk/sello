@@ -1,8 +1,8 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { CLIENT_ROOT, SITE_URL } from "./lib/api.js";
+import { CLIENT_ROOT, SITE_URL, iteratePublishedBlogPages } from "./lib/api.js";
+import { createSitemapWriter } from "./lib/sitemapWriter.js";
 import { getRobotsForPath, isNoindexRobots } from "../src/utils/seoPolicy.js";
 
 const { makeSeo, modelSeo } = await import(
@@ -10,21 +10,7 @@ const { makeSeo, modelSeo } = await import(
 );
 
 const PUBLIC_SITEMAP = path.join(CLIENT_ROOT, "public", "sitemap.xml");
-const DIST_SITEMAP = path.join(CLIENT_ROOT, "dist", "sitemap.xml");
-
-const MANIFEST_PATH =
-  process.env.SELLO_ARTICLES_MANIFEST || findLatestManifest(os.tmpdir());
-
-function findLatestManifest(dir) {
-  if (!fs.existsSync(dir)) return null;
-  const candidates = fs
-    .readdirSync(dir)
-    .filter((file) => /^sello-articles-manifest-.*\.json$/.test(file))
-    .map((file) => path.join(dir, file))
-    .filter((file) => fs.statSync(file).isFile())
-    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-  return candidates[0] || null;
-}
+const OUTPUT_DIR = process.env.SELLO_SITEMAP_OUTPUT_DIR || path.join(CLIENT_ROOT, "dist");
 
 function now() {
   console.log(`[sitemap] ${new Date().toISOString()}`);
@@ -60,16 +46,6 @@ function urlBlock(loc, { lastmod, changefreq = "weekly", priority = "0.7" }) {
     <changefreq>${changefreq}</changefreq>
     <priority>${priority}</priority>
   </url>`;
-}
-
-function articleUrl(article) {
-  const recent =
-    Date.now() - Date.parse(article.lastmod) < 30 * 24 * 60 * 60 * 1000;
-  return urlBlock(article.loc, {
-    lastmod: article.lastmod,
-    changefreq: recent ? "weekly" : "monthly",
-    priority: "0.7",
-  });
 }
 
 /** makeSeo / modelSeo keys → canonical /search-results?make=&model= URLs */
@@ -112,67 +88,38 @@ function buildMakeModelUrls() {
   return blocks;
 }
 
-function main() {
-  if (!fs.existsSync(PUBLIC_SITEMAP)) {
-    throw new Error(`source sitemap not found: ${PUBLIC_SITEMAP}`);
-  }
-  const existingLocs = new Set();
-  const baseXml = fs.readFileSync(PUBLIC_SITEMAP, "utf8").replace(/<url>[^]*?<\/url>/g, (block) => {
-    const url = sitemapLocation(block.match(/<loc>([^<]+)<\/loc>/)?.[1] || "");
-    if (!url || existingLocs.has(url.href)) return "";
-    existingLocs.add(url.href);
-    return block;
-  });
-  now();
-  console.log(`base sitemap: ${existingLocs.size} URLs from public/sitemap.xml`);
-
-  const inspectionUrl = sitemapLocation(`${SITE_URL}/car-inspection`);
-  const inspectionBlocks = [];
-  if (inspectionUrl && !existingLocs.has(inspectionUrl.href)) {
-    existingLocs.add(inspectionUrl.href);
-    inspectionBlocks.push(urlBlock(inspectionUrl.href, { changefreq: "weekly", priority: "0.8" }));
-  }
-
-  const articleBlocks = [];
-  if (MANIFEST_PATH && fs.existsSync(MANIFEST_PATH)) {
-    const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
-    for (const article of manifest.articles || []) {
-      const url = sitemapLocation(String(article.loc || ""));
-      if (!url || existingLocs.has(url.href) || !/^\/blog\/[^/]+$/.test(url.pathname) ||
-          !fs.existsSync(path.join(CLIENT_ROOT, "dist", url.pathname.slice(1), "index.html"))) continue;
-      existingLocs.add(url.href);
-      articleBlocks.push(articleUrl(article));
+async function main() {
+  if (!fs.existsSync(PUBLIC_SITEMAP)) throw new Error(`source sitemap not found: ${PUBLIC_SITEMAP}`);
+  const writer = await createSitemapWriter(OUTPUT_DIR, { siteUrl: SITE_URL });
+  // Only the bounded static source URLs are retained for duplicate checks.
+  // Published articles arrive in pages of at most 100, independent of SSR manifests.
+  const staticLocations = new Set();
+  try {
+    const base = fs.readFileSync(PUBLIC_SITEMAP, "utf8");
+    for (const block of base.matchAll(/<url>[^]*?<\/url>/g)) {
+      const url = sitemapLocation(block[0].match(/<loc>([^<]+)<\/loc>/)?.[1] || "");
+      if (!url || staticLocations.has(url.href)) continue;
+      staticLocations.add(url.href); await writer.add(block[0]);
     }
-  } else {
-    console.warn(
-      `no article manifest found (SELLO_ARTICLES_MANIFEST unset) - appending only base URLs`,
-    );
-  }
-
-  const makeModelBlocks = [];
-  for (const block of buildMakeModelUrls()) {
-    const locMatch = block.match(/<loc>([^<]+)<\/loc>/);
-    const url = sitemapLocation(locMatch?.[1] || "");
-    if (!url || existingLocs.has(url.href)) continue;
-    existingLocs.add(url.href);
-    makeModelBlocks.push(block);
-  }
-  console.log(`make/model landings added: ${makeModelBlocks.length}`);
-
-  const out = `${baseXml.replace(/<\/urlset>\s*$/, "")}${
-    inspectionBlocks.length ? `\n\n  <!-- INSPECTION MARKETPLACE (generated) -->\n` : ""
-  }${inspectionBlocks.join("\n")}${
-    makeModelBlocks.length
-      ? `\n\n  <!-- MAKE / MODEL LANDINGS (generated) -->\n`
-      : ""
-  }${makeModelBlocks.join("\n")}${
-    articleBlocks.length ? `\n\n  <!-- BLOG ARTICLES (generated) -->\n` : ""
-  }${articleBlocks.join("\n")}\n</urlset>\n`;
-
-  fs.mkdirSync(path.dirname(DIST_SITEMAP), { recursive: true });
-  fs.writeFileSync(DIST_SITEMAP, out, "utf8");
-
-  console.log(`wrote ${existingLocs.size} URLs -> ${DIST_SITEMAP}`);
+    const addStatic = async block => {
+      const url = sitemapLocation(block.match(/<loc>([^<]+)<\/loc>/)?.[1] || "");
+      if (url && !staticLocations.has(url.href)) { staticLocations.add(url.href); await writer.add(block); }
+    };
+    await addStatic(urlBlock(`${SITE_URL}/car-inspection`, { changefreq: "weekly", priority: "0.8" }));
+    for (const block of buildMakeModelUrls()) await addStatic(block);
+    let published = 0;
+    for await (const { blogs } of iteratePublishedBlogPages()) {
+      for (const blog of blogs) {
+        const url = sitemapLocation(`${SITE_URL}/blog/${encodeURIComponent(blog.slug || blog._id)}`);
+        if (!url || staticLocations.has(url.href)) continue;
+        const rawDate = blog.updatedAt || blog.publishedAt || blog.createdAt;
+        const lastmod = rawDate && Number.isFinite(+new Date(rawDate)) ? new Date(rawDate).toISOString() : undefined;
+        await writer.add(urlBlock(url.href, { lastmod })); published++;
+      }
+    }
+    const result = await writer.finish();
+    now(); console.log(`sitemap: ${result.total} URLs (${published} published blogs), ${result.files} URL files`);
+  } catch (error) { await writer.abort(); throw error; }
 }
 
-main();
+await main();

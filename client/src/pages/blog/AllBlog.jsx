@@ -25,6 +25,7 @@ const AllBlog = () => {
     e.preventDefault();
     const params = new URLSearchParams();
     if (search) params.set("search", search);
+    if (searchParams.get("tag")) params.set("tag", searchParams.get("tag"));
     if (categoryFilter) params.set("category", categoryFilter);
     if (sortBy && sortBy !== "newest") params.set("sort", sortBy);
     setSearchParams(params);
@@ -39,6 +40,8 @@ const AllBlog = () => {
 
   // Update sort when URL param changes
   React.useEffect(() => {
+    setSearch(searchParams.get("search") || "");
+    setCategoryFilter(searchParams.get("category") || "");
     const sortParam = searchParams.get("sort");
     if (sortParam) {
       setSortBy(sortParam);
@@ -100,6 +103,7 @@ const AllBlog = () => {
                 setSortBy(e.target.value);
                 const params = new URLSearchParams();
                 if (search) params.set("search", search);
+    if (searchParams.get("tag")) params.set("tag", searchParams.get("tag"));
                 if (categoryFilter) params.set("category", categoryFilter);
                 if (e.target.value !== "newest")
                   params.set("sort", e.target.value);
@@ -137,7 +141,7 @@ const AllBlog = () => {
         </form>
       </div>
 
-      <BlogPosts search={search} category={categoryFilter} sortBy={sortBy} />
+      <BlogPosts search={search} category={categoryFilter} sortBy={sortBy} tag={searchParams.get("tag") || ""} />
       <NewsLatter />
     </div>
   );

@@ -111,3 +111,5 @@ Allow: /
 # Sitemaps
 Sitemap: https://sello.pk/sitemap.xml
 Sitemap: https://api.sello.pk/sitemap-cars.xml
+
+Sitemap: https://api.sello.pk/sitemap-blogs.xml

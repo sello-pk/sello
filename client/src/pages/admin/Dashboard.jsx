@@ -140,7 +140,11 @@ const Dashboard = () => {
     );
   }
 
-  const metrics = stats?.metrics || [];
+  // Keep the legacy published-only API metric intact for older clients.
+  // This dashboard uses the additive all-status count when the server supplies it.
+  const metrics = (stats?.metrics || []).map(metric => metric.title === "Active Blogs" && Number.isFinite(stats?.totalBlogs)
+    ? { ...metric, title: "Total Blogs", value: stats.totalBlogs, change: stats.totalBlogsChange ?? metric.change }
+    : metric);
   const salesTrends = stats?.salesTrends || [];
   const userGrowth = stats?.userGrowth || [];
 

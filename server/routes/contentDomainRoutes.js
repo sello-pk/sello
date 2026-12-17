@@ -1,5 +1,5 @@
 import express from "express";
-import { auth, authorize } from "../middlewares/authMiddleware.js";
+import { auth, authorize, optionalAuth } from "../middlewares/authMiddleware.js";
 import { hasAnyPermission, hasPermission } from "../middlewares/permissionMiddleware.js";
 import { upload } from "../middlewares/multer.js";
 import {
@@ -19,6 +19,7 @@ import {
   unsubscribeNewsletter,
   getAllSubscribers,
   getAllBlogs,
+  getBlogTags,
   getBlogBySlug,
   getBlogById,
   createBlog,
@@ -34,6 +35,10 @@ import {
   deleteComment,
 } from "../controllers/commentController.js";
 const router = express.Router();
+// Invalid/expired supplied credentials must trigger the existing client refresh,
+// never downgrade an Admin archive read into a successful public-only response.
+const blogReadAuth = (req, res, next) => req.headers.authorization ? auth(req, res, next) : optionalAuth(req, res, next);
+
 
 /* -------------------------------- BANNERS --------------------------------- */
 router.get("/banners", getAllBanners);
@@ -104,11 +109,12 @@ router.get(
 
 /* --------------------------------- BLOGS ---------------------------------- */
 // Public blog endpoints (no auth required)
-router.get("/blogs/slug/:slug", getBlogBySlug); // More specific to avoid conflicts
+router.get("/blogs/tags", blogReadAuth, getBlogTags);
+router.get("/blogs/slug/:slug", blogReadAuth, getBlogBySlug); // More specific to avoid conflicts
 
 // Blog endpoints that work for both public and admin (public access)
-router.get("/blogs/:blogId", getBlogById); // Works for both public and admin access
-router.get("/blogs", getAllBlogs); // Public access - shows different data based on user role
+router.get("/blogs/:blogId", blogReadAuth, getBlogById); // Works for both public and admin access
+router.get("/blogs", blogReadAuth, getAllBlogs); // Public access - shows different data based on user role
 
 // Admin-only blog endpoints
 router.post(
@@ -169,7 +175,7 @@ import {
   deleteCategory,
 } from "../controllers/categoryController.js";
 
-router.get("/categories", getAllCategories);
+router.get("/categories", (req, res, next) => req.query.type === "blog" ? blogReadAuth(req, res, next) : optionalAuth(req, res, next), getAllCategories);
 router.post(
   "/categories",
   auth,

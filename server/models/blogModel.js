@@ -89,6 +89,11 @@ const blogSchema = new mongoose.Schema(
 blogSchema.index({ status: 1, publishedAt: -1 });
 blogSchema.index({ category: 1 });
 blogSchema.index({ author: 1 });
+// Additive archive indexes; existing indexes/fields remain intact.
+blogSchema.index({ createdAt: -1, _id: -1 });
+blogSchema.index({ status: 1, createdAt: -1, _id: -1 });
+blogSchema.index({ category: 1, status: 1, createdAt: -1, _id: -1 });
+blogSchema.index({ tags: 1, status: 1, createdAt: -1, _id: -1 });
 // Note: slug already has an index from unique: true
 blogSchema.index({ isFeatured: 1, publishedAt: -1 });
 

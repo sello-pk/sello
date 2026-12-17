@@ -70,6 +70,7 @@ const NewTechnology = () => {
               <h4 className="mt-4 mb-3 text-lg sm:text-xl font-medium text-center text-gray-900 group-hover:text-primary-600 break-words">
                 {cate.name}
               </h4>
+              <p className="mb-3 text-center text-sm text-gray-700">{cate.postCount || 0} articles</p>
               <div className="flex gap-3 items-start min-w-0 flex-1 mt-auto">
                 <div className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full bg-primary-50 text-primary-600 font-semibold text-sm border border-primary-100">
                   {cate.name?.charAt(0).toUpperCase()}
