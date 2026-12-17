@@ -97,11 +97,29 @@ export function blogsFromPayload(payload) {
   );
 }
 
-/** Published blog list used for route discovery + sitemap. */
+/** Bounded pages for sitemap/discovery consumers; never assumes one huge page. */
+export async function* iteratePublishedBlogPages() {
+  let page = 1;
+  while (true) {
+    const res = await fetchJson(`${API_BASE_URL}/blogs?page=${page}&limit=100&status=published`);
+    const payload = res?.data || res;
+    const blogs = blogsFromPayload(res);
+    yield { blogs, payload };
+    const pages = Number(payload?.pagination?.pages);
+    if (!blogs.length || (Number.isFinite(pages) && page >= pages) || (!Number.isFinite(pages) && blogs.length < 100)) return;
+    page++;
+  }
+}
+
+/** Compatibility wrapper for the existing static HTML route-discovery caller. */
 export async function fetchAllPublishedBlogs() {
-  const res = await fetchJson(`${API_BASE_URL}/blogs?page=1&limit=1000&status=published`);
-  const blogs = blogsFromPayload(res);
-  return { blogs, payload: res?.data || res };
+  const blogs = [];
+  let payload;
+  for await (const result of iteratePublishedBlogPages()) {
+    payload ||= result.payload;
+    blogs.push(...result.blogs);
+  }
+  return { blogs, payload: { ...payload, blogs } };
 }
 
 /** Single article used to SSR the detail pages and their metadata. */

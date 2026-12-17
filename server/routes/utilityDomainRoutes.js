@@ -146,6 +146,7 @@ router.get('/robots.txt', (req, res) => {
         'Disallow: /auctions/result',
         'Sitemap: https://sello.pk/sitemap.xml',
         'Sitemap: https://api.sello.pk/sitemap-cars.xml',
+        'Sitemap: https://api.sello.pk/sitemap-blogs.xml',
     ].join('\n');
     res.set('Content-Type', 'text/plain');
     res.send(robots);

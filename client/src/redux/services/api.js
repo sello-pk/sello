@@ -1251,6 +1251,8 @@ export const api = createApi({
         if (params.status) searchParams.append("status", params.status);
         if (params.category) searchParams.append("category", params.category);
         if (params.search) searchParams.append("search", params.search);
+        if (params.sort) searchParams.append("sort", params.sort);
+        if (params.tag) searchParams.append("tag", params.tag);
         if (params.isFeatured !== undefined)
           searchParams.append("isFeatured", params.isFeatured);
         if (params.exclude) searchParams.append("exclude", params.exclude);
@@ -1284,6 +1286,7 @@ export const api = createApi({
       query: (params = {}) => {
         const searchParams = new URLSearchParams();
         if (params.type) searchParams.append("type", params.type);
+        if (params.type === "blog") searchParams.append("blogStatus", "published");
         if (params.isActive !== undefined)
           searchParams.append("isActive", params.isActive);
         return `/categories?${searchParams.toString()}`;

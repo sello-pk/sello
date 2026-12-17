@@ -38,6 +38,11 @@ const AdminService = {
         ]),
       ]);
 
+    const [totalBlogs, blogGroups] = await Promise.all([
+      Blog.countDocuments({}), Blog.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+    ]);
+    const blogCounts = { published: 0, draft: 0, scheduled: 0, pending: 0, archived: 0 };
+    for (const group of blogGroups) { const status = group._id || "pending"; blogCounts[status] = (blogCounts[status] || 0) + group.count; }
     const totalRevenue = revenueData[0]?.total || 0;
 
     // Growth Percentage helper
@@ -61,6 +66,7 @@ const AdminService = {
       dealers: await getGrowth(User, { role: "dealer", status: "active" }),
       cars: await getGrowth(Car, { isApproved: true, status: "active" }),
       blogs: await getGrowth(Blog, { status: "published" }),
+      totalBlogs: await getGrowth(Blog, {}),
       requests: await getGrowth(CustomerRequest, { status: "open" }),
       sold: await getGrowth(Car, { status: "sold" }, "soldAt"),
       revenue: 0,
@@ -187,6 +193,8 @@ const AdminService = {
       dealers,
       sold,
       blogs,
+      totalBlogs,
+      blogCounts,
       requests,
       totalRevenue,
       changes,
@@ -253,6 +261,9 @@ export const getDashboardStats = async (req, res) => {
 
     // Transform data for frontend dashboard
     const dashboardData = {
+      totalBlogs: stats.totalBlogs,
+      totalBlogsChange: stats.changes.totalBlogs,
+      blogCounts: stats.blogCounts,
       metrics: [
         {
           title: "Total Users",

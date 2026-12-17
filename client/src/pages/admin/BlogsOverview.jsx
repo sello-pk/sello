@@ -37,10 +37,13 @@ const BlogsOverview = () => {
   const [sortBy, setSortBy] = useState("newest");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [blogToDelete, setBlogToDelete] = useState(null);
-  const { data: blogsData, isLoading: blogsLoading, refetch: refetchBlogs } = useGetAllBlogsQuery({
+  const { currentData: blogsData, isFetching: blogsLoading, refetch: refetchBlogs } = useGetAllBlogsQuery({
     page,
     limit: 20,
-    status: 'all'
+    status: filter === "reviewed" ? "archived" : filter,
+    ...(categoryFilter && { category: categoryFilter }),
+    ...(searchQuery && { search: searchQuery }),
+    sort: sortBy,
   });
   const { data: categoriesData } =
     useGetAllCategoriesQuery({ type: "blog" });
@@ -56,9 +59,9 @@ const BlogsOverview = () => {
   const draftBlogs = stats.draft || 0;
   const pendingBlogs = stats.pending || 0;
   const reviewedBlogs = stats.archived || 0; // Matching "reviewed" to "archived" as per UI logic
-  const totalCategories = categories.length;
-  const totalComments = 0; // Placeholder - would need comments API
-  const totalViews = blogs.reduce((sum, blog) => sum + (blog.views || 0), 0);
+  const totalCategories = stats.totalCategories || 0;
+  const totalComments = stats.totalComments || 0;
+  const totalViews = stats.totalViews || 0;
 
   const handleDeleteClick = (blogId) => {
     setBlogToDelete(blogId);
@@ -81,47 +84,8 @@ const BlogsOverview = () => {
     }
   };
 
-  // Filter and sort blogs
-  const filteredBlogs = blogs
-    .filter((blog) => {
-      if (filter === "all") return true;
-      if (filter === "published") return blog.status === "published";
-      if (filter === "draft") return blog.status === "draft";
-      if (filter === "scheduled") return blog.status === "scheduled";
-      if (filter === "pending")
-        return blog.status === "pending" || !blog.status || blog.status === "";
-      if (filter === "reviewed") return blog.status === "archived";
-      return true;
-    })
-    .filter((blog) => {
-      if (categoryFilter === "") return true;
-      return blog.category?._id === categoryFilter;
-    })
-    .filter((blog) => {
-      if (!searchQuery) return true;
-      const query = searchQuery.toLowerCase();
-      return (
-        blog.title?.toLowerCase().includes(query) ||
-        blog.excerpt?.toLowerCase().includes(query) ||
-        blog.author?.name?.toLowerCase().includes(query)
-      );
-    })
-    .sort((a, b) => {
-      switch (sortBy) {
-        case "newest":
-          return new Date(b.publishedAt || b.createdAt) - new Date(a.publishedAt || a.createdAt);
-        case "oldest":
-          return new Date(a.publishedAt || a.createdAt) - new Date(b.publishedAt || b.createdAt);
-        case "mostViewed":
-          return (b.views || 0) - (a.views || 0);
-        case "titleAsc":
-          return (a.title || "").localeCompare(b.title || "");
-        case "titleDesc":
-          return (b.title || "").localeCompare(a.title || "");
-        default:
-          return 0;
-      }
-    });
+  // Filtering and ordering happen before server pagination.
+  const filteredBlogs = blogs;
 
   // Format date
   const formatDate = (dateString) => {
@@ -341,7 +305,7 @@ const BlogsOverview = () => {
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => { setPage(1); setSearchQuery(e.target.value); }}
                   placeholder="Search blogs by title, excerpt, or author..."
                   className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white"
                 />
@@ -349,8 +313,9 @@ const BlogsOverview = () => {
               
               {/* Sort */}
               <select
+                aria-label="Sort blog posts"
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
+                onChange={(e) => { setPage(1); setSortBy(e.target.value); }}
                 className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white"
               >
                 <option value="newest">Newest First</option>
@@ -362,8 +327,9 @@ const BlogsOverview = () => {
               
               {/* Category Filter */}
               <select
+                aria-label="Filter blog category"
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
+                onChange={(e) => { setPage(1); setCategoryFilter(e.target.value); }}
                 className="w-full sm:w-auto px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white"
               >
                 <option value="">All Categories</option>
@@ -382,7 +348,7 @@ const BlogsOverview = () => {
               </span>
 
             <button
-              onClick={() => setFilter("all")}
+              onClick={() => { setPage(1); setFilter("all"); }}
               className={`px-3 py-1.5 text-sm rounded-lg ${
                 filter === "all"
                   ? "bg-primary-500 text-white"
@@ -395,7 +361,7 @@ const BlogsOverview = () => {
             </button>
 
             <button
-              onClick={() => setFilter("published")}
+              onClick={() => { setPage(1); setFilter("published"); }}
               className={`px-3 py-1.5 text-sm rounded-lg ${
                 filter === "published"
                   ? "bg-green-500 text-white"
@@ -408,7 +374,7 @@ const BlogsOverview = () => {
             </button>
 
             <button
-              onClick={() => setFilter("draft")}
+              onClick={() => { setPage(1); setFilter("draft"); }}
               className={`px-3 py-1.5 text-sm rounded-lg ${
                 filter === "draft"
                   ? "bg-yellow-500 text-white"
@@ -421,7 +387,7 @@ const BlogsOverview = () => {
             </button>
 
             <button
-              onClick={() => setFilter("scheduled")}
+              onClick={() => { setPage(1); setFilter("scheduled"); }}
               className={`px-3 py-1.5 text-sm rounded-lg ${
                 filter === "scheduled"
                   ? "bg-blue-500 text-white"
@@ -434,7 +400,7 @@ const BlogsOverview = () => {
             </button>
 
             <button
-              onClick={() => setFilter("pending")}
+              onClick={() => { setPage(1); setFilter("pending"); }}
               className={`px-3 py-1.5 text-sm rounded-lg ${
                 filter === "pending"
                   ? "bg-primary-500 text-white"
@@ -447,7 +413,7 @@ const BlogsOverview = () => {
             </button>
 
             <button
-              onClick={() => setFilter("reviewed")}
+              onClick={() => { setPage(1); setFilter("reviewed"); }}
               className={`px-3 py-1.5 text-sm rounded-lg ${
                 filter === "reviewed"
                   ? "bg-green-500 text-white"

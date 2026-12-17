@@ -1,3 +1,5 @@
+import { blogFilter, blogPagination, blogSort, blogVisibility } from "../services/blogQueries.js";
+import Comment from "../models/commentModel.js";
 import Banner from "../models/bannerModel.js";
 import Testimonial, { testimonialPages } from "../models/testimonialModel.js";
 import Newsletter from "../models/newsletterModel.js";
@@ -366,85 +368,47 @@ export const updateBlog = async (req, res) => {
 
 export const getAllBlogs = async (req, res) => {
   try {
-    const { status, category, search, page = 1, limit = 10, exclude } = req.query;
-
-    // Build Filter Query
-    const query = {};
-
-    // Handle admin access vs public access
-    const isAdmin = req.user && req.user.role === "admin";
-
-    // If admin requests 'all' or is admin without status filter, show all blogs
-    if (isAdmin && (status === "all" || !status)) {
-      // Don't filter by status - show all blogs for admin
-    } else if (status && status !== "all") {
-      // Specific status filter (both admin and public)
-      query.status = status;
-    } else if (!isAdmin) {
-      // Public access - only show published blogs
-      query.status = "published";
-    }
-
-    if (category && mongoose.Types.ObjectId.isValid(category)) {
-      query.category = category;
-    }
-
-    if (req.query.isFeatured !== undefined) {
-      query.isFeatured = req.query.isFeatured === "true";
-    }
-
-    if (exclude && mongoose.Types.ObjectId.isValid(exclude)) {
-      query._id = { $ne: exclude };
-    }
-
-    if (search) {
-      const regex = new RegExp(search, "i");
-      query.$or = [{ title: regex }, { excerpt: regex }, { content: regex }];
-    }
-
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-
-    const [blogs, total, stats] = await Promise.all([
-      Blog.find(query)
-        .populate("author", "name email avatar")
-        .populate("category", "name slug image")
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(parseInt(limit))
-        .lean(),
+    const isAdmin = req.user?.role === "admin";
+    const { page, limit, skip } = blogPagination(req.query);
+    const query = await blogFilter(req.query, isAdmin);
+    const sort = blogSort(req.query.sort);
+    const visible = blogVisibility(isAdmin);
+    const [blogs, total, groups, globalTotal, comments, categories] = await Promise.all([
+      Blog.find(query).populate("author", "name email avatar").populate("category", "name slug image")
+        .sort(sort).skip(skip).limit(limit).lean(),
       Blog.countDocuments(query),
-      Blog.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+      Blog.aggregate([{ $match: visible }, { $group: { _id: "$status", count: { $sum: 1 }, views: { $sum: "$views" } } }]),
+      Blog.countDocuments(visible),
+      isAdmin ? Comment.countDocuments({}) : Promise.resolve(undefined),
+      isAdmin ? Category.countDocuments({ type: "blog" }) : Promise.resolve(undefined),
     ]);
-
-    // Transform stats into a cleaner object
-    const metrics = {
-      total: await Blog.countDocuments(),
-      published: 0,
-      draft: 0,
-      pending: 0,
-      archived: 0,
-      scheduled: 0,
-    };
-    stats.forEach((s) => {
-      if (s._id) metrics[s._id] = s.count;
-    });
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        blogs,
-        pagination: {
-          total,
-          page: parseInt(page),
-          pages: Math.ceil(total / parseInt(limit)),
-          limit: parseInt(limit),
-        },
-        stats: metrics,
-      },
-    });
-  } catch (err) {
-    Logger.error("Get Blogs Error", err);
+    // Overview stats are global to the caller's visibility, not the returned page.
+    const metrics = { total: globalTotal, published: 0, draft: 0, pending: 0, archived: 0, scheduled: 0, totalViews: 0 };
+    for (const group of groups) {
+      const status = group._id || "pending";
+      metrics[status] = (metrics[status] || 0) + group.count;
+      metrics.totalViews += group.views || 0;
+    }
+    if (isAdmin) { metrics.totalComments = comments; metrics.totalCategories = categories; }
+    return res.status(200).json({ success: true, data: {
+      blogs, pagination: { total, page, pages: Math.ceil(total / limit), limit }, stats: metrics,
+    } });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
+    Logger.error("Get Blogs Error", error);
     return res.status(500).json({ success: false, message: "Server error." });
+  }
+};
+
+export const getBlogTags = async (req, res) => {
+  try {
+    const query = await blogFilter(req.query, req.user?.role === "admin");
+    const tags = await Blog.aggregate([{ $match: query }, { $unwind: "$tags" },
+      { $group: { _id: { tag: "$tags", blog: "$_id" } } },
+      { $group: { _id: "$_id.tag", count: { $sum: 1 } } }, { $sort: { _id: 1 } }]);
+    return res.json({ success: true, data: tags.map(row => ({ tag: row._id, count: row.count })) });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.status === 400 ? error.message : "Could not load blog tags." });
   }
 };
 
@@ -553,7 +517,7 @@ export const getAllCategories = async (req, res) => {
         .populate("parentCategory", "name slug vehicleType")
         .sort({ order: 1, createdAt: -1 })
         .lean(),
-      Blog.aggregate([{ $group: { _id: "$category", count: { $sum: 1 } } }]),
+      Blog.aggregate([{ $match: blogVisibility(req.user?.role === "admin", req.query.blogStatus) }, { $group: { _id: "$category", count: { $sum: 1 } } }]),
     ]);
 
     // Map post counts to categories

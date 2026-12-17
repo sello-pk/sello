@@ -1,51 +1,28 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
+import BlogPagination from "../BlogPagination";
 import { Link } from "react-router-dom";
 import { useGetBlogsQuery } from "../../../../redux/services/api";
 
-const BlogPosts = ({ search = "", category = "", sortBy = "newest" }) => {
+const BlogPosts = ({ search = "", category = "", sortBy = "newest", tag = "" }) => {
   const [page, setPage] = useState(1);
 
   // Reset to page 1 when filters change
   useEffect(() => {
     setPage(1);
-  }, [search, category, sortBy]);
+  }, [search, category, sortBy, tag]);
 
-  const { data, isLoading, error } = useGetBlogsQuery({
+  const { currentData: data, isFetching: isLoading, error } = useGetBlogsQuery({
     page,
     limit: 12,
     status: "published",
+    sort: sortBy,
+    ...(tag && { tag }),
     ...(search && { search }),
     ...(category && { category }),
   });
 
-  let blogs = data?.blogs || [];
+  const sortedBlogs = data?.blogs || [];
   const pagination = data?.pagination || {};
-
-  // Client-side sorting (since backend doesn't support sort parameter yet)
-  const sortedBlogs = useMemo(() => {
-    return [...blogs].sort((a, b) => {
-      switch (sortBy) {
-        case "newest":
-          return (
-            new Date(b.publishedAt || b.createdAt) -
-            new Date(a.publishedAt || a.createdAt)
-          );
-        case "oldest":
-          return (
-            new Date(a.publishedAt || a.createdAt) -
-            new Date(b.publishedAt || b.createdAt)
-          );
-        case "mostViewed":
-          return (b.views || 0) - (a.views || 0);
-        case "titleAsc":
-          return (a.title || "").localeCompare(b.title || "");
-        case "titleDesc":
-          return (b.title || "").localeCompare(b.title || "");
-        default:
-          return 0;
-      }
-    });
-  }, [blogs, sortBy]);
 
   const formatDate = useCallback((dateString) => {
     if (!dateString) return "";
@@ -199,66 +176,7 @@ const BlogPosts = ({ search = "", category = "", sortBy = "newest" }) => {
             ))}
           </div>
 
-          {/* Pagination */}
-          {pagination.pages > 1 && (
-            <div className="flex justify-center items-center gap-3 mt-12 pt-8 border-t border-gray-200">
-              <button
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="px-6 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 hover:border-primary-500 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
-                aria-label="Go to previous page"
-              >
-                Previous
-              </button>
-              <div className="flex items-center gap-2">
-                {[...Array(pagination.pages)].map((_, i) => {
-                  const pageNum = i + 1;
-                  // Show first page, last page, current page, and pages around current
-                  if (
-                    pageNum === 1 ||
-                    pageNum === pagination.pages ||
-                    (pageNum >= page - 1 && pageNum <= page + 1)
-                  ) {
-                    return (
-                      <button
-                        key={pageNum}
-                        onClick={() => setPage(pageNum)}
-                        className={`px-4 py-2 rounded-lg font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 ${
-                          page === pageNum
-                            ? "bg-primary-500 text-white"
-                            : "border border-gray-300 hover:bg-gray-50 hover:border-primary-500"
-                        }`}
-                        aria-label={`Go to page ${pageNum}`}
-                        aria-current={page === pageNum ? "page" : undefined}
-                      >
-                        {pageNum}
-                      </button>
-                    );
-                  } else if (pageNum === page - 2 || pageNum === page + 2) {
-                    return (
-                      <span key={pageNum} className="px-2 text-gray-400">
-                        ...
-                      </span>
-                    );
-                  }
-                  return null;
-                })}
-              </div>
-              <span className="px-4 py-2 text-gray-600 text-sm">
-                Page {page} of {pagination.pages}
-              </span>
-              <button
-                onClick={() =>
-                  setPage((p) => Math.min(pagination.pages, p + 1))
-                }
-                disabled={page >= pagination.pages}
-                className="px-6 py-2 border border-gray-300 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 hover:border-primary-500 transition-colors font-medium focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
-                aria-label="Go to next page"
-              >
-                Next
-              </button>
-            </div>
-          )}
+          <BlogPagination page={page} pages={pagination.pages} total={pagination.total} onPageChange={setPage} />
         </>
       )}
     </div>

@@ -423,12 +423,12 @@ export const adminApi = createApi({
         body: formData,
         timeout: 300000, // 5 minutes timeout for blog creation with images
       }),
-      invalidatesTags: ["Blogs"], // Invalidate admin cache
+      invalidatesTags: ["Blogs", "Admin", "Categories"], // Invalidate admin cache
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
           // Manually invalidate public API cache for blogs - this ensures client-side blog pages refresh immediately
-          dispatch(api.util.invalidateTags(["Blog"]));
+          dispatch(api.util.invalidateTags(["Blog", "Category"]));
         } catch {
           // Error handling is done by the mutation itself
         }
@@ -441,12 +441,12 @@ export const adminApi = createApi({
         method: "PUT",
         body: formData,
       }),
-      invalidatesTags: ["Blogs"], // Invalidate admin cache
+      invalidatesTags: ["Blogs", "Admin", "Categories"], // Invalidate admin cache
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
           // Manually invalidate public API cache for blogs - this ensures client-side blog pages refresh immediately
-          dispatch(api.util.invalidateTags(["Blog"]));
+          dispatch(api.util.invalidateTags(["Blog", "Category"]));
         } catch {
           // Error handling is done by the mutation itself
         }
@@ -458,12 +458,12 @@ export const adminApi = createApi({
         url: `/blogs/${blogId}`,
         method: "DELETE",
       }),
-      invalidatesTags: ["Blogs"], // Invalidate admin cache
+      invalidatesTags: ["Blogs", "Admin", "Categories"], // Invalidate admin cache
       async onQueryStarted(arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled;
           // Manually invalidate public API cache for blogs using store
-          dispatch(api.util.invalidateTags(["Blog"]));
+          dispatch(api.util.invalidateTags(["Blog", "Category"]));
         } catch {
           // Error handling is done by the mutation itself
         }
