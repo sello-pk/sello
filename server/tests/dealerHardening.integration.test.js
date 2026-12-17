@@ -219,6 +219,24 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(account.role==="admin"?/\/admin\/dashboard/:/\/dealer\/dashboard/);
     };
     for(const width of [1366,390]) {
+      await browserTest.test(`${width}: wrong-password feedback survives the auth mutation and a valid retry succeeds`,async()=>{
+        const context=await browser.newContext({viewport:{width,height:900}});
+        try {
+          const page=await context.newPage();page.setDefaultTimeout(20000);await page.goto(origin+"/login");
+          await page.getByPlaceholder("Enter your email",{exact:true}).fill(dealer.email);
+          await page.getByPlaceholder("Enter your password",{exact:true}).fill("incorrect-local-password");
+          const denied=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/auth/login"&&response.status()===401);
+          await page.getByRole("button",{name:"Sign In",exact:true}).click();await denied;
+          await page.getByRole("alert").filter({hasText:"Invalid email or password"}).waitFor();
+          assert.equal(await page.getByPlaceholder("Enter your email",{exact:true}).inputValue(),dealer.email);
+          assert.equal(await page.getByText("Aborted",{exact:true}).count(),0);
+          const screenshot=join(evidence,`login-error-${width}.png`);await page.screenshot({path:screenshot,fullPage:true});
+          await page.getByPlaceholder("Enter your password",{exact:true}).fill(localPassword);
+          await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(/\/dealer\/dashboard/);
+          const identity=await page.evaluate(async()=>{const r=await fetch("/api/users/me",{headers:{Authorization:`Bearer ${localStorage.getItem("token")}`}});return{id:(await r.json()).data?._id,status:r.status};});
+          assert.deepEqual(identity,{id:dealer.id,status:200});rows.push({case:"login-error-and-retry",width,status:"PASS",screenshot});
+        } finally {await context.close();}
+      });
       await browserTest.test(`${width}: expired JWT refresh stays on dealer and Admin dashboards and remember-me cookie is preserved`,async()=>{
         for(const account of [dealer,admin]) {
         const context=await browser.newContext({viewport:{width,height:900}});

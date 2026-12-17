@@ -1,5 +1,20 @@
-import { useMemo, useState } from "react";
-import { GoogleLogin, useGoogleLogin } from "@react-oauth/google";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useGoogleLogin, useGoogleOAuth } from "@react-oauth/google";
+import { mountGoogleIdentityButton } from "../../utils/googleIdentityButton.js";
+
+function GoogleIdentityButton({ text, disabled, onSuccess, onError }) {
+  const { clientId, scriptLoadedSuccessfully } = useGoogleOAuth();
+  const container = useRef(null), handlers = useRef({});
+  handlers.current = { disabled, onSuccess, onError };
+  useEffect(() => {
+    if (!scriptLoadedSuccessfully || !window.google?.accounts?.id) return;
+    return mountGoogleIdentityButton({ identity: window.google.accounts.id, clientId, container: container.current, text,
+      onSuccess: response => { if (!handlers.current.disabled) handlers.current.onSuccess?.(response); },
+      onError: () => handlers.current.onError?.(),
+    });
+  }, [clientId, scriptLoadedSuccessfully, text]);
+  return <div ref={container} aria-disabled={disabled} inert={disabled ? "" : undefined} style={{ minHeight: 40, pointerEvents: disabled ? "none" : undefined }} />;
+}
 
 /**
  * Phones open Google's button iframe as a full page (accounts.google.com/gsi/transform),
@@ -59,16 +74,11 @@ export default function GoogleAuthButton({
   if (!useAccountWindow) {
     return (
       <div className="googleBtn">
-        <GoogleLogin
+        <GoogleIdentityButton
           onSuccess={onSuccess}
           onError={onError}
           disabled={disabled}
-          useOneTap={false}
-          theme="outline"
-          shape="rectangular"
-          size="large"
           text={text}
-          auto_select={false}
         />
       </div>
     );
