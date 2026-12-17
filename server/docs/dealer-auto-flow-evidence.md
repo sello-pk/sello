@@ -35,3 +35,16 @@ The final full suite passed 145/145. Latest artifacts: C:/Users/Lenovo/AppData/L
 | --- | --- | --- |
 | Account switch and server-backed email | 1366 | [Open](C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-cab013f1fcec/auth-1366-account-switch.png) |
 | Account switch and server-backed email | 390 | [Open](C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-cab013f1fcec/auth-390-account-switch.png) |
+
+## Final hardening browser evidence
+
+Executed at 1366 and 390 px with actual email login and a real local replica-set database. Expired access tokens refreshed without changing server identity; Admin dry-run stayed read-only until a row and confirmation were selected, then created one private incomplete profile and one audit. Google external verification is not part of these screenshots.
+
+| Case | Width | Evidence |
+| --- | --- | --- |
+| Same-account expired refresh | 1366 | [Screenshot](C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-de172cca97f8/refresh-1366.png) |
+| Same-account expired refresh | 390 | [Screenshot](C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-de172cca97f8/refresh-390.png) |
+| Confirmed Admin backfill | 1366 | [Screenshot](C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-de172cca97f8/admin-backfill-1366.png) |
+| Confirmed Admin backfill | 390 | [Screenshot](C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-de172cca97f8/admin-backfill-390.png) |
+
+Targeted combined run: 23/23, zero skips. C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-targeted-final.log. Final full-suite gate is recorded in dealer-hardening-results.md.

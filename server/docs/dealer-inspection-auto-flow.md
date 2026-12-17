@@ -160,3 +160,7 @@ Post-run read-only confirmation: nine local seeded users and all six seeded deal
 | Real gateway delivery / production deployment | BLOCKED / NOT VERIFIED | No real Safepay E/F transaction/webhook delivery was performed; actual Cloudinary/Google OAuth and production configuration/catalogue/smoke checks still require staging |
 
 No additional client decision is required for the completed local code. For rollout, confirm the single production FREE_MEMBERSHIP_EMAIL, retain the current off state of LEGACY_DEALER_GRACE_UNTIL unless separately approved, and approve actual provider service setup/prices. Do not reply Acknowledge to Safepay on the strength of local replay tests alone.
+
+## Final hardening superseding the local-only backfill checkpoint
+
+The earlier item-3 local-only write restriction is historical. The Admin API/UI now supports a reviewed production backfill with ID-only dry-run output, explicit selected owners (maximum 20) plus confirmation, a transaction and audit per created private profile, and repeat/concurrent safety. The CLI remains read-only and local-test guarded. No production apply has been run. See dealer-auto-flow-pr.md for the current contract and deployment runbook, and dealer-hardening-results.md for executed evidence. Public exclusions now use exact marker fields only, never labels or email patterns. Expired same-account refresh is preserved and mismatched cookie identity is rejected server-side.

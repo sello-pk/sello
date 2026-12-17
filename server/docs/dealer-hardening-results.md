@@ -27,3 +27,7 @@ Executed unit/API coverage: same-account expired refresh and server identity; wr
 Browser coverage: real email login, UI remember-me selection, expired access token plus HttpOnly refresh cookie, verified /users/me identity, and Admin dry-run/row selection/explicit confirmation/private profile/audit at 1366 and 390 px. All four browser cases pass. Evidence: C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-1950cf35982b/{refresh-1366.png,refresh-390.png,admin-backfill-1366.png,admin-backfill-390.png,results.json}. Targeted browser integration log: sello-hardening-browser.log, 15/15. Unit/API combined log before browser: sello-hardening-session-after.log, 17/17 (before the additional Admin-login regression). The updated combined count is recorded in the final gate below.
 
 Updated combined targeted run: 23/23 passed, zero skips; sello-hardening-targeted-final.log. Latest browser artifacts: C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-de172cca97f8 (four PNGs and results.json).
+
+## Item 4: review and deployment document
+
+server/docs/dealer-auto-flow-pr.md contains the summary, before/after state-sync table, every changed file classified A/B/C, shared-code impact and risks, external NOT VERIFIED items, backup/replica-set/deploy/dry-run/review/apply/smoke/rollback runbook, manual checklist and client summary. Historical local-only backfill notes are explicitly superseded by the production-capable Admin contract. No remote PR was created or edited.
