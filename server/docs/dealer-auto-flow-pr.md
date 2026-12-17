@@ -20,7 +20,7 @@ Membership remains paid. Only the configured authorized email can receive an Adm
 
 ## Backfill contract and safety
 
-GET /api/admin/inspection-marketplace/provider-gaps is read-only, Admin-authorized and paginated. Each page contains scanned/missing counts and IDs only, without names or contact details. POST /api/admin/inspection-marketplace/provider-backfill requires explicit owners (1–20 IDs) and confirmation=CREATE_MISSING_INSPECTION_PROFILES. The UI requires row selection and a separate confirmation checkbox.
+GET /api/admin/inspection-marketplace/provider-gaps is read-only, Admin-authorized and paginated. Each page contains scanned/missing counts and IDs only, without names or contact details. POST /api/admin/inspection-marketplace/provider-backfill requires explicit owners (1â€“20 IDs) and confirmation=CREATE_MISSING_INSPECTION_PROFILES. The UI requires row selection and a separate confirmation checkbox.
 
 Each created provider and its ID-only audit commit in one per-dealer MongoDB transaction. Audit failure rolls back creation. Repeated/concurrent requests reuse the existing profile; ineligible accounts receive no profile. No verification, membership, badge or price changes. Profiles start pending, setupComplete=false, with empty services/hours. Existing IDs and completed/legacy profile data are preserved.
 
@@ -97,7 +97,7 @@ A = core feature, tests and documentation. B = shared code used elsewhere. C = o
 
 ## Tests and evidence
 
-Baseline for this final hardening pass: 145/145, zero skips. The final counts, commands, screenshots and diagnostic comparison are recorded in [dealer-hardening-results.md](dealer-hardening-results.md). Tests boot an ephemeral API and use only local sello_test on partner-qa at 127.0.0.1:27151. Prefix-owned fixtures are cleaned by exact IDs/owners; seeded records remain. No production database was accessed.
+Baseline for this final hardening pass: 145/145, zero skips. Final full suite: 161/161, zero failures or skips; sandbox build passes (4,116 modules). Client lint matches main exactly: 115 errors / 47 warnings, zero added diagnostics. The final counts, commands, screenshots and diagnostic comparison are recorded in [dealer-hardening-results.md](dealer-hardening-results.md). Tests boot an ephemeral API and use only local sello_test on partner-qa at 127.0.0.1:27151. Prefix-owned fixtures are cleaned by exact IDs/owners; seeded records remain. No production database was accessed.
 
 Targeted coverage includes production-mode read-only dry run, Admin denial/confirmation/batch limits, five simultaneous backfills, repeated runs, forced audit rollback, private incomplete profiles, exact marker/legitimate title cases, expired same-account refresh, mismatched/invalid access identity, email/remember-me/logout, notification audiences, and desktop/mobile browser checks. Google credential-verification is stubbed only at the external verification boundary, and does not certify live OAuth. Existing full-suite coverage includes dealer application/evidence, Admin decisions, lifecycle, signed payment replay/recovery, report validation/PDF/share, permissions and account switching.
 
@@ -119,7 +119,7 @@ Targeted coverage includes production-mode read-only dry run, Admin denial/confi
 6. Smoke test: paid and approved dealer sees both features without manual owner assignment; incomplete provider is private; valid configured service appears and slots agree; suspend/reinstate changes access immediately. Submit/review/resubmit an application, inspect notifications and redirects. Complete a test inspection, download PDF, create/revoke a private share link. Test ordinary-user/Admin permission denials and logout/account switching. Separately execute the NOT VERIFIED external checks on staging.
 7. Rollback: stop applying batches, revert deployment to known API/client versions together and monitor. Preserve valid providers, paid orders, membership terms, audit entries and reports; additive fields do not require removal. Do not delete profiles or restore a database wholesale over new payments. A restore needs a reviewed, time-scoped recovery plan with payment reconciliation.
 
-## Manual review checklist
+## Manual review checklist (staging / production)
 
 - [ ] Production replica-set/index/configuration and backup checks completed.
 - [ ] Dry-run IDs reviewed before any confirmed production backfill.

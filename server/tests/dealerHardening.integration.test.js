@@ -69,13 +69,19 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal(row.status,"pending");assert.equal(row.setupComplete,false);assert.equal(row.services.length,0);
     assert.equal((await read("/inspection-marketplace/providers",null)).some(x=>x.id===String(row._id)),false);
   });
-  await t.test("repeated and five concurrent backfills create one profile and one audit; ineligible accounts are untouched",async()=>{
+  await t.test("repeated and five concurrent backfills create one profile and one audit; ineligible dealers and accounts are untouched",async()=>{
     await currentMember(other);
-    const response=await Promise.all(Array.from({length:5},()=>apply([other.id,customer.id])));
+    const ineligible=[customer];
+    for(const [label,changes] of [["unpaid",null],["expired",{expiresAt:new Date(Date.now()-1000)}],["suspended",{membership:"suspended"}],["pending",{verification:"pending"}],["rejected",{verification:"rejected"}]]) {
+      const account=await user(`backfill-${label}`);ineligible.push(account);
+      if(changes){const member=await currentMember(account);await db.collection("businessmemberships").updateOne({_id:member._id},{$set:changes});}
+    }
+    const response=await Promise.all(Array.from({length:5},()=>apply([other.id,...ineligible.map(x=>x.id)])));
     const results=[];for(const r of response){assert.equal(r.status,200);results.push((await r.json()).data);}
-    assert.equal(results.reduce((n,x)=>n+x.created,0),1);assert.ok(results.every(x=>x.ineligible===1&&x.failed.length===0));
+    assert.equal(results.reduce((n,x)=>n+x.created,0),1);assert.ok(results.every(x=>x.ineligible===ineligible.length&&x.failed.length===0));
     assert.equal(await db.collection("inspectionproviders").countDocuments({owner:other._id}),1);
-    assert.equal(await db.collection("inspectionproviders").countDocuments({owner:customer._id}),0);
+    assert.equal(await db.collection("inspectionproviders").countDocuments({owner:{$in:ineligible.map(x=>x._id)}}),0);
+    for(const account of ineligible) assert.equal((await read(`/admin/inspection-marketplace/provider-gaps?owners=${account.id}`,admin)).missing.length,0);
     assert.equal(await db.collection("auditlogs").countDocuments({"details.operation":"inspection_provider_backfill_created",target:other._id}),1);
     const audit=await db.collection("auditlogs").findOne({"details.operation":"inspection_provider_backfill_created",target:other._id});
     assert.equal(Object.hasOwn(audit,"actorEmail"),false);assert.equal(Object.hasOwn(audit,"targetEmail") && audit.targetEmail !== null,false);
@@ -213,24 +219,27 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(account.role==="admin"?/\/admin\/dashboard/:/\/dealer\/dashboard/);
     };
     for(const width of [1366,390]) {
-      await browserTest.test(`${width}: expired JWT refresh stays on dealer dashboard and remember-me cookie is preserved`,async()=>{
+      await browserTest.test(`${width}: expired JWT refresh stays on dealer and Admin dashboards and remember-me cookie is preserved`,async()=>{
+        for(const account of [dealer,admin]) {
         const context=await browser.newContext({viewport:{width,height:900}});
         try {
           const page=await context.newPage();page.setDefaultTimeout(20000);const rememberMe=width===390;
-          await login(page,dealer,rememberMe);
+          await login(page,account,rememberMe);
           const cookie=(await context.cookies()).find(x=>x.name==="refreshToken");assert.ok(cookie);
           assert.ok(Math.abs(cookie.expires-Date.now()/1000-(rememberMe?30:7)*86400)<30,"UI remember-me sets the requested duration");
-          const expired=expiredAccess(dealer);
+          const expired=expiredAccess(account);
           await page.evaluate(token=>localStorage.setItem("token",token),expired);
           await context.addCookies([{name:"token",value:expired,url:origin,httpOnly:true,sameSite:"Lax"}]);
           const refresh=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/auth/refresh-token"&&response.status()===200);
-          await page.goto(origin+"/dealer/dashboard?tab=membership");await refresh;
-          await page.getByRole("button",{name:`Account: ${dealer.email}`,exact:true}).waitFor();
+          const dashboard=account.role==="admin"?"/admin/dashboard":"/dealer/dashboard?tab=membership";
+          await page.goto(origin+dashboard);await refresh;
+          await page.locator("h1:visible, h2:visible").first().waitFor();
           const identity=await page.evaluate(async()=>{const response=await fetch("/api/users/me",{headers:{Authorization:`Bearer ${localStorage.getItem("token")}`}});return{status:response.status,id:(await response.json()).data?._id};});
-          assert.deepEqual(identity,{status:200,id:dealer.id});assert.equal(new URL(page.url()).pathname,"/dealer/dashboard");
-          const fresh=await page.evaluate(()=>localStorage.getItem("token"));assert.equal(jwt.verify(fresh,process.env.JWT_SECRET).id,dealer.id);
-          const screenshot=join(evidence,`refresh-${width}.png`);await page.screenshot({path:screenshot,fullPage:true});rows.push({case:"expired-refresh",width,status:"PASS",screenshot});
+          assert.deepEqual(identity,{status:200,id:account.id});assert.equal(new URL(page.url()).pathname,new URL(origin+dashboard).pathname);
+          const fresh=await page.evaluate(()=>localStorage.getItem("token"));assert.equal(jwt.verify(fresh,process.env.JWT_SECRET).id,account.id);
+          const screenshot=join(evidence,`refresh-${account.role}-${width}.png`);await page.screenshot({path:screenshot,fullPage:true});rows.push({case:"expired-refresh",role:account.role,width,status:"PASS",screenshot});
         } finally {await context.close();}
+        }
       });
       await browserTest.test(`${width}: Admin dry-run requires selected IDs and confirmation before creating a private profile`,async()=>{
         const target=await user(`browser-gap-${width}`);await currentMember(target);

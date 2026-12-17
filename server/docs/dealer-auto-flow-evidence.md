@@ -48,3 +48,5 @@ Executed at 1366 and 390 px with actual email login and a real local replica-set
 | Confirmed Admin backfill | 390 | [Screenshot](C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-de172cca97f8/admin-backfill-390.png) |
 
 Targeted combined run: 23/23, zero skips. C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-targeted-final.log. Final full-suite gate is recorded in dealer-hardening-results.md.
+
+Latest final gate: 161/161, zero skips. Dealer and Admin expired-refresh screenshots plus confirmed backfill screenshots at both widths: C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-b11d56f44017. Results: results.json in that directory. Full log: C:/Users/Lenovo/AppData/Local/Temp/sello-hardening-final-suite.log.
