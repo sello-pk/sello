@@ -1,3 +1,4 @@
+import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
 import express from "express";
 import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
@@ -749,22 +750,18 @@ router.get("/admin/inspection-marketplace/provider-gaps", ...admin, handle(async
   if (req.query.after && !objectId(req.query.after)) fail(400, "Invalid report cursor.");
   const owners = typeof req.query.owners === "string" ? req.query.owners.split(",") : undefined;
   if (owners && (owners.length > 100 || owners.some(id => !objectId(id)))) fail(400, "Choose valid dealer accounts.");
-  send(res, { ...await eligibleDealerInspectionGaps({ after: req.query.after, owners }),
-    backfillAllowed: mongoose.connection.name === "sello_test" && process.env.NODE_ENV !== "production" });
+  const report = await eligibleDealerInspectionGaps({ after: req.query.after, owners, limit: INSPECTION_BACKFILL_BATCH_SIZE });
+  send(res, { ...report, missingCount: report.missing.length, backfillAllowed: true,
+    batchSize: INSPECTION_BACKFILL_BATCH_SIZE, confirmationRequired: INSPECTION_BACKFILL_CONFIRMATION });
 }));
 
 router.post("/admin/inspection-marketplace/provider-backfill", ...admin, handle(async (req, res) => {
-  if (mongoose.connection.name !== "sello_test" || process.env.NODE_ENV === "production") fail(403, "Provider backfill is enabled only for the local sello_test database.");
-  const owners = req.body?.owners;
-  if (!Array.isArray(owners) || !owners.length || owners.length > 100 || owners.some(id => !objectId(id))) fail(400, "Choose up to 100 dealer accounts from the gap report.");
-  let created = 0;
-  const providers = [];
-  for (const owner of [...new Set(owners)]) {
-    const provider = await ensureDealerInspectionProvider(owner);
-    if (provider) { created += provider.$locals.autoProvisionCreated ? 1 : 0; providers.push(provider.id); }
+  const { owners, confirmation } = req.body ?? {};
+  if (confirmation !== INSPECTION_BACKFILL_CONFIRMATION) fail(400, "Review the dry-run IDs and explicitly confirm profile creation.");
+  if (!Array.isArray(owners) || !owners.length || owners.length > INSPECTION_BACKFILL_BATCH_SIZE || owners.some(id => !objectId(id))) {
+    fail(400, `Choose up to ${INSPECTION_BACKFILL_BATCH_SIZE} dealer IDs from the dry-run report.`);
   }
-  await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_backfill", created, providers }, null, req);
-  send(res, { created, providers });
+  send(res, await applyDealerInspectionBackfill(owners, req.user));
 }));
 
 router.get("/admin/inspection-marketplace", ...admin, handle(async (req, res) => {

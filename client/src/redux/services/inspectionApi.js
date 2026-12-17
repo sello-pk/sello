@@ -11,7 +11,7 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       transformResponse: response => response.data, providesTags: ["InspectionProviders"],
     }),
     backfillInspectionProviders: builder.mutation({
-      query: owners => ({ url: "/admin/inspection-marketplace/provider-backfill", method: "POST", body: { owners } }),
+      query: body => ({ url: "/admin/inspection-marketplace/provider-backfill", method: "POST", body }),
       transformResponse: response => response.data, invalidatesTags: ["InspectionProviders"],
     }),
     inspectionProviders: builder.query({

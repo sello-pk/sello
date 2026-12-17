@@ -53,7 +53,7 @@ export async function eligibleDealerInspectionGaps({ limit = 100, after, owners 
   const dealers = await User.find({ role: "dealer", status: "active", ...((after || owners) && { _id: {
     ...(after && { $gt: after }), ...(owners && { $in: owners }),
   } }) })
-    .select("name email role status dealerInfo subscription auctionCapabilities dealerFeatureBlocks")
+    .select("role status dealerInfo subscription auctionCapabilities dealerFeatureBlocks")
     .sort("_id").limit(Math.min(500, Math.max(1, limit))).lean();
   const providers = await InspectionProvider.find({ kind: "dealer", owner: { $in: dealers.map(dealer => dealer._id) } })
     .select("owner").lean();
@@ -61,7 +61,7 @@ export async function eligibleDealerInspectionGaps({ limit = 100, after, owners 
   const missing = [];
   for (const dealer of dealers) {
     if (!present.has(String(dealer._id)) && (await loadDealerFeatureEligibility(dealer)).inspections) {
-      missing.push({ owner: String(dealer._id), name: dealer.name, email: dealer.email });
+      missing.push({ owner: String(dealer._id) });
     }
   }
   return { scanned: dealers.length, missing, next: dealers.length === Math.min(500, Math.max(1, limit)) ? String(dealers.at(-1)._id) : null };

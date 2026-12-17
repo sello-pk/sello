@@ -108,7 +108,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     assert.deepEqual(gaps.missing.map(x => x.owner), [owner.id]); assert.equal(gaps.backfillAllowed, true);
     assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 0);
     const results = await Promise.all(Array.from({ length: 5 }, async () => {
-      const response = await request("/admin/inspection-marketplace/provider-backfill", users.admin, "POST", { owners: [owner.id] });
+      const response = await request("/admin/inspection-marketplace/provider-backfill", users.admin, "POST", { owners: [owner.id], confirmation: "CREATE_MISSING_INSPECTION_PROFILES" });
       assert.equal(response.status, 200); return (await response.json()).data;
     }));
     assert.equal(results.reduce((sum, x) => sum + x.created, 0), 1);
@@ -116,7 +116,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     assert.equal((await read(`/admin/inspection-marketplace/provider-gaps?owners=${owner.id}`, users.admin)).missing.length, 0);
     const picker = await read("/admin/inspection-marketplace/owners?q=Gap%20workshop", users.admin);
     assert.ok(picker.some(x => String(x._id) === owner.id));
-    assert.equal((await request("/admin/inspection-marketplace/provider-backfill", owner, "POST", { owners: [owner.id] })).status, 403);
+    assert.equal((await request("/admin/inspection-marketplace/provider-backfill", owner, "POST", { owners: [owner.id], confirmation: "CREATE_MISSING_INSPECTION_PROFILES" })).status, 403);
   });
   await t.test("removing an Admin inspection override provisions a newly eligible dealer immediately", async () => {
     const owner = await insert("users", { name: "Reinstated owner", email: `${marker}.reinstated@example.test`, role: "dealer", status: "active", dealerFeatureBlocks: { inspections: true } });

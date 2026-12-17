@@ -9,7 +9,8 @@ const auditLogSchema = new mongoose.Schema(
         },
         actorEmail: {
             type: String,
-            required: true
+            // Backfill audit events deliberately contain account IDs only.
+            required: function () { return this.details?.operation !== "inspection_provider_backfill_created"; }
         },
         action: {
             type: String,
@@ -73,4 +74,3 @@ auditLogSchema.index({ timestamp: -1 });
 const AuditLog = mongoose.model("AuditLog", auditLogSchema);
 
 export default AuditLog;
-
