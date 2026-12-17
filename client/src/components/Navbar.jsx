@@ -1,3 +1,4 @@
+import { AUTH_SESSION_REVISION } from "../utils/authSessionEvents.js";
 import React, {
   useState,
   useRef,
@@ -62,28 +63,13 @@ const Navbar = () => {
   // Track token in state so skip option re-evaluates when token changes
   const [token, setToken] = useState(() => localStorage.getItem("token"));
 
-  // Get user from localStorage as fallback
-  const getCachedUser = () => {
-    try {
-      const storedUser = localStorage.getItem("user");
-      if (storedUser) {
-        return JSON.parse(storedUser);
-      }
-    } catch (e) {
-      // Error parsing cached user - silent fail
-      console.error(e);
-    }
-    return null;
-  };
-
   // Only fetch if token exists
   const { data: currentUser, isLoading } = useGetMeQuery(undefined, {
     skip: !token,
   });
 
-  // Use cached user as fallback while loading or if query is skipped
-  const cachedUser = getCachedUser();
-  const user = currentUser || cachedUser;
+  // Server identity is authoritative; never render a previous cached account.
+  const user = token ? currentUser : null;
 
   useEffect(() => {
     setAvatarLoadFailed(false);
@@ -92,8 +78,8 @@ const Navbar = () => {
   // Update token state when localStorage changes (after login)
   useEffect(() => {
     const handleStorageChange = (e) => {
-      if (e.key === "token") {
-        setToken(e.newValue);
+      if (e.key === AUTH_SESSION_REVISION || e.key === null) {
+        setToken(localStorage.getItem("token"));
       }
     };
 
@@ -604,10 +590,12 @@ const Navbar = () => {
                 <NotificationBell />
 
                 {/* Avatar */}
-                <div
+                <div className="group/account relative">
+                <button type="button"
+                  aria-label={`Account: ${user.email}`}
                   onClick={() => navigate("/profile")}
                   className="cursor-pointer w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full overflow-hidden border-2 border-white/80 shadow-sm flex-shrink-0"
-                  title="Profile"
+                  title={`Signed in as ${user.email}`}
                 >
                   <img
                     src={avatarFallback}
@@ -618,6 +606,10 @@ const Navbar = () => {
                     className="w-full h-full object-cover"
                     onError={() => setAvatarLoadFailed(true)}
                   />
+                </button>
+                <div role="status" className="pointer-events-none absolute right-0 top-full z-50 mt-2 hidden max-w-[min(20rem,85vw)] break-all rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-lg group-hover/account:block group-focus-within/account:block">
+                  Signed in as {user.email}
+                </div>
                 </div>
               </div>
             ) : (
@@ -873,6 +865,7 @@ const Navbar = () => {
                   Create Post
                 </button>
 
+                {user?.email && <p className="mt-3 break-all px-2 text-sm text-slate-700">Signed in as {user.email}</p>}
                 {!isLoading && user?.role === "admin" && (
                   <Link
                     to="/admin/dashboard"

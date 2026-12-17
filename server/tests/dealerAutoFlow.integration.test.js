@@ -278,10 +278,15 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
           }, { token: jwt.sign({ id: account.id, type: "access" }, process.env.JWT_SECRET), user: { ...account, _id: account.id } });
           const page = await context.newPage(); const errors = [];
           page.on("pageerror", error => errors.push(error.message));
-          await page.goto(`${origin}/dealer/dashboard`);
+          await page.goto(`${origin}/dealer/dashboard`, { waitUntil: "domcontentloaded" });
           await page.getByRole("heading", { name: /^(?:Dealer )?Dashboard$/ }).waitFor({ timeout: 20000 });
           const consent = page.getByRole("button", { name: "Got it", exact: true });
           if (await consent.isVisible()) await consent.click();
+          const onboarding = page.getByRole("region", { name: "Dealer onboarding", exact: true });
+          await onboarding.locator("dd").nth(2).waitFor();
+          const states = await onboarding.locator("dd").allTextContents();
+          assert.deepEqual(states, key === "eligible" ? ["Approved", "Active", "Complete"] :
+            [key === "googleDealer" ? "Pending" : key === "applicant" ? "Rejected" : "Not started", "None", "Not started"]);
           const shot = join(evidence, `${process.env.SELLO_AUTO_PHASE || "current"}-${width}-${key}.png`);
           await page.screenshot({ path: shot, fullPage: true, animations: "disabled" });
           rows.push({ shape: key, width, dashboardLoaded: true, screenshot: shot, pageErrors: errors });
@@ -374,6 +379,68 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         assert.equal(await page.getByRole("combobox", { name: /^Business owner/ }).inputValue(), users.newDealer.id);
         await page.screenshot({ path: join(evidence, `after-${width}-admin-dealer-picker.png`), fullPage: true });
       } finally { await context.close(); }
+    });
+    for (const width of [1366, 390]) await browserTest.test(`${width}: real server identity and private caches stay isolated across two contexts and tabs`, async () => {
+      const { default: bcrypt } = await import("bcrypt");
+      const password = randomBytes(18).toString("hex"), hash = await bcrypt.hash(password, 10);
+      const accounts = [];
+      for (const label of ["A", "B"]) {
+        const account = await insert("users", { name: `Session account ${label}`, email: `${marker}.session-${label.toLowerCase()}-${width}@example.test`, password: hash,
+          role: "dealer", status: "active", isEmailVerified: true }); accounts.push(account);
+        await insert("businessmemberships", { owner: account._id, kind: "dealer", name: `Session ${label} business`, verification: label === "A" ? "pending" : "rejected", membership: "enabled" });
+      }
+      const contexts = await Promise.all([1, 2].map(() => browser.newContext({ viewport: { width, height: 900 } })));
+      for (const context of contexts) await context.addInitScript(() => {
+        localStorage.setItem("sello-cookie-consent-v1", "1");
+        window.__googleDisableCalls = 0;
+        window.google = { accounts: { id: { disableAutoSelect() { window.__googleDisableCalls++; } } } };
+      });
+      const login = async (page, account) => {
+        await page.goto(origin+"/login");
+        const consent = page.getByRole("button", { name: "Got it", exact: true }); if (await consent.isVisible()) await consent.click();
+        await page.getByPlaceholder("Enter your email", { exact: true }).fill(account.email);
+        await page.getByPlaceholder("Enter your password", { exact: true }).fill(password);
+        await page.getByRole("button", { name: "Sign In", exact: true }).click();
+        await page.waitForURL(/dealer\/dashboard/);
+        await page.getByRole("button", { name: `Account: ${account.email}`, exact: true }).waitFor();
+      };
+      const identity = page => page.evaluate(async () => {
+        const token = localStorage.getItem("token");
+        const response = await fetch("/api/users/me", { headers: token ? { Authorization: `Bearer ${token}` } : {}, cache: "no-store" });
+        const body = await response.json(); return { status: response.status, id: body.data?._id, email: body.data?.email };
+      });
+      try {
+        const a = await contexts[0].newPage(), b = await contexts[1].newPage();
+        for (const page of [a, b]) page.setDefaultTimeout(15000);
+        await login(a, accounts[0]); await login(b, accounts[1]);
+        const peer = await contexts[0].newPage(); peer.setDefaultTimeout(15000); await peer.goto(origin+"/dealer/dashboard?tab=membership");
+        await peer.getByText("Business verification · pending", { exact: true }).waitFor();
+        assert.equal((await identity(a)).id, accounts[0].id); assert.equal((await identity(peer)).id, accounts[0].id); assert.equal((await identity(b)).id, accounts[1].id);
+        await a.goto(origin+"/dealer/dashboard?tab=membership");
+        for (const page of [a, peer]) await page.evaluate(() => { sessionStorage.setItem("inspection-booking-draft", "private previous contact"); localStorage.setItem("userId", "previous-account"); localStorage.setItem("carValuations", "previous history"); });
+        if (width === 390) await a.getByRole("button", { name: "Open menu", exact: true }).click();
+        await a.getByRole("button", { name: "Logout", exact: true }).click();
+        await a.waitForURL(/\/login/); await peer.waitForURL(/\/login/);
+        assert.equal((await identity(a)).status, 401); assert.equal((await identity(peer)).status, 401);
+        assert.equal((await identity(b)).id, accounts[1].id, "Independent context retains its own identity");
+        for (const page of [a, peer]) {
+          assert.equal(await page.evaluate(() => sessionStorage.getItem("inspection-booking-draft")), null);
+          assert.ok(await page.evaluate(() => window.__googleDisableCalls >= 1));
+        }
+        await login(a, accounts[1]);
+        await peer.getByRole("button", { name: `Account: ${accounts[1].email}`, exact: true }).waitFor();
+        assert.equal((await identity(a)).id, accounts[1].id); assert.equal((await identity(peer)).id, accounts[1].id); assert.equal((await identity(b)).id, accounts[1].id);
+        await a.goto(origin+"/dealer/dashboard?tab=membership");
+        await a.getByText("Business verification · rejected", { exact: true }).waitFor();
+        assert.equal(await a.getByText("Business verification · pending", { exact: true }).count(), 0);
+        await a.getByRole("button", { name: `Account: ${accounts[1].email}`, exact: true }).hover();
+        await a.getByText(`Signed in as ${accounts[1].email}`, { exact: true }).waitFor();
+        await a.screenshot({ path: join(evidence, `auth-${width}-account-switch.png`) });
+        assert.equal(await a.evaluate(() => localStorage.getItem("carValuations")), null);
+        assert.equal(await a.evaluate(() => localStorage.getItem("userId") === "previous-account"), false);
+        rows.push({ sessionIsolation: true, width, contexts: 2, tabsInFirstContext: 2, identityVerifiedFromServer: true,
+          googleSdkDisableAutoSelectSpy: true, realGoogleOAuth: false });
+      } finally { for (const context of contexts) await context.close(); }
     });
     if (process.env.SELLO_AUTO_COMPARE_MAIN === "true") {
       const { default: sharp } = await import("../../client/node_modules/sharp/lib/index.js");

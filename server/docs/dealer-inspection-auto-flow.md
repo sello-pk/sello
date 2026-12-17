@@ -116,16 +116,47 @@ Main comparison differences are intentional: full dealer dashboard and separate 
 | Admin inspections | No automatic provider record | Newly eligible dealer appears without typing/copying an ID; optional searchable owner picker; paginated gap report and local-only backfill |
 | Public listing / slots | Missing setup connection and seed rows visible | Eligible AND complete setup required; list and slots agree through suspension/cancellation/expiry/revocation/restoration; no marked seed record in the tested inspection directory/header/catalogue lists |
 | Booking / report feedback | Inline/no redirect, then new redirect lost local confirmation | Success and correct destination; confirmed booking recovered from the customer's own API records; report-ready/PDF/share checks pass |
-| Session / Google logout | Only auth/User cache tags are invalidated; no cross-tab synchronization | **Unchanged and not completed in this pass**; requires the separate optional priority-4 implementation and two-account/two-context tests |
+| Session / Google logout | Only auth/User cache tags are invalidated; no cross-tab synchronization | **Completed locally in priority 4:** both API slices reset, private storage/state clears, tabs synchronize, server identity is checked in two contexts; real Google OAuth remains a staging check |
 
 ### Safety and remaining work
 
 All writes/seeding/tests in this run used only `sello_test` on `127.0.0.1:27151`, replica set partner-qa. No production database was connected, migrated, dropped or backfilled. Read-only post-check confirmed the seeded Admin, authorized-free, customer and inspector accounts remain; six seeded dealers, nine seeded users, five memberships, three providers, four cars and three auctions remain. Completed reproduction markers were cleaned; cleanup only used owned IDs/unique run prefixes. Existing user videos were left untouched. No push, PR edit, tunnel action or production payment occurred. LEGACY_DEALER_GRACE_UNTIL stays off.
 
-Mandatory priorities 1–3 are verified locally. The optional Google/session priority is left for a separate bounded execution pass: clear every account-specific cache/state, disable Google's auto-selection on Sello logout, synchronize tabs, show the signed-in email, and prove server identity in two browser contexts. **No local variable is missing for that remaining code work.** No claim is made that Google-side logout can be detected.
+Priorities 1–4 are now verified locally. The later session checkpoint below supersedes the earlier pending-session notes. No local implementation item is waiting for another execution pass. No claim is made that Google-side logout can be detected.
 
 Production checks still needed: actual Cloudinary registration upload; real Safepay sandbox purchase/renewal/cancellation with delivered signed webhook (E/F); production replica-set/configuration and scheduled jobs; authorized FREE_MEMBERSHIP_EMAIL; actual public service setup/prices/catalogue; deployment smoke tests and client acceptance. The existing gap report can identify older eligible dealers; this task did not authorize any production backfill, and the write endpoint refuses it outside local sello_test. Native OS sharing and production refunds are not newly verified here.
 
 Client decisions: whether a legacy grace policy should ever be added (currently off), the single authorized production free-email account, and acceptance of provider service/pricing/setup. None was guessed or enabled in code.
 
-Verdict: **mandatory local fixes verified; overall release NOT READY** while the known session/logout item and external deployment/payment checks remain open.
+Verdict after priority 4: **local implementation and regression complete; production release NOT READY** until the external deployment/payment checks pass.
+
+## Final session checkpoint (priority 4, completed)
+
+Sello login/logout now clears private drafts, cached profiles/history, permissions and both RTK Query slices. An identity boundary remounts account-specific contexts, forms and sockets; a storage revision synchronizes login and logout across tabs without putting credentials in event messages. Google disableAutoSelect is called when available. The signed-in email comes from the server profile and is visible on the account control/identity tooltip and mobile account menu. The old cached-user fallback was removed from the header.
+
+Late API/refresh responses cannot overwrite a changed session. Refresh must retain the current access token's subject: a cookie/response for another account is rejected, and a normal same-account refresh still works. A socket chunk finishing after a session switch cannot reconnect using the older token. Consent and theme preferences remain; account drafts/history clear. Auth resets invoked by render-time guards are deferred out of that render.
+
+Executed:
+- **7/7 session unit tests:** anonymous identity after token removal, private storage cleanup with retained consent/theme, deferred cross-tab signal, optional Google SDK call, late-refresh race, different-account refresh rejection, and valid same-account refresh.
+- **Desktop and 390 px:** two independent browser contexts, two tabs in the first context, real password authentication against the local API. A and B have different business verification states. The test verifies server user IDs before/after switching, both tabs logged out with HTTP 401, the independent context still B, both first-context tabs becoming B, old private drafts/history absent, B's status displayed rather than cached A, and signed-in email displayed. These are real Sello sessions; Google's SDK disableAutoSelect is a spy, not a live Google OAuth interaction.
+- Dedicated account-isolation run: sello-auto-auth-browser.log, 21/21 focused tests. Its screenshots are in C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-92c2c8b5ae58/auth-{1366|390}-account-switch.png.
+- **Final complete gate after all code changes: 145/145 passed, 0 failed, 0 skipped**, `node --test --test-concurrency=1`, with both browser suites enabled and only local sello_test. This replaces the earlier 136-test gate. The original baseline was 95; additions account for the higher count. Expanded reproduction/browser suite is now 35 cases, including the original 21-case subset; seven separate session unit tests also run in the full gate.
+- Final sandbox build passed: `node scripts/build-sandbox-qa.mjs`, 4116 modules. The production VITE_API_URL HTTPS guard is untouched.
+
+The first post-session full run had one navigation waiting for an unrelated resource's load event (three aggregate failures). The dashboard harness now waits for DOM content and explicit loaded verification/membership/setup values before asserting and taking screenshots; the final full run passed. Earlier failed logs are not passes.
+
+Final authoritative log: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-full-final.log. Final screenshots/state: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-cab013f1fcec. The 22 main/branch visual comparisons remain indexed in dealer-auto-flow-evidence.md; they were captured at the priority-3 checkpoint. The final run additionally captures the account-switch screens with the session changes.
+
+Post-run read-only confirmation: nine local seeded users and all six seeded dealers remain, including Admin, free-email, customer and inspector fixtures. Final reproduction markers were cleaned. Tracked work is checkpointed on codex/dealer-inspection-auto-flow; the user's pre-existing videos directory is untouched. No push or PR edit occurred.
+
+### Final per-priority result
+
+| Priority | Result | Evidence / checkpoint |
+| --- | --- | --- |
+| Auto-created inspection provider | PASS locally | fe39672; lifecycle/transaction/concurrency/backfill/list/slots tests plus final full suite |
+| Queue, private notifications and submission redirects | PASS locally | 5b96ce1; real desktop/mobile request, documents, more-info, rejection, success and redirect tests |
+| Regression and visual evidence | PASS locally | 5603ca8; 22 paired images, final full gate, sandbox build and zero added lint diagnostics |
+| Session/logout and identity isolation | PASS locally | Final session commit; seven unit tests and two-context/two-tab tests at both widths |
+| Real gateway delivery / production deployment | BLOCKED / NOT VERIFIED | No real Safepay E/F transaction/webhook delivery was performed; actual Cloudinary/Google OAuth and production configuration/catalogue/smoke checks still require staging |
+
+No additional client decision is required for the completed local code. For rollout, confirm the single production FREE_MEMBERSHIP_EMAIL, retain the current off state of LEGACY_DEALER_GRACE_UNTIL unless separately approved, and approve actual provider service setup/prices. Do not reply Acknowledge to Safepay on the strength of local replay tests alone.

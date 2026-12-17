@@ -26,3 +26,12 @@ Left: rebuilt main (3a917f0). Right: this branch. Both use the same guarded, aft
 | evidence submission | 1366 | [Open](C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-2a81072d3331/paired-1366-evidence-success-redirect.png) |
 | application submission | 390 | [Open](C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-2a81072d3331/paired-390-application-success-redirect.png) |
 | evidence submission | 390 | [Open](C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-2a81072d3331/paired-390-evidence-success-redirect.png) |
+
+## Final session evidence
+
+The final full suite passed 145/145. Latest artifacts: C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-cab013f1fcec. These supplement the priority-3 paired images above.
+
+| Screen | Width | Screenshot |
+| --- | --- | --- |
+| Account switch and server-backed email | 1366 | [Open](C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-cab013f1fcec/auth-1366-account-switch.png) |
+| Account switch and server-backed email | 390 | [Open](C:/Users/Lenovo/AppData/Local/Temp/sello-auto-flow-cab013f1fcec/auth-390-account-switch.png) |

@@ -1,3 +1,4 @@
+import { getAuthSessionRevision, authSessionChangedResult } from "../../utils/authSessionEvents.js";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import {
   getAccessToken,
@@ -307,6 +308,7 @@ export const api = createApi({
   refetchOnFocus: false, // Don't refetch on window focus
   refetchOnReconnect: true, // Refetch on reconnect
   baseQuery: async (args, api, extraOptions) => {
+    const revision = getAuthSessionRevision();
     try {
       const httpMethod = String(args?.method || "GET").toUpperCase();
       const baseUrl = API_BASE_URL;
@@ -340,6 +342,7 @@ export const api = createApi({
           return headers;
         },
       })(args, api, extraOptions);
+      if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
 
       // Any successful call clears the backoff streak.
       if (!baseResult.error) rateLimitStreak = 0;
@@ -367,6 +370,7 @@ export const api = createApi({
               }
             }
 
+            if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
             // Retry original request with new token
             const newToken = getAccessToken();
             if (newToken) {
@@ -381,7 +385,7 @@ export const api = createApi({
                   }
                   return headers;
                 },
-              })(args, api, extraOptions);
+              })(args, api, extraOptions).then(result => getAuthSessionRevision() === revision ? result : authSessionChangedResult());
             } else {
               // Token refresh succeeded but no new token received - clear and fail
               clearTokens();
@@ -389,6 +393,7 @@ export const api = createApi({
               clearAuthSession();
             }
           } catch (refreshError) {
+            if (getAuthSessionRevision() !== revision || refreshError?.name === "AuthSessionChanged") return authSessionChangedResult();
             if (
               refreshError?.name === "TimeoutError" ||
               refreshError instanceof TypeError

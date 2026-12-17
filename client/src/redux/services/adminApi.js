@@ -1,3 +1,4 @@
+import { getAuthSessionRevision, authSessionChangedResult } from "../../utils/authSessionEvents.js";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { API_BASE_URL } from "@redux/config";
 import { api } from "./api";
@@ -30,6 +31,7 @@ export const adminApi = createApi({
   refetchOnFocus: false, // Don't refetch on window focus
   refetchOnReconnect: true, // Refetch on reconnect
   baseQuery: async (args, api, extraOptions) => {
+    const revision = getAuthSessionRevision();
     try {
       const baseResult = await fetchBaseQuery({
         baseUrl: API_BASE_URL,
@@ -49,6 +51,7 @@ export const adminApi = createApi({
           return headers;
         },
       })(args, api, extraOptions);
+      if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
 
       // Handle 401 errors - try to refresh token
       if (baseResult.error && baseResult.error.status === 401) {
@@ -73,6 +76,7 @@ export const adminApi = createApi({
               }
             }
 
+            if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
             // Retry original request with new token
             const newToken = getAccessToken();
             if (newToken) {
@@ -87,9 +91,10 @@ export const adminApi = createApi({
                   }
                   return headers;
                 },
-              })(args, api, extraOptions);
+              })(args, api, extraOptions).then(result => getAuthSessionRevision() === revision ? result : authSessionChangedResult());
             }
-          } catch {
+          } catch (refreshError) {
+            if (getAuthSessionRevision() !== revision || refreshError?.name === "AuthSessionChanged") return authSessionChangedResult();
             // Refresh failed, clear tokens and let it fall through to 401 handling
             clearTokens();
             localStorage.removeItem("user");

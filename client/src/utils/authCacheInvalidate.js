@@ -2,25 +2,17 @@
  * RTK Query cache invalidation for auth/session changes.
  * Keep imports lazy to avoid initialization cycles in production bundles.
  */
+let resetCaches;
+
+export function registerAuthCacheResetter(reset) { resetCaches = reset; }
+
 export function invalidateAuthCaches() {
-  void Promise.all([
-    import("../redux/store.js"),
-    import("../redux/services/api.js"),
-    import("../redux/services/adminApi.js"),
-  ])
-    .then(([storeMod, apiMod, adminMod]) => {
-      try {
-        storeMod.store.dispatch(apiMod.api.util.invalidateTags(["User"]));
-      } catch {
-        // ignore
-      }
-      try {
-        storeMod.store.dispatch(
-          adminMod.adminApi.util.invalidateTags(["Users"]),
-        );
-      } catch {
-        // ignore
-      }
-    })
-    .catch(() => {});
+  if (resetCaches) { resetCaches(); return; }
+  // Fallback for consumers outside the normal bootstrap; imports stay lazy.
+  return Promise.all([
+    import("../redux/store.js"), import("../redux/services/api.js"), import("../redux/services/adminApi.js"),
+  ]).then(([storeMod, apiMod, adminMod]) => {
+    storeMod.store.dispatch(apiMod.api.util.resetApiState());
+    storeMod.store.dispatch(adminMod.adminApi.util.resetApiState());
+  }).catch(() => {});
 }

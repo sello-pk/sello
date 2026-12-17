@@ -1,3 +1,7 @@
+import AuthSessionBoundary from "./components/shared/AuthSessionBoundary.jsx";
+import { registerAuthCacheResetter } from "./utils/authCacheInvalidate.js";
+import { api } from "./redux/services/api.js";
+import { adminApi } from "./redux/services/adminApi.js";
 import React, { Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
@@ -121,17 +125,24 @@ window.addEventListener("unhandledrejection", (event) => {
   }
 });
 
+registerAuthCacheResetter(() => {
+  store.dispatch(api.util.resetApiState());
+  store.dispatch(adminApi.util.resetApiState());
+});
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <AppRoot>
       <Provider store={store}>
         <BrowserRouter>
           <ErrorBoundary>
+            <AuthSessionBoundary>
             <SocketProvider>
               <SupportChatProvider>
                 <App />
               </SupportChatProvider>
             </SocketProvider>
+            </AuthSessionBoundary>
           </ErrorBoundary>
         </BrowserRouter>
       </Provider>

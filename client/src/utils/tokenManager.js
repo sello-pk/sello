@@ -6,37 +6,29 @@
 import { getAccessToken, setAccessToken, clearTokens } from "./tokenRefresh.js";
 import { invalidateAuthCaches } from "./authCacheInvalidate.js";
 
+import { clearAccountStorage, disableGoogleAutoSelect, announceAuthSessionChange } from "./authSessionEvents.js";
+
 const USER_STORAGE_KEY = "user";
 
-/**
- * Wipe client auth state and invalidate only auth/user-related cache.
- * Does NOT reset entire API state, so public data (brands, blogs, listings) stays cached
- * and "No brands" / empty sections after refresh failure or logout are avoided.
- */
+/** Clear the whole account session, including private API caches and drafts. */
 export function clearAuthSession() {
   clearTokens();
-  try {
-    localStorage.removeItem(USER_STORAGE_KEY);
-  } catch {
-    // ignore
-  }
-  invalidateAuthCaches();
+  clearAccountStorage();
+  disableGoogleAutoSelect();
+  announceAuthSessionChange("logout");
+  queueMicrotask(invalidateAuthCaches);
 }
 
-/**
- * Persist new session after login; invalidate user cache so getMe refetches and UI shows current user.
- */
+/** Persist a fresh identity before resetting all account-specific UI/cache state. */
 export function applyLoginSession(accessToken, user) {
-  if (accessToken) {
-    setAccessToken(accessToken);
-  }
+  if (!accessToken) { clearAuthSession(); return; }
+  clearAccountStorage();
+  disableGoogleAutoSelect();
+  setAccessToken(accessToken);
   if (user) {
-    try {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-    } catch {
-      // ignore
-    }
+    try { localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user)); } catch { /* storage disabled */ }
   }
+  announceAuthSessionChange("login");
   invalidateAuthCaches();
 }
 
@@ -60,7 +52,7 @@ export const getValidAccessToken = () => {
   const token = getAccessToken();
   if (!token) return null;
   if (isTokenExpired(token)) {
-    clearTokens();
+    clearAuthSession();
     return null;
   }
   return token;

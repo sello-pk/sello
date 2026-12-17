@@ -1,3 +1,4 @@
+import { accessTokenSubject, getAuthSessionRevision, clearAccountStorage, disableGoogleAutoSelect, announceAuthSessionChange } from "./authSessionEvents.js";
 /**
  * Token Refresh Utility
  * Handles automatic token refresh when access tokens expire
@@ -7,7 +8,6 @@ import { API_BASE_URL } from "@redux/config";
 import { invalidateAuthCaches } from "./authCacheInvalidate.js";
 
 const ACCESS_TOKEN_KEY = "token";
-const USER_STORAGE_KEY = "user";
 
 /**
  * Store access token
@@ -41,6 +41,8 @@ export const clearTokens = () => {
  * @returns {Promise<{accessToken: string}>} New access token (and rotated refresh cookie on server)
  */
 export const refreshAccessToken = async () => {
+  const revision = getAuthSessionRevision();
+  const expectedSubject = accessTokenSubject(getAccessToken());
   try {
     const response = await fetch(`${API_BASE_URL}/auth/refresh-token`, {
       method: "POST",
@@ -69,22 +71,25 @@ export const refreshAccessToken = async () => {
       throw new Error("No access token in refresh response");
     }
 
-    // Store new access token
+    if (getAuthSessionRevision() !== revision) throw Object.assign(new Error("Session changed during refresh."), { name: "AuthSessionChanged" });
+    if (!expectedSubject || accessTokenSubject(newAccessToken) !== expectedSubject) {
+      throw Object.assign(new Error("Refresh identity does not match the signed-in account. Please sign in again."), { name: "AuthIdentityMismatch" });
+    }
+    // Never restore an older account after logout or an identity switch.
     setAccessToken(newAccessToken);
 
     return {
       accessToken: newAccessToken,
     };
   } catch (error) {
+    if (getAuthSessionRevision() !== revision) throw error;
     if (error?.name === "TimeoutError" || error instanceof TypeError) {
       throw error;
     }
     clearTokens();
-    try {
-      localStorage.removeItem(USER_STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    clearAccountStorage();
+    disableGoogleAutoSelect();
+    announceAuthSessionChange("expired");
     invalidateAuthCaches();
     throw error;
   }

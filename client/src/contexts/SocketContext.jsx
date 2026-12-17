@@ -75,6 +75,8 @@ export const SocketProvider = ({ children }) => {
 
     try {
       const { io } = await import("socket.io-client");
+      // The session may have changed while this chunk was loading.
+      if (getToken() !== currentToken) return;
 
       // CSP-safe default: in production, prefer polling-only (avoids wss:// blocks when connect-src isn't set).
       const transports =
