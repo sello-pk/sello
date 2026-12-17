@@ -43,13 +43,9 @@ export function createTree(store, location) {
  * match the transformResponse shape of each endpoint (see src/redux/services/api.js).
  */
 export function seedBlogList(store, data) {
-  store.dispatch(
-    api.util.upsertQueryData(
-      "getBlogs",
-      { page: 1, limit: 12, status: "published" },
-      data,
-    ),
-  );
+  for (const params of [{ page: 1, limit: 12, status: "published" }, { page: 1, limit: 12, status: "published", sort: "newest" }]) {
+    store.dispatch(api.util.upsertQueryData("getBlogs", params, data));
+  }
 }
 
 export function seedCategories(store, categories) {
@@ -63,10 +59,9 @@ export function seedCategories(store, categories) {
 }
 
 export function seedArticle(store, article) {
-  if (!article || !article.slug) return;
-  store.dispatch(
-    api.util.upsertQueryData("getBlogBySlug", article.slug, article),
-  );
+  if (!article) return;
+  if (article.slug) store.dispatch(api.util.upsertQueryData("getBlogBySlug", article.slug, article));
+  if (article._id) store.dispatch(api.util.upsertQueryData("getBlogById", String(article._id), article));
 }
 
 export function seedRelatedBlogs(store, params, data) {

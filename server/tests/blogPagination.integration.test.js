@@ -160,6 +160,8 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
     await db.collection("blogs").deleteMany({_testRunPrefix:marker});
     const largeCategory=await insert("categories",{name:`${marker} large`,slug:`${marker}-large`,type:"blog",isActive:true});
     const large=[];for(let n=0;n<1005;n++)large.push({...corpus[0],_id:id(),title:`${marker} large ${n}`,slug:`${marker}-large-${n}`,category:largeCategory._id,status:"published",createdAt:new Date(Date.UTC(2025,0,1)+Math.floor(n/7)*86400000),updatedAt:new Date(Date.UTC(2025,0,1)+n*86400000)});
+    large[1003].content="<p>Brief archive update.</p>";large[1003].excerpt="Short published news.";
+    delete large[1004].slug; // Native older-shaped record; public ID routes must still work.
     await db.collection("blogs").insertMany(large);
     const expected=[...large].sort((a,b)=>+b.createdAt-+a.createdAt||String(b._id).localeCompare(String(a._id))).map(row=>String(row._id));const seen=[];
     for(let page=1;page<=11;page++){
@@ -167,11 +169,11 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
       assert.ok(Array.isArray(data.blogs));assert.ok(data.stats);seen.push(...data.blogs.map(row=>row._id));
     }
     assert.deepEqual(seen,expected);assert.equal(new Set(seen).size,1005);
-    const sitemap=await fetch(origin+"/sitemap-blogs.xml");assert.equal(sitemap.status,200);const xml=await sitemap.text();assert.equal((xml.match(new RegExp(`${marker}-large-`,"g"))||[]).length,1005);
+    const sitemap=await fetch(origin+"/sitemap-blogs.xml");assert.equal(sitemap.status,200);const xml=await sitemap.text();assert.equal((xml.match(new RegExp(`${marker}-large-`,"g"))||[]).length,1004);assert.ok(xml.includes(`/blog/${large[1004]._id}`));
     const rss=await fetch(origin+"/rss.xml");assert.equal(rss.status,200);const feed=await rss.text();assert.equal((feed.match(/<item>/g)||[]).length,baseline.published+1005);
     process.env.VITE_API_URL=api;
     const {fetchAllPublishedBlogs}=await import("../../client/scripts/lib/api.js?blogAudit="+prefix);
-    const discovered=await fetchAllPublishedBlogs();assert.equal(discovered.blogs.filter(row=>row.slug.startsWith(marker+"-large-")).length,1005);
+    const discovered=await fetchAllPublishedBlogs();const expectedIds=new Set(expected);assert.deepEqual(discovered.blogs.filter(row=>expectedIds.has(row._id)).map(row=>row._id),expected);
     const {createBlogSitemapHandlers}=await import("../controllers/blogFeedController.js");
     const {default:express}=await import("express");const chunks=express(),handlers=createBlogSitemapHandlers({pageSize:100});
     chunks.get("/sitemap-blogs.xml",handlers.index);chunks.get("/sitemap-blogs-:page.xml",handlers.page);
@@ -183,13 +185,29 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
     const {execFile}=await import("node:child_process");const {promisify}=await import("node:util");const {readFile}=await import("node:fs/promises");const {fileURLToPath}=await import("node:url");
     const sitemapOutput=join(evidence,"generated-sitemap");
     await promisify(execFile)(process.execPath,[fileURLToPath(new URL("../../client/scripts/generate-sitemap.js",import.meta.url))],{env:{...process.env,VITE_API_URL:api,SELLO_SITEMAP_OUTPUT_DIR:sitemapOutput},timeout:60000,maxBuffer:1024*1024});
-    const generated=await readFile(join(sitemapOutput,"sitemap.xml"),"utf8");assert.equal((generated.match(new RegExp(`${marker}-large-`,"g"))||[]).length,1005);
+    const generated=await readFile(join(sitemapOutput,"sitemap.xml"),"utf8");assert.equal((generated.match(new RegExp(`${marker}-large-`,"g"))||[]).length,1004);assert.ok(generated.includes(`/blog/${large[1004]._id}`));
     const {countBlogsFromEnvironment}=await import("../scripts/countBlogs.js");const commands=[];
     const counts=await countBlogsFromEnvironment({onCommand:name=>commands.push(name)});assert.equal(counts.totalBlogs,baseline.total+1005);assert.equal(counts.publicApiCount,baseline.published+1005);
     assert.ok(commands.every(name=>["aggregate","count","getMore","killCursors","endSessions"].includes(name)),"Owner script issues read commands only");
     const cli=await promisify(execFile)(process.execPath,[fileURLToPath(new URL("../scripts/countBlogs.js",import.meta.url))],{env:{...process.env,MONGO_URI:uri},timeout:20000,maxBuffer:1024*1024});
     assert.equal(JSON.parse(cli.stdout).totalBlogs,baseline.total+1005);assert.ok(!cli.stdout.includes(uri)&&!cli.stderr.includes(uri),"CLI never prints the URI");
-    facts.large={total:1005,pages:11,uniqueRows:seen.length,ownerScriptCommands:[...new Set(commands)]};
+
+    const {copyFile}=await import("node:fs/promises");const ssg=[];
+    for(const route of [large[1003].slug,String(large[1004]._id),"all"]){
+      const out=join(evidence,"static-html-"+route);await mkdir(out,{recursive:true});
+      await copyFile(fileURLToPath(new URL("../../client/dist/index.html",import.meta.url)),join(out,"index.html"));
+      let reads=0;const track=req=>{if((req.originalUrl||req.url).includes("/blogs")||(req.originalUrl||req.url).includes("/categories"))reads++;};http.on("request",track);
+      try{
+        await promisify(execFile)(process.execPath,[fileURLToPath(new URL("../../client/scripts/render-static-html.js",import.meta.url))],{env:{...process.env,VITE_API_URL:api,VITE_GOOGLE_CLIENT_ID:"",ONLY_ROUTE:"/blog/"+route,SELLO_STATIC_OUTPUT_DIR:out,SELLO_CONCURRENCY:"1"},timeout:90000,maxBuffer:8*1024*1024});
+      }finally{http.off("request",track);}
+      const html=await readFile(join(out,"blog",route,"index.html"),"utf8");
+      if(route==="all")assert.ok(html.includes(`aria-label="Read blog post: ${large[1004].title}"`),"The sorted archive query is seeded into visible SSR HTML");
+      else assert.ok(/class="[^"]*blog-detail-body/.test(html),"Article body must render, not just a JSON payload or skeleton");
+      if(route===large[1003].slug)assert.ok(html.includes("Brief archive update."));
+      assert.ok(reads<=20,"1005-post discovery stays below the production300-request window; no per-post API storm");
+      ssg.push({route,apiReads:reads,path:join(out,"blog",route,"index.html")});
+    }
+    facts.large={total:1005,pages:11,uniqueRows:seen.length,ownerScriptCommands:[...new Set(commands)],staticHtml:ssg};
     if(process.env.SELLO_BLOG_BROWSER==="true"){
       const {preview}=await import("../../client/node_modules/vite/dist/node/index.js");const {chromium}=await import("playwright");
       const root=fileURLToPath(new URL("../../client/",import.meta.url)),previous=process.cwd();process.chdir(root);

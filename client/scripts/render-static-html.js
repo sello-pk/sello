@@ -1,3 +1,4 @@
+import { loadPublishedBlogArchive } from "./lib/blogArchive.js";
 import { corePageSeo } from "../src/utils/corePageSeo.js";
 import { getRouteSeo } from "../src/utils/routeSeo.js";
 import fs from "node:fs";
@@ -7,16 +8,11 @@ import {
   CLIENT_ROOT,
   API_BASE_URL,
   SITE_URL,
-  fetchJson,
-  fetchAllPublishedBlogs,
-  fetchPublishedBlogBySlug,
-  fetchBlogCategories,
   articlePlainText,
-  isSubstantialArticle,
 } from "./lib/api.js";
 import { applyPageHead, injectScript, injectPrerenderIntoRoot, stripHeroPreloads } from "./lib/htmlHead.js";
 
-const DIST_ROOT = path.join(CLIENT_ROOT, "dist");
+const DIST_ROOT = process.env.SELLO_STATIC_OUTPUT_DIR || path.join(CLIENT_ROOT, "dist");
 
 const SKIP_BLOG_PAGES = process.env.SKIP_BLOG_PAGES === "1";
 const ONLY = process.env.ONLY_ROUTE ? String(process.env.ONLY_ROUTE) : null;
@@ -322,7 +318,7 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
   });
 
   for (const blog of blogsBySlug.values()) {
-    const slug = blog.slug;
+    const slug = String(blog.slug || blog._id);
     routes.push({
       path: `/blog/${slug}`,
       head: buildBlogHead(blog),
@@ -359,66 +355,9 @@ async function main() {
   let relatedDataBySlug = new Map();
 
   if (!SKIP_BLOG_PAGES) {
-    log("fetching published blog list (route discovery)…");
-    const { blogs } = await fetchAllPublishedBlogs();
-    // Deep-fetch articles in parallel (was one-by-one: ~50s for 71 posts).
-    // Results keep the API's list order so routes/sitemap stay stable.
-    const candidates = (blogs || []).filter(
-      (blog) => blog?.slug && isSubstantialArticle(blog),
-    );
-    const deep = new Array(candidates.length);
-    let next = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(CONCURRENCY * 2, candidates.length) }, async () => {
-        while (next < candidates.length) {
-          const i = next++;
-          const blog = candidates[i];
-          let article = blog;
-          try {
-            article = await fetchPublishedBlogBySlug(blog.slug);
-          } catch (error) {
-            log(`warn: deep fetch failed for ${blog.slug} (${error.message}); using list item`);
-          }
-          deep[i] = { blog, article };
-        }
-      }),
-    );
-    for (const { blog, article } of deep) {
-      if (article && isSubstantialArticle(article)) {
-        blogsBySlug.set(article.slug || blog.slug, article);
-      }
-    }
-    log(`articles passing word gate: ${blogsBySlug.size} (of ${(blogs || []).length})`);
-    if (blogsBySlug.size === 0) {
-      fail(
-        "no substantial articles found. The public blog API may be down; set SKIP_BLOG_PAGES=1 to build pages only.",
-      );
-    }
-
-    log("fetching blog page-1 list + categories…");
-    const listRes = await fetchJson(
-      `${API_BASE_URL}/blogs?page=1&limit=12&status=published`,
-    );
-    listData = listRes?.data || listRes || { blogs: [], pagination: {} };
-    categories = await fetchBlogCategories();
-
-    log("fetching related blog posts…");
-    const related = await Promise.all(
-      Array.from(blogsBySlug.values())
-        .filter((b) => b.category?._id && b._id)
-        .map(async (b) => {
-          try {
-            const res = await fetchJson(
-              `${API_BASE_URL}/blogs?limit=3&status=published&category=${encodeURIComponent(b.category._id)}&exclude=${encodeURIComponent(b._id)}`,
-            );
-            return [b.slug, res?.data || res || {}];
-          } catch (error) {
-            log(`warn: related fetch failed for ${b.slug} (${error.message})`);
-            return [b.slug, { blogs: [], pagination: {} }];
-          }
-        }),
-    );
-    relatedDataBySlug = new Map(related);
+    log("fetching all published articles and count-backed category metadata…");
+    ({ categories, listData, blogsBySlug, relatedDataBySlug } = await loadPublishedBlogArchive());
+    log(`published article routes: ${blogsBySlug.size}`);
   }
 
   const { createRenderer } = await import("./ssr-render.js");
@@ -467,12 +406,12 @@ async function main() {
 
   if (!SKIP_BLOG_PAGES) {
     const manifestPath = path.join(
-      os.tmpdir(),
+      process.env.SELLO_STATIC_OUTPUT_DIR ? DIST_ROOT : os.tmpdir(),
       `sello-articles-manifest-${Date.now()}.json`,
     );
     const articles = Array.from(blogsBySlug.values()).map((b) => ({
-      slug: b.slug,
-      loc: `${SITE_URL}/blog/${encodeURIComponent(b.slug)}`,
+      slug: String(b.slug || b._id),
+      loc: `${SITE_URL}/blog/${encodeURIComponent(b.slug || b._id)}`,
       lastmod:
         new Date(b.updatedAt || b.publishedAt || b.createdAt)
           .toISOString()
