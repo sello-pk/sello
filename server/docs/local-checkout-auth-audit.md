@@ -1,5 +1,7 @@
 # Local checkout and authentication fixes
 
+Subsequent payment-confirmation follow-up: see [membership-payment-reconciliation.md](membership-payment-reconciliation.md). A later real completed sandbox order exposed the missing dashboard/reporter reconciliation path; that report supersedes the payment-verification status below for that specific purchase, without claiming delivered-webhook verification.
+
 Branch: `codex/local-checkout-auth-fixes`, based on merged main `7e2b3da`. No push or PR edit.
 
 ## Reproduced causes and fixes
@@ -25,7 +27,7 @@ npm run dev:local-sandbox
 
 It uses only `127.0.0.1:27151/sello_test`, replica set `partner-qa`, port 4000, development mode, sandbox Safepay, and local port 5173 for returns. It reads `server/.env.sandbox` without editing it or copying secrets into another file. Required names: `SAFEPAY_SANDBOX_SECRET_KEY`, `SAFEPAY_SANDBOX_PUBLIC_KEY`, `SAFEPAY_SANDBOX_WEBHOOK_SECRET`, `SAFEPAY_SANDBOX_INTENT` (`CYBERSOURCE` or `MPGS`). Missing settings fail closed by name only. Live gateway settings, external provider credentials and legacy grace are not inherited. Outgoing email and general cron are disabled. The authorized local free email remains `local-free@example.test`; no other dealer becomes free.
 
-The launcher uses a sandbox JWT secret if configured, otherwise a process-only random one. Re-login after a restart if tokens were signed by a previous process. The seeded local accounts and their local-only password are documented in `server/docs/local-seed.md`; no password is copied here. Read-only hash checks confirmed the documented password matches the active seeded Admin and dealer A/B accounts.
+The launcher prefers sandbox-specific JWT/client settings, otherwise preserves the existing process/app JWT and Google client ID. Only these two auth defaults are selected from the app .env; database and live/external service credentials are not inherited. A process-only random JWT is a last fallback if no configured secret exists. Re-login once if a previous sandbox process signed your token with a different random secret. The seeded local accounts and their local-only password are documented in `server/docs/local-seed.md`; no password is copied here. Read-only hash checks confirmed the documented password matches the active seeded Admin and dealer A/B accounts.
 
 The already-running frontend on 5173 was kept running. No tunnel was started or changed.
 
