@@ -55,10 +55,10 @@ test("Google auto-selection is disabled when available and absent SDK is harmles
   delete globalThis.google; assert.doesNotThrow(disableGoogleAutoSelect);
 });
 
-async function refreshClient() {
+async function refreshClient(entry = "tokenRefresh") {
   const { build } = await import("../../client/node_modules/esbuild/lib/main.js");
   const { fileURLToPath } = await import("node:url");
-  const result = await build({ entryPoints: [fileURLToPath(new URL("../../client/src/utils/tokenRefresh.js", import.meta.url))],
+  const result = await build({ entryPoints: [fileURLToPath(new URL(`../../client/src/utils/${entry}.js`, import.meta.url))],
     bundle: true, write: false, platform: "node", format: "esm", plugins: [{ name: "http-config-and-cache-boundaries", setup(builder) {
       builder.onResolve({ filter: /^@redux\/config$/ }, () => ({ path: "config", namespace: "test-boundary" }));
       builder.onResolve({ filter: /authCacheInvalidate\.js$/ }, () => ({ path: "cache", namespace: "test-boundary" }));
@@ -98,4 +98,22 @@ test("normal refresh for the same account still succeeds", async t => {
   const fresh = tokenFor("account-B")+"-rotated";
   t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: async () => ({ success: true, data: { accessToken: fresh } }) }));
   assert.equal((await refreshAccessToken()).accessToken, fresh); assert.equal(localStorage.getItem("token"), fresh);
+});
+
+test("expired access token preserves identity for a same-account cookie refresh", async t => {
+  browser(t);
+  const expired = `e30.${Buffer.from(JSON.stringify({ id: "account-A", exp: 1 })).toString("base64url")}.unit-test-signature`;
+  localStorage.setItem("token", expired); localStorage.setItem("user", JSON.stringify({ _id: "account-A" }));
+  const manager = await refreshClient("tokenManager");
+  assert.equal(manager.isTokenExpired(expired), true);
+  assert.ok(manager.getValidAccessToken() === expired, "Keep the expired subject until the server attempts refresh");
+  assert.equal(manager.isAuthenticated(), true);
+  const { refreshAccessToken } = await refreshClient();
+  const fresh = tokenFor("account-A");
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.ok(options.headers.Authorization === `Bearer ${expired}`, "Refresh binds the cookie to the current subject");
+    return { ok: true, json: async () => ({ success: true, data: { accessToken: fresh } }) };
+  });
+  await refreshAccessToken(); assert.ok(localStorage.getItem("token") === fresh);
+  assert.equal(JSON.parse(localStorage.getItem("user"))._id, "account-A");
 });

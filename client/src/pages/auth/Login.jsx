@@ -263,7 +263,7 @@ const Login = () => {
 
               {/* Checkbox and Links */}
               <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
                     className="h-4 w-4 rounded border-gray-300 text-primary-500 focus:ring-primary-500"
@@ -275,7 +275,7 @@ const Login = () => {
                   <span className="text-sm text-gray-700">
                     Remember for 30 days
                   </span>
-                </div>
+                </label>
                 <Link
                   to={"/forgot-password"}
                   className="text-sm text-primary-500 hover:underline"

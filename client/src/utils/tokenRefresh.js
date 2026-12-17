@@ -42,13 +42,15 @@ export const clearTokens = () => {
  */
 export const refreshAccessToken = async () => {
   const revision = getAuthSessionRevision();
-  const expectedSubject = accessTokenSubject(getAccessToken());
+  const currentToken = getAccessToken();
+  const expectedSubject = accessTokenSubject(currentToken);
   try {
     const response = await fetch(`${API_BASE_URL}/auth/refresh-token`, {
       method: "POST",
       headers: {
         // No body needed; backend reads refresh token from httpOnly cookie
         "Content-Type": "application/json",
+        ...(currentToken ? { Authorization: `Bearer ${currentToken}` } : {}),
       },
       credentials: "include",
       body: JSON.stringify({}),

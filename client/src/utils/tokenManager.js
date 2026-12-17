@@ -6,7 +6,7 @@
 import { getAccessToken, setAccessToken, clearTokens } from "./tokenRefresh.js";
 import { invalidateAuthCaches } from "./authCacheInvalidate.js";
 
-import { clearAccountStorage, disableGoogleAutoSelect, announceAuthSessionChange } from "./authSessionEvents.js";
+import { clearAccountStorage, disableGoogleAutoSelect, announceAuthSessionChange, accessTokenSubject } from "./authSessionEvents.js";
 
 const USER_STORAGE_KEY = "user";
 
@@ -51,7 +51,9 @@ export const isTokenExpired = (token) => {
 export const getValidAccessToken = () => {
   const token = getAccessToken();
   if (!token) return null;
-  if (isTokenExpired(token)) {
+  // Keep a structurally valid expired identity while the API attempts cookie refresh.
+  // This is provisional UI state only: the server still verifies every request.
+  if (!accessTokenSubject(token)) {
     clearAuthSession();
     return null;
   }

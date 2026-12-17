@@ -313,7 +313,8 @@ export const login = async (req, res) => {
             success: true,
             message: "Logged in successfully",
             data: { 
-                user: { _id: user._id, name: user.name, email: user.email, role: user.role, avatar: user.avatar, permissions: user.permissions || {} },
+                user: { _id: user._id, name: user.name, email: user.email, role: user.role, avatar: user.avatar,
+                    status: user.status, adminRole: user.adminRole, roleId: user.roleId, permissions: user.permissions || {} },
                 token: accessToken,
                 accessToken
             }
@@ -406,7 +407,27 @@ export const refreshToken = async (req, res) => {
             return res.status(401).json({ success: false, message: "Refresh token missing" });
         }
 
+        // An expired, signed access token binds refresh to the identity already in the SPA.
+        // Cookie-only callers remain compatible; no unverified JWT payload is trusted.
+        let expectedUserId;
+        if (req.headers.authorization) {
+            try {
+                const match = /^Bearer (\S+)$/i.exec(req.headers.authorization);
+                if (!match) throw new Error("Invalid access identity");
+                const claims = jwt.verify(match[1], process.env.JWT_SECRET, { ignoreExpiration: true, algorithms: ["HS256"] });
+                if (typeof claims.id !== "string" || !claims.id || (claims.type && claims.type !== "access")) throw new Error("Invalid access identity");
+                expectedUserId = claims.id;
+            } catch {
+                clearAuthCookies(res);
+                return res.status(401).json({ success: false, message: "Session identity is invalid. Please sign in again." });
+            }
+        }
+
         const revokedDoc = await RefreshToken.findOne({ token, isRevoked: true }).select("userId");
+        if (expectedUserId && revokedDoc && String(revokedDoc.userId) !== expectedUserId) {
+            clearAuthCookies(res);
+            return res.status(401).json({ success: false, message: "Session identity changed. Please sign in again." });
+        }
         if (revokedDoc?.userId) {
             // Reuse of a revoked token indicates possible session theft; invalidate all sessions for this user.
             await RefreshToken.deleteMany({ userId: revokedDoc.userId });
@@ -423,6 +444,11 @@ export const refreshToken = async (req, res) => {
             }
             clearAuthCookies(res);
             return res.status(401).json({ success: false, message: "Invalid or expired refresh token" });
+        }
+
+        if (expectedUserId && doc.userId && String(doc.userId._id) !== expectedUserId) {
+            clearAuthCookies(res);
+            return res.status(401).json({ success: false, message: "Session identity changed. Please sign in again." });
         }
 
         if (!doc.userId || doc.userId.status === "suspended" || doc.userId.status === "inactive") {

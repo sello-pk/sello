@@ -114,4 +114,151 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.ok((await read("/inspection-marketplace/providers",null)).some(x=>x.id===profile.id),"Unmarked business names, addresses and emails are not inferred to be test data");
   });
 
+  const localPassword = randomBytes(24).toString("hex");
+  const bcrypt = (await import("bcrypt")).default;
+  const passwordHash = await bcrypt.hash(localPassword, 4);
+  for (const account of [admin, dealer, other]) await db.collection("users").updateOne({_id:account._id},{$set:{password:passwordHash}});
+  const sessionLogin = async (account, rememberMe = false) => {
+    const response=await request("/auth/login",null,"POST",{email:account.email,password:localPassword,rememberMe});
+    assert.equal(response.status,200);const cookies=response.headers.getSetCookie();
+    const refreshCookie=cookies.find(x=>x.startsWith("refreshToken="));assert.ok(refreshCookie,"Refresh cookie is present");
+    return {body:await response.json(),cookie:refreshCookie.split(";")[0],refreshCookie,cookies};
+  };
+  await t.test("Admin email login returns the account metadata needed for the Admin redirect",async()=>{
+    const session=await sessionLogin(admin,false);assert.equal(session.body.data.user.role,"admin");
+    assert.equal(session.body.data.user.status,"active");
+    assert.equal(session.body.data.user._id,admin.id);
+  });
+  const cookieRequest = (path, cookie, token) => fetch(api+path,{method:"POST",headers:{Cookie:cookie,...(token&&{Authorization:`Bearer ${token}`}),"Content-Type":"application/json","User-Agent":marker},body:"{}"});
+  const expiredAccess = account => jwt.sign({id:account.id,type:"access",exp:Math.floor(Date.now()/1000)-60},process.env.JWT_SECRET);
+  await t.test("expired access and same-account refresh cookie rotate successfully; remember-me and logout retain their behavior",async()=>{
+    for(const [rememberMe,days] of [[false,7],[true,30]]) {
+      const session=await sessionLogin(dealer,rememberMe);
+      assert.ok(session.refreshCookie.includes(`Max-Age=${days*86400}`),"Remember-me determines cookie duration");
+      const old=await db.collection("refreshtokens").findOne({token:session.cookie.slice("refreshToken=".length)});
+      assert.ok(Math.abs(old.expiresAt.getTime()-Date.now()-days*86400000)<10000);
+      const response=await cookieRequest("/auth/refresh-token",session.cookie,expiredAccess(dealer));assert.equal(response.status,200);
+      const data=(await response.json()).data;assert.equal(jwt.verify(data.accessToken,process.env.JWT_SECRET).id,dealer.id);
+      const identity=await fetch(api+"/users/me",{headers:{Authorization:`Bearer ${data.accessToken}`}});assert.equal(identity.status,200);
+      assert.equal((await identity.json()).data._id,dealer.id);
+      const rotated=response.headers.getSetCookie().find(x=>x.startsWith("refreshToken=")).split(";")[0];
+      assert.equal((await cookieRequest("/auth/logout",rotated)).status,200);
+      assert.equal((await cookieRequest("/auth/refresh-token",rotated,expiredAccess(dealer))).status,401);
+    }
+  });
+  await t.test("a different-account or invalidly signed access token cannot consume another account's refresh cookie",async()=>{
+    const session=await sessionLogin(dealer);
+    for(const token of [expiredAccess(other),jwt.sign({id:dealer.id,type:"access"},randomBytes(32).toString("hex"))]) {
+      const response=await cookieRequest("/auth/refresh-token",session.cookie,token);assert.equal(response.status,401);
+      const data=await response.json();assert.equal(data.success,false);assert.equal(data.data?.accessToken,undefined);
+      const original=await db.collection("refreshtokens").findOne({token:session.cookie.slice("refreshToken=".length)});
+      assert.equal(original.isRevoked,false,"Rejected identity must not rotate or revoke the legitimate refresh cookie");
+    }
+    assert.equal((await cookieRequest("/auth/refresh-token",session.cookie,expiredAccess(dealer))).status,200);
+  });
+  await t.test("Google login preserves an existing dealer identity (external Google verification boundary stubbed)",async googleTest=>{
+    const {OAuth2Client}=await import("google-auth-library");const before=process.env.GOOGLE_CLIENT_ID;
+    process.env.GOOGLE_CLIENT_ID="hardening-client.example.invalid";
+    const stub=googleTest.mock.method(OAuth2Client.prototype,"verifyIdToken",async()=>({getPayload:()=>({email:other.email,email_verified:true,name:"Hardening dealer"})}));
+    try {
+      const response=await request("/auth/google",null,"POST",{token:"local.qa.credential",tokenType:"id"});assert.equal(response.status,200);
+      const data=(await response.json()).data;assert.equal(data.user._id,other.id);assert.equal(data.user.role,"dealer");
+      assert.equal(jwt.verify(data.accessToken,process.env.JWT_SECRET).id,other.id);
+      const cookie=response.headers.getSetCookie().find(x=>x.startsWith("refreshToken=")).split(";")[0];
+      assert.equal((await cookieRequest("/auth/logout",cookie)).status,200);
+    } finally {stub.mock.restore();if(before===undefined)delete process.env.GOOGLE_CLIENT_ID;else process.env.GOOGLE_CLIENT_ID=before;}
+  });
+
+  await t.test("notification audiences deliver Admin, dealer, customer, provider and ordinary-user messages without leaking private notices",async()=>{
+    const applicant=await user("notice-applicant");
+    const application=await request("/business-membership/application",applicant,"POST",{kind:"dealer",name:"Hardening application"});assert.equal(application.status,200);
+    const member=await db.collection("businessmemberships").findOne({owner:applicant._id});assert.ok(member);
+    const decision=await request(`/admin/business-membership/${member._id}`,admin,"PATCH",{verification:"rejected",reason:"Hardening proof needs correction"});assert.equal(decision.status,200);
+    const garage=await insert("inspectionproviders",{owner:provider._id,kind:"garage",name:"Private hardening garage",status:"pending"});
+    const {notifyInspection}=await import("../services/inspectionNotifications.js");
+    await notifyInspection({_id:id(),provider:garage._id,customer:customer._id},"Hardening booking status","A private inspection update");
+    const global=await insert("notifications",{title:"Global hardening notice",message:"All users",recipient:null,targetRole:null,createdAt:new Date()});
+    const individual=await insert("notifications",{title:"Individual hardening notice",message:"Individual role",recipient:null,targetRole:"individual",createdAt:new Date()});
+    const dealers=await insert("notifications",{title:"Dealer hardening notice",message:"Dealer role",recipient:null,targetRole:"dealer",createdAt:new Date()});
+    const admins=await insert("notifications",{title:"Admin hardening notice",message:"Admin role",recipient:null,targetRole:"admin",createdAt:new Date()});
+    const adminNotice=await db.collection("notifications").findOne({"metadata.businessOwner":applicant.id,targetRole:"admin"});assert.ok(adminNotice);
+    const dealerNotice=await db.collection("notifications").findOne({recipient:applicant._id,"metadata.event":"verification_rejected"});assert.ok(dealerNotice);assert.match(dealerNotice.message,/proof needs correction/);
+    const privateCustomer=await db.collection("notifications").findOne({recipient:customer._id,title:"Hardening booking status"});
+    const privateProvider=await db.collection("notifications").findOne({recipient:provider._id,title:"Hardening booking status"});assert.ok(privateCustomer&&privateProvider);
+    for(const account of [admin,applicant,dealer,customer,provider,ordinary]) {
+      const visible=(await read("/notifications/me?limit=1000",account)).notifications.map(x=>x._id);
+      assert.ok(visible.includes(global.id));assert.equal(visible.includes(individual.id),account.role==="individual");
+      assert.equal(visible.includes(dealers.id),account.role==="dealer");assert.equal(visible.includes(admins.id),account.role==="admin");
+      assert.equal(visible.includes(String(adminNotice._id)),account.role==="admin");
+      assert.equal(visible.includes(String(dealerNotice._id)),account.id===applicant.id);
+      assert.equal(visible.includes(String(privateCustomer._id)),account.id===customer.id);
+      assert.equal(visible.includes(String(privateProvider._id)),account.id===provider.id);
+    }
+    assert.equal((await request(`/notifications/${privateCustomer._id}/read`,ordinary,"PUT",{})).status,404);
+  });
+
+  if (process.env.SELLO_HARDEN_BROWSER === "true") await t.test("hardening browser checks at desktop and mobile",{timeout:240000},async browserTest=>{
+    const {preview}=await import("../../client/node_modules/vite/dist/node/index.js");
+    const {chromium}=await import("playwright");const {fileURLToPath}=await import("node:url");
+    const {mkdir,writeFile}=await import("node:fs/promises");const {tmpdir}=await import("node:os");const {join}=await import("node:path");
+    const evidence=join(tmpdir(),`sello-hardening-${prefix}`);await mkdir(evidence,{recursive:true});
+    const root=fileURLToPath(new URL("../../client/",import.meta.url)),previous=process.cwd();process.chdir(root);
+    const vite=await preview({root,mode:"sandbox",preview:{host:"127.0.0.1",port:5261,strictPort:false,proxy:{"/api":{target:new URL(api).origin},"/socket.io":{target:new URL(api).origin,ws:true}}}});
+    const origin=`http://127.0.0.1:${vite.httpServer.address().port}`;const browser=await chromium.launch({channel:"chrome"});const rows=[];
+    browserTest.after(async()=>{await browser.close();vite.httpServer.closeAllConnections();await new Promise(resolve=>vite.httpServer.close(resolve));process.chdir(previous);await writeFile(join(evidence,"results.json"),JSON.stringify(rows,null,2));});
+    const login=async(page,account,rememberMe)=>{
+      await page.goto(origin+"/login");const consent=page.getByRole("button",{name:"Got it",exact:true});if(await consent.isVisible())await consent.click();
+      await page.getByPlaceholder("Enter your email",{exact:true}).fill(account.email);await page.getByPlaceholder("Enter your password",{exact:true}).fill(localPassword);
+      await page.getByRole("checkbox",{name:"Remember for 30 days",exact:true}).setChecked(rememberMe);
+      await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(account.role==="admin"?/\/admin\/dashboard/:/\/dealer\/dashboard/);
+    };
+    for(const width of [1366,390]) {
+      await browserTest.test(`${width}: expired JWT refresh stays on dealer dashboard and remember-me cookie is preserved`,async()=>{
+        const context=await browser.newContext({viewport:{width,height:900}});
+        try {
+          const page=await context.newPage();page.setDefaultTimeout(20000);const rememberMe=width===390;
+          await login(page,dealer,rememberMe);
+          const cookie=(await context.cookies()).find(x=>x.name==="refreshToken");assert.ok(cookie);
+          assert.ok(Math.abs(cookie.expires-Date.now()/1000-(rememberMe?30:7)*86400)<30,"UI remember-me sets the requested duration");
+          const expired=expiredAccess(dealer);
+          await page.evaluate(token=>localStorage.setItem("token",token),expired);
+          await context.addCookies([{name:"token",value:expired,url:origin,httpOnly:true,sameSite:"Lax"}]);
+          const refresh=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/auth/refresh-token"&&response.status()===200);
+          await page.goto(origin+"/dealer/dashboard?tab=membership");await refresh;
+          await page.getByRole("button",{name:`Account: ${dealer.email}`,exact:true}).waitFor();
+          const identity=await page.evaluate(async()=>{const response=await fetch("/api/users/me",{headers:{Authorization:`Bearer ${localStorage.getItem("token")}`}});return{status:response.status,id:(await response.json()).data?._id};});
+          assert.deepEqual(identity,{status:200,id:dealer.id});assert.equal(new URL(page.url()).pathname,"/dealer/dashboard");
+          const fresh=await page.evaluate(()=>localStorage.getItem("token"));assert.equal(jwt.verify(fresh,process.env.JWT_SECRET).id,dealer.id);
+          const screenshot=join(evidence,`refresh-${width}.png`);await page.screenshot({path:screenshot,fullPage:true});rows.push({case:"expired-refresh",width,status:"PASS",screenshot});
+        } finally {await context.close();}
+      });
+      await browserTest.test(`${width}: Admin dry-run requires selected IDs and confirmation before creating a private profile`,async()=>{
+        const target=await user(`browser-gap-${width}`);await currentMember(target);
+        const context=await browser.newContext({viewport:{width,height:900}});
+        try {
+          const page=await context.newPage();page.setDefaultTimeout(20000);await login(page,admin,false);await page.goto(origin+"/admin/inspection-marketplace");
+          await page.getByText("Eligible dealers missing an inspection profile",{exact:true}).click();
+          const report=page.locator("details").filter({has:page.getByText("Eligible dealers missing an inspection profile",{exact:true})});
+          await report.getByText(/dealer accounts scanned;/).waitFor();
+          const select=page.getByRole("checkbox",{name:`Select dealer ${target.id}`,exact:true});
+          for(let n=0;n<100&&await select.count()===0;n++) {
+            const next=report.getByRole("button",{name:"Next report page",exact:true});assert.equal(await next.count(),1,"Target must occur in paginated report");
+            const loaded=page.waitForResponse(response=>response.url().includes("/provider-gaps?")&&response.status()===200);await next.click();await loaded;await report.getByText(/dealer accounts scanned;/).waitFor();
+          }
+          await select.waitFor();assert.equal(await db.collection("inspectionproviders").countDocuments({owner:target._id}),0);
+          const applyButton=report.getByRole("button",{name:"Create selected missing profiles",exact:true});assert.equal(await applyButton.isDisabled(),true);
+          await select.check();assert.equal(await applyButton.isDisabled(),true);
+          await report.getByRole("checkbox",{name:"I reviewed these dealer IDs and confirm creation of private, incomplete provider profiles.",exact:true}).check();assert.equal(await applyButton.isEnabled(),true);
+          const applied=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith("/provider-backfill")&&response.status()===200);
+          await applyButton.click();const result=(await(await applied).json()).data;assert.equal(result.created,1);
+          await report.getByText(/1 provider profiles created;/).waitFor();
+          const profile=await db.collection("inspectionproviders").findOne({owner:target._id});assert.equal(profile.status,"pending");assert.equal(profile.setupComplete,false);
+          assert.equal(await db.collection("auditlogs").countDocuments({target:target._id,"details.operation":"inspection_provider_backfill_created"}),1);
+          const screenshot=join(evidence,`admin-backfill-${width}.png`);await page.screenshot({path:screenshot,fullPage:true});rows.push({case:"admin-backfill",width,status:"PASS",screenshot});
+        } finally {await context.close();}
+      });
+    }
+    console.log(`Hardening browser evidence: ${evidence}`);
+  });
+
 });

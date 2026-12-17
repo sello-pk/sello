@@ -32,11 +32,12 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
   };
   t.after(async () => {
     if (http) { http.closeAllConnections(); await new Promise(resolve => http.close(resolve)); }
-    for (const name of ["notifications", "auditlogs", "businessmemberships", "inspectionproviders"]) {
+    for (const name of ["notifications", "auditlogs", "businessmemberships", "inspectionproviders", "refreshtokens"]) {
       if (owned.get("users")?.length) {
         const query = name === "notifications" ? { $or: [{ recipient: { $in: owned.get("users") } },
           { "metadata.businessOwner": { $in: owned.get("users").map(String) } }] } :
-          name === "auditlogs" ? { actor: { $in: owned.get("users") } } : { owner: { $in: owned.get("users") } };
+          name === "auditlogs" ? { actor: { $in: owned.get("users") } } :
+          name === "refreshtokens" ? { userId: { $in: owned.get("users") } } : { owner: { $in: owned.get("users") } };
         const records = await db.collection(name).find(query, { projection: { _id: 1 } }).toArray();
         if (records.length) await db.collection(name).deleteMany({ _id: { $in: records.map(x => x._id) } });
       }
