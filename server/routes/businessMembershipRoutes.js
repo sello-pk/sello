@@ -144,7 +144,7 @@ router.get("/business-membership/me", auth, handle(async (req, res) => {
   if (eligibility?.inspections) await ensureDealerInspectionProvider(req.user);
   const provider = req.user.role === "dealer" ? await InspectionProvider.findOne({ owner: req.user._id, kind: "dealer" })
     .select("setupComplete services hours status").lean() : null;
-  send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled(), eligibility,
+  send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret), eligibility,
     onboarding: req.user.role === "dealer" ? getDealerOnboarding({ business: record, orders, eligibility, provider }) : undefined });
 }));
 
@@ -367,7 +367,7 @@ router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
   const orders = await PaymentOrder.find({ ...paymentQuery, target: { $in: records.map((record) => record._id) } })
     .select("target amountPaisas currency status productSnapshot payment.verifiedAt fulfillment createdAt +safepayTracker")
     .sort("-createdAt").limit(500).lean();
-  send(res, { plans, total, pendingCount, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), records: records.map((record) => ({
+  send(res, { plans, total, pendingCount, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret), records: records.map((record) => ({
     ...memberView(record), owner: record.owner, history: record.history,
     eligibility: record.owner?.role === "dealer" ? getDealerFeatureEligibility(record.owner, record) : undefined,
     canGrantComplimentary: record.kind === "dealer" && record.verification === "approved" &&

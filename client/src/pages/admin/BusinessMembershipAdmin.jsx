@@ -109,6 +109,7 @@ export default function BusinessMembershipAdmin() {
         )}
         <section className="space-y-3 rounded-lg border p-4">
           <h2 className="text-lg font-semibold">Monthly and yearly plans</h2>
+          {data?.checkoutAvailable === false && <p role="alert">Safepay payment configuration is incomplete. Enabling new checkouts below will not make payments available until the server payment settings are configured.</p>}
           {data && <label className="flex items-center gap-2">
             <input type="checkbox" checked={data.checkoutEnabled} disabled={savingPaymentSettings} onChange={(event) => {
               const enabled = event.target.checked;
