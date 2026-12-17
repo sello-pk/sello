@@ -218,6 +218,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
   const { data: plans = [] } = api.useBusinessPlansQuery(undefined, { skip: Boolean(onManage) });
   const [apply, { isLoading: applying }] = api.useApplyBusinessMembershipMutation();
   const [checkout, { isLoading: paying }] = api.useBusinessCheckoutMutation();
+  const [refreshPayment, { isLoading: checkingPayment }] = api.useRefreshBusinessPaymentMutation();
   const [error, setError] = useState("");
   const keys = useRef(new Map());
   const business = data?.business;
@@ -300,8 +301,14 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
             ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - (business.planSnapshot.discountPaisas ?? 0))}</p>}
           {pending && <div>
             <p>Pending payment · {pending.productSnapshot?.name} · {businessPrice(pending.amountPaisas)}</p>
+            <p>If you already paid, check payment status before trying again.</p>
+            <button type="button" className={businessButton} disabled={checkingPayment || paying} onClick={async () => {
+              setError("");
+              try { await refreshPayment(pending._id).unwrap(); await refetch(); }
+              catch (failure) { setError(failure?.data?.message || "Could not verify payment status. Please do not pay again until it is confirmed."); }
+            }}>{checkingPayment ? "Checking payment…" : "Check payment status"}</button>
             {pending.product && business.membership === "enabled" && ["pending", "approved"].includes(business.verification) &&
-              <button type="button" className={businessButton} disabled={paying || data.checkoutAvailable === false} onClick={() => pay({ _id: pending.product }, pending._id)}>Resume payment</button>}
+              <button type="button" className={businessButton} disabled={checkingPayment || paying || data.checkoutAvailable === false} onClick={() => pay({ _id: pending.product }, pending._id)}>Resume payment</button>}
           </div>}
           {business.startsAt && <p>Started {formatDate(business.startsAt)} · Expires {formatDate(business.expiresAt)}</p>}
           {business.graceUntil && business.graceUntil !== business.expiresAt && <p>Renewal grace period ends {formatDate(business.graceUntil)}</p>}

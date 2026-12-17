@@ -29,6 +29,10 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
       query: ({ planId, orderId, key }) => ({ url: "/business-membership/checkout", method: "POST", headers: { "Idempotency-Key": key }, body: { planId, orderId } }),
       transformResponse: unwrap,
     }),
+    refreshBusinessPayment: builder.mutation({
+      query: id => ({ url: `/business-membership/orders/${id}/refresh`, method: "POST" }),
+      transformResponse: unwrap, invalidatesTags: ["BusinessMembership"],
+    }),
     businessResale: builder.mutation({
       query: (body) => ({ url: "/business-membership/tools/resale", method: "POST", body }),
       transformResponse: unwrap,

@@ -38,6 +38,7 @@ export default function DealerOnboarding() {
           const feature = state.features[key];
           return <article key={key} className="space-y-2 rounded-xl border border-slate-200 p-3">
             <h3 className="font-semibold">{title}</h3><p className="font-medium capitalize">{feature.state}</p>
+            {feature.source === "legacy" && <p className="mt-2 text-sm text-slate-600">Access retained from an existing Admin-approved legacy permission. Business verification and inspection access are managed separately.</p>}
             {feature.reasons.length > 0 && <ul className="space-y-1 text-sm text-slate-600">{feature.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
             <Link className={button} to={feature.state === "active" ? `/dealer/dashboard?tab=${tab}` : state.next.url}>
               {feature.state === "active" ? `Manage ${key === "auctions" ? "auctions" : "inspections"}` : state.next.label}

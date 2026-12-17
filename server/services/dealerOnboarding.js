@@ -31,6 +31,7 @@ export function getDealerOnboarding({ business, eligibility, provider, orders = 
     paymentMessage: paidPending ? "Payment received. Admin approval is pending." : undefined,
     features: Object.fromEntries(["auctions", "inspections"].map(key => [key, {
       state: eligibility?.[key] ? "active" : !stop && ["pending", "more_information_needed"].includes(verification) ? "pending" : "locked",
+      source: eligibility?.[key] && !eligibility.automatic && eligibility.legacy?.[key] ? "legacy" : undefined,
       reasons: eligibility?.[key] ? [] : eligibility?.reasons || ["Business Membership and approved business verification are required."],
     }])) };
 }

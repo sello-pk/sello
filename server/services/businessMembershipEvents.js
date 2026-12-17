@@ -7,6 +7,8 @@ export async function notifyBusinessEvent(business, event, { reason = "", key, s
   const identity = key || String(last?._id || last?.at?.toISOString?.() || business._id);
   const _id = createHash("sha256").update(`business:${business._id}:${event}:${identity}:${admin}`).digest("hex").slice(0, 24);
   const messages = {
+    payment_received: ["Membership payment received", "Payment received. Membership access follows Admin approval and business verification."],
+    payment_received_admin: ["Business Membership payment received", "A verified membership payment is ready for activation review."],
     application: ["New Business Membership application", "A business application is ready for review."],
     inspection_evidence_submitted: ["Business verification documents submitted", "New or updated business documents are ready for review."],
     inspection_evidence_requested: ["More information required", "Admin needs additional business verification documents."],

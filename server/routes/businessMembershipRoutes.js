@@ -15,7 +15,7 @@ import { fulfillBusinessMembership, pendingBusinessFulfillment } from "../servic
 import { getDealerFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { getSafepayConfig } from "../services/safepayCheckout.js";
 import { hostedMembershipCheckout } from "../services/membershipCheckout.js";
-import { reconcilePendingFeaturedCheckout } from "../services/featuredSafepayStatus.js";
+import { reconcileBusinessPayment, reconcileAwaitingBusinessPayments } from "../services/businessPaymentReconciliation.js";
 import { calculateResaleValue } from "../controllers/valuationController.js";
 import Car from "../models/carModel.js";
 import { uploadCloudinary } from "../utils/cloudinary.js";
@@ -136,7 +136,12 @@ router.get("/business-membership/plans", handle(async (_req, res) => {
 }));
 
 router.get("/business-membership/me", auth, handle(async (req, res) => {
-  const record = await BusinessMembership.findOne({ owner: req.user._id });
+  let record = await BusinessMembership.findOne({ owner: req.user._id });
+  if (record) {
+    const pendingIds = await PaymentOrder.find({ ...paymentQuery, target: record._id, buyer: req.user._id, status: "awaiting_payment" }).select("_id").lean();
+    await reconcileAwaitingBusinessPayments(new Date(), pendingIds.map(order => order._id));
+    record = await BusinessMembership.findById(record._id);
+  }
   const orders = record ? await PaymentOrder.find({ ...paymentQuery, target: record._id, buyer: req.user._id })
     .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment createdAt")
     .sort({ createdAt: -1 }).limit(30).lean() : [];
@@ -290,6 +295,16 @@ router.post("/admin/business-membership/:id/request-inspection-evidence", ...adm
   send(res, memberView(business));
 }));
 
+router.post("/business-membership/orders/:id/refresh", auth, limiter, handle(async (req, res) => {
+  if (!idValid(req.params.id)) fail(404, "Payment order unavailable.");
+  const order = await PaymentOrder.findOne({ ...paymentQuery, _id: req.params.id, buyer: req.user._id }).select("+safepayTracker");
+  if (!order) fail(404, "Payment order unavailable.");
+  let current;
+  try { current = await reconcileBusinessPayment(order); }
+  catch { fail(502, "Could not verify payment status. If you already paid, do not pay again; retry this status check."); }
+  send(res, { id: current.id, status: current.status });
+}));
+
 router.post("/business-membership/checkout", auth, limiter, handle(async (req, res) => {
   const config = getSafepayConfig();
   if (!config?.webhookSecret) fail(503, "Business membership checkout is unavailable.");
@@ -305,11 +320,12 @@ router.post("/business-membership/checkout", auth, limiter, handle(async (req, r
   const lookup = { ...match, idempotencyKey: key };
   let order = await PaymentOrder.findOne(orderId ? { ...match, _id: orderId } : lookup).select("+safepayTracker");
   if (orderId) {
-    if (order?.status === "awaiting_payment") order = await reconcilePendingFeaturedCheckout(order);
+    if (order?.status === "awaiting_payment") order = await reconcileBusinessPayment(order);
+    if (order?.status === "paid") fail(409, "Payment already received. Refresh your membership status; do not pay again.");
     if (!order || !["draft", "awaiting_payment"].includes(order.status)) fail(409, "This order can no longer be paid. Refresh your membership.");
   } else if (!order) {
     order = await PaymentOrder.findOne({ ...match, checkoutReserved: true }).select("+safepayTracker");
-    if (order?.status === "awaiting_payment") order = await reconcilePendingFeaturedCheckout(order);
+    if (order?.status === "awaiting_payment") order = await reconcileBusinessPayment(order);
     if (order && ["expired", "cancelled"].includes(order.status)) order = null;
   }
   if (!order) {
@@ -323,6 +339,7 @@ router.post("/business-membership/checkout", auth, limiter, handle(async (req, r
         graceDays: plan.graceDays, pricePaisas: plan.pricePaisas, discountPaisas: plan.discountPaisas, benefits: plan.benefits },
     });
   }
+  if (order.status === "paid") fail(409, "Payment already received. Refresh your membership status; do not pay again.");
   if (!order.product.equals(planId)) fail(409, "A different membership order is already pending.");
   if (!["draft", "awaiting_payment"].includes(order.status)) fail(409, "This order can no longer be paid.");
   if (order.status === "draft" && !await Plan.exists({ _id: planId, active: true, archivedAt: { $exists: false } })) {

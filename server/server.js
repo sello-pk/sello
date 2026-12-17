@@ -9,6 +9,7 @@ import validateEnvVars from "./utils/envValidator.js";
 import { SERVER_CONFIG, LOG_CONFIG } from "./config/index.js";
 import { expireInspectionPaymentHolds } from "./services/inspectionHoldExpiry.js";
 import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "./services/businessMembership.js";
+import { reconcileAwaitingBusinessPayments } from "./services/businessPaymentReconciliation.js";
 
 // Validate environment variables before starting server
 validateEnvVars({ strict: process.env.NODE_ENV === "production" });
@@ -21,6 +22,9 @@ const startBusinessMembershipExpiry = () => {
   if (businessMembershipExpiryTimer || mongoose.connection.readyState !== 1) return;
   const run = () => {
     void expireBusinessMemberships().catch((error) => Logger.error("Business membership expiry failed", error));
+    void reconcileAwaitingBusinessPayments().then(({ failed }) => {
+      if (failed) Logger.warn("Membership payment status checks will retry", { failed });
+    }).catch(error => Logger.error("Membership payment status checks failed", { name: error.name }));
     void reconcilePaidBusinessMemberships().then(({ failed }) => {
       if (failed) Logger.warn("Paid business memberships need fulfillment retry", { failed });
     }).catch((error) => Logger.error("Business membership reconciliation failed", { name: error.name }));
