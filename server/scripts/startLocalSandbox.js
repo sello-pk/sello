@@ -8,7 +8,13 @@ import { localSandboxEnvironment, LOCAL_SANDBOX_URI } from "../services/localSan
 try {
   const { parsed, error } = dotenv.config({ path: fileURLToPath(new URL("../.env.sandbox", import.meta.url)), processEnv: {}, quiet: true });
   if (error) throw new Error("server/.env.sandbox is required.");
-  const env = localSandboxEnvironment(process.env, parsed, randomBytes(32).toString("hex"));
+  // Preserve the app's existing authentication settings without inheriting its
+  // database, live payment keys or external upload/email/SMS credentials.
+  const auth = dotenv.config({ path: fileURLToPath(new URL("../.env", import.meta.url)), processEnv: {}, quiet: true }).parsed || {};
+  const env = localSandboxEnvironment({ ...process.env,
+    JWT_SECRET: process.env.JWT_SECRET || auth.JWT_SECRET,
+    GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID || auth.GOOGLE_CLIENT_ID,
+  }, parsed, randomBytes(32).toString("hex"));
   const occupied = host => new Promise(resolve => {
     const socket = net.connect({ host, port: 4000 });
     const finish = busy => { socket.destroy(); resolve(busy); };

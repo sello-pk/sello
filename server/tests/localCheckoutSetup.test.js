@@ -15,10 +15,11 @@ test("credential errors reach the form without clearing its pending mutation; se
 });
 test("local checkout launcher supplies missing flags without inheriting a production database or gateway", () => {
   assert.equal(getSafepayConfig({ ...sandbox, NODE_ENV: "development" }), null);
-  const env = localSandboxEnvironment({ MONGO_URI: "not-a-test-database", SAFEPAY_LIVE_ENABLED: "true", SMTP_PASSWORD: "fixture-only", LEGACY_DEALER_GRACE_UNTIL: "2099-01-01" }, sandbox, "fixture-only");
+  const env = localSandboxEnvironment({ MONGO_URI: "not-a-test-database", SAFEPAY_LIVE_ENABLED: "true", SMTP_PASSWORD: "fixture-only", LEGACY_DEALER_GRACE_UNTIL: "2099-01-01", JWT_SECRET: "existing-auth-fixture", GOOGLE_CLIENT_ID: "existing-client-fixture" }, sandbox, "fixture-only");
   assert.equal(env.MONGO_URI, LOCAL_SANDBOX_URI); assert.equal(env.PORT, "4000");
   assert.equal(env.SMTP_PASSWORD, undefined); assert.equal(env.LEGACY_DEALER_GRACE_UNTIL, undefined);
   assert.equal(env.SAFEPAY_LIVE_ENABLED, "false");
+  assert.equal(env.JWT_SECRET, "existing-auth-fixture"); assert.equal(env.GOOGLE_CLIENT_ID, "existing-client-fixture");
   const config = getSafepayConfig(env); assert.equal(config.environment, "sandbox");
   assert.equal(config.host, "https://sandbox.api.getsafepay.com"); assert.ok(config.webhookSecret);
   assert.equal(config.returnUrl, "http://localhost:5173/profile");

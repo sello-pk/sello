@@ -15,8 +15,8 @@ export function localSandboxEnvironment(base, sandbox, jwtSecret) {
   return Object.assign(env, {
     SELLO_FEATURED_SANDBOX: "true", NODE_ENV: "development", MONGO_URI: LOCAL_SANDBOX_URI,
     PORT: "4000", CLIENT_URL: "http://localhost:5173,http://127.0.0.1:5173",
-    JWT_SECRET: sandbox.JWT_SECRET || jwtSecret,
-    GOOGLE_CLIENT_ID: sandbox.GOOGLE_SANDBOX_CLIENT_ID?.trim() || "",
+    JWT_SECRET: sandbox.JWT_SECRET || base.JWT_SECRET || jwtSecret,
+    GOOGLE_CLIENT_ID: sandbox.GOOGLE_SANDBOX_CLIENT_ID?.trim() || base.GOOGLE_CLIENT_ID?.trim() || "",
     FREE_MEMBERSHIP_EMAIL: "local-free@example.test",
     SAFEPAY_SANDBOX_ENABLED: "true", SAFEPAY_LIVE_ENABLED: "false",
     SAFEPAY_SANDBOX_RETURN_URL: "http://localhost:5173/profile",
