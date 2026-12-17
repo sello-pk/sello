@@ -268,9 +268,16 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
           const report=page.locator("details").filter({has:page.getByText("Eligible dealers missing an inspection profile",{exact:true})});
           await report.getByText(/dealer accounts scanned;/).waitFor();
           const select=page.getByRole("checkbox",{name:`Select dealer ${target.id}`,exact:true});
+          await page.route("**/api/admin/inspection-marketplace/provider-gaps?**",async route=>{
+            if(new URL(route.request().url()).searchParams.has("after"))await new Promise(resolve=>setTimeout(resolve,300));
+            await route.continue();
+          });
           for(let n=0;n<100&&await select.count()===0;n++) {
             const next=report.getByRole("button",{name:"Next report page",exact:true});assert.equal(await next.count(),1,"Target must occur in paginated report");
-            const loaded=page.waitForResponse(response=>response.url().includes("/provider-gaps?")&&response.status()===200);await next.click();await loaded;await report.getByText(/dealer accounts scanned;/).waitFor();
+            const loaded=page.waitForResponse(response=>response.url().includes("/provider-gaps?")&&response.status()===200);await next.click();
+            await report.getByText("Loading read-only gap report…",{exact:true}).waitFor();
+            assert.equal(await report.getByText(/dealer accounts scanned;/).count(),0,"Previous-page results must not remain actionable while the next cursor loads");
+            await loaded;await report.getByText(/dealer accounts scanned;/).waitFor();
           }
           await select.waitFor();assert.equal(await db.collection("inspectionproviders").countDocuments({owner:target._id}),0);
           const applyButton=report.getByRole("button",{name:"Create selected missing profiles",exact:true});assert.equal(await applyButton.isDisabled(),true);
