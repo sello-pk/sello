@@ -1283,7 +1283,7 @@ Applicants above 50 years and certain commercial licence applicants may need a m
     trackingInstructions: [
       "Keep your downloaded appointment confirmation with counter and dealing time.",
       "For digital services and history features, Quetta / Balochistan Traffic Police also publish a public mobile app — confirm features inside the official store listing.",
-      "Contact published on QTP: info@qtp.gob.pk · +92-819213316.",
+      "For the current office telephone number, use the official QTP contact page: https://qtp.gob.pk/.",
     ],
     faqTitle: "Frequently Asked Questions – Balochistan Driving Licence Guide",
     faqs: [

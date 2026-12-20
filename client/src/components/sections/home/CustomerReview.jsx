@@ -5,9 +5,11 @@ import ReviewCard from "../../reviews/ReviewCard";
 import { useGetMeQuery, useGetTestimonialsQuery } from "../../../redux/services/api";
 import { useSubmitReviewMutation } from "../../../redux/services/api";
 import toast from "react-hot-toast";
+import { usePublicStats, formatPublicCount } from "../../../redux/services/publicSiteApi";
 
 const CustomerReview = ({ placement = "home" }) => {
   const navigate = useNavigate();
+  const publicStats = usePublicStats();
   const [currentReview, setCurrentReview] = useState(0);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [formData, setFormData] = useState({
@@ -205,29 +207,11 @@ const CustomerReview = ({ placement = "home" }) => {
           )}
         </div>
 
-        {/* Stats */}
-        {reviewCount > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16 max-w-4xl mx-auto">
-          <div className="text-center">
-            <div className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
-              4.8/5
-            </div>
-            <div className="text-sm text-slate-600">Average Rating</div>
-          </div>
-          <div className="text-center">
-            <div className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
-              10,000+
-            </div>
-            <div className="text-sm text-slate-600">Happy Customers</div>
-          </div>
-          <div className="text-center">
-            <div className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">
-              98%
-            </div>
-            <div className="text-sm text-slate-600">Satisfaction Rate</div>
-          </div>
-        </div>
-        )}
+        {/* Only claims supported by public aggregates; never synthetic satisfaction figures. */}
+        {publicStats && <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16 max-w-4xl mx-auto">
+          {[{ metric: "registeredUsers", label: "Registered users" }, { metric: "carsSold", label: "Cars sold" }, { metric: "publishedReviews", label: "Published reviews" }].map(item =>
+            <div key={item.metric} className="text-center"><div data-public-stat={item.metric} className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">{formatPublicCount(publicStats[item.metric])}</div><div className="text-sm text-slate-600">{item.label}</div></div>)}
+        </div>}
       </div>
 
       {/* Review Form Modal */}

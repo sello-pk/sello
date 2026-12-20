@@ -16,7 +16,6 @@ export const SOCIAL_LINKS = {
   x: "https://x.com/sellopak",
   youtube: "https://www.youtube.com/@sello.pakistan",
   tiktok: "https://www.tiktok.com/@sello.pakistan",
-  whatsapp: "https://wa.me/923134211023",
 };
 
 /** Ordered list for `sameAs` in JSON-LD (schema.org expects a plain array). */

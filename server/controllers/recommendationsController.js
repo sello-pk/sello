@@ -1,3 +1,4 @@
+import { publicRecordFilter } from "../services/publicRecordVisibility.js";
 /**
  * Recommendations Controller
  * Provides similar listings and recommendations
@@ -23,7 +24,7 @@ export const getSimilarListings = async (req, res) => {
             });
         }
 
-        const car = await Car.findById(carId);
+        const car = await Car.findOne({ $and: [{ _id: carId }, publicRecordFilter(["title"])] });
         if (!car) {
             return res.status(404).json({
                 success: false,
@@ -34,6 +35,7 @@ export const getSimilarListings = async (req, res) => {
         // Find similar cars based on make, model, bodyType, and price range
         const priceRange = car.price * 0.3; // 30% price range
         const similarCars = await Car.find({
+            ...publicRecordFilter(["title"]),
             _id: { $ne: car._id },
             isApproved: true,
             status: { $ne: "deleted" },
@@ -176,6 +178,7 @@ export const getRecommendedListings = async (req, res) => {
         if (recentlyViewed.length === 0) {
             // If no history, return featured/boosted listings
             const recommended = await Car.find({
+            ...publicRecordFilter(["title"]),
                 isApproved: true,
                 status: { $ne: "deleted" },
                 $or: [
@@ -214,6 +217,7 @@ export const getRecommendedListings = async (req, res) => {
 
         // Find recommended cars based on preferences
         const recommended = await Car.find({
+            ...publicRecordFilter(["title"]),
             _id: { $nin: recentlyViewed.map(rv => rv.car._id) },
             isApproved: true,
             status: { $ne: "deleted" },

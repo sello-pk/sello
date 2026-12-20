@@ -905,6 +905,29 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal((await (await fetchShared(hiddenToken)).json()).data.vehicle.registration, undefined);
   });
 
+  await t.test("S: Admin official contact updates, empty setting and permissions use the real database", async () => {
+    const settings = client.db().collection("settings");
+    const before = await settings.findOne({ key: "officialContactPhone" });
+    const ownedId = before?._id || new mongoose.Types.ObjectId(runId + "00000000ffff");
+    try {
+      if (!before) await settings.insertOne({ _id: ownedId, key: "officialContactPhone", value: "", type: "string", category: "general", _qaRunPrefix: fixturePrefix });
+      const value = ["+92", "300", "0000000"].join(" ");
+      const save = (user, number) => request("/settings", user, "POST", { key: "officialContactPhone", value: number, type: "string", category: "general" });
+      assert.equal((await save(users.dealerA, value)).status, 403);
+      assert.equal((await save(null, value)).status, 401);
+      for (const number of ["bad", "+14155551234", null]) assert.equal((await save(users.admin, number)).status, 400);
+      assert.equal((await save(users.admin, value)).status, 200);
+      const response = await request("/public/site-settings");
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.deepEqual((await response.json()).data, { officialContactPhone: value.replaceAll(" ", "") });
+      assert.equal((await save(users.admin, "")).status, 200);
+      assert.deepEqual((await (await request("/public/site-settings")).json()).data, { officialContactPhone: null });
+    } finally {
+      if (before) await settings.replaceOne({ _id: ownedId }, before);
+      else await settings.deleteOne({ _id: ownedId, _qaRunPrefix: fixturePrefix });
+    }
+  });
+
   await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {
     const { createServer, preview } = await import("../../client/node_modules/vite/dist/node/index.js");
     const root = fileURLToPath(new URL("../../client/", import.meta.url));
@@ -948,6 +971,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport });
       const page = await context.newPage();
+      // Replace only the external map iframe boundary; app/API failures remain failures.
+      await context.route(/https:\/\/(?:www\.)?google\.com\/maps/, route => route.fulfill({
+        status: 200, contentType: "text/html", body: "<html><body>Map omitted in offline QA.</body></html>",
+      }));
       let expectedHttpError = false;
       page.on("console", (message) => {
         if (message.type() === "error") consoleErrors.push({
@@ -998,7 +1025,9 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           }
           await page.locator('footer a[href="/refund-policy"]').waitFor({ state: "visible" });
           assert.match(await page.locator("footer").innerText(), /Okara, Pakistan/);
-          assert.equal(await page.locator('footer a[href="tel:+923122221474"]').count(), 1);
+          const contact = (await (await fetch(`${api}/public/site-settings`)).json()).data;
+          if (contact.officialContactPhone) await page.locator(`footer a[href="tel:${contact.officialContactPhone}"]`).waitFor();
+          else assert.equal(await page.locator('footer a[href^="tel:"]').count(), 0);
         }
         const login = async (user, next) => {
           await page.goto(`${origin}/login`, { waitUntil: "domcontentloaded" });

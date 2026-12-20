@@ -1,11 +1,11 @@
 import { useState } from "react";
+import OfficialContact from "../../components/common/OfficialContact";
 import { Link } from "react-router-dom";
 import helpHeroImage from "../../assets/images/listingHero.webp";
 import SEO from "../../components/common/SEO";
 import { FaqAccordionItem } from "../../components/common/FaqAccordion";
 import {
   FiMail,
-  FiPhone,
   FiMessageCircle,
 } from "react-icons/fi";
 
@@ -257,10 +257,7 @@ const FAQs = () => {
                 <FiMessageCircle aria-hidden="true" className="h-4 w-4" />
                 Contact Support
               </Link>
-              <a href="tel:+923122221474" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 hover:underline">
-                <FiPhone aria-hidden="true" className="h-4 w-4 shrink-0" />
-                +923 122 221 474
-              </a>
+              <OfficialContact whatsapp={false} />
               <a href="mailto:info@sello.pk" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-slate-700 hover:underline">
                 <FiMail aria-hidden="true" className="h-4 w-4 shrink-0" />
                 info@sello.pk

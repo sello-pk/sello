@@ -7,6 +7,7 @@ import OurTeam from "../../components/sections/about/OurTeam";
 import ReviewsAnalysis from "../../components/sections/about/ReviewsAnalysis";
 import CustomerReviews from "../../components/sections/about/CustomerReviews";
 import SEO from "../../components/common/SEO";
+import OfficialContact from "../../components/common/OfficialContact";
 import StructuredData from "../../components/common/StructuredData";
 import { AdSenseSlot } from "../../components/ads";
 
@@ -21,6 +22,7 @@ const About = () => {
         <AdSenseSlot slot="about" />
       </div>
       <JoinUsSection />
+      <OfficialContact className="mx-auto max-w-7xl px-4 py-6" />
       <OurTeam />
       <ReviewsAnalysis />
       <CustomerReviews />

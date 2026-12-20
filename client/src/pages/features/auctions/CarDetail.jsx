@@ -1,3 +1,6 @@
+import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
+import useAuctionClock from "../../../hooks/useAuctionClock";
+import SellerContactActions from "../../../components/common/SellerContactActions";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -139,6 +142,7 @@ export default function CarDetail() {
   const [showGallery, setShowGallery] = useState(false);
   const [showProxyBidForm, setShowProxyBidForm] = useState(false);
   const [showInspectionModal, setShowInspectionModal] = useState(false);
+  const displayNow = useAuctionClock();
   const [inspectionDate, setInspectionDate] = useState("");
   const [inspectionTimeSlot, setInspectionTimeSlot] = useState("");
   const [inspectionNotes, setInspectionNotes] = useState("");
@@ -804,9 +808,10 @@ export default function CarDetail() {
                   {/* Timer Row */}
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
                     <p className="text-slate-400 text-xs uppercase tracking-widest">
-                      Ends in
+                      {auctionDisplay(auction, displayNow).label}
                     </p>
-                    <CountdownTimer targetDate={auction.endTime} />
+                    {auctionDisplay(auction, displayNow).state === "live" ? <CountdownTimer targetDate={auction.endTime} />
+                      : <span className="text-sm font-medium text-white">{formatAuctionDate(auctionDisplay(auction, displayNow).date) || "Schedule to be confirmed"}</span>}
                   </div>
 
                   {/* Divider */}
@@ -816,13 +821,11 @@ export default function CarDetail() {
                   <div className="flex items-center justify-between mb-3">
                     <span className="inline-flex items-center gap-2 text-base font-semibold text-white">
                       <Gavel className="h-4 w-4 text-primary-500" />
-                      Live Bidding
+                      {auctionDisplay(auction, displayNow).state === "live" ? "Live Bidding" : auctionDisplay(auction, displayNow).state === "upcoming" ? "Upcoming auction" : "Past auction"}
                     </span>
                     <span className="inline-flex items-center gap-2 text-xs text-emerald-300">
                       <RefreshCw className="h-3 w-3" />
-                      {auction.status === "live"
-                        ? "Auto-updating"
-                        : auction.status}
+                      {auctionDisplay(auction, displayNow).state === "live" ? "Auto-updating" : auctionDisplay(auction, displayNow).state}
                     </span>
                   </div>
 
@@ -898,7 +901,7 @@ export default function CarDetail() {
                                   "Anonymous"}
                             </p>
                             <p className="text-xs text-slate-400">
-                              {new Date(bid.createdAt).toLocaleTimeString()}
+                              {new Date(bid.createdAt).toLocaleTimeString("en-PK", { timeZone: "Asia/Karachi" })}
                             </p>
                           </div>
                         </div>
@@ -1028,6 +1031,7 @@ export default function CarDetail() {
                 </div>
               </div>
               {/* ✅ End Merged Panel */}
+              <SellerContactActions car={car} lookupListingId={car?._id} className="mt-4" />
 
               {/* Buy Now */}
               {canBuyNow && (

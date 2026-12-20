@@ -1,3 +1,6 @@
+import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
+import useAuctionClock from "../../../hooks/useAuctionClock";
+import { usePublicStats, formatPublicCount } from "../../../redux/services/publicSiteApi";
 import React from "react";
 import { Link } from "react-router-dom";
 import {
@@ -106,8 +109,12 @@ const Button = ({
 };
 
 export default function AuctionsActions() {
-  const { data: liveAuction } = useGetLiveAuctionQuery();
-  const { data: recentAuctions } = useGetAuctionsQuery({ limit: 6 });
+  const publicStats = usePublicStats();
+  const now = useAuctionClock();
+  const { data: liveData } = useGetLiveAuctionQuery(undefined, { pollingInterval: 30000 });
+  const liveAuction = auctionDisplay(liveData, now).state === "live" ? liveData : null;
+  const { data: upcomingAuctions = [] } = useGetAuctionsQuery({ status: "scheduled", limit: 1 });
+  const nextAuction = upcomingAuctions.find(item => auctionDisplay(item, now).state === "upcoming");
   const { data: liveAuctionCars } = useGetAuctionCarsQuery(
     { auctionId: liveAuction?._id, limit: 10 },
     { skip: !liveAuction?._id },
@@ -141,15 +148,11 @@ export default function AuctionsActions() {
     : "Register Now";
 
   const stats = [
-    { value: liveAuction?.totalCars || "—", label: "Cars Listed", icon: Car },
-    {
-      value: liveAuction?.totalBids || "—",
-      label: "Total Bids",
-      icon: TrendingUp,
-    },
-    { value: liveAuction?.totalSold || "—", label: "Cars Sold", icon: Users },
-    { value: "48hrs", label: "Quick Delivery", icon: Clock },
-  ];
+    { value: formatPublicCount(publicStats?.activeListings), label: "Active listings", icon: Car },
+    { value: formatPublicCount(publicStats?.registeredUsers), label: "Registered users", icon: TrendingUp },
+    { value: formatPublicCount(publicStats?.carsSold), label: "Cars sold", icon: Users },
+    { value: formatPublicCount(publicStats?.verifiedDealers), label: "Verified dealers", icon: Shield },
+  ].filter(item => item.value !== null);
 
   const howItWorks = [
     {
@@ -260,10 +263,10 @@ export default function AuctionsActions() {
                       id="auction-hero-countdown"
                       className="mb-2 text-xl font-semibold text-white"
                     >
-                      {liveAuction ? "Auction Ends In" : "Next Auction Soon"}
+                      {liveAuction ? "Auction Ends In" : "Coming soon"}
                     </h2>
                     <p className="text-slate-400 text-sm">
-                      Auctions held every second day
+                      {liveAuction ? `Ends ${formatAuctionDate(liveAuction.endTime)}` : nextAuction ? `Next auction: ${formatAuctionDate(nextAuction.startTime)}` : "Confirmed dates will appear in the auction schedule."}
                     </p>
                   </div>
                   {liveAuction ? (
@@ -273,7 +276,7 @@ export default function AuctionsActions() {
                       No live auction right now
                     </div>
                   )}
-                  <div className="mt-6 grid grid-cols-3 gap-2 border-t border-white/10 pt-6 text-center sm:gap-4 [&>div]:min-w-0 [&_p]:break-words">
+                  {liveAuction && <div className="mt-6 grid grid-cols-3 gap-2 border-t border-white/10 pt-6 text-center sm:gap-4 [&>div]:min-w-0 [&_p]:break-words">
                     <div>
                       <p className="text-2xl font-bold text-white">
                         {liveAuction?.totalCars || 0}
@@ -292,7 +295,7 @@ export default function AuctionsActions() {
                       </p>
                       <p className="text-xs text-slate-400">Cars Sold</p>
                     </div>
-                  </div>
+                  </div>}
                 </div>
               </aside>
             </div>

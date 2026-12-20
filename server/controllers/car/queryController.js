@@ -1,3 +1,4 @@
+import { publicAuctionMatch } from "../../services/publicAuctionView.js";
 import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
 import { AuctionCar, Auction } from "../../models/auctionModel.js";
@@ -96,10 +97,10 @@ export const getAllCars = async (req, res) => {
         { $limit: limit },
         { $project: projection },
       ]);
-      await Car.populate(carsDocuments, { path: "postedBy", select: "name email role sellerRating isVerified profileIdentityVerified dealerInfo" });
+      await Car.populate(carsDocuments, { path: "postedBy", select: "name role sellerRating isVerified profileIdentityVerified dealerInfo.businessName dealerInfo.businessPhone dealerInfo.whatsappNumber dealerInfo.verified dealerInfo.city" });
     } else {
       carsDocuments = await Car.find(query).select(fields).skip(skip).limit(limit)
-        .populate("postedBy", "name email role sellerRating isVerified profileIdentityVerified dealerInfo")
+        .populate("postedBy", "name role sellerRating isVerified profileIdentityVerified dealerInfo.businessName dealerInfo.businessPhone dealerInfo.whatsappNumber dealerInfo.verified dealerInfo.city")
         .sort({ featured: -1, status: 1, createdAt: -1 }).lean();
     }
 
@@ -108,14 +109,16 @@ export const getAllCars = async (req, res) => {
       carsDocuments.map(async (c) => {
         if (c.listingType === "auction") {
           try {
-            const ac = await AuctionCar.findOne({ car: c._id, status: { $ne: "withdrawn" } })
-              .populate("auction", "endTime status")
+            const ac = await AuctionCar.findOne({ ...publicRecordFilter([]), car: c._id, status: { $ne: "withdrawn" } })
+              .populate({ path: "auction", select: "startTime endTime status", match: publicAuctionMatch("all") })
               .lean();
             if (ac && ac.auction) {
               return {
                 ...c,
                 currentBid: ac.currentBid || 0,
                 startingBid: ac.startingBid || 0,
+                auctionStartTime: ac.auction.startTime,
+                auctionEventStatus: ac.auction.status,
                 auctionEndTime: ac.auction.endTime,
                 auctionStatus: ac.auction.status,
                 lotStatus: ac.status
@@ -170,7 +173,7 @@ export const getSingleCar = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid ID" });
     }
 
-    const car = await Car.findById(id).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
+    const car = await Car.findOne({ $and: [{ _id: id }, publicRecordFilter(["title"])] }).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
     // AI Price Analysis
@@ -181,9 +184,10 @@ export const getSingleCar = async (req, res) => {
       Logger.warn("Price analysis failed for single car", { carId: car._id });
     }
 
-    // Increment views
-    car.views = (car.views || 0) + 1;
-    await car.save();
+    // A read must still work for legacy listings without today's required contact fields.
+    // Increment only the view counter; do not revalidate or rewrite the whole listing.
+    const viewed = await Car.findByIdAndUpdate(car._id, { $inc: { views: 1 } }, { new: true }).select("views");
+    car.views = viewed?.views ?? car.views;
 
     const carData = car.toObject();
     const paidFeatured = hasPaidFeatured(carData);
@@ -194,13 +198,15 @@ export const getSingleCar = async (req, res) => {
     // Enrichment: For auction-flagged items, join minimal auction data (timer/bid)
     if (carData.listingType === "auction") {
       try {
-        const ac = await AuctionCar.findOne({ car: carData._id, status: { $ne: "withdrawn" } })
-          .populate("auction", "endTime status")
+        const ac = await AuctionCar.findOne({ ...publicRecordFilter([]), car: carData._id, status: { $ne: "withdrawn" } })
+          .populate({ path: "auction", select: "startTime endTime status", match: publicAuctionMatch("all") })
           .lean();
         if (ac && ac.auction) {
           carData.currentBid = ac.currentBid || 0;
           carData.startingBid = ac.startingBid || 0;
           carData.auctionEndTime = ac.auction.endTime;
+          carData.auctionStartTime = ac.auction.startTime;
+          carData.auctionEventStatus = ac.auction.status;
           carData.auctionStatus = ac.auction.status;
           carData.lotStatus = ac.status;
         }
@@ -225,6 +231,7 @@ export const getSingleCar = async (req, res) => {
 export const getCarCountsByMake = async (req, res) => {
   try {
     const match = {
+      ...publicRecordFilter(["title"]),
       status: { $nin: ["deleted", "expired"] },
       $or: [
         { isApproved: true },
@@ -264,6 +271,7 @@ export const getModelsByMake = async (req, res) => {
     }
     
     const match = {
+      ...publicRecordFilter(["title"]),
       status: { $nin: ["deleted", "expired"] },
       $or: [{ isApproved: true }, { isApproved: { $exists: false } }],
       make: { $regex: new RegExp(`^${escapeRegex(make)}$`, 'i') }
@@ -359,6 +367,7 @@ export const getYears = async (req, res) => {
     const { make, model } = req.query;
     
     const query = {
+      ...publicRecordFilter(["title"]),
       status: { $nin: ["deleted", "expired"] },
       year: { $exists: true, $ne: null }
     };

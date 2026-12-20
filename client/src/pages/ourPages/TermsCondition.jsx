@@ -1,5 +1,6 @@
 import React from "react";
 import SEO from "../../components/common/SEO";
+import OfficialContact from "../../components/common/OfficialContact";
 
 const TermsCondition = () => {
   return (
@@ -202,6 +203,7 @@ const TermsCondition = () => {
           </p>
           <p className="mb-2">Sello Team</p>
           <p className="mb-2">📧 Email: support@sello.pk</p>
+          <OfficialContact />
         </section>
         <p className="mt-10 text-sm text-gray-500 text-center">
           © {new Date().getFullYear()} Sello. All rights reserved.

@@ -2,8 +2,11 @@ import React from "react";
 import { FaWhatsapp } from "react-icons/fa";
 import { FiMail, FiPhone, FiMapPin, FiClock } from "react-icons/fi";
 import { trackContact } from "../../../utils/metaPixel.js";
+import { useOfficialContact } from "../../../redux/services/publicSiteApi.js";
+import OfficialContact from "../../common/OfficialContact";
 
 const ContactInformation = () => {
+  const contact = useOfficialContact();
   const contactInfo = [
     {
       icon: FiMail,
@@ -28,13 +31,13 @@ const ContactInformation = () => {
       items: [
         {
           label: "Support Line",
-          value: "+923122221474",
-          link: "tel:+923122221474",
+          value: contact.phone,
+          link: contact.tel,
         },
         {
           label: "WhatsApp",
-          value: "+92 313 4211023",
-          link: "https://wa.me/923134211023",
+          value: contact.phone,
+          link: contact.whatsapp,
         },
       ],
       color: "bg-green-50 text-green-600",
@@ -75,7 +78,7 @@ const ContactInformation = () => {
         </p>
 
         <div className="space-y-6">
-          {contactInfo.map((info, index) => {
+          {contactInfo.filter(info => info.title !== "Phone Number" || contact.phone).map((info, index) => {
             const IconComponent = info.icon;
             return (
               <div
@@ -138,23 +141,7 @@ const ContactInformation = () => {
           Get support as soon as you need it.
         </p>
         <div className="flex flex-col sm:flex-row gap-4">
-          <a
-            href="tel:+923122221474"
-            className="inline-flex items-center gap-2 bg-white text-primary-500 px-6 py-3 rounded-lg font-semibold hover:bg-gray-100 transition-colors"
-          >
-            <FiPhone size={20} />
-            Call Now: +923122221474
-          </a>
-          <a
-            href="https://wa.me/923134211023"
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => trackContact()}
-            className="inline-flex items-center gap-2 bg-green-500 text-white px-6 py-3 rounded-lg font-semibold hover:bg-green-600 transition-colors"
-          >
-            <FaWhatsapp size={20} />
-            WhatsApp: +92 313 4211023
-          </a>
+          <OfficialContact className="rounded-lg bg-white px-4 text-slate-950" />
         </div>
       </div>
     </div>

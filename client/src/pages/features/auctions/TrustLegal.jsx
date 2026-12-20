@@ -9,12 +9,12 @@ import {
   Clock,
   Wallet,
   HelpCircle,
-  Phone,
   Mail,
   Building2,
 } from "lucide-react";
 import { images } from "../../../assets/assets";
 import SEO from "../../../components/common/SEO";
+import OfficialContact from "../../../components/common/OfficialContact";
 import { FaqAccordionItem } from "../../../components/common/FaqAccordion";
 
 // ==================== CUSTOM COMPONENTS ====================
@@ -305,13 +305,7 @@ By participating in our auctions, you acknowledge and accept these limitations.`
             policies or platform.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <a
-              href="tel:+923122221474"
-              className="flex items-center justify-center gap-2 px-6 py-3 bg-primary rounded-xl text-white hover:bg-opacity-80 transition-colors"
-            >
-              <Phone className="w-5 h-5" />
-              +923122221474
-            </a>
+            <OfficialContact whatsapp={false} />
             <a
               href="mailto:info@sello.pk"
               className="flex items-center justify-center gap-2 px-6 py-3 bg-primary rounded-xl text-white hover:opacity-80 transition-colors"

@@ -13,6 +13,8 @@ import { BusinessMembership, BusinessMembershipPlan } from "../models/businessMe
 import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
 import { Auction, AuctionCar, Bid, TokenPayment } from "../models/auctionModel.js";
 import { Wallet } from "../models/paymentModel.js";
+import Settings from "../models/settingsModel.js";
+import { normalizePakistanPhone } from "../../client/src/utils/pakistanPhone.js";
 
 export const source = "sello_seed_local_v1";
 export const marker = { _localSeedSource: source };
@@ -28,7 +30,7 @@ export function validateLocalSeedUri(uri, environment) {
   return parsed.pathname.slice(1);
 }
 const models = [User, Category, VehicleType, CategoryField, Car, BusinessMembership, BusinessMembershipPlan,
-  InspectionProvider, MarketplaceInspectionBooking, Auction, AuctionCar, Bid, TokenPayment, Wallet];
+  InspectionProvider, MarketplaceInspectionBooking, Auction, AuctionCar, Bid, TokenPayment, Wallet, Settings];
 export async function localSeed({ uri, environment = process.env.NODE_ENV, unseed = false, freeEmail = "local-free@example.test" }) {
   const database = validateLocalSeedUri(uri, environment);
   const client = new mongoose.mongo.MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
@@ -79,14 +81,18 @@ export async function localSeed({ uri, environment = process.env.NODE_ENV, unsee
         return old || fixture;
       };
       const accounts = {};
+      const localPhone = normalizePakistanPhone("+92 300 0000000");
+      // Deliberately fake, local-only contact. Never overwrite a real Admin setting.
+      await put(Settings, "setting:officialContactPhone", { key: "officialContactPhone", value: "+92 300 0000000",
+        type: "string", category: "general", description: "[Local] Fake contact for local UI testing only" }, { key: "officialContactPhone" });
       for (const [key, role] of Object.entries({ admin: "admin", inspector: "individual", customer: "individual", free: "dealer",
         "dealer-a": "dealer", "dealer-b": "dealer", "dealer-c": "dealer", "dealer-d": "dealer", "dealer-e": "dealer" })) {
         const email = key === "free" ? freeEmail.trim().toLowerCase() : `local-${key}@example.test`;
         const approved = ["dealer-a", "dealer-d", "dealer-e"].includes(key);
         accounts[key] = await put(User, `user:${key}`, { name: `[Local] ${key}`, email, password: hash, role,
-          status: "active", isEmailVerified: true, phone: "+923001112233", avatar: "/favicon.png",
+          status: "active", isEmailVerified: true, phone: localPhone, avatar: "/favicon.png",
           dealerInfo: { businessName: `[Local] ${key} Motors`, verified: approved, businessAddress: "Local test showroom, Okara",
-            businessPhone: "+923001112233", city: "Okara", area: "City centre", vehicleTypes: "Cars" },
+            businessPhone: localPhone, city: "Okara", area: "City centre", vehicleTypes: "Cars" },
           ...(key === "dealer-d" && { auctionCapabilities: { auctionBidder: { status: "approved" } } }),
         }, { email });
         logins.push({ role: key, email, password });
@@ -128,7 +134,7 @@ export async function localSeed({ uri, environment = process.env.NODE_ENV, unsee
         const active = ["dealer-a", "dealer-e", "inspector"].includes(key);
         await put(BusinessMembership, `membership:${key}`, { owner: accounts[key]._id, kind: key === "inspector" ? "garage" : "dealer",
           name: `[Local] ${key} business`, verification: key === "dealer-b" ? "pending" : key === "dealer-c" ? "rejected" : "approved",
-          membership: key === "dealer-e" ? "suspended" : "enabled", profile: { city: "Okara", address: "Local test showroom, Okara", contact: "+923001112233" },
+          membership: key === "dealer-e" ? "suspended" : "enabled", profile: { city: "Okara", address: "Local test showroom, Okara", contact: localPhone },
           inspectionApplication: { path: "unregistered", representative: `[Local] ${key}`, submittedAt: now },
           ...(active && { startsAt: new Date(+now - day), expiresAt: new Date(+now + 30 * day), planSnapshot: { plan: plans[0]._id, name: plans[0].name, pricePaisas: plans[0].pricePaisas, durationDays: 30 } }),
           history: [{ action: key === "dealer-c" ? "verification_rejected" : "local_seed", actor: admin,
@@ -159,7 +165,7 @@ export async function localSeed({ uri, environment = process.env.NODE_ENV, unsee
         cars.push(await put(Car, `car:${index}`, { title: `[Local] ${make} ${model} ${vehicleYear}`, postedBy: accounts["dealer-a"]._id,
           make, model, year: vehicleYear, price, city, country: "Pakistan", description: "Local development listing only. Not a real vehicle offered for sale.",
           condition: "Used", mileage: 45000 + index * 5000, vehicleType: "Car", bodyType: "Sedan", transmission: "Automatic", fuelType: "Petrol",
-          contactNumber: "+923001112233", images: ["/favicon.png"], isApproved: true, status: "active", listingType: "normal",
+          contactNumber: localPhone, images: ["/favicon.png"], isApproved: true, status: "active", listingType: "normal",
           geoLocation: { type: "Point", coordinates: [73.4508, 30.8109] } }));
       }
       for (const [index, status] of ["live", "live", "completed"].entries()) {

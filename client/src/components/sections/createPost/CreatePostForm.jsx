@@ -934,7 +934,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
                   inputType="tel"
                   value={formData.contactNumber}
                   onChange={(e) => handleChange("contactNumber", e.target.value)}
-                  placeholder="e.g., +923122221474"
+                  placeholder="Pakistan mobile or landline number"
                   required
                 />
               </div>
@@ -953,7 +953,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
                   inputType="tel"
                   value={formData.whatsappNumber}
                   onChange={(e) => handleChange("whatsappNumber", e.target.value)}
-                  placeholder="Optional, e.g., +923122221474"
+                  placeholder="Optional, Pakistan mobile or landline number"
                 />
               </div>
               <div>
@@ -991,7 +991,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
                   onChange={(e) =>
                     handleChange("contactNumber", e.target.value)
                   }
-                  placeholder="e.g., +923122221474"
+                  placeholder="Pakistan mobile or landline number"
                   required
                 />
               </div>
@@ -1012,7 +1012,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
                   onChange={(e) =>
                     handleChange("whatsappNumber", e.target.value)
                   }
-                  placeholder="Optional, e.g., +923122221474"
+                  placeholder="Optional, Pakistan mobile or landline number"
                 />
               </div>
               <div>
