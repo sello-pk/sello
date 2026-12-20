@@ -109,6 +109,7 @@ export default function BusinessMembershipAdmin() {
         )}
         <section className="space-y-3 rounded-lg border p-4">
           <h2 className="text-lg font-semibold">Monthly and yearly plans</h2>
+          {data?.checkoutAvailable === false && <p role="alert">Safepay payment configuration is incomplete. Enabling new checkouts below will not make payments available until the server payment settings are configured.</p>}
           {data && <label className="flex items-center gap-2">
             <input type="checkbox" checked={data.checkoutEnabled} disabled={savingPaymentSettings} onChange={(event) => {
               const enabled = event.target.checked;
@@ -119,7 +120,7 @@ export default function BusinessMembershipAdmin() {
           <button type="button" className={businessButton} onClick={() => setEdit(defaults)}>Add plan</button>
           {data?.plans.map((plan) => (
             <div key={plan._id} className="flex flex-wrap gap-3 border-t pt-2">
-              <p>{plan.name} · {plan.period} · {businessPrice(plan.pricePaisas - plan.discountPaisas)} · {plan.archivedAt ? "Archived" : plan.active ? "Active" : "Inactive"}</p>
+              <p>{plan.name} · {plan.period} · {businessPrice(plan.pricePaisas - plan.discountPaisas)} · {plan.archivedAt ? "Archived" : plan.active ? "Available for purchase" : "Unavailable for purchase"}</p>
               {!plan.archivedAt && <>
                 <button type="button" className="underline" onClick={() => setEdit({ ...plan, id: plan._id,
                   price: String(plan.pricePaisas / 100), discount: String((plan.discountPaisas || 0) / 100), benefits: (plan.benefits || []).join("\n") })}>Edit</button>

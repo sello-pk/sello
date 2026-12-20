@@ -1,3 +1,4 @@
+import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
 import { escapeRegex } from "../../utils/helpers.js";
 
@@ -9,7 +10,7 @@ const publicActiveListings = (now) => ({
   status: "active",
   isSold: { $ne: true },
   isAutoDeleted: { $ne: true },
-  $and: [
+  $and: [publicRecordFilter(["title"]),
     { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] },
     { $or: [{ expiryDate: null }, { expiryDate: { $gt: now } }] },
   ],

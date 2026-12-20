@@ -7,7 +7,7 @@ export default function InspectionProviderGaps() {
   const [message, setMessage] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [selected, setSelected] = useState([]);
-  const { data, isFetching, isError } = inspectionApi.useInspectionProviderGapsQuery({ after: after || undefined });
+  const { currentData: data, isFetching, isError } = inspectionApi.useInspectionProviderGapsQuery({ after: after || undefined });
   const [backfill, { isLoading }] = inspectionApi.useBackfillInspectionProvidersMutation();
   return <details className="rounded-xl border border-slate-200 bg-white p-4 dark:bg-slate-900">
     <summary className="cursor-pointer font-semibold">Eligible dealers missing an inspection profile</summary>
@@ -22,14 +22,14 @@ export default function InspectionProviderGaps() {
       <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
         I reviewed these dealer IDs and confirm creation of private, incomplete provider profiles.
       </label>
-      <button type="button" className={inspectionSecondary} disabled={!confirmed || !data.backfillAllowed || !selected.length || isLoading}
+      <button type="button" className={inspectionSecondary} disabled={isFetching || !confirmed || !data.backfillAllowed || !selected.length || isLoading}
         onClick={async () => { try { const result = await backfill({ owners: selected.slice(0, data.batchSize || 20), confirmation: data.confirmationRequired }).unwrap();
           setConfirmed(false); setSelected([]);
           setMessage(`${result.created} provider profiles created; ${result.existing} already present; ${result.ineligible} ineligible; ${result.failed.length} failed. Failed IDs can be retried safely.`); } catch (error) { setMessage(error?.data?.message || "Backfill failed."); } }}>
         Create selected missing profiles
       </button>
-      {data.next && <button type="button" className={inspectionSecondary} onClick={() => { setConfirmed(false); setSelected([]); setAfter(data.next); }}>Next report page</button>}
-      {after && <button type="button" className={inspectionSecondary} onClick={() => { setConfirmed(false); setSelected([]); setAfter(""); }}>Restart report</button>}
+      {data.next && <button type="button" className={inspectionSecondary} disabled={isFetching || isLoading} onClick={() => { setConfirmed(false); setSelected([]); setAfter(data.next); }}>Next report page</button>}
+      {after && <button type="button" className={inspectionSecondary} disabled={isFetching || isLoading} onClick={() => { setConfirmed(false); setSelected([]); setAfter(""); }}>Restart report</button>}
       {message && <p role="status">{message}</p>}
     </div>}
   </details>;

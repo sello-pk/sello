@@ -1,5 +1,6 @@
 import { getAuthSessionRevision, authSessionChangedResult } from "../../utils/authSessionEvents.js";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { shouldClearAuthOnUnauthorized } from "../../utils/authRequestPolicy.js";
 import {
   getAccessToken,
   clearTokens,
@@ -408,7 +409,7 @@ export const api = createApi({
         }
 
         // If refresh failed or no refresh token, clear tokens
-        if (url.includes("/users/me") || url.includes("/auth/")) {
+        if (shouldClearAuthOnUnauthorized(url)) {
           clearTokens();
           localStorage.removeItem("user");
           clearAuthSession();

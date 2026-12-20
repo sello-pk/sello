@@ -615,7 +615,7 @@ const DealerDashboard = () => {
             user?.phone ||
             user?.dealerInfo?.businessPhone ||
             user?.dealerInfo?.whatsappNumber ||
-            "+923000000000",
+            "",
           warranty: "Doesn't Apply",
           ownerType: "Dealer",
           geoLocation: {

@@ -1,3 +1,4 @@
+import SellerContactActions from "../../common/SellerContactActions";
 import React, { useState, lazy, Suspense } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
@@ -354,17 +355,11 @@ const CarDetailsEtc = () => {
                       <FaEnvelope />
                       Contact Seller
                     </button>
-                    {car.contactNumber && (
-                      <a
-                        href={`tel:${car.contactNumber}`}
-                        className="w-full bg-white border-2 border-primary-500 text-primary-500 px-4 py-3 rounded-lg font-semibold hover:bg-primary-50 transition-colors flex items-center justify-center gap-2"
-                      >
-                        <FaPhone />
-                        Call Now
-                      </a>
-                    )}
+
                   </div>
                 )}
+
+              {!car.isSold && <SellerContactActions car={car} className="mt-4" />}
 
               {sellerId && showSellerReviews && (
                 <div className="mt-5">

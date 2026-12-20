@@ -23,6 +23,8 @@ const paymentOrderSchema = new mongoose.Schema(
     payment: {
       eventId: { type: String, select: false },
       verifiedAt: Date,
+      verificationSource: { type: String, enum: ["safepay_tracker", "webhook"] },
+      nextStatusCheckAt: Date,
       lastFailureAt: Date,
       lastFailureEvent: { type: String, select: false },
     },

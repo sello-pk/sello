@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { Route, Routes, Navigate, useLocation } from "react-router-dom";
 import RouteLoader from "../components/common/RouteLoader";
 import { lazyImport } from "../utils/lazyImports.js";
@@ -186,9 +186,6 @@ const BlogMediaLibrary = lazyImport(
 
 // Google OAuth provider — lazy-loaded to prevent gsi/client (97 KiB) from loading on every page
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-if (import.meta.env.DEV) {
-  console.info("[Google sign-in] Client ID prefix:", googleClientId?.trim().slice(0, 20) || "(not configured)");
-}
 const LazyGoogleOAuthProvider = lazy(() =>
   import("@react-oauth/google").then((m) => ({ default: m.GoogleOAuthProvider }))
 );
@@ -206,15 +203,18 @@ function AuthRouteGuard({ children }) {
 
 const AppRouter = () => {
   const location = useLocation();
+  const needsGoogle = ["/login", "/sign-up"].includes(location.pathname);
+  const [googleRequested, setGoogleRequested] = useState(needsGoogle);
+  useEffect(() => { if (needsGoogle) setGoogleRequested(true); }, [needsGoogle]);
   // Force route tree to remount when location changes (fixes production bug: URL updates but view stays, e.g. after leaving /filter)
-  return (
+  const routes = (
     <Suspense fallback={<RouteLoader />}>
       <Routes key={location.pathname === "/car-compare" ? location.pathname : (location.key ?? location.pathname)}>
         {/* Public Routes */}
         <Route path="/" element={<Home />} />
         <Route path="/home" element={<Home />} />
-        <Route path="/login" element={<AuthRouteGuard><Login /></AuthRouteGuard>} />
-        <Route path="/sign-up" element={<AuthRouteGuard><Signup /></AuthRouteGuard>} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/sign-up" element={<Signup />} />
 
         {/* Listings & Categories */}
         <Route path="/listings" element={<CarListings />} />
@@ -382,6 +382,8 @@ const AppRouter = () => {
       </Routes>
     </Suspense>
   );
+  // Retain the SDK once requested; route-key remounts must not reload Google.
+  return googleRequested || needsGoogle ? <AuthRouteGuard>{routes}</AuthRouteGuard> : routes;
 };
 
 export default AppRouter;

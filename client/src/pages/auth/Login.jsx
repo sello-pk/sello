@@ -33,9 +33,11 @@ const Login = () => {
   const [googleLogin] = useGoogleLoginMutation();
   const googleRequest = useRef(false);
   const [googleError, setGoogleError] = useState("");
+  const [loginError, setLoginError] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoginError("");
 
     if (!data.email || !data.password) {
       toast.error("All fields are required");
@@ -111,6 +113,7 @@ const Login = () => {
       console.error("Login error", err);
       const errorMessage =
         err?.data?.message || err?.message || "Login failed. Please try again.";
+      setLoginError(errorMessage);
       toast.error(errorMessage);
     }
   };
@@ -292,6 +295,7 @@ const Login = () => {
               >
                 {isLoading ? "Signing In..." : "Sign In"}
               </button>
+              {loginError && <p role="alert" className="mb-4 text-sm text-red-700">{loginError}</p>}
 
               {/* Divider */}
               <div className="relative mb-4">

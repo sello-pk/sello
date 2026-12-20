@@ -1,3 +1,4 @@
+import { auctionEventWindow } from "./auctionDisplay.js";
 import { buildCarUrl, buildListingsSearchUrl } from "./urlBuilders";
 
 export const generateItemListSchema = (cars, baseUrl) => {
@@ -45,18 +46,16 @@ export const generateFAQSchema = (faqItems) => {
 export const generateAuctionEventSchema = (auction, car, carUrl) => {
   if (!auction || !car) return null;
 
-  const eventStatus = auction.status === "live"
-    ? "https://schema.org/EventScheduled"
-    : auction.status === "ended" || auction.status === "sold"
-      ? "https://schema.org/EventEnded"
-      : "https://schema.org/EventScheduled";
+  const eventDates = auctionEventWindow({ ...auction, startTime: auction.startTime || auction.startDate, endTime: auction.endTime || auction.endDate });
+  if (!eventDates) return null;
+  const eventStatus = "https://schema.org/EventScheduled";
 
   return {
     "@context": "https://schema.org",
     "@type": "Event",
     name: auction.title || `${car.make || ""} ${car.model || ""} ${car.year || ""} Auction`,
-    startDate: auction.startTime || auction.startDate || undefined,
-    endDate: auction.endTime || auction.endDate || undefined,
+    startDate: eventDates.startDate,
+    endDate: eventDates.endDate,
     eventAttendanceMode: "https://schema.org/OnlineEventAttendanceMode",
     eventStatus,
     location: {

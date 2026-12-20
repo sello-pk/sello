@@ -219,6 +219,24 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(account.role==="admin"?/\/admin\/dashboard/:/\/dealer\/dashboard/);
     };
     for(const width of [1366,390]) {
+      await browserTest.test(`${width}: wrong-password feedback survives the auth mutation and a valid retry succeeds`,async()=>{
+        const context=await browser.newContext({viewport:{width,height:900}});
+        try {
+          const page=await context.newPage();page.setDefaultTimeout(20000);await page.goto(origin+"/login");
+          await page.getByPlaceholder("Enter your email",{exact:true}).fill(dealer.email);
+          await page.getByPlaceholder("Enter your password",{exact:true}).fill("incorrect-local-password");
+          const denied=page.waitForResponse(response=>new URL(response.url()).pathname==="/api/auth/login"&&response.status()===401);
+          await page.getByRole("button",{name:"Sign In",exact:true}).click();await denied;
+          await page.getByRole("alert").filter({hasText:"Invalid email or password"}).waitFor();
+          assert.equal(await page.getByPlaceholder("Enter your email",{exact:true}).inputValue(),dealer.email);
+          assert.equal(await page.getByText("Aborted",{exact:true}).count(),0);
+          const screenshot=join(evidence,`login-error-${width}.png`);await page.screenshot({path:screenshot,fullPage:true});
+          await page.getByPlaceholder("Enter your password",{exact:true}).fill(localPassword);
+          await page.getByRole("button",{name:"Sign In",exact:true}).click();await page.waitForURL(/\/dealer\/dashboard/);
+          const identity=await page.evaluate(async()=>{const r=await fetch("/api/users/me",{headers:{Authorization:`Bearer ${localStorage.getItem("token")}`}});return{id:(await r.json()).data?._id,status:r.status};});
+          assert.deepEqual(identity,{id:dealer.id,status:200});rows.push({case:"login-error-and-retry",width,status:"PASS",screenshot});
+        } finally {await context.close();}
+      });
       await browserTest.test(`${width}: expired JWT refresh stays on dealer and Admin dashboards and remember-me cookie is preserved`,async()=>{
         for(const account of [dealer,admin]) {
         const context=await browser.newContext({viewport:{width,height:900}});
@@ -250,9 +268,16 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
           const report=page.locator("details").filter({has:page.getByText("Eligible dealers missing an inspection profile",{exact:true})});
           await report.getByText(/dealer accounts scanned;/).waitFor();
           const select=page.getByRole("checkbox",{name:`Select dealer ${target.id}`,exact:true});
+          await page.route("**/api/admin/inspection-marketplace/provider-gaps?**",async route=>{
+            if(new URL(route.request().url()).searchParams.has("after"))await new Promise(resolve=>setTimeout(resolve,300));
+            await route.continue();
+          });
           for(let n=0;n<100&&await select.count()===0;n++) {
             const next=report.getByRole("button",{name:"Next report page",exact:true});assert.equal(await next.count(),1,"Target must occur in paginated report");
-            const loaded=page.waitForResponse(response=>response.url().includes("/provider-gaps?")&&response.status()===200);await next.click();await loaded;await report.getByText(/dealer accounts scanned;/).waitFor();
+            const loaded=page.waitForResponse(response=>response.url().includes("/provider-gaps?")&&response.status()===200);await next.click();
+            await report.getByText("Loading read-only gap report…",{exact:true}).waitFor();
+            assert.equal(await report.getByText(/dealer accounts scanned;/).count(),0,"Previous-page results must not remain actionable while the next cursor loads");
+            await loaded;await report.getByText(/dealer accounts scanned;/).waitFor();
           }
           await select.waitFor();assert.equal(await db.collection("inspectionproviders").countDocuments({owner:target._id}),0);
           const applyButton=report.getByRole("button",{name:"Create selected missing profiles",exact:true});assert.equal(await applyButton.isDisabled(),true);

@@ -15,6 +15,9 @@ import {
 import Tooltip from "../Tooltip";
 import { API_BASE_URL } from "../../../../redux/config";
 import { getAccessToken } from "../../../../utils/tokenRefresh";
+import { normalizePakistanPhone } from "../../../../utils/pakistanPhone.js";
+import { publicSiteApi } from "../../../../redux/services/publicSiteApi.js";
+import { useDispatch } from "react-redux";
 
 const ToggleSwitch = ({ checked, onChange }) => (
   <button
@@ -34,12 +37,14 @@ const ToggleSwitch = ({ checked, onChange }) => (
 
 const GeneralSettingsTab = () => {
   const [loading, setLoading] = useState(true);
+  const dispatch = useDispatch();
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [settings, setSettings] = useState({
     // General
     siteName: "",
     contactEmail: "",
+    officialContactPhone: "",
     siteLogo: "", // URL - Site logo
     businessLogo: "", // URL - Keep for backward compatibility
     maxListingsPerDealer: 50,
@@ -192,6 +197,9 @@ const GeneralSettingsTab = () => {
     }
 
     // Max listings per dealer validation
+    if (settings.officialContactPhone?.trim() && !normalizePakistanPhone(settings.officialContactPhone)) {
+      errors.push("Enter a valid Pakistan contact number, or leave it empty to hide phone and WhatsApp controls.");
+    }
     if (settings.maxListingsPerDealer !== undefined) {
       const maxListings = Number(settings.maxListingsPerDealer);
       if (isNaN(maxListings) || maxListings < 1) {
@@ -240,6 +248,7 @@ const GeneralSettingsTab = () => {
         return;
       }
       const settingsToSave = [
+        { key: "officialContactPhone", value: settings.officialContactPhone?.trim() || "", category: "general", type: "string" },
         {
           key: "siteName",
           value: settings.siteName,
@@ -391,12 +400,32 @@ const GeneralSettingsTab = () => {
       }
 
       // Always refetch after save attempt so UI matches server state.
+      dispatch(publicSiteApi.util.invalidateTags(["PublicSiteSettings"]));
       await fetchSettings();
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to save settings");
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveContact = async () => {
+    const raw = settings.officialContactPhone?.trim() || "";
+    if (raw && !normalizePakistanPhone(raw)) {
+      toast.error("Enter a valid Pakistan contact number, or leave it empty.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await axios.post(`${API_BASE_URL}/settings`, { key: "officialContactPhone", value: raw,
+        type: "string", category: "general" }, {
+        headers: { Authorization: `Bearer ${getAccessToken()}` }, withCredentials: true,
+      });
+      dispatch(publicSiteApi.util.invalidateTags(["PublicSiteSettings"]));
+      await fetchSettings();
+      toast.success("Official contact number saved.");
+    } catch (error) { toast.error(error.response?.data?.message || "Could not save contact number."); }
+    finally { setSaving(false); }
   };
 
   if (loading) {
@@ -498,6 +527,14 @@ const GeneralSettingsTab = () => {
               onChange={(e) => handleChange("contactEmail", e.target.value)}
               className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none dark:bg-gray-700 dark:text-white"
             />
+          </div>
+          <div>
+            <label htmlFor="official-contact-phone" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">Official contact number</label>
+            <input id="official-contact-phone" type="tel" value={settings.officialContactPhone}
+              onChange={e => handleChange("officialContactPhone", e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white" />
+            <p className="mt-1 text-sm text-gray-500">Used for SELLO calls and WhatsApp across the site. Leave empty to hide these controls.</p>
+            <button type="button" onClick={handleSaveContact} disabled={saving} className="mt-3 min-h-11 rounded-lg bg-primary-500 px-4 font-semibold text-slate-950 disabled:opacity-50">Save contact number</button>
           </div>
           <div>
             <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">

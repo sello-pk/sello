@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "nodemon server.js",
+    "dev:local-sandbox": "node scripts/startLocalSandbox.js",
     "seed:local": "node scripts/localSeed.js",
     "unseed:local": "node scripts/localSeed.js --unseed",
     "dev:featured-sandbox": "node scripts/startFeaturedSandbox.js",

@@ -1,29 +1,14 @@
 import React from "react";
-
-const stats = [
-  {
-    label: "Avg. Rating",
-    value: "5.0",
-    sub: "Based on verified reviews",
-  },
-  {
-    label: "Happy Customers",
-    value: "10k+",
-    sub: "Across Pakistan",
-  },
-  {
-    label: "Cars Sold",
-    value: "25k+",
-    sub: "Via Sello marketplace",
-  },
-  {
-    label: "Response Time",
-    value: "< 10 min",
-    sub: "For new inquiries",
-  },
-];
+import { usePublicStats, formatPublicCount } from "../../../redux/services/publicSiteApi";
 
 const ReviewsAnalysis = () => {
+  const data = usePublicStats();
+  const stats = [
+    { label: "Registered users", value: formatPublicCount(data?.registeredUsers), sub: "Active marketplace accounts" },
+    { label: "Active listings", value: formatPublicCount(data?.activeListings), sub: "Published on SELLO" },
+    { label: "Cars sold", value: formatPublicCount(data?.carsSold), sub: "Listings marked sold" },
+    { label: "Verified dealers", value: formatPublicCount(data?.verifiedDealers), sub: "Approved business verification" },
+  ].filter(item => item.value !== null);
   return (
     <div className="bg-gray-50 relative overflow-hidden">
       <div className="relative bg-white py-16 md:py-20 w-full rounded-tl-[60px] md:rounded-tl-[80px] shadow-lg">
@@ -43,8 +28,7 @@ const ReviewsAnalysis = () => {
               <div className="w-24 h-1.5 bg-gradient-to-r from-primary-500 to-primary-500 rounded-full"></div>
             </div>
             <p className="text-lg md:text-xl text-gray-600 max-w-3xl mx-auto">
-              A quick snapshot of what customers consistently highlight about
-              their experience on Sello.
+              A live snapshot of published listings and active accounts on SELLO.
             </p>
           </div>
 

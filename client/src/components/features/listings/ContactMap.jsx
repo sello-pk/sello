@@ -1,4 +1,5 @@
-import { FiPhone, FiMail, FiMapPin, FiClock } from "react-icons/fi";
+import { FiMail, FiMapPin, FiClock } from "react-icons/fi";
+import OfficialContact from "../../common/OfficialContact";
 
 const ContactCard = ({ contact }) => (
   <div className="min-w-0 max-w-sm rounded-xl bg-white p-6 shadow-2xl">
@@ -6,13 +7,7 @@ const ContactCard = ({ contact }) => (
     <p className="text-sm text-gray-600 mb-6">{contact.subtitle}</p>
 
     {/* Phone */}
-    <a
-      href={`tel:${contact.phone}`}
-      className="flex items-center gap-3 bg-primary-50 text-primary-500 px-4 py-3 rounded-lg hover:bg-primary-100 mb-4 transition-colors group"
-    >
-      <FiPhone className="text-lg group-hover:scale-110 transition-transform" />
-      <span className="font-medium">{contact.phone}</span>
-    </a>
+    <OfficialContact className="mb-4" whatsapp={false} />
 
     {/* Email */}
     <a
@@ -51,7 +46,6 @@ const ContactMap = () => {
   const contact = {
     title: "Visit Our Office",
     subtitle: "Sello Head Office",
-    phone: "+923122221474",
     email: "info@sello.pk",
     address: "RFJW+4XR Okara, Pakistan",
     hours: [

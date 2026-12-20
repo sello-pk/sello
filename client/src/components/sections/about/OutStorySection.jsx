@@ -4,10 +4,12 @@ import {
   selloGroupData,
 } from "../../../assets/about/aboutAssets";
 import { FiUsers, FiTrendingUp } from "react-icons/fi";
-import { FaCar, FaYoutube, FaGlobe } from "react-icons/fa";
+import { FaCar, FaGlobe } from "react-icons/fa";
 import { HiNewspaper } from "react-icons/hi";
+import { usePublicStats, formatPublicCount } from "../../../redux/services/publicSiteApi";
 
 const OutStorySection = () => {
+  const live = usePublicStats();
   const [isVisible, setIsVisible] = useState({ story: false, group: false });
   const storyRef = useRef(null);
   const groupRef = useRef(null);
@@ -38,16 +40,15 @@ const OutStorySection = () => {
   }, []);
 
   const stats = [
-    { value: "1M+", label: "Customers", icon: FiUsers },
-    { value: "50%", label: "Growth", icon: FiTrendingUp },
-    { value: "1M+", label: "Cars Bought", icon: FaCar },
-  ];
-
+    { value: formatPublicCount(live?.registeredUsers), label: "Registered users", icon: FiUsers },
+    { value: formatPublicCount(live?.activeListings), label: "Active listings", icon: FiTrendingUp },
+    { value: formatPublicCount(live?.carsSold), label: "Cars sold", icon: FaCar },
+  ].filter(item => item.value !== null);
   const groupStats = [
-    { value: "1.1M+", label: "YouTube Views", icon: FaYoutube },
-    { value: "1.2M", label: "Magazine Copies", icon: HiNewspaper },
-    { value: "2M+", label: "Website Visits", icon: FaGlobe },
-  ];
+    { value: formatPublicCount(live?.verifiedDealers), label: "Verified dealers", icon: FiUsers },
+    { value: formatPublicCount(live?.publishedReviews), label: "Published reviews", icon: HiNewspaper },
+    { value: formatPublicCount(live?.listingCities), label: "Cities with listings", icon: FaGlobe },
+  ].filter(item => item.value !== null);
 
   return (
     <div className="py-20 md:py-28 w-full bg-white">

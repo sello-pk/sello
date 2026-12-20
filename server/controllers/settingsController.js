@@ -2,6 +2,7 @@ import Settings from "../models/settingsModel.js";
 import { createAuditLog } from "../utils/logger.js";
 import Logger from "../utils/logger.js";
 import { uploadCloudinary } from "../utils/cloudinary.js";
+import { normalizePakistanPhone } from "../../client/src/utils/pakistanPhone.js";
 
 /**
  * Get All Settings
@@ -401,6 +402,13 @@ export const upsertSetting = async (req, res) => {
     }
 
     // Get previous value for audit logging
+    if (key === "officialContactPhone") {
+      const raw = typeof value === "string" ? value.trim() : "";
+      if (valueType !== "string" || typeof value !== "string" || (raw && !normalizePakistanPhone(raw))) {
+        return res.status(400).json({ success: false, message: "Official contact number must be a valid Pakistan phone number, or left empty to hide phone and WhatsApp controls." });
+      }
+      processedValue = raw ? normalizePakistanPhone(raw) : "";
+    }
     const previousSetting = await Settings.findOne({ key });
     const previousValue = previousSetting ? previousSetting.value : null;
 
@@ -444,10 +452,11 @@ export const upsertSetting = async (req, res) => {
     } else {
       await createAuditLog(
         req.user,
-        "setting_updated",
+        key === "officialContactPhone" ? "settings_changed" : "setting_updated",
         {
           key,
           value: processedValue,
+          ...(key === "officialContactPhone" && { previousValue, newValue: processedValue }),
           category,
         },
         null,

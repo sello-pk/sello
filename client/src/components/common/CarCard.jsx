@@ -1,3 +1,6 @@
+import { auctionDisplay, formatAuctionDate } from "../../utils/auctionDisplay.js";
+import useAuctionClock from "../../hooks/useAuctionClock";
+import { sellerContactLinks } from "../../utils/pakistanPhone.js";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
@@ -123,32 +126,15 @@ const CarCard = ({
   };
   const isClickable = Boolean(car?._id);
 
-  const contactNumber = car?.contactNumber || "";
-  const waNumber =
-    whatsappNumber ||
-    car?.whatsappNumber ||
-    car?.contactNumber ||
-    car?.postedBy?.dealerInfo?.whatsappNumber ||
-    "";
-  const listingUrl =
-    typeof window !== "undefined" && car?._id
-      ? `${window.location.origin}${buildCarUrl(car)}`
-      : "";
-  const waDigits = waNumber ? waNumber.replace(/\D/g, "") : "";
-  const waCode = waDigits.startsWith("92") ? waDigits : `92${waDigits.replace(/^0/, "")}`;
-  const whatsappUrl =
-    waCode.length > 2
-      ? `https://wa.me/${waCode}?text=${encodeURIComponent(
-          `Hi, I'm interested in this car: ${displayTitle}. ${listingUrl ? `Link: ${listingUrl}` : ""}`.trim(),
-        )}`
-      : "";
-  const phoneUrl = contactNumber ? `tel:${contactNumber.replace(/\s/g, "")}` : "";
-  const callSellerLabel = contactNumber?.trim()
-    ? `Call seller at ${contactNumber.trim()}`
-    : "Call seller";
-  const whatsappSellerLabel = displayTitle
-    ? `WhatsApp seller about ${displayTitle}`
-    : "Chat on WhatsApp";
+  const auctionNow = useAuctionClock(isAuction);
+  const auctionView = auctionDisplay({ status: car?.auctionEventStatus || car?.auctionStatus, startTime: car?.auctionStartTime, endTime: car?.auctionEndTime }, auctionNow);
+  const listingUrl = typeof window !== "undefined" && car?._id
+    ? `${window.location.origin}${buildCarUrl(car)}` : "";
+  const contacts = sellerContactLinks({ ...car, title: displayTitle, whatsappNumber: whatsappNumber || car?.whatsappNumber }, listingUrl);
+  const phoneUrl = contacts.tel || "";
+  const whatsappUrl = contacts.whatsapp || "";
+  const callSellerLabel = "Call seller";
+  const whatsappSellerLabel = displayTitle ? `WhatsApp seller about ${displayTitle}` : "WhatsApp seller";
   const showPhone = showContactButtons && !car?.isSold && !!phoneUrl;
   const showWhatsAppBtn = showContactButtons && !car?.isSold && !!whatsappUrl;
 
@@ -307,7 +293,8 @@ const CarCard = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-2 sm:gap-3 mt-2 sm:mt-3 pt-2 sm:pt-3 border-t border-[#e5e7eb]">
             <div className="min-w-0 flex-1">
               <p className="text-base sm:text-lg font-bold text-primary-500 truncate">PKR {priceFormatted}</p>
-              {isAuction && <CountdownTimer targetDate={car?.auctionEndTime} />}
+              {isAuction && (auctionView.state === "live" ? <CountdownTimer targetDate={car?.auctionEndTime} />
+                : <span className="block text-xs text-slate-600">{auctionView.label}{auctionView.date ? ` · ${formatAuctionDate(auctionView.date)}` : ""}</span>)}
             </div>
             {(showPhone || showWhatsAppBtn || showViewCta) && (
               <div className="flex items-center justify-between gap-1 sm:gap-2 flex-wrap min-w-0">
@@ -316,7 +303,7 @@ const CarCard = ({
                     <a
                       href={phoneUrl}
                       onClick={(e) => e.stopPropagation()}
-                      className="p-2.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
+                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
                       title={callSellerLabel}
                       aria-label={callSellerLabel}
                     >
@@ -332,7 +319,7 @@ const CarCard = ({
                         trackContact();
                         e.stopPropagation();
                       }}
-                      className="p-2.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
+                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
                       title={whatsappSellerLabel}
                       aria-label={whatsappSellerLabel}
                     >
@@ -414,7 +401,8 @@ const CarCard = ({
             <p className="text-white font-bold text-sm sm:text-base lg:text-lg tracking-tight drop-shadow-lg truncate">
               PKR {priceFormatted}
             </p>
-            {isAuction && <CountdownTimer targetDate={car?.auctionEndTime} />}
+            {isAuction && (auctionView.state === "live" ? <CountdownTimer targetDate={car?.auctionEndTime} />
+                : <span className="block text-xs text-slate-600">{auctionView.label}{auctionView.date ? ` · ${formatAuctionDate(auctionView.date)}` : ""}</span>)}
           </div>
         </div>
         <span
@@ -523,7 +511,7 @@ const CarCard = ({
               <a
                 href={phoneUrl}
                 onClick={(e) => e.stopPropagation()}
-                className="p-1.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
+                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
                 title={callSellerLabel}
                 aria-label={callSellerLabel}
               >
@@ -539,7 +527,7 @@ const CarCard = ({
                   trackContact();
                   e.stopPropagation();
                 }}
-                className="p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
+                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
                 title={whatsappSellerLabel}
                 aria-label={whatsappSellerLabel}
               >

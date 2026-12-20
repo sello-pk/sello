@@ -218,6 +218,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
   const { data: plans = [] } = api.useBusinessPlansQuery(undefined, { skip: Boolean(onManage) });
   const [apply, { isLoading: applying }] = api.useApplyBusinessMembershipMutation();
   const [checkout, { isLoading: paying }] = api.useBusinessCheckoutMutation();
+  const [refreshPayment, { isLoading: checkingPayment }] = api.useRefreshBusinessPaymentMutation();
   const [error, setError] = useState("");
   const keys = useRef(new Map());
   const business = data?.business;
@@ -300,8 +301,14 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
             ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - (business.planSnapshot.discountPaisas ?? 0))}</p>}
           {pending && <div>
             <p>Pending payment · {pending.productSnapshot?.name} · {businessPrice(pending.amountPaisas)}</p>
+            <p>If you already paid, check payment status before trying again.</p>
+            <button type="button" className={businessButton} disabled={checkingPayment || paying} onClick={async () => {
+              setError("");
+              try { await refreshPayment(pending._id).unwrap(); await refetch(); }
+              catch (failure) { setError(failure?.data?.message || "Could not verify payment status. Please do not pay again until it is confirmed."); }
+            }}>{checkingPayment ? "Checking payment…" : "Check payment status"}</button>
             {pending.product && business.membership === "enabled" && ["pending", "approved"].includes(business.verification) &&
-              <button type="button" className={businessButton} disabled={paying} onClick={() => pay({ _id: pending.product }, pending._id)}>Resume payment</button>}
+              <button type="button" className={businessButton} disabled={checkingPayment || paying || data.checkoutAvailable === false} onClick={() => pay({ _id: pending.product }, pending._id)}>Resume payment</button>}
           </div>}
           {business.startsAt && <p>Started {formatDate(business.startsAt)} · Expires {formatDate(business.expiresAt)}</p>}
           {business.graceUntil && business.graceUntil !== business.expiresAt && <p>Renewal grace period ends {formatDate(business.graceUntil)}</p>}
@@ -310,6 +317,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
           {business.kind === "garage" && business.badge && <GarageMediaForm media={business.garageMedia} />}
           {business.badge && <><Link to={`/businesses/${business.id}`} className="text-blue-700 underline">View public business profile</Link><BusinessTools disabledTools={business.disabledTools || []} /></>}
           {data.checkoutEnabled === false && !pending && <p>New membership checkout is paused.</p>}
+          {data.checkoutAvailable === false && <p role="status">Online payment is currently unavailable. Please contact support or try again later.</p>}
           {!paidPending && business.membership === "enabled" && ["approved", "pending"].includes(business.verification) && (
             <div className="grid gap-3 sm:grid-cols-2">
               {plans.map((plan) => (
@@ -318,7 +326,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
                   {plan.discountPaisas > 0 && <p>{businessPrice(plan.pricePaisas)} less {businessPrice(plan.discountPaisas)}</p>}
                   <p>{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
                   {(plan.benefits || []).map((benefit) => <p key={benefit}>{benefit}</p>)}
-                  <button type="button" className={businessButton} disabled={paying || Boolean(pending) || data.checkoutEnabled === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
+                  <button type="button" className={businessButton} disabled={paying || Boolean(pending) || data.checkoutEnabled === false || data.checkoutAvailable === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
                 </article>
               ))}
             </div>
