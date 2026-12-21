@@ -367,10 +367,10 @@ const AppRouter = () => {
         <Route path="/privacy-policy" element={<OurPrivacyPolicy />} />
         <Route path="/refund-policy" element={<RefundPolicy />} />
         <Route path="/service-policy" element={<ServicePolicy />} />
-        <Route path="/terms-condition" element={<TermsCondition />} />
+        <Route path="/terms-condition" element={<Navigate replace to={{ pathname: "/terms-conditions", search: location.search, hash: location.hash }} />} />
         <Route path="/terms-conditions" element={<TermsCondition />} />
-        {/* Legacy footer path — keep so old links never 404 for AdSense reviewers */}
-        <Route path="/terms-and-conditions" element={<TermsCondition />} />
+        {/* Legacy links redirect; only the canonical route renders Terms content. */}
+        <Route path="/terms-and-conditions" element={<Navigate replace to={{ pathname: "/terms-conditions", search: location.search, hash: location.hash }} />} />
 
         <Route path="/help-center" element={<HelpCenter />} />
         <Route path="/help" element={<HelpCenter />} />

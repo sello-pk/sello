@@ -109,9 +109,7 @@ const STATIC_META = {
   "/privacy-policy": PRIVACY_TERMS_COMMON,
   "/refund-policy": getRouteSeo("/refund-policy"),
   "/service-policy": getRouteSeo("/service-policy"),
-  "/terms-condition": TERMS_COMMON,
   "/terms-conditions": TERMS_COMMON,
-  "/terms-and-conditions": TERMS_COMMON,
   "/blog": {
     title: "Car Blog in Pakistan | News, Guides & Insights - Sello.pk",
     description:
@@ -290,9 +288,7 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
     "/privacy-policy",
     "/refund-policy",
     "/service-policy",
-    "/terms-condition",
     "/terms-conditions",
-    "/terms-and-conditions",
   ]) {
     routes.push({
       path: routePath,

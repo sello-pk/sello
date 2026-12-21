@@ -155,14 +155,20 @@ server {
     location /about/        { try_files $uri $uri/ =404; }
     location /contact/      { try_files $uri $uri/ =404; }
     location /privacy-policy/ { try_files $uri $uri/ =404; }
-    location /terms-condition/ { try_files $uri $uri/ =404; }
-    location /terms-conditions/ { try_files $uri $uri/ =404; }
 
     location = /about         { try_files $uri/index.html $uri $uri/ /index.html; }
     location = /contact       { try_files $uri/index.html $uri $uri/ /index.html; }
     location = /privacy-policy { try_files $uri/index.html $uri $uri/ /index.html; }
-    location = /terms-condition { try_files $uri/index.html $uri $uri/ /index.html; }
-    location = /terms-conditions { try_files $uri/index.html $uri $uri/ /index.html; }
+    # Only /terms-conditions renders content; preserve query strings on old links.
+    location = /terms-condition { return 301 /terms-conditions$is_args$args; }
+    location = /terms-condition/ { return 301 /terms-conditions$is_args$args; }
+    location = /terms-and-conditions { return 301 /terms-conditions$is_args$args; }
+    location = /terms-and-conditions/ { return 301 /terms-conditions$is_args$args; }
+    location = /terms-conditions/ { return 301 /terms-conditions$is_args$args; }
+    location = /terms-conditions {
+        add_header Cache-Control "no-cache";
+        try_files /terms-conditions/index.html /index.html;
+    }
 
     # --- HTML pages (index.html + prerendered pages): revalidate every time ---
     location ~* \.html$ {

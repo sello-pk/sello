@@ -1,8 +1,13 @@
 import React from "react";
+import { Navigate, useLocation } from "react-router-dom";
 import SEO from "../../components/common/SEO";
 import OfficialContact from "../../components/common/OfficialContact";
 
 const TermsCondition = () => {
+  const { pathname, search, hash } = useLocation();
+  if (pathname !== "/terms-conditions") {
+    return <Navigate replace to={{ pathname: "/terms-conditions", search, hash }} />;
+  }
   return (
     <>
       <SEO
