@@ -435,7 +435,11 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         await a.getByText("Business verification · rejected", { exact: true }).waitFor();
         assert.equal(await a.getByText("Business verification · pending", { exact: true }).count(), 0);
         await a.getByRole("button", { name: `Account: ${accounts[1].email}`, exact: true }).hover();
-        await a.getByText(`Signed in as ${accounts[1].email}`, { exact: true }).waitFor();
+        const accountHint = a.getByText(`Signed in as ${accounts[1].email}`, { exact: true });
+        await accountHint.waitFor();
+        const hintBounds = await accountHint.boundingBox();
+        assert.ok(hintBounds.width >= 200 && hintBounds.height < 180, "Account email must wrap within a readable panel, not an avatar-width column");
+        assert.ok(hintBounds.x >= 0 && hintBounds.x + hintBounds.width <= width, "Account hint must stay inside the viewport");
         await a.screenshot({ path: join(evidence, `auth-${width}-account-switch.png`) });
         assert.equal(await a.evaluate(() => localStorage.getItem("carValuations")), null);
         assert.equal(await a.evaluate(() => localStorage.getItem("userId") === "previous-account"), false);
