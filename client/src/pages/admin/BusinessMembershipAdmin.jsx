@@ -59,7 +59,7 @@ export default function BusinessMembershipAdmin() {
   const feedbackElement = useRef(null);
   useEffect(() => {
     if (!feedback) return;
-    feedbackElement.current?.scrollIntoView({ block: "nearest" });
+    feedbackElement.current?.scrollIntoView({ block: "center" });
     feedbackElement.current?.focus({ preventScroll: true });
   }, [feedback]);
   const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { pollingInterval: 60_000 });

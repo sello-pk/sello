@@ -42,7 +42,8 @@ test("production approval and login recordings: guarded real UI regressions", {
   const previous = process.cwd();
   t.after(async () => {
     await browser?.close();
-    if (vite) await vite.close();
+    if (vite?.close) await vite.close();
+    else if (vite) { vite.httpServer.closeAllConnections(); await new Promise(resolve => vite.httpServer.close(resolve)); }
     if (http) { http.closeAllConnections(); await new Promise(resolve => http.close(resolve)); }
     for (const name of collections) await db.collection(name).deleteMany({ _testRunPrefix: prefix });
     let remaining = 0;
@@ -63,10 +64,15 @@ test("production approval and login recordings: guarded real UI regressions", {
     isEmailVerified: true, password: hash, dealerInfo: { verified: true, membershipEligibilityRequired: true } });
   http = app.listen(0, "127.0.0.1"); await once(http, "listening");
   const root = fileURLToPath(new URL("../../client/", import.meta.url)); process.chdir(root);
-  const { createServer } = await import("../../client/node_modules/vite/dist/node/index.js");
-  vite = await createServer({ root, mode: "sandbox", define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
-    server: { host: "127.0.0.1", port: 0, proxy: { "^/(?:api(?:/|$)|socket\\.io(?:/|$))": { target: `http://127.0.0.1:${http.address().port}` } } } });
-  await vite.listen(); const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
+  const { createServer, preview } = await import("../../client/node_modules/vite/dist/node/index.js");
+  const proxy = { "^/(?:api(?:/|$)|socket\\.io(?:/|$))": { target: `http://127.0.0.1:${http.address().port}` } };
+  // Use the same sandbox-build option as the existing integration suite. Running
+  // multiple dev optimizers against one Vite cache races dependency rewrites.
+  vite = process.env.SELLO_TEST_BUILT_CLIENT === "true"
+    ? await preview({ root, mode: "sandbox", preview: { host: "127.0.0.1", port: 0, proxy } })
+    : await createServer({ root, mode: "sandbox", define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
+      server: { host: "127.0.0.1", port: 0, proxy } });
+  if (vite.listen) await vite.listen(); const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
   const { chromium } = await import("playwright"); browser = await chromium.launch({ headless: true });
   const token = user => jwt.sign({ id: String(user._id), type: "access" }, process.env.JWT_SECRET);
   for (const width of [1366, 390]) {
@@ -77,6 +83,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       const errors = []; page.on("pageerror", e => errors.push(e.message));
       const row = { width, name, status: "FAIL" }; results.push(row);
       try { await action(page, context); assert.deepEqual(errors, []); row.status = "PASS"; }
+      catch (error) { row.error = error.message; throw error; }
       finally {
         await page.screenshot({ path: `${output}/${name}-${width}.png`, fullPage: true });
         await context.tracing.stop({ path: `${output}/${name}-${width}.zip` });
@@ -125,6 +132,10 @@ test("production approval and login recordings: guarded real UI regressions", {
         await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "alert");
         const bounds = await alert.boundingBox();
         assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 844, "Failure must be visible beside the action, including on mobile");
+        assert.ok(await alert.evaluate(node => {
+          const r = node.getBoundingClientRect();
+          return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }), "Floating notices must not cover the failure message");
         await page.screenshot({ path: `${output}/approval-error-visible-${width}.png` });
         assert.equal((await db.collection("businessmemberships").findOne({ _id: business._id })).verification, "pending");
         await db.collection("businessmemberships").updateOne({ _id: business._id, _testRunPrefix: prefix }, { $set: {
