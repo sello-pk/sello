@@ -55,7 +55,13 @@ export default function BusinessMembershipAdmin() {
   const editingPlanId = edit?.id;
   useEffect(() => { if (editing) planEditor.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [editing, editingPlanId]);
   const [decision, setDecision] = useState(null);
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState(null);
+  const feedbackElement = useRef(null);
+  useEffect(() => {
+    if (!feedback) return;
+    feedbackElement.current?.scrollIntoView({ block: "nearest" });
+    feedbackElement.current?.focus({ preventScroll: true });
+  }, [feedback]);
   const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { pollingInterval: 60_000 });
   const { data: legacyDealers, isError: legacyError } = api.useAdminLegacyDealerEligibilityQuery();
   const [setFeatureBlock, { isLoading: updatingFeature }] = api.useSetDealerFeatureBlockMutation();
@@ -65,10 +71,12 @@ export default function BusinessMembershipAdmin() {
   const [grantComplimentary, { isLoading: grantingComplimentary }] = api.useGrantComplimentaryBusinessMembershipMutation();
   const [requestEvidence] = api.useRequestInspectionEvidenceMutation();
   const [savePaymentSettings, { isLoading: savingPaymentSettings }] = api.useSaveBusinessPaymentSettingsMutation();
-  const process = async (action, success) => {
-    setMessage("");
-    try { await action(); setMessage(success); }
-    catch (failure) { setMessage(failure?.data?.message || "Could not apply the change."); }
+  const process = async (action, success, businessId) => {
+    setFeedback(null);
+    try { await action(); setFeedback({ text: success, type: "status" }); }
+    catch (failure) {
+      setFeedback({ text: failure?.data?.message || failure?.message || "Could not apply the change.", type: "alert", businessId });
+    }
   };
   const change = (key, value) => setEdit({ ...edit, [key]: value });
   const filter = (key, value) => setFilters({ ...filters, [key]: value, page: 1 });
@@ -101,7 +109,7 @@ export default function BusinessMembershipAdmin() {
             <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}
               className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"}`}>{icon}{label}</button>)}
         </nav>
-        {message && <p role="status" className={panel + " text-sm"}>{message}</p>}
+        {feedback && !feedback.businessId && <p ref={feedbackElement} tabIndex={-1} role={feedback.type} className={panel + " text-sm"}>{feedback.text}</p>}
         {error && <p role="alert">Could not load Business Membership management.</p>}
         {isFetching && <p role="status">Loading memberships…</p>}
         {section === "legacy" && <details className={panel + " group/accordion"}>
@@ -202,6 +210,8 @@ export default function BusinessMembershipAdmin() {
               {business.kind === "dealer" && !business.owner?.dealerInfo?.verified && <Link className={inspectionSecondary} to="/admin/dealers">
                 Review dealer registration
               </Link>}
+              {business.kind === "dealer" && business.verification === "pending" && !business.inspectionApplication &&
+                <p className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">Business verification documents have not been submitted. The dealer must submit them from Business Membership before approval.</p>}
               {business.badge && business.owner?._id && <Link className={inspectionSecondary}
                 to={`/admin/inspection-marketplace?${new URLSearchParams({ owner: business.owner._id, kind: business.kind })}`}>
                 Set up inspection provider
@@ -280,11 +290,13 @@ export default function BusinessMembershipAdmin() {
               </div>
               {decision?.id === business.id && <form className="space-y-2" onSubmit={(event) => {
                 event.preventDefault();
-                process(async () => { await review(decision).unwrap(); setDecision(null); }, "Decision recorded.");
+                process(async () => { await review(decision).unwrap(); setDecision(null); }, "Decision recorded.", business.id);
               }}>
                 <label>Decision reason<input required maxLength={500} className={businessInput} value={decision.reason} onChange={(event) => setDecision({ ...decision, reason: event.target.value })} /></label>
                 <button className={businessButton} disabled={reviewing}>Confirm {decision.approveActivation ? "activation" : decision.verification || decision.membership}</button>
               </form>}
+              {feedback?.businessId === business.id && <p ref={feedbackElement} tabIndex={-1} role={feedback.type}
+                className="rounded-lg border border-slate-300 bg-slate-50 p-3 dark:border-slate-600 dark:bg-slate-800">{feedback.text}</p>}
               <details className="group/accordion [&>summary]:min-h-11"><AccordionSummary>Payments and decision history</AccordionSummary>
                 {business.orders.map((order) => <p className="break-all" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status} · {order.safepayTracker || order._id}</p>)}
                 {business.history.map((entry) => <p key={entry._id}>{entry.action} · {new Date(entry.at).toLocaleString()} · {entry.reason} {entry.actor && `· ${entry.actor}`}</p>)}
