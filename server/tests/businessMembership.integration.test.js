@@ -1201,6 +1201,11 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         const submitted = page.waitForResponse((response) => response.request().method() === "PUT" && /\/report$/.test(response.url()));
         await uiReport.getByRole("button", { name: "Submit report", exact: true }).click();
         assert.equal((await submitted).status(), 200);
+        // Successful submission redirects back to the inspection tab, remounting
+        // its collapsed booking row. Open the completed row as a user would.
+        const completedSummary = uiReport.locator(":scope > details > summary").filter({ hasText: "completed" });
+        await completedSummary.waitFor();
+        if (!await uiReport.locator(":scope > details").evaluate(node => node.open)) await completedSummary.click();
         await uiReport.getByRole("button", { name: "View inspection report", exact: true }).waitFor();
         await page.getByRole("button", { name: "Edit inspection services", exact: true }).click();
         await page.getByRole("button", { name: "Save provider", exact: true }).waitFor();
