@@ -488,14 +488,6 @@ const routeSeoConfigs = [
     },
   },
   {
-    path: "/terms-condition",
-    seo: {
-      title: "Terms & Conditions - Sello.pk Marketplace Rules",
-      description:
-        "Read Sello.pk’s terms and conditions for buying and selling cars, including platform rules, rights, and responsibilities.",
-    },
-  },
-  {
     path: "/terms-conditions",
     seo: {
       title: "Terms & Conditions - Sello.pk Marketplace Rules",
@@ -652,6 +644,7 @@ const routeSeoConfigs = [
 ];
 
 const aliases = new Map([
+  ["/terms-condition", "/terms-conditions"],
   ["/terms-and-conditions", "/terms-conditions"],
   ["/admin/blog-categories", "/admin/blogs/categories"],
   ["/admin/blog-comments", "/admin/blogs/comments"],
@@ -659,7 +652,7 @@ const aliases = new Map([
 
 export const staticSeoPaths = [
   ...routeSeoConfigs.map(({ path }) => path).filter((path) => !/[:*]/.test(path)),
-  ...aliases.keys(),
+  ...[...aliases.keys()].filter(path => !["/terms-condition", "/terms-and-conditions"].includes(path)),
   ...["car", "bike", "bus", "truck", "van", "farm", "buses", "vans", "e-bikes"].map((type) => `/listings/${type}`),
 ];
 

@@ -1,3 +1,4 @@
+import { redirectTermsAliases } from "./middlewares/termsRedirect.js";
 import cookieParser from "cookie-parser";
 import express from "express";
 import dotenv from "dotenv";
@@ -301,6 +302,13 @@ app.get("/llms.txt", (_req, res) => {
 /* ------------------ SINGLE-SERVICE STATIC + SPA FALLBACK ------------------ */
 if (servesClient) {
   Logger.info(`Serving built client from ${clientDist}`);
+  // Register before express.static so stale alias folders cannot serve duplicates.
+  app.use(redirectTermsAliases);
+  app.get('/terms-conditions', (_req, res) => {
+    const shell = path.join(clientDist, 'terms-conditions', 'index.html');
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(fs.existsSync(shell) ? shell : clientIndex);
+  });
   // Exact estimator root only: preserve the existing no-slash canonical.
   app.use((req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method) || req.path !== '/car-estimator/') return next();

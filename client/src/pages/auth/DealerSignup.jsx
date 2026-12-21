@@ -316,7 +316,7 @@ const DealerSignup = ({ onBack }) => {
                       </Link>{" "}
                       and{" "}
                       <Link
-                        to="/terms-condition"
+                        to="/terms-conditions"
                         className="text-primary-500 hover:underline font-medium"
                       >
                         Terms & Conditions

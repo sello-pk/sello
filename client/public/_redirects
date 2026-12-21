@@ -1,3 +1,10 @@
+# One Terms page; old spellings and slash variants redirect to its canonical URL.
+/terms-condition  /terms-conditions  301
+/terms-condition/  /terms-conditions  301
+/terms-and-conditions  /terms-conditions  301
+/terms-and-conditions/  /terms-conditions  301
+/terms-conditions/  /terms-conditions  301
+
 # Consolidate the duplicate listings entry point (exact paths only)
 /cars  /listings  301
 /cars/  /listings  301
