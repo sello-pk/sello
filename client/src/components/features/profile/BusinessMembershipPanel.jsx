@@ -8,8 +8,8 @@ import AccordionSummary from "../../common/AccordionSummary";
 
 export const businessPrice = (paisas) => Number.isFinite(paisas)
   ? `PKR ${(paisas / 100).toLocaleString("en-PK")}` : "Not available";
-export const businessInput = "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-slate-900";
-export const businessButton = "rounded-lg bg-primary-500 px-4 py-2 font-semibold text-white disabled:opacity-50";
+export const businessInput = "mt-1 block min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-200 disabled:opacity-50";
+export const businessButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary-500 px-4 py-2.5 text-sm font-semibold text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
 const formatDate = (value) => new Date(value).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi" });
 
 function InspectionEvidenceForm({ business }) {
@@ -20,7 +20,7 @@ function InspectionEvidenceForm({ business }) {
   return <details className="group/accordion rounded-lg border p-4">
     <AccordionSummary>Business verification documents</AccordionSummary>
     {business.inspectionApplication?.requestedDocuments && <p role="status">Admin requested additional evidence. {business.inspectionApplication.requestedDocuments}</p>}
-    <form className="mt-3 grid gap-3" onSubmit={async (event) => {
+    <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={async (event) => {
       event.preventDefault();
       try {
         await submit(new FormData(event.currentTarget)).unwrap();
@@ -43,7 +43,7 @@ function InspectionEvidenceForm({ business }) {
       <label>{path === "unregistered" ? "Owner CNIC or identity document" : "Registration proof"}<input name="proof" type="file" className={businessInput} required accept=".pdf,.jpg,.jpeg,.png" /></label>
       {path === "unregistered" && <label>Video of the business<input name="video" type="file" className={businessInput} required accept="video/mp4" /></label>}
       <label>Supporting document, if available<input name="support" type="file" className={businessInput} accept=".pdf,.jpg,.jpeg,.png" /></label>
-      <p>Evidence is private. Each file may be up to 6 MB, with 10 MB total.</p>
+      <p className="text-sm text-slate-500 sm:col-span-2">Evidence is private. Each file may be up to 6 MB, with 10 MB total.</p>
       <button disabled={isLoading} className={businessButton}>Submit evidence</button>
       {message && <p role="status">{message}</p>}
     </form>
@@ -221,6 +221,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
   const [refreshPayment, { isLoading: checkingPayment }] = api.useRefreshBusinessPaymentMutation();
   const [error, setError] = useState("");
   const keys = useRef(new Map());
+  const [showAllPlans, setShowAllPlans] = useState(false);
   const business = data?.business;
   const pending = data?.orders.find((order) => ["draft", "awaiting_payment"].includes(order.status));
   const paidPending = data?.orders.some((order) => order.status === "paid" && !order.fulfillment?.status);
@@ -243,7 +244,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
               <span className={`rounded-full px-2.5 py-0.5 font-medium capitalize ${business?.badge ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>{status}</span>
               {business?.badge && business.expiresAt && <span>Expires {formatDate(business.expiresAt)}</span>}
-              {paymentStatus && <p role="status">{paymentStatus}</p>}
+              {paymentStatus && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm">{paymentStatus}</p>}
             </div>
           )}
         </div>
@@ -270,13 +271,13 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
     }
   };
   return (
-    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 text-slate-900">
+    <section className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm sm:p-6 [&_label]:text-sm [&_label]:font-medium">
       <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
         Business Membership {business?.badge && <span className="inline-flex items-center gap-1 text-sm text-blue-700"><FaCheckCircle /> Verified Business</span>}
       </h2>
       {isLoading && <p role="status">Checking membership…</p>}
       {isError && <button type="button" onClick={() => refetch()} className="underline">Could not load membership. Retry</button>}
-      {data && <p className="font-medium capitalize">{status}</p>}
+      {data && <p className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold capitalize text-slate-700">{status}</p>}
       {data && !business && (
         <form className="space-y-3" onSubmit={async (event) => {
           event.preventDefault();
@@ -293,13 +294,13 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
       )}
       {business && (
         <>
-          <p>Business verification · {business.verification}</p>
+          <p className="text-sm text-slate-600">Business verification · {business.verification}</p>
           {business.verificationReason && <p>{business.verificationReason}</p>}
           {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
-          {paymentStatus && <p role="status">{paymentStatus}</p>}
+          {paymentStatus && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm">{paymentStatus}</p>}
           {business.planSnapshot && <p>{business.planSnapshot.name} · {business.complimentaryUntil === business.expiresAt
             ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - (business.planSnapshot.discountPaisas ?? 0))}</p>}
-          {pending && <div>
+          {pending && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
             <p>Pending payment · {pending.productSnapshot?.name} · {businessPrice(pending.amountPaisas)}</p>
             <p>If you already paid, check payment status before trying again.</p>
             <button type="button" className={businessButton} disabled={checkingPayment || paying} onClick={async () => {
@@ -319,21 +320,25 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
           {data.checkoutEnabled === false && !pending && <p>New membership checkout is paused.</p>}
           {data.checkoutAvailable === false && <p role="status">Online payment is currently unavailable. Please contact support or try again later.</p>}
           {!paidPending && business.membership === "enabled" && ["approved", "pending"].includes(business.verification) && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {plans.map((plan) => (
-                <article className="space-y-2 rounded-lg border p-3" key={plan._id}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <h3 className="text-base font-semibold sm:col-span-2">Membership plans</h3>
+              {plans.slice(0, showAllPlans ? plans.length : 4).map((plan) => (
+                <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:p-5" key={plan._id}>
                   <h3 className="font-semibold">{plan.name} · {plan.durationDays} days</h3>
                   {plan.discountPaisas > 0 && <p>{businessPrice(plan.pricePaisas)} less {businessPrice(plan.discountPaisas)}</p>}
-                  <p>{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
+                  <p className="text-2xl font-bold tracking-tight">{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
                   {(plan.benefits || []).map((benefit) => <p key={benefit}>{benefit}</p>)}
-                  <button type="button" className={businessButton} disabled={paying || Boolean(pending) || data.checkoutEnabled === false || data.checkoutAvailable === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
+                  <button type="button" className={businessButton + " mt-auto w-full"} disabled={paying || Boolean(pending) || data.checkoutEnabled === false || data.checkoutAvailable === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
                 </article>
               ))}
+              {plans.length > 4 && <button type="button" aria-expanded={showAllPlans} className="min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50 sm:col-span-2" onClick={() => setShowAllPlans(!showAllPlans)}>
+                {showAllPlans ? "Show fewer plans" : `Show all ${plans.length} plans`}
+              </button>}
             </div>
           )}
-          <h3 className="font-semibold">Payment history</h3>
-          {data.orders.map((order) => <p key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status.replaceAll("_", " ")}</p>)}
-          {data.orders.length === 0 && <p>No payments yet.</p>}
+          <details className="group/accordion rounded-xl border border-slate-200 p-4"><AccordionSummary>Payment history</AccordionSummary><div className="mt-3 divide-y divide-slate-100">
+          {data.orders.map((order) => <p className="break-words py-3 text-sm" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status.replaceAll("_", " ")}</p>)}
+          {data.orders.length === 0 && <p className="text-sm text-slate-500">No payments yet.</p>}</div></details>
         </>
       )}
       {error && <p role="alert" className="text-red-700">{error}</p>}

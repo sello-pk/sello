@@ -1,7 +1,7 @@
 import { inspectionInput as field, inspectionSecondary as secondary, inspectionPrimary } from "../../components/features/CarInspection/inspectionStyles";
 import AccordionSummary from "../../components/common/AccordionSummary";
 import InspectionDealerPicker from "./InspectionDealerPicker";
-const group = "space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700";
+const group = "min-w-0 space-y-4 rounded-xl bg-slate-50 p-4 dark:bg-slate-800";
 const grid = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const time = (minutes) => [Math.floor((minutes % 1440) / 60), minutes % 60].map((part) => String(part).padStart(2, "0")).join(":");
@@ -27,7 +27,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
   const removeRow = (key, index) => patch(key, draft[key].filter((_, i) => i !== index));
   const office = draft.kind === "okara_office";
   const freeDay = weekdays.findIndex((_, day) => !draft.hours.some((row) => row.weekday === day));
-  return <form className="space-y-4 rounded-xl border p-4 sm:p-5" onSubmit={save}>
+  return <form className="min-w-0 space-y-5" onSubmit={save}>
     <div>
       <h3 className="text-lg font-semibold">{draft.id ? "Edit inspection provider" : "Add inspection provider"}</h3>
       <p className="text-sm text-slate-500">Configure what customers can book and when.</p>
@@ -124,8 +124,8 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={draft.reportTemplate.requirePhotos}
         onChange={(event) => patch("reportTemplate", { ...draft.reportTemplate, requirePhotos: event.target.checked })} /> Require inspection photos</label>
     </fieldset>
-    <div className="flex flex-wrap gap-2">
-      <button className={inspectionPrimary} disabled={saving} type="submit">{saving ? "Saving…" : "Save provider"}</button>
+    <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-slate-200 bg-white py-3 dark:border-slate-700 dark:bg-slate-900">
+      <button className={inspectionPrimary + (!selfService ? " !bg-[#050B20] !text-white" : "")} disabled={saving} type="submit">{saving ? "Saving…" : "Save provider"}</button>
       <button type="button" className={secondary} onClick={cancel} disabled={saving}>Cancel</button>
     </div>
   </form>;

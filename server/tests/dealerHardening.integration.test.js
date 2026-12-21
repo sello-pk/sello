@@ -264,6 +264,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
         const context=await browser.newContext({viewport:{width,height:900}});
         try {
           const page=await context.newPage();page.setDefaultTimeout(20000);await login(page,admin,false);await page.goto(origin+"/admin/inspection-marketplace");
+          await page.getByRole("button",{name:"Providers",exact:true}).click();
           await page.getByText("Eligible dealers missing an inspection profile",{exact:true}).click();
           const report=page.locator("details").filter({has:page.getByText("Eligible dealers missing an inspection profile",{exact:true})});
           await report.getByText(/dealer accounts scanned;/).waitFor();
