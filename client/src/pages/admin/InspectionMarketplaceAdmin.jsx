@@ -197,26 +197,26 @@ export default function InspectionMarketplaceAdmin() {
   };
   return (
     <AdminLayout>
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
-        <InspectionProviderGaps />
+      <main className="mx-auto min-w-0 max-w-7xl space-y-5 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Inspection Marketplace</h1>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Find incoming bookings, manage providers and keep inspection work moving.</p>
             </div>
-            <button className={inspectionPrimary} type="button" onClick={() => edit(null)}>
+            <button className={inspectionPrimary + " !bg-[#050B20] !text-white"} type="button" onClick={() => edit(null)}>
               <FiPlus aria-hidden /> Add provider
             </button>
         </header>
         <nav aria-label="Inspection sections" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:flex dark:border-slate-700 dark:bg-slate-900">
           {tabs.map(({ id, label, icon }) => <button key={id} type="button" aria-current={section === id ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}
             onClick={() => { setSection(id); setNotice(""); }}>{icon}{label}</button>)}
         </nav>
         {notice && <p role="status" className={panel + " px-4 py-3 text-sm"}>{notice}</p>}
         {isError && <div role="alert" className={panel + " flex flex-wrap items-center justify-between gap-3 p-4"}>
           <p>Could not load marketplace records.</p><button type="button" className={action} onClick={refetch}>Try again</button>
         </div>}
+        {section === "providers" && <InspectionProviderGaps />}
         {section === "providers" && <section className={panel} aria-label="Provider management">
           {draft ? <div ref={editor} tabIndex={-1} className="scroll-mt-4 p-4 outline-none sm:p-6">
             <InspectionProviderForm draft={draft} update={setDraft} save={saveProvider}

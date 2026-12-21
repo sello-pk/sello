@@ -1188,6 +1188,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         });
         await page.reload();
         const uiReport = page.locator("article").filter({ hasText: `UI inspection ${label}` });
+        await uiReport.locator("details").first().locator("summary").first().click();
         await uiReport.getByText("Complete inspection report", { exact: true }).click();
         await uiReport.getByRole("button", { name: "Submit report", exact: true }).waitFor();
         await compare("dealer-report-form", "/business-membership", uiReport.getByRole("textbox", { name: "Inspector name", exact: true }));

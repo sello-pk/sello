@@ -1,11 +1,16 @@
-import { useEffect, useState } from "react";
+import { FiUsers, FiCreditCard, FiShield } from "react-icons/fi";
+import AccordionSummary from "../../components/common/AccordionSummary";
+import { inspectionSecondary } from "../../components/features/CarInspection/inspectionStyles";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { businessMembershipApi as api } from "../../redux/services/businessMembershipApi";
-import { businessButton, businessInput, businessPrice } from "../../components/features/profile/BusinessMembershipPanel";
+import { businessInput, businessPrice } from "../../components/features/profile/BusinessMembershipPanel";
 import { API_BASE_URL } from "../../redux/config";
 import { getAccessToken } from "../../utils/tokenRefresh";
 
+const panel = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-700 dark:bg-slate-900";
+const businessButton = "inline-flex min-h-11 items-center justify-center rounded-lg bg-[#050B20] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
 const defaults = { name: "", period: "monthly", price: "", discount: "0", durationDays: "", graceDays: "0", benefits: "", active: false };
 const decisions = {
   pending: ["approved", "rejected"], approved: ["suspended", "revoked"],
@@ -31,7 +36,7 @@ function InspectionEvidenceVideo({ businessId }) {
     }
   };
   return <div className="space-y-2">
-    {!src && <button type="button" className="underline" onClick={load}>Preview private business video</button>}
+    {!src && <button type="button" className={inspectionSecondary} onClick={load}>Preview private business video</button>}
     {message && <p role="alert">{message}</p>}
     {src && <video className="max-h-[32rem] w-full rounded-lg bg-black" src={src} controls playsInline preload="metadata">
       Your browser cannot play this video.
@@ -42,7 +47,13 @@ function InspectionEvidenceVideo({ businessId }) {
 export default function BusinessMembershipAdmin() {
   const [filters, setFilters] = useState({ page: 1, verification: "pending" });
   const [search, setSearch] = useState("");
+  const [section, setSection] = useState("applications");
   const [edit, setEdit] = useState(null);
+  const [planSearch, setPlanSearch] = useState("");
+  const planEditor = useRef(null);
+  const editing = Boolean(edit);
+  const editingPlanId = edit?.id;
+  useEffect(() => { if (editing) planEditor.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [editing, editingPlanId]);
   const [decision, setDecision] = useState(null);
   const [message, setMessage] = useState("");
   const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { pollingInterval: 60_000 });
@@ -62,7 +73,9 @@ export default function BusinessMembershipAdmin() {
   const change = (key, value) => setEdit({ ...edit, [key]: value });
   const filter = (key, value) => setFilters({ ...filters, [key]: value, page: 1 });
   const featureControls = (eligibility, owner) => eligibility && owner && (
-    <div className="space-y-2 text-sm">
+    <details className="group/accordion rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
+      <AccordionSummary>Feature eligibility and overrides</AccordionSummary>
+      <div className="space-y-3 pt-3 text-sm">
       <p>Auctions {eligibility.auctions ? "available" : "unavailable"} · Inspection {eligibility.inspections ? "available" : "unavailable"}</p>
       {eligibility.reasons.length > 0 && <ul className="list-disc pl-5">{eligibility.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
       <div className="flex flex-wrap gap-2">
@@ -75,39 +88,46 @@ export default function BusinessMembershipAdmin() {
             }}>{eligibility.blocked[feature] ? "Restore" : "Revoke"} {feature}</button>
         ))}
       </div>
-    </div>
+      </div>
+    </details>
   );
   return (
     <AdminLayout>
-      <main className="space-y-6 p-4">
-        <h1 className="text-2xl font-semibold">Business Membership</h1>
-        {message && <p role="status">{message}</p>}
+      <main className="mx-auto min-w-0 max-w-7xl space-y-5 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
+        <header><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Business Membership</h1>
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Review applications, manage paid plans and check existing access.</p></header>
+        <nav aria-label="Membership sections" className="grid grid-cols-1 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 sm:grid-cols-3 dark:border-slate-700 dark:bg-slate-900">
+          {[["applications", "Applications", <FiUsers aria-hidden key="applications" />], ["plans", "Plans & payments", <FiCreditCard aria-hidden key="plans" />], ["legacy", "Legacy access", <FiShield aria-hidden key="legacy" />]].map(([id, label, icon]) =>
+            <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}
+              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"}`}>{icon}{label}</button>)}
+        </nav>
+        {message && <p role="status" className={panel + " text-sm"}>{message}</p>}
         {error && <p role="alert">Could not load Business Membership management.</p>}
         {isFetching && <p role="status">Loading memberships…</p>}
-        <details className="rounded-lg border p-4">
-          <summary className="cursor-pointer font-semibold">Dealers relying on legacy access</summary>
+        {section === "legacy" && <details className={panel + " group/accordion"}>
+          <AccordionSummary>Dealers relying on legacy access</AccordionSummary>
           {legacyError && <p role="alert">Could not load the legacy access report.</p>}
           {legacyDealers?.length === 0 && <p>No dealers currently rely on legacy access.</p>}
           {legacyDealers?.map((dealer) => <article key={dealer.id} className="space-y-2 border-t py-3">
             <h3 className="font-medium">{dealer.name} · {dealer.email}</h3>
             {featureControls(dealer.eligibility, dealer.id)}
           </article>)}
-        </details>
-        {data?.pendingFulfillmentCount > 0 && (
+        </details>}
+        {section === "applications" && data?.pendingFulfillmentCount > 0 && (
           <section className="space-y-3 rounded-lg border border-slate-300 p-4">
             <h2 className="text-lg font-semibold">Paid orders awaiting activation</h2>
             <p role="alert">{data.pendingFulfillmentCount} paid order(s) have yet to activate. Eligible orders are retried automatically. Review any outstanding approval or suspension.</p>
-            <ul className="space-y-2">
+            <details className="group/accordion"><AccordionSummary>Review paid orders ({data.pendingFulfillmentCount})</AccordionSummary><ul className="mt-3 space-y-3">
               {data.pendingFulfillmentOrders.map((order) => (
                 <li key={order._id}>
                   <p>{order.buyer?.name || "Dealer account unavailable"} {order.buyer?.email && `(${order.buyer.email})`} · {order.productSnapshot?.name || "Membership plan"} · {businessPrice(order.amountPaisas)}</p>
                   <p className="break-all text-sm text-slate-600">Order {order._id}</p>
                 </li>
               ))}
-            </ul>
+            </ul></details>
           </section>
         )}
-        <section className="space-y-3 rounded-lg border p-4">
+        {section === "plans" && <section className={panel + " space-y-4 [&_label]:text-sm [&_label]:font-medium"}>
           <h2 className="text-lg font-semibold">Monthly and yearly plans</h2>
           {data?.checkoutAvailable === false && <p role="alert">Safepay payment configuration is incomplete. Enabling new checkouts below will not make payments available until the server payment settings are configured.</p>}
           {data && <label className="flex items-center gap-2">
@@ -118,21 +138,7 @@ export default function BusinessMembershipAdmin() {
             Allow new Safepay checkouts
           </label>}
           <button type="button" className={businessButton} onClick={() => setEdit(defaults)}>Add plan</button>
-          {data?.plans.map((plan) => (
-            <div key={plan._id} className="flex flex-wrap gap-3 border-t pt-2">
-              <p>{plan.name} · {plan.period} · {businessPrice(plan.pricePaisas - plan.discountPaisas)} · {plan.archivedAt ? "Archived" : plan.active ? "Available for purchase" : "Unavailable for purchase"}</p>
-              {!plan.archivedAt && <>
-                <button type="button" className="underline" onClick={() => setEdit({ ...plan, id: plan._id,
-                  price: String(plan.pricePaisas / 100), discount: String((plan.discountPaisas || 0) / 100), benefits: (plan.benefits || []).join("\n") })}>Edit</button>
-                <button type="button" className="underline" onClick={() => {
-                  if (window.confirm("Archive this plan? Existing orders and membership history will be retained.")) {
-                    process(() => archive(plan._id).unwrap(), "Plan archived.");
-                  }
-                }}>Archive</button>
-              </>}
-            </div>
-          ))}
-          {edit && <form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => {
+          {edit && <form ref={planEditor} className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 dark:bg-slate-800" onSubmit={(event) => {
             event.preventDefault();
             const { id, name, period, price, discount, durationDays, graceDays, benefits, active } = edit;
             process(async () => {
@@ -149,47 +155,63 @@ export default function BusinessMembershipAdmin() {
             ))}
             <label>Benefits (one per line)<textarea className={businessInput} value={edit.benefits} onChange={(event) => change("benefits", event.target.value)} /></label>
             <label className="flex items-center gap-2"><input type="checkbox" checked={edit.active} onChange={(event) => change("active", event.target.checked)} /> Active</label>
-            <div className="flex gap-2"><button className={businessButton} disabled={saving}>Save plan</button><button type="button" onClick={() => setEdit(null)}>Cancel</button></div>
+            <div className="flex gap-2"><button className={businessButton} disabled={saving}>Save plan</button><button type="button" className={inspectionSecondary} onClick={() => setEdit(null)}>Cancel</button></div>
           </form>}
-        </section>
-        <section className="space-y-3">
+          <input type="search" aria-label="Find membership plans" placeholder="Find a plan by name" className={businessInput} value={planSearch} onChange={event => setPlanSearch(event.target.value)} />
+          {data?.plans.filter(plan => plan.name.toLowerCase().includes(planSearch.toLowerCase())).map((plan) => (
+            <div key={plan._id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+              <p className="min-w-0 flex-1 break-words text-sm font-medium">{plan.name} · {plan.period} · {businessPrice(plan.pricePaisas - plan.discountPaisas)} · {plan.archivedAt ? "Archived" : plan.active ? "Available for purchase" : "Unavailable for purchase"}</p>
+              {!plan.archivedAt && <>
+                <button type="button" className={inspectionSecondary} onClick={() => setEdit({ ...plan, id: plan._id,
+                  price: String(plan.pricePaisas / 100), discount: String((plan.discountPaisas || 0) / 100), benefits: (plan.benefits || []).join("\n") })}>Edit</button>
+                <button type="button" className={inspectionSecondary} onClick={() => {
+                  if (window.confirm("Archive this plan? Existing orders and membership history will be retained.")) {
+                    process(() => archive(plan._id).unwrap(), "Plan archived.");
+                  }
+                }}>Archive</button>
+              </>}
+            </div>
+          ))}
+
+        </section>}
+        {section === "applications" && <section className="min-w-0 space-y-4">
           <h2 className="text-lg font-semibold">Business accounts</h2>
-          <form className="flex flex-wrap gap-3" onSubmit={(event) => { event.preventDefault(); filter("search", search); }}>
-            <input aria-label="Business name" placeholder="Business name" className="rounded border p-2" value={search} onChange={(event) => setSearch(event.target.value)} />
-            <select aria-label="Business type" className="rounded border p-2" value={filters.kind || ""} onChange={(event) => filter("kind", event.target.value)}>
+          <form className={panel + " grid gap-3 sm:grid-cols-2 xl:grid-cols-3"} onSubmit={(event) => { event.preventDefault(); filter("search", search); }}>
+            <input aria-label="Business name" placeholder="Business name" className={businessInput} value={search} onChange={(event) => setSearch(event.target.value)} />
+            <select aria-label="Business type" className={businessInput} value={filters.kind || ""} onChange={(event) => filter("kind", event.target.value)}>
               <option value="">All business types</option><option value="dealer">Dealer</option><option value="garage">Garage</option>
             </select>
-            <select aria-label="Verification status" className="rounded border p-2" value={filters.verification || "all"} onChange={(event) => filter("verification", event.target.value)}>
+            <select aria-label="Verification status" className={businessInput} value={filters.verification || "all"} onChange={(event) => filter("verification", event.target.value)}>
               <option value="all">All verification statuses</option>{Object.keys(decisions).map((key) => <option key={key}>{key}</option>)}
             </select>
-            <select aria-label="Membership state" className="rounded border p-2" value={filters.membership || ""} onChange={(event) => filter("membership", event.target.value)}>
+            <select aria-label="Membership state" className={businessInput} value={filters.membership || ""} onChange={(event) => filter("membership", event.target.value)}>
               <option value="">All membership states</option>{["enabled", "expired", "suspended", "cancelled"].map((key) => <option key={key}>{key}</option>)}
             </select>
-            <select aria-label="Membership plan" className="rounded border p-2" value={filters.planId || ""} onChange={(event) => filter("planId", event.target.value)}>
+            <select aria-label="Membership plan" className={businessInput} value={filters.planId || ""} onChange={(event) => filter("planId", event.target.value)}>
               <option value="">All plans</option>{data?.plans.map((plan) => <option key={plan._id} value={plan._id}>{plan.name}</option>)}
             </select>
             <button className={businessButton}>Search</button>
           </form>
-          {data?.records.length === 0 && <p>No matching businesses.</p>}
+          {data?.records.length === 0 && <p className={panel + " py-10 text-center text-sm text-slate-500"}>No matching businesses.</p>}
           {data?.records.map((business) => (
-            <article key={business.id} className="space-y-2 rounded-lg border p-4">
-              <h3 className="font-semibold">{business.name} · {business.kind}</h3>
-              <p>{business.owner?.email} · Verification {business.verification} · Membership {business.membership}</p>
+            <article key={business.id} className={panel + " space-y-3 text-sm [&_p]:break-words"}>
+              <h3 className="break-words text-base font-semibold">{business.name} · {business.kind}</h3>
+              <p className="break-all text-sm text-slate-600 dark:text-slate-300">{business.owner?.email} · Verification {business.verification} · Membership {business.membership}</p>
               {featureControls(business.eligibility, business.owner?._id)}
               {business.profile && <p>{[business.profile.city, business.profile.address, business.profile.contact].filter(Boolean).join(" · ")}</p>}
-              {business.kind === "dealer" && !business.owner?.dealerInfo?.verified && <Link className="underline" to="/admin/dealers">
+              {business.kind === "dealer" && !business.owner?.dealerInfo?.verified && <Link className={inspectionSecondary} to="/admin/dealers">
                 Review dealer registration
               </Link>}
-              {business.badge && business.owner?._id && <Link className="underline"
+              {business.badge && business.owner?._id && <Link className={inspectionSecondary}
                 to={`/admin/inspection-marketplace?${new URLSearchParams({ owner: business.owner._id, kind: business.kind })}`}>
                 Set up inspection provider
               </Link>}
-              {business.inspectionApplication && <details>
-                <summary>Private inspection evidence</summary>
+              {business.inspectionApplication && <details className="group/accordion [&>summary]:min-h-11">
+                <AccordionSummary>Private inspection evidence</AccordionSummary>
                 <p>{(business.inspectionApplication.path || "Submitted").toUpperCase()} · {business.inspectionApplication.representative}</p>
                 <div className="flex flex-wrap gap-3">
                   {(business.inspectionApplication.documentKinds || ["proof", ...(business.inspectionApplication.path === "unregistered" ? ["video"] : []), "support"]).map((kind) => (
-                    <button type="button" className="underline" key={kind} onClick={() => process(async () => {
+                    <button type="button" className={inspectionSecondary} key={kind} onClick={() => process(async () => {
                       const token = getAccessToken();
                       const response = await fetch(`${API_BASE_URL}/admin/business-membership/${business.id}/inspection-evidence/${kind}`, {
                         credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -212,13 +234,13 @@ export default function BusinessMembershipAdmin() {
                   process(() => requestEvidence({ id: business.id, reason }).unwrap(), "Document request recorded.");
                 }}>
                   <label>Additional evidence needed<input name="reason" required maxLength={500} className={businessInput} /></label>
-                  <button className="underline">Request documents</button>
+                  <button className={inspectionSecondary}>Request documents</button>
                 </form>}
               </details>}
               {business.startsAt && <p>{new Date(business.startsAt).toLocaleDateString()} to {new Date(business.expiresAt).toLocaleDateString()}</p>}
               {business.complimentaryUntil && <p>Complimentary term through {new Date(business.complimentaryUntil).toLocaleDateString()}</p>}
-              <details>
-                <summary>Membership tool access</summary>
+              <details className="group/accordion [&>summary]:min-h-11">
+                <AccordionSummary>Membership tool access</AccordionSummary>
                 <form key={business.disabledTools.join(",")} className="space-y-2" onSubmit={(event) => {
                   event.preventDefault();
                   const form = new FormData(event.currentTarget);
@@ -247,14 +269,14 @@ export default function BusinessMembershipAdmin() {
                 <label>Grant reason<input name="reason" required maxLength={500} className={businessInput} /></label>
                 <button className={businessButton} disabled={grantingComplimentary}>Grant complimentary term</button>
               </form>}
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
                 {business.verification === "approved" && business.membership === "enabled" &&
                   business.orders.some((order) => order.status === "paid" && !order.fulfillment?.status) &&
-                  <button type="button" className="underline" onClick={() => setDecision({ id: business.id, approveActivation: true, reason: "" })}>
+                  <button type="button" className={inspectionSecondary} onClick={() => setDecision({ id: business.id, approveActivation: true, reason: "" })}>
                     Approve paid membership activation
                   </button>}
-                {(decisions[business.verification] || []).map((value) => <button type="button" className="underline" key={value} onClick={() => setDecision({ id: business.id, verification: value, reason: "" })}>Verification → {value}</button>)}
-                {["enabled", "suspended", "cancelled"].filter((value) => value !== business.membership).map((value) => <button type="button" className="underline" key={value} onClick={() => setDecision({ id: business.id, membership: value, reason: "" })}>Membership → {value}</button>)}
+                {(decisions[business.verification] || []).map((value) => <button type="button" className={inspectionSecondary} key={value} onClick={() => setDecision({ id: business.id, verification: value, reason: "" })}>Verification → {value}</button>)}
+                {["enabled", "suspended", "cancelled"].filter((value) => value !== business.membership).map((value) => <button type="button" className={inspectionSecondary} key={value} onClick={() => setDecision({ id: business.id, membership: value, reason: "" })}>Membership → {value}</button>)}
               </div>
               {decision?.id === business.id && <form className="space-y-2" onSubmit={(event) => {
                 event.preventDefault();
@@ -263,18 +285,18 @@ export default function BusinessMembershipAdmin() {
                 <label>Decision reason<input required maxLength={500} className={businessInput} value={decision.reason} onChange={(event) => setDecision({ ...decision, reason: event.target.value })} /></label>
                 <button className={businessButton} disabled={reviewing}>Confirm {decision.approveActivation ? "activation" : decision.verification || decision.membership}</button>
               </form>}
-              <details><summary>Payments and decision history</summary>
+              <details className="group/accordion [&>summary]:min-h-11"><AccordionSummary>Payments and decision history</AccordionSummary>
                 {business.orders.map((order) => <p className="break-all" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status} · {order.safepayTracker || order._id}</p>)}
                 {business.history.map((entry) => <p key={entry._id}>{entry.action} · {new Date(entry.at).toLocaleString()} · {entry.reason} {entry.actor && `· ${entry.actor}`}</p>)}
               </details>
             </article>
           ))}
-          {!!data?.total && <div className="flex gap-3">
-            <button type="button" disabled={filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button>
+          {!!data?.total && <div className={panel + " flex flex-wrap items-center justify-between gap-3 text-sm"}>
+            <button type="button" className={inspectionSecondary} disabled={filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button>
             <span>Page {filters.page}</span>
-            <button type="button" disabled={filters.page * 25 >= data.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
+            <button type="button" className={inspectionSecondary} disabled={filters.page * 25 >= data.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
           </div>}
-        </section>
+        </section>}
       </main>
     </AdminLayout>
   );

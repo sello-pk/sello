@@ -1,3 +1,4 @@
+import AccordionSummary from "../../components/common/AccordionSummary";
 import React, {
   useState,
   useEffect,
@@ -983,7 +984,9 @@ const DealerDashboard = () => {
 
         {/* Content Area */}
         <main className="min-w-0">
-          <DealerOnboarding />
+          {["inspections", "membership"].includes(activeTab) ? <details open={activeTab === "inspections" && !showInspections} className="group/accordion mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+            <AccordionSummary>Dealer account status</AccordionSummary><div className="mt-4"><DealerOnboarding /></div>
+          </details> : <DealerOnboarding />}
           {activeTab === "inspections" && showInspections && <InspectionProviderBookings dealerSetup />}
           {eligibility && ((activeTab === "inspections" && !showInspections) || (activeTab === "auctions" && !showAuctions)) &&
             <p role="status">{eligibility.reasons.join(" ")} <button type="button" className="underline" onClick={() => setActiveTab("membership")}>Manage membership</button></p>}

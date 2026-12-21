@@ -101,7 +101,8 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
   const officeRows = (data || []).filter(booking => !officeStatus || booking.status === officeStatus);
   const page = Math.min(officePage, Math.max(1, Math.ceil(officeRows.length / 8)));
   const rows = compact ? officeRows.slice((page - 1) * 8, page * 8) : data;
-  const BookingContainer = compact ? "details" : "div";
+  const collapsible = compact || dealerSetup;
+  const BookingContainer = collapsible ? "details" : "div";
   const [update, { isLoading: saving }] = inspectionApi.useUpdateInspectionProgressMutation();
   const [decide, { isLoading: deciding }] = inspectionApi.useDecideInspectionBookingMutation();
   const [propose, { isLoading: proposing }] = inspectionApi.useProposeInspectionRescheduleMutation();
@@ -109,7 +110,7 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
     <section className={inspectionCard}>
       <h2 className="text-lg font-semibold">{office ? "Okara office inspections" : "Inspection bookings"}</h2>
       {dealerSetup && <DealerInspectionSetup />}
-      {!office && <InspectionProviderWallet />}
+      {!office && (dealerSetup ? <details className="group/accordion rounded-xl border border-slate-200 p-4"><AccordionSummary>Inspection earnings</AccordionSummary><div className="mt-3"><InspectionProviderWallet /></div></details> : <InspectionProviderWallet />)}
       {isLoading && <InspectionLoading>Loading bookings…</InspectionLoading>}
       {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">Could not load bookings.</p>}
       {data?.length === 0 && <p className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-sm text-slate-600">No inspection bookings.</p>}
@@ -120,9 +121,9 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
       {compact && data && !officeRows.length && data.length > 0 && <p>No office bookings match this status.</p>}
       {rows?.map((booking) => (
         <article className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4 text-sm" key={booking._id}>
-          <BookingContainer className={compact ? "group/accordion" : "space-y-3"}>
-          {compact && <AccordionSummary>{[booking.customer?.name || booking.contact?.name || "Customer", booking.vehicle?.make, booking.vehicle?.model, booking.status.replaceAll("_", " ")].filter(Boolean).join(" · ")}</AccordionSummary>}
-          <div className={compact ? "space-y-3 pt-3" : "space-y-3"}>
+          <BookingContainer className={collapsible ? "group/accordion" : "space-y-3"}>
+          {collapsible && <AccordionSummary>{[booking.customer?.name || booking.contact?.name || "Customer", booking.vehicle?.make, booking.vehicle?.model, booking.status.replaceAll("_", " ")].filter(Boolean).join(" · ")}</AccordionSummary>}
+          <div className={collapsible ? "space-y-3 pt-3" : "space-y-3"}>
           <p className="font-semibold">{booking.serviceName} · {booking.vehicle.make} {booking.vehicle.model}</p>
           <p className="break-words">{booking.customer?.name} · {booking.customer?.email}</p>
           {(booking.contact?.name || booking.contact?.phone) && <p>{[booking.contact.name, booking.contact.phone].filter(Boolean).join(" · ")}</p>}
