@@ -607,8 +607,9 @@ const Navbar = () => {
                     onError={() => setAvatarLoadFailed(true)}
                   />
                 </button>
-                <div role="status" className="pointer-events-none absolute right-0 top-full z-50 mt-2 hidden max-w-[min(20rem,85vw)] break-all rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-lg group-hover/account:block group-focus-within/account:block">
-                  Signed in as {user.email}
+                <div role="status" className="pointer-events-none absolute right-0 top-full z-50 mt-2 hidden w-64 max-w-[calc(100vw-5rem)] rounded-xl border border-slate-200 bg-white p-3 text-left text-sm leading-snug text-slate-900 shadow-lg sm:w-72 group-hover/account:block group-focus-within/account:block">
+                  <span className="block text-xs font-medium text-slate-500">Signed in as</span>{" "}
+                  <span className="mt-1 block whitespace-normal font-semibold [overflow-wrap:anywhere]">{user.email}</span>
                 </div>
                 </div>
               </div>
