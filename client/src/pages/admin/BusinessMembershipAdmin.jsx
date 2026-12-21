@@ -124,7 +124,7 @@ export default function BusinessMembershipAdmin() {
         {section === "applications" && data?.pendingFulfillmentCount > 0 && (
           <section className="space-y-3 rounded-lg border border-slate-300 p-4">
             <h2 className="text-lg font-semibold">Paid orders awaiting activation</h2>
-            <p role="alert">{data.pendingFulfillmentCount} paid order(s) have yet to activate. Eligible orders are retried automatically. Review any outstanding approval or suspension.</p>
+            <p role="alert">{data.pendingFulfillmentCount} paid order(s) have yet to activate. Eligible orders are retried automatically. Review business verification, suspension, or an existing legacy activation hold.</p>
             <details className="group/accordion"><AccordionSummary>Review paid orders ({data.pendingFulfillmentCount})</AccordionSummary><ul className="mt-3 space-y-3">
               {data.pendingFulfillmentOrders.map((order) => (
                 <li key={order._id}>
@@ -280,7 +280,7 @@ export default function BusinessMembershipAdmin() {
                 <button className={businessButton} disabled={grantingComplimentary}>Grant complimentary term</button>
               </form>}
               <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
-                {business.verification === "approved" && business.membership === "enabled" &&
+                {business.requiresActivationApproval && business.verification === "approved" && business.membership === "enabled" &&
                   business.orders.some((order) => order.status === "paid" && !order.fulfillment?.status) &&
                   <button type="button" className={inspectionSecondary} onClick={() => setDecision({ id: business.id, approveActivation: true, reason: "" })}>
                     Approve paid membership activation

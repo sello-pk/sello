@@ -28,7 +28,13 @@ export function getDealerOnboarding({ business, eligibility, provider, orders = 
       ? { label: "Complete inspection setup", url: "/dealer/dashboard?tab=inspections" } :
       { label: "Review membership", url: "/dealer/dashboard?tab=membership" };
   return { verification, membership, inspectionSetup: setup, next,
-    paymentMessage: paidPending ? "Payment received. Admin approval is pending." : undefined,
+    membershipLabel: membership !== "pending_approval" ? undefined : verification !== "approved"
+      ? "Pending business verification" : business.requiresActivationApproval ? "Existing activation hold" : "Activation in progress",
+    paymentMessage: !paidPending ? undefined : business?.membership !== "enabled"
+      ? "Payment received. Contact support about your membership status."
+      : business?.verification !== "approved" ? "Payment received. Admin approval is pending."
+        : business.requiresActivationApproval ? "Payment received. Contact support to activate your existing membership application."
+          : "Payment received. Membership activation is in progress.",
     features: Object.fromEntries(["auctions", "inspections"].map(key => [key, {
       state: eligibility?.[key] ? "active" : !stop && ["pending", "more_information_needed"].includes(verification) ? "pending" : "locked",
       source: eligibility?.[key] && !eligibility.automatic && eligibility.legacy?.[key] ? "legacy" : undefined,

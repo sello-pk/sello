@@ -2,6 +2,14 @@
 
 Status: **DRAFT FOR REVIEW / STAGING. Production release is NOT VERIFIED.** No push, PR edit, merge or deployment was performed by the housekeeping run.
 
+## Automatic paid activation correction
+
+New dealer applications now use the existing `requiresActivationApproval=false` schema default. An enabled membership activates through the existing transactional fulfillment path once both business verification and a verified paid order are present, in either order. Approval, webhook, payment-status recovery and scheduler races must create one term extension, one activation notice and one private inspection provider. Unpaid, suspended and cancelled accounts stay locked. Service setup must still be completed before the provider becomes public.
+
+Existing records with `requiresActivationApproval=true` are preserved without migration. Admin can still use **Approve paid membership activation** for each approved, paid held application in the existing paid-orders queue. No new report script, production backfill or production database operation is included in this fix.
+
+Dealer messages distinguish pending business verification, an existing activation hold, automatic activation recovery and explicit Admin stops. Temporary local QA covers a new application through the real application API, payment-before-approval, approval-before-payment, concurrent signed delivery/recovery, renewal, explicit holds and the authorized Admin-only free grant. At the user's explicit request, all 29 tracked repository test files have been removed; this change supplies no persistent automated regression suite. Earlier test counts refer to runs before that removal. Controlled sandbox fixtures do not certify a real gateway purchase or webhook delivery.
+
 ## Problem and resulting behavior
 
 An active Business Membership plus Admin-approved business verification enables Auctions and Vehicle Inspections automatically. Payment and verification remain separate. Expiry, suspension, cancellation and explicit Admin feature revocation remove access. Only the authorized free-membership email may receive an Admin-granted complimentary term; no automatic term or badge is granted.

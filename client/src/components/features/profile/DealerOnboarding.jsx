@@ -25,7 +25,7 @@ export default function DealerOnboarding() {
       <dl className="grid gap-3 sm:grid-cols-3">
         {[["Business verification", state.verification], ["Membership", state.membership], ["Inspection service setup", state.inspectionSetup]].map(([label, value]) =>
           <div className="rounded-xl border border-slate-200 p-3" key={label}>
-            <dt className="text-sm text-slate-600">{label}</dt><dd className="mt-1 font-semibold text-slate-950">{labels[value] || value}</dd>
+            <dt className="text-sm text-slate-600">{label}</dt><dd className="mt-1 font-semibold text-slate-950">{label === "Membership" && state.membershipLabel ? state.membershipLabel : labels[value] || value}</dd>
             <Link className={button + " mt-3"} to={label === "Inspection service setup" && data.eligibility?.inspections
               ? "/dealer/dashboard?tab=inspections" : "/dealer/dashboard?tab=membership"}>
               {label === "Business verification" ? "Review verification" : label === "Membership" ? "Manage membership" : "Review service setup"}

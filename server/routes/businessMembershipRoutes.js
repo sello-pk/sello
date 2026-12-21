@@ -222,8 +222,10 @@ router.post("/business-membership/application", auth, limiter, handle(async (req
   if ((kind === "dealer" && req.user.role !== "dealer") ||
       (kind === "garage" && !["dealer", "individual"].includes(req.user.role))) fail(403, "This account cannot apply for that business type.");
   await BusinessMembership.init();
+  // New paid applications can fulfill after business verification. Preserve
+  // explicit holds on existing records; resubmission must not clear an Admin hold.
   const record = await BusinessMembership.findOneAndUpdate({ owner: req.user._id }, {
-    $setOnInsert: { owner: req.user._id, kind, name, requiresActivationApproval: kind === "dealer",
+    $setOnInsert: { owner: req.user._id, kind, name,
       history: [{ action: "application", actor: req.user._id, at: new Date() }] },
   }, { upsert: true, new: true, runValidators: true });
   if (record.kind !== kind) fail(409, "This account already has a different business type.");

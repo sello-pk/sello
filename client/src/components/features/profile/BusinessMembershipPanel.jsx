@@ -225,11 +225,12 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
   const business = data?.business;
   const pending = data?.orders.find((order) => ["draft", "awaiting_payment"].includes(order.status));
   const paidPending = data?.orders.some((order) => order.status === "paid" && !order.fulfillment?.status);
-  const awaitingApproval = business?.requiresActivationApproval || business?.verification !== "approved";
+  const awaitingApproval = business?.verification !== "approved";
   const paymentStatus = !paidPending || !business ? null : business.membership !== "enabled"
     ? "Payment received. Contact support about your membership status."
     : awaitingApproval ? "Payment received. Admin approval is pending."
-      : "Payment received. Membership activation is in progress.";
+      : business.requiresActivationApproval ? "Payment received. Contact support to activate your existing membership application."
+        : "Payment received. Membership activation is in progress.";
   const status = !business ? "No Membership" : business.membership !== "enabled" ? business.membership :
     business.badge ? "Active" : paidPending ? (business.verification === "approved" ? "Activation pending" : "Verification pending") : pending ? "Payment Pending" : business.expiresAt && new Date(business.expiresAt) <= new Date()
       ? "Expired" : business.verification !== "approved" ? "Verification Pending" : "No Membership";

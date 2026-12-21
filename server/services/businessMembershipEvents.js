@@ -7,12 +7,12 @@ export async function notifyBusinessEvent(business, event, { reason = "", key, s
   const identity = key || String(last?._id || last?.at?.toISOString?.() || business._id);
   const _id = createHash("sha256").update(`business:${business._id}:${event}:${identity}:${admin}`).digest("hex").slice(0, 24);
   const messages = {
-    payment_received: ["Membership payment received", "Payment received. Membership access follows Admin approval and business verification."],
-    payment_received_admin: ["Business Membership payment received", "A verified membership payment is ready for activation review."],
+    payment_received: ["Membership payment received", "Payment received. Membership activates automatically after approved business verification while membership is enabled; existing activation holds require support."],
+    payment_received_admin: ["Business Membership payment received", "A verified membership payment was received. Eligible orders activate automatically; review outstanding verification, membership status, or legacy activation holds."],
     application: ["New Business Membership application", "A business application is ready for review."],
     inspection_evidence_submitted: ["Business verification documents submitted", "New or updated business documents are ready for review."],
     inspection_evidence_requested: ["More information required", "Admin needs additional business verification documents."],
-    verification_approved: ["Business verification approved", "Your business verification is approved. Membership payment and activation are managed separately."],
+    verification_approved: ["Business verification approved", "Your business verification is approved. A verified payment activates an enabled membership automatically unless an existing activation hold applies."],
     verification_rejected: ["Business verification rejected", "Review the reason and resubmit your business documents."],
     verification_pending: ["Business verification pending", "Your business verification is awaiting review."],
     verification_suspended: ["Business verification suspended", "Business feature access is suspended."],
