@@ -803,7 +803,7 @@ const InspectionMarketplace = () => {
             aria-label="Inspection booking"
             className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white shadow-sm"
           >
-            <header className="space-y-5 rounded-t-2xl border-b border-slate-200 px-5 py-5 sm:px-7">
+            <header className="space-y-4 rounded-t-2xl border-b border-slate-200 p-4 sm:px-6 sm:py-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Step {bookingStep + 1} of {bookingSteps.length}</p>
@@ -827,8 +827,8 @@ const InspectionMarketplace = () => {
                 </ol>
               </nav>
             </header>
-            <form noValidate onSubmit={submit} className="accent-primary-500 space-y-5 p-5 sm:p-7 [&_[role=combobox]]:min-h-11 [&_[role=option]]:min-h-11 [&_[role=combobox]_button]:min-h-11 [&_[role=combobox]_button]:min-w-11">
-              <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+            <form noValidate onSubmit={submit} className="accent-primary-500 space-y-4 p-4 sm:p-6 [&_[role=combobox]]:min-h-11 [&_[role=option]]:min-h-11 [&_[role=combobox]_button]:min-h-11 [&_[role=combobox]_button]:min-w-11">
+              <div className={`grid items-start gap-5 ${bookingStep < 3 ? "lg:grid-cols-[minmax(0,1fr)_17rem]" : ""}`}>
                 <div className="min-w-0 space-y-5">
                   {bookingStep === 0 && <>
 
@@ -1203,7 +1203,7 @@ const InspectionMarketplace = () => {
 </section>
                   </>}
                 </div>
-                <aside className="hidden space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-5 lg:block lg:sticky lg:top-28" aria-label="Current booking selection">
+                {bookingStep < 3 && <aside className="hidden space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 lg:block lg:sticky lg:top-28" aria-label="Current booking selection">
                   <span className="inline-flex items-center gap-2 text-sm font-semibold"><FiShield aria-hidden /> Your inspection</span>
                   <h3 className="break-words text-lg font-bold text-[#050B20]">{provider.name}</h3>
                   <dl className="divide-y divide-slate-200 text-sm">
@@ -1216,7 +1216,7 @@ const InspectionMarketplace = () => {
                     <span className="text-sm font-medium">Total</span><strong className="text-lg">{option ? money(option.totalPaisas) : "—"}</strong>
                   </div>
                   <p className="text-xs leading-relaxed text-slate-600">{option?.totalPaisas ? "Payment is completed securely through Safepay. Your booking is confirmed after payment verification." : "Review your selections before confirming. Available appointments are shown in Pakistan time."}</p>
-                </aside>
+                </aside>}
               </div>
               {error && (
                 <p
