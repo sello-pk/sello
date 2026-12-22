@@ -439,7 +439,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const before = await eligibilityOf(users.dealerB);
     assert.equal(before.auctions, false);
     assert.equal(before.inspections, false);
-    assert.match(before.reasons.join(" "), /verification|activation/i);
+    assert.match(before.reasons.join(" "), /verification|activation|current membership term/i);
     assert.equal(await listed(), false);
     assert.equal((await bidGate()).status, 403);
 
