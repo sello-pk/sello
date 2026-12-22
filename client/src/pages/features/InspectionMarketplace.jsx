@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   FiArrowRight,
+  FiArrowLeft,
+  FiCheck,
   FiCheckCircle,
   FiClock,
   FiMapPin,
@@ -29,6 +31,12 @@ import PageHero from "../../components/common/PageHero";
 
 const draftKey = "inspection-booking-draft";
 const filtersKey = "inspection-booking-filters";
+const bookingSteps = [
+  { title: "Service & vehicle", description: "Choose your inspection and vehicle" },
+  { title: "Schedule", description: "Choose an available date and time" },
+  { title: "Location", description: "Confirm where we’ll inspect your vehicle" },
+  { title: "Review & payment", description: "Check your details before booking" },
+];
 const fresh = {
   providerId: "",
   serviceId: "",
@@ -202,9 +210,14 @@ const InspectionMarketplace = () => {
   const [searchParams] = useSearchParams();
   const returnedOrder = searchParams.get("checkout") === "returned" ? searchParams.get("orderId") : null;
   const [draft, setDraft] = useState(readDraft);
+  const [bookingStep, setBookingStep] = useState(() => {
+    const saved = Number(readDraft().step);
+    return Number.isInteger(saved) && saved >= 0 && saved < bookingSteps.length ? saved : 0;
+  });
   const [visitType, setVisitType] = useState("");
   const [sort, setSort] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
+  const [showProviderMap, setShowProviderMap] = useState(false);
   const [locationError, setLocationError] = useState("");
   const [city, setCity] = useState(() => readFilters().location || readFilters().city || "");
   const [filters, setFilters] = useState(readFilters);
@@ -373,9 +386,45 @@ const InspectionMarketplace = () => {
     !slotsError &&
     slots.some((slot) => slot.startsAt === draft.start);
 
+  const stepIssue = (index) => {
+    if (index === 0 && !service) return "Choose an inspection service to continue.";
+    if (index === 0 && !hasVehicle) return "Select a vehicle make, model and year, or choose a saved vehicle.";
+    if (index === 1 && (loadingSlots || slotsError)) return "Wait for available appointments to load, or retry availability.";
+    if (index === 1 && !slots.some((slot) => slot.startsAt === draft.start)) return "Select an available appointment to continue.";
+    if (index === 2 && !option) return "Choose where the inspection will take place.";
+    if (index === 2 && draft.mode === "mobile" && (!mobileAvailable || !draft.visitAddress.trim()))
+      return "Pin a location within the provider’s service area and enter your visit address.";
+    return "";
+  };
+  const focusBooking = () => requestAnimationFrame(() => {
+    stepHeading.current?.focus({ preventScroll: true });
+    bookingPanel.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  });
+  const goToStep = (next) => {
+    for (let index = 0; next > bookingStep && index < next; index += 1) {
+      const issue = stepIssue(index);
+      if (issue) {
+        setBookingStep(index);
+        setError(issue);
+        focusBooking();
+        return;
+      }
+    }
+    setError("");
+    setBookingStep(next);
+    focusBooking();
+  };
+  const changeProvider = () => {
+    update({ providerId: "", serviceId: "", mode: "", start: "", selectedDate: "" });
+    setBookingStep(0);
+    setError("");
+    requestAnimationFrame(() => document.getElementById("providers-heading")?.scrollIntoView({ block: "start" }));
+  };
+
   const selectProvider = (item) => {
     setConfirmation(null);
     setNotice("");
+    setBookingStep(0);
     if (item.id !== draft.providerId) {
       update({ providerId: item.id, serviceId: "", mode: "", start: "" });
     }
@@ -388,24 +437,25 @@ const InspectionMarketplace = () => {
 
   useEffect(() => {
     if (draft.providerId) {
-      sessionStorage.setItem(draftKey, JSON.stringify(draft));
+      sessionStorage.setItem(draftKey, JSON.stringify({ ...draft, step: bookingStep }));
       sessionStorage.setItem(filtersKey, JSON.stringify(filters));
     } else {
       sessionStorage.removeItem(draftKey);
     }
-  }, [draft, filters]);
+  }, [draft, filters, bookingStep]);
 
   const persistBooking = () => {
-    sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    sessionStorage.setItem(draftKey, JSON.stringify({ ...draft, step: bookingStep }));
     sessionStorage.setItem(filtersKey, JSON.stringify(filters));
   };
 
   const update = (patch) => {
     key.current = null;
+    setError("");
     setDraft((old) => ({ ...old, ...patch }));
   };
   const selectDate = (selectedDate) => {
-    sessionStorage.setItem(draftKey, JSON.stringify({ ...draft, selectedDate, start: "" }));
+    sessionStorage.setItem(draftKey, JSON.stringify({ ...draft, selectedDate, start: "", step: bookingStep }));
     update({ selectedDate, start: "" });
   };
   const mapProviders = [...new Map([...bookingProviders, ...providers, ...(provider ? [provider] : [])].map((item) => [item.id, item])).values()];
@@ -424,6 +474,13 @@ const InspectionMarketplace = () => {
   const submit = async (event) => {
     event.preventDefault();
     if (submitting.current) return;
+    if (bookingStep < bookingSteps.length - 1) return goToStep(bookingStep + 1);
+    if (!ready) {
+      for (let index = 0; index < 3; index += 1) {
+        const issue = stepIssue(index);
+        if (issue) { setBookingStep(index); setError(issue); focusBooking(); return; }
+      }
+    }
     if (!ready)
       return setError(
         "Review your vehicle, appointment and inspection location before booking.",
@@ -470,6 +527,8 @@ const InspectionMarketplace = () => {
     } catch (failure) {
       if (failure?.status === 409 && /appointment|slot/i.test(failure?.data?.message || "")) {
         update({ start: "" });
+        setBookingStep(1);
+        focusBooking();
         retrySlots();
       }
       setError(failure?.data?.message || "Could not complete the booking.");
@@ -486,7 +545,7 @@ const InspectionMarketplace = () => {
     <main className="bg-slate-50 text-slate-900">
       <SEO {...inspectionPageSeo} exactTitle robots="noindex, follow" keywords="" />
       <script type="application/ld+json">{JSON.stringify(inspectionStructuredData)}</script>
-      <PageHero
+      {!provider && <PageHero
         backgroundImage={vehicleInspectionHeroBanner}
         title="Book a vehicle inspection"
         description="Compare approved inspection providers, choose a time, and access your report from your SELLO account."
@@ -546,9 +605,9 @@ const InspectionMarketplace = () => {
               </p>
             )}
           </form>
-      </PageHero>
+      </PageHero>}
       <div className="mx-auto max-w-6xl space-y-8 px-4 pb-12 pt-7 sm:px-8 sm:pt-10">
-        <section aria-labelledby="providers-heading" className="space-y-4">
+        <section hidden={Boolean(provider)} aria-labelledby="providers-heading" className="space-y-4">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2
@@ -642,7 +701,11 @@ const InspectionMarketplace = () => {
               </button>
             </div>
           )}
-          {!provider && !isError && <InspectionLocationMap
+          {!isError && visibleProviders.length > 0 && <button type="button" className={secondary}
+            aria-expanded={showProviderMap} onClick={() => setShowProviderMap((visible) => !visible)}>
+            <FiMapPin aria-hidden /> {showProviderMap ? "Hide provider map" : "View providers on map"}
+          </button>}
+          {!provider && showProviderMap && !isError && <InspectionLocationMap
             providers={visibleProviders.map(({ item }) => item)}
             origin={origin}
             onOrigin={([latitude, longitude]) => { manualLocationSelected.current = true; setFilters((current) => ({ ...current, latitude, longitude })); }}
@@ -656,7 +719,7 @@ const InspectionMarketplace = () => {
               visibleProviders.map(({ item, offers, price, next }) => (
                 <article
                   key={item.id}
-                  className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                  className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:border-primary-300 hover:shadow-md"
                 >
                   <div className="flex items-start gap-3">
                     {item.avatar ? (
@@ -666,7 +729,7 @@ const InspectionMarketplace = () => {
                         className="size-12 rounded-xl border object-cover"
                       />
                     ) : (
-                      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600">
+                      <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-50 text-[#050B20]">
                         <FiTool size={22} aria-hidden />
                       </span>
                     )}
@@ -740,12 +803,79 @@ const InspectionMarketplace = () => {
             aria-label="Inspection booking"
             className="scroll-mt-28 rounded-2xl border border-slate-200 bg-white shadow-sm"
           >
-            <header className="rounded-t-2xl border-b bg-slate-50 px-5 py-5 sm:px-7">
-              <h2 ref={stepHeading} tabIndex={-1} className="text-2xl font-bold outline-none">Book an inspection</h2>
-              <p className="mt-1 text-sm text-slate-600">{provider.name}</p>
+            <header className="space-y-5 rounded-t-2xl border-b border-slate-200 px-5 py-5 sm:px-7">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Step {bookingStep + 1} of {bookingSteps.length}</p>
+                  <h2 ref={stepHeading} tabIndex={-1} className="text-2xl font-bold tracking-tight text-[#050B20] outline-none">{bookingSteps[bookingStep].title}</h2>
+                  <p className="mt-1 text-sm text-slate-600">{bookingSteps[bookingStep].description}</p>
+                </div>
+                <button type="button" className={secondary} disabled={reserving || paying} onClick={changeProvider}><FiArrowLeft aria-hidden /> Change provider</button>
+              </div>
+              <nav aria-label="Booking progress">
+                <ol className="grid grid-cols-4 gap-1 sm:gap-3">
+                  {bookingSteps.map(({ title }, index) => <li key={title}>
+                    <button type="button" aria-current={bookingStep === index ? "step" : undefined}
+                      disabled={index > bookingStep || reserving || paying} onClick={() => goToStep(index)}
+                      className={`flex min-h-16 w-full flex-col items-center gap-2 rounded-lg p-2 text-center text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 sm:flex-row sm:text-left sm:text-sm ${index === bookingStep ? "bg-primary-50 text-[#050B20]" : "text-slate-500"}`}>
+                      <span className={`grid size-8 shrink-0 place-items-center rounded-full border font-semibold ${index === bookingStep ? "border-primary-500 bg-primary-500 text-[#050B20]" : index < bookingStep ? "border-[#050B20] bg-[#050B20] text-white" : "border-slate-200 bg-white text-slate-500"}`}>
+                        {index < bookingStep ? <FiCheck aria-label="Completed" /> : index + 1}
+                      </span>
+                      <span>{title}</span>
+                    </button>
+                  </li>)}
+                </ol>
+              </nav>
             </header>
-            <form onSubmit={submit} className="space-y-5 p-5 sm:p-7 [&_[role=combobox]]:min-h-11 [&_[role=option]]:min-h-11 [&_[role=combobox]_button]:min-h-11 [&_[role=combobox]_button]:min-w-11">
-<section  className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5"><h3 className="text-lg font-semibold">Vehicle and provider</h3>
+            <form noValidate onSubmit={submit} className="accent-primary-500 space-y-5 p-5 sm:p-7 [&_[role=combobox]]:min-h-11 [&_[role=option]]:min-h-11 [&_[role=combobox]_button]:min-h-11 [&_[role=combobox]_button]:min-w-11">
+              <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
+                <div className="min-w-0 space-y-5">
+                  {bookingStep === 0 && <>
+
+<section className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5"><h3 className="text-lg font-semibold">Choose your inspection</h3>
+              {(
+                <fieldset className="grid gap-3">
+                  <legend className="mb-2 text-sm text-slate-600">
+                    Choose a service from this provider.
+                  </legend>
+                  {provider.services.map((offer) => (
+                    <label
+                      key={offer.id}
+                      className={choice(draft.serviceId === offer.id)}
+                    >
+                      <input
+                        type="radio"
+                        name="service"
+                        required
+                        checked={draft.serviceId === offer.id}
+                        onChange={() =>
+                          update({ serviceId: offer.id, start: "", mode: "" })
+                        }
+                      />
+                      <span>
+                        <strong className="block">
+                          {offer.name} · {offer.durationMinutes} min
+                        </strong>
+                        <span className="block text-sm text-slate-600">
+                          {offer.options
+                            .map(
+                              (item) =>
+                                `${locationName(item.mode)} ${money(item.totalPaisas)}`,
+                            )
+                            .join(" · ")}
+                        </span>
+                        {offer.description && (
+                          <span className="block text-sm text-slate-600">
+                            {offer.description}
+                          </span>
+                        )}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+</section>
+<section className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5"><h3 className="text-lg font-semibold">Vehicle details</h3>
               {(
                 <div className="space-y-4">
                   {authenticated && Boolean(cars?.cars?.length || savedVehicles.length) && (
@@ -863,117 +993,15 @@ const InspectionMarketplace = () => {
                   )}
                 </div>
               )}
-              {<div className="space-y-3">
-                {(draft.listingId || draft.savedBookingId) && numberPlateField}
-                <InspectionLocationMap providers={mapProviders} provider={provider} origin={origin}
-                  onOrigin={(mapOrigin) => update({ mapOrigin })} chooseProvider={selectProvider}
-                  location={draft.mode === "mobile" ? draft.visitAddress : [provider.address, provider.city].filter(Boolean).join(", ")}
-                  mode={draft.mode} totalPaisas={option?.totalPaisas} />
-                {draft.mode === "mobile" && <button type="button" className={secondary} onClick={() => document.getElementById("inspection-location-options")?.scrollIntoView({ block: "center" })}>Edit visit address</button>}
-              </div>}
+              {(draft.listingId || draft.savedBookingId) && numberPlateField}
 </section>
-<section id="inspection-location-options" className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5"><h3 className="text-lg font-semibold">Service and inspection location</h3>
-              {(
-                <fieldset className="grid gap-3">
-                  <legend className="mb-2 text-sm text-slate-600">
-                    Choose a service from this provider.
-                  </legend>
-                  {provider.services.map((offer) => (
-                    <label
-                      key={offer.id}
-                      className={choice(draft.serviceId === offer.id)}
-                    >
-                      <input
-                        type="radio"
-                        name="service"
-                        required
-                        checked={draft.serviceId === offer.id}
-                        onChange={() =>
-                          update({ serviceId: offer.id, start: "", mode: "" })
-                        }
-                      />
-                      <span>
-                        <strong className="block">
-                          {offer.name} · {offer.durationMinutes} min
-                        </strong>
-                        <span className="block text-sm text-slate-600">
-                          {offer.options
-                            .map(
-                              (item) =>
-                                `${locationName(item.mode)} ${money(item.totalPaisas)}`,
-                            )
-                            .join(" · ")}
-                        </span>
-                        {offer.description && (
-                          <span className="block text-sm text-slate-600">
-                            {offer.description}
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-              {(
-                <fieldset className="grid gap-3">
-                  <legend className="mb-2 text-sm text-slate-600">
-                    Choose where the inspection will take place.
-                  </legend>
-                  {service?.options.map((item) => (
-                    <label
-                      key={item.mode}
-                      className={choice(draft.mode === item.mode)}
-                    >
-                      <input
-                        type="radio"
-                        name="mode"
-                        required
-                        disabled={item.mode === "mobile" && !mobileAvailable}
-                        checked={draft.mode === item.mode}
-                        onChange={() => update({ mode: item.mode })}
-                      />
-                      <span>
-                        <strong className="block">
-                          {locationName(item.mode)}
-                        </strong>
-                        <span className="text-sm text-slate-600">
-                          {item.mode === "onsite"
-                            ? `${provider.address} · `
-                            : ""}
-                          {money(item.totalPaisas)}
-                        </span>
-                        {item.mode === "mobile" && !mobileAvailable && <span className="block text-sm text-slate-600">
-                          {origin ? "Outside the provider’s home inspection area" : "Pin your visit location on the map to check availability"}
-                        </span>}
-                      </span>
-                    </label>
-                  ))}
-                  {draft.mode === "mobile" && (
-                    <label className="grid gap-1">
-                      Visit address
-                      <input
-                        className={input}
-                        required
-                        maxLength={250}
-                        value={draft.visitAddress}
-                        onChange={(event) =>
-                          update({ visitAddress: event.target.value })
-                        }
-                      />
-                    </label>
-                  )}
-                </fieldset>
-              )}
-              {<label className="grid gap-1.5 text-sm font-medium">
-                Additional notes
-                <textarea className={input} rows={3} maxLength={500} placeholder="Any special requirements or instructions..."
-                  value={draft.notes || ""} onChange={(event) => update({ notes: event.target.value })} />
-              </label>}
-</section>
+                  </>}
+                  {bookingStep === 1 && <>
+
 <section  className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5"><h3 className="text-lg font-semibold">Appointment</h3>
               {service ? (
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-                  <div className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
+                <div className="grid gap-4 ">
+                  <div className="min-w-0 space-y-3">
                   <p className="text-sm text-slate-600">
                     Pakistan time. Only available times can be selected.
                   </p>
@@ -1025,7 +1053,7 @@ const InspectionMarketplace = () => {
                           {shownSlots.map(({ startsAt }) => (
                             <label
                               key={startsAt}
-                              className={choice(draft.start === startsAt) + " rounded-full"}
+                              className={choice(draft.start === startsAt) + " justify-center text-center"}
                             >
                               <input
                                 type="radio"
@@ -1033,7 +1061,7 @@ const InspectionMarketplace = () => {
                                 checked={draft.start === startsAt}
                                 onChange={() => update({ start: startsAt })}
                               />
-                              <span className="text-sm">
+                              <span className="text-sm font-medium">
                                 {timeLabel(startsAt)}
                               </span>
                             </label>
@@ -1043,20 +1071,78 @@ const InspectionMarketplace = () => {
                     </>
                   )}
                   </div>
-                  <aside className="self-start rounded-xl bg-slate-50 p-4" aria-label="Current booking selection">
-                    <h3 className="font-semibold">Booking summary</h3>
-                    <dl className="mt-2 divide-y divide-slate-200 text-sm">
-                      {[
-                        ["Provider", provider.name], ["Inspection", service?.name],
-                        ["Appointment", draft.start ? `${inspectionTime(draft.start)} PKT` : "Choose a time"],
-                      ].map(([label, value]) => <div key={label} className="py-2">
-                        <dt className="text-slate-600">{label}</dt><dd className="break-words font-medium">{value}</dd>
-                      </div>)}
-                    </dl>
-                  </aside>
+
                 </div>
               ) : <p className="text-sm text-slate-600">Choose a service to see available appointments.</p>}
 </section>
+                  </>}
+                  {bookingStep === 2 && <>
+<section id="inspection-location-options" className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5">
+              {<div className="space-y-3">
+                <InspectionLocationMap providers={mapProviders} provider={provider} origin={origin}
+                  onOrigin={(mapOrigin) => update({ mapOrigin })} chooseProvider={selectProvider}
+                  location={draft.mode === "mobile" ? draft.visitAddress : [provider.address, provider.city].filter(Boolean).join(", ")}
+                  mode={draft.mode} totalPaisas={option?.totalPaisas} />
+              </div>}
+              {(
+                <fieldset className="grid gap-3">
+                  <legend className="mb-2 text-sm text-slate-600">
+                    Choose where the inspection will take place.
+                  </legend>
+                  {service?.options.map((item) => (
+                    <label
+                      key={item.mode}
+                      className={choice(draft.mode === item.mode)}
+                    >
+                      <input
+                        type="radio"
+                        name="mode"
+                        required
+                        disabled={item.mode === "mobile" && !mobileAvailable}
+                        checked={draft.mode === item.mode}
+                        onChange={() => update({ mode: item.mode })}
+                      />
+                      <span>
+                        <strong className="block">
+                          {locationName(item.mode)}
+                        </strong>
+                        <span className="text-sm text-slate-600">
+                          {item.mode === "onsite"
+                            ? `${provider.address} · `
+                            : ""}
+                          {money(item.totalPaisas)}
+                        </span>
+                        {item.mode === "mobile" && !mobileAvailable && <span className="block text-sm text-slate-600">
+                          {origin ? "Outside the provider’s home inspection area" : "Pin your visit location on the map to check availability"}
+                        </span>}
+                      </span>
+                    </label>
+                  ))}
+                  {draft.mode === "mobile" && (
+                    <label className="grid gap-1">
+                      Visit address
+                      <input
+                        className={input}
+                        required
+                        maxLength={250}
+                        value={draft.visitAddress}
+                        onChange={(event) =>
+                          update({ visitAddress: event.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+                </fieldset>
+              )}
+              {<label className="grid gap-1.5 text-sm font-medium">
+                <span id="inspection-booking-notes-label">Additional notes</span>
+                <textarea aria-labelledby="inspection-booking-notes-label" className={input} rows={3} maxLength={500} placeholder="Any special requirements or instructions..."
+                  value={draft.notes || ""} onChange={(event) => update({ notes: event.target.value })} />
+              </label>}
+</section>
+                  </>}
+                  {bookingStep === 3 && <>
+
 <section  className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5"><h3 className="text-lg font-semibold">Contact and payment</h3>
               {(
                 <div className="space-y-4">
@@ -1115,6 +1201,23 @@ const InspectionMarketplace = () => {
                 </div>
               )}
 </section>
+                  </>}
+                </div>
+                <aside className="hidden space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-5 lg:block lg:sticky lg:top-28" aria-label="Current booking selection">
+                  <span className="inline-flex items-center gap-2 text-sm font-semibold"><FiShield aria-hidden /> Your inspection</span>
+                  <h3 className="break-words text-lg font-bold text-[#050B20]">{provider.name}</h3>
+                  <dl className="divide-y divide-slate-200 text-sm">
+                    {[["Service", service?.name || "Choose a service"], ["Vehicle", hasVehicle ? vehicleName : "Select your vehicle"],
+                      ["Appointment", draft.start ? `${inspectionTime(draft.start)} PKT` : "Choose a time"],
+                      ["Location", option ? locationName(draft.mode) : "Choose a location"]].map(([label, value]) =>
+                      <div key={label} className="space-y-1 py-3"><dt className="text-slate-600">{label}</dt><dd className="break-words font-medium">{value}</dd></div>)}
+                  </dl>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-primary-50 p-3">
+                    <span className="text-sm font-medium">Total</span><strong className="text-lg">{option ? money(option.totalPaisas) : "—"}</strong>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-600">{option?.totalPaisas ? "Payment is completed securely through Safepay. Your booking is confirmed after payment verification." : "Review your selections before confirming. Available appointments are shown in Pakistan time."}</p>
+                </aside>
+              </div>
               {error && (
                 <p
                   role="alert"
@@ -1123,17 +1226,22 @@ const InspectionMarketplace = () => {
                   {error}
                 </p>
               )}
-              <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t bg-white py-3">
+              <div className="relative z-0 flex items-center justify-between gap-3 border-t border-slate-200 bg-white py-4">
                 <button type="button" className={secondary} disabled={reserving || paying}
-                  onClick={() => { update({ providerId: "", serviceId: "", start: "", mode: "" }); document.getElementById("providers-heading")?.scrollIntoView(); }}>
-                  Change provider
+                  onClick={() => bookingStep ? goToStep(bookingStep - 1) : changeProvider()}>
+                  <FiArrowLeft aria-hidden /> Back
                 </button>
-                <button type="submit" className={button} disabled={reserving || paying || !ready}>
-                  {reserving || paying ? "Preparing booking…" : !authenticated ? "Sign in to book" : option?.totalPaisas ? "Continue to payment" : "Confirm free booking"}
-                  <FiArrowRight aria-hidden />
-                </button>
+                {bookingStep < bookingSteps.length - 1 ? (
+                  <button key="next-step" type="button" className={button} onClick={() => goToStep(bookingStep + 1)}>
+                    Continue <FiArrowRight aria-hidden />
+                  </button>
+                ) : (
+                  <button key="confirm-booking" type="submit" className={button} disabled={reserving || paying || loadingSlots}>
+                    {reserving || paying ? "Preparing booking…" : loadingSlots ? "Checking availability…" : !authenticated ? "Sign in to book" : option?.totalPaisas ? "Continue to payment" : "Confirm free booking"}
+                    <FiArrowRight aria-hidden />
+                  </button>
+                )}
               </div>
-              {!ready && <p className="text-sm text-slate-600">Select a vehicle, service, visit option, and available appointment to book.</p>}
               {!authenticated && (
                 <Link
                   to="/sign-up"

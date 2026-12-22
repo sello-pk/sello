@@ -69,10 +69,10 @@ export default function InspectionLocationMap({ providers, provider, origin, onO
             <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />
             <MapInteraction center={origin} target={target} radius={radius} onPick={onOrigin} />
             {origin && <><Circle center={origin} radius={radius * 1000} pathOptions={{ color: "#FFA602", fillOpacity: 0.09 }} interactive={false} />
-              <CircleMarker center={origin} radius={7} pathOptions={{ color: "#fff", fillColor: "#1d4ed8", fillOpacity: 1 }}><Tooltip>Your location</Tooltip></CircleMarker></>}
+              <CircleMarker center={origin} radius={7} pathOptions={{ color: "#fff", fillColor: "#050B20", fillOpacity: 1 }}><Tooltip>Your location</Tooltip></CircleMarker></>}
             {origin && target && <Polyline positions={[origin, target]} pathOptions={{ color: "#1e293b", dashArray: "6 6" }} interactive={false} />}
             {nearby.filter((item) => coords(item)).map((item) => <CircleMarker key={item.id} center={coords(item)} radius={selected?.id === item.id ? 10 : 7}
-              pathOptions={{ color: "#fff", fillColor: selected?.id === item.id ? "#FFA602" : "#0f766e", fillOpacity: 1 }}
+              pathOptions={{ color: "#fff", fillColor: selected?.id === item.id ? "#FFA602" : "#050B20", fillOpacity: 1 }}
               eventHandlers={{ click: (event) => {
                 event.originalEvent.stopPropagation();
                 setFocused(item.id);
