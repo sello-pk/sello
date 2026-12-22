@@ -11,6 +11,7 @@ import { Writable } from "node:stream";
 import { v2 as cloudinary } from "cloudinary";
 import Category from "../models/categoryModel.js";
 import SubscriptionPlan from "../models/subscriptionPlanModel.js";
+import Settings from "../models/settingsModel.js";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -177,6 +178,111 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.deepEqual(after.subscription, before.subscription);
     assert.deepEqual(after.paymentHistory, before.paymentHistory);
     assert.equal(after.boostCredits, before.boostCredits);
+  });
+
+  await t.test("central Dealer Management: one document approval activates a paid dealer and provisions a private provider", async () => {
+    const dealer = await User.create({ name: `Unified dealer ${runId}`, email: `unified-${runId}@example.test`, password: passwordHash, role: "dealer", status: "active", isEmailVerified: true });
+    const business = await BusinessMembership.create({ owner: dealer.id, kind: "dealer", name: `Unified ${runId}`,
+      inspectionApplication: { path: "secp", submittedAt: new Date(), representative: "Local fixture", documentKinds: ["proof"] } });
+    // Controlled verified-payment fixture; no gateway request is made.
+    await PaymentOrder.create({ buyer: dealer.id, type: "business_membership", target: business.id,
+      product: new mongoose.Types.ObjectId(), productSnapshot: { name: "Unified plan", durationDays: 30, graceDays: 0 },
+      amountPaisas: 500000, status: "paid", payment: { verifiedAt: new Date(), verificationSource: "webhook" }, idempotencyKey: `unified_${runId}` });
+    assert.equal(dealer.dealerInfo.verified, false);
+    const approved = await request(`/admin/business-membership/${business.id}`, users.admin, "PATCH", { verification: "approved", reason: "Business documents reviewed in Dealer Management" });
+    assert.equal(approved.status, 200);
+    const account = await User.findById(dealer.id).lean();
+    assert.equal(account.dealerInfo.verified, true);
+    const term = await BusinessMembership.findById(business.id).lean();
+    assert.equal(term.verification, "approved"); assert.ok(term.expiresAt > new Date());
+    const directory = (await (await request(`/admin/dealers?search=unified-${runId}`, users.admin)).json()).data.dealers;
+    assert.equal(directory[0].businessMembership.verification, "approved");
+    assert.equal(directory[0].membershipState, "active");
+    assert.equal(directory[0].featureEligibility.auctions, true); assert.equal(directory[0].featureEligibility.inspections, true);
+    assert.equal(await InspectionProvider.countDocuments({ owner: dealer.id, setupComplete: false }), 1);
+    assert.equal((await request(`/admin/business-membership/${business.id}`, users.admin, "PATCH", { verification: "revoked", reason: "Business verification revoked" })).status, 200);
+    assert.equal((await User.findById(dealer.id)).dealerInfo.verified, false);
+    assert.equal((await request(`/business-membership/tools/overview`, dealer)).status, 403);
+  });
+
+  await t.test("central business directory includes garages and suspended accounts; garage inspection revocation wins", async () => {
+    const garage = await User.create({ name: `Unified garage ${runId}`, email: `garage-unified-${runId}@example.test`, password: passwordHash, role: "individual", status: "active" });
+    await BusinessMembership.create({ owner: garage.id, kind: "garage", name: `Garage ${runId}`, verification: "approved", startsAt: new Date(Date.now() - day), expiresAt: new Date(Date.now() + day) });
+    const { ensureDealerInspectionProvider } = await import("../services/dealerInspectionProvisioning.js");
+    await Promise.all(Array.from({ length: 5 }, () => ensureDealerInspectionProvider(garage.id)));
+    assert.equal(await InspectionProvider.countDocuments({ owner: garage.id, kind: "garage", setupComplete: false }), 1);
+    const view = (await (await request(`/admin/dealers?kind=garage&search=garage-unified-${runId}`, users.admin)).json()).data.dealers;
+    assert.equal(view.length, 1); assert.equal(view[0].featureEligibility.inspections, true); assert.equal(view[0].featureEligibility.auctions, false);
+    assert.equal((await request(`/admin/business-membership/dealer-access/${garage.id}`, users.admin, "PATCH", { feature: "inspections", blocked: true, reason: "Admin restriction" })).status, 200);
+    const { isEligibleInspectionProvider } = await import("../services/inspectionProviderEligibility.js");
+    assert.equal(await isEligibleInspectionProvider(await InspectionProvider.findOne({ owner: garage.id }), new Date()), false);
+    await User.updateOne({ _id: garage.id }, { $set: { status: "suspended" } });
+    const suspended = (await (await request(`/admin/dealers?kind=garage&status=suspended&search=garage-unified-${runId}`, users.admin)).json()).data.dealers;
+    assert.equal(suspended.length, 1); assert.equal(suspended[0].featureEligibility.inspections, false);
+  });
+
+  await t.test("central Payments projects all ledgers with exact totals, stable pagination, original currencies and no private fields", async () => {
+    const owner = await User.create({ name: `Ledger ${runId}`, email: `ledger-${runId}@example.test`, role: "individual", password: passwordHash, status: "active",
+      paymentHistory: [{ amount: 12.34, currency: "USD", purpose: "subscription", status: "completed", transactionId: `legacy_${runId}` }] });
+    await PaymentOrder.insertMany(Array.from({ length: 53 }, (_, i) => ({ buyer: owner.id, type: "inspection_booking", target: new mongoose.Types.ObjectId(), product: new mongoose.Types.ObjectId(),
+      amountPaisas: 10000 + i, currency: "PKR", status: "awaiting_payment", productSnapshot: { name: `Ledger fixture ${i}` }, idempotencyKey: `ledger_${runId}_${i}`,
+      manualPayment: { receipt: Buffer.from("private-fixture-receipt"), reference: `reference_${runId}_${i}` } })));
+    const ids = new Set();
+    for (const page of [1, 2, 3]) {
+      const response = await request(`/billing/admin/transactions?owner=${owner.id}&page=${page}&limit=25`, users.admin);
+      assert.equal(response.status, 200);
+      const { data } = await response.json();
+      assert.equal(data.pagination.total, 54); assert.equal(data.pagination.pages, 3);
+      assert.equal(data.rows.length, page < 3 ? 25 : 4);
+      for (const row of data.rows) { assert.ok(!ids.has(row.recordId)); ids.add(row.recordId); }
+      assert.ok(!JSON.stringify(data).includes("private-fixture-receipt"));
+      assert.ok(!JSON.stringify(data).includes("password"));
+    }
+    assert.equal(ids.size, 54);
+    const usd = (await (await request(`/billing/admin/transactions?owner=${owner.id}&type=legacy_subscription`, users.admin)).json()).data.rows;
+    assert.equal(usd.length, 1); assert.equal(usd[0].currency, "USD"); assert.equal(usd[0].amountMinor, 1234);
+    assert.equal((await request("/billing/admin/transactions", users.customer)).status, 403);
+    assert.equal((await request("/billing/admin/transactions")).status, 401);
+  });
+
+  await t.test("central payment master blocks every new paid checkout without blocking verified fulfillment", async caseTest => {
+    if (await Settings.exists({ key: "paymentSystemEnabled" })) { caseTest.skip("Existing setting preserved; refusing to modify seed data."); return; }
+    const setting = await Settings.create({ key: "paymentSystemEnabled", value: false, type: "boolean", category: "payment" });
+    try {
+      for (const path of ["/business-membership/checkout", "/auction-membership/checkout", `/inspection-marketplace/bookings/${new mongoose.Types.ObjectId()}/checkout`, `/featured/orders/${new mongoose.Types.ObjectId()}/checkout`, "/billing/checkout", "/subscriptions/checkout"]) {
+        const response = await request(path, users.dealerA, "POST", {});
+        assert.equal(response.status, 503); assert.equal((await response.json()).code, "PAYMENTS_DISABLED");
+      }
+      assert.equal((await request("/business-membership/checkout", null, "POST", {})).status, 401);
+      const owner = await User.create({ name: "Master switch fixture", email: `master-${runId}@example.test`, role: "dealer", password: passwordHash, status: "active" });
+      const term = await BusinessMembership.create({ owner: owner.id, kind: "dealer", name: "Verified fixture", verification: "approved" });
+      const order = await PaymentOrder.create({ buyer: owner.id, type: "business_membership", target: term.id, product: new mongoose.Types.ObjectId(), amountPaisas: 10000,
+        productSnapshot: { durationDays: 30, graceDays: 0 }, status: "paid", payment: { verifiedAt: new Date() }, idempotencyKey: `master_${runId}` });
+      const { fulfillBusinessMembership } = await import("../services/businessMembership.js");
+      await fulfillBusinessMembership(order.id);
+      assert.ok((await BusinessMembership.findById(term.id)).expiresAt > new Date());
+    } finally { await Settings.deleteOne({ _id: setting._id, _qaRunPrefix: fixturePrefix }); }
+  });
+
+  await t.test("central listing packages validate edits, paginate subscriptions and preserve terms on cancellation", async () => {
+    const key = `catalogue_${runId}`;
+    const created = await request("/billing/subscription-plans", users.admin, "POST", { name: key, displayName: "Catalogue fixture", price: 10, duration: 30 });
+    assert.equal(created.status, 201);
+    const plan = (await created.json()).data;
+    assert.equal((await request(`/billing/subscription-plans/${plan._id}`, users.admin, "PUT", { price: -1 })).status, 400);
+    assert.equal((await request(`/billing/subscription-plans/${plan._id}`, users.admin, "PUT", { duration: 0 })).status, 400);
+    assert.equal((await request(`/billing/subscription-plans/${plan._id}`, users.admin, "PUT", { name: `renamed_${runId}` })).status, 409);
+    const owner = await User.create({ name: "Listing member", email: `listing-${runId}@example.test`, role: "individual", password: passwordHash, status: "active" });
+    assert.equal((await request(`/billing/admin/subscriptions/${owner.id}`, users.admin, "PUT", { plan: key, duration: 30 })).status, 200);
+    const before = (await User.findById(owner.id)).subscription.toObject();
+    assert.equal((await request(`/billing/subscription-plans/${plan._id}`, users.admin, "PUT", { price: 22, duration: 45 })).status, 200);
+    assert.deepEqual((await User.findById(owner.id)).subscription.toObject(), before);
+    const listing = await request(`/billing/admin/subscriptions?owner=${owner.id}&page=1&limit=25`, users.admin);
+    const body = await listing.json(); assert.ok(Array.isArray(body.data)); assert.equal(body.pagination.total, 1);
+    assert.equal((await request(`/billing/admin/subscriptions/${owner.id}`, users.admin, "PUT", { isActive: false })).status, 200);
+    const after = (await User.findById(owner.id)).subscription.toObject();
+    assert.equal(after.plan, before.plan); assert.equal(+after.endDate, +before.endDate); assert.equal(after.isActive, false);
+    assert.equal((await User.findById(owner.id)).paymentHistory.length, 0);
   });
 
   await t.test("G: invalid signature rejected and five concurrent signed replays extend an existing term once", async () => {

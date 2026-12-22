@@ -1,3 +1,4 @@
+import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import express from "express";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
@@ -320,7 +321,7 @@ router.patch("/billing/admin/featured-orders/:id/adjustment", auth, authorize("a
   res.json({ success: true, data: { state } });
 }));
 
-router.post("/featured/orders/:id/checkout", auth, orderLimiter, handler(async (req, res) => {
+router.post("/featured/orders/:id/checkout", auth, requirePaymentsEnabled, orderLimiter, handler(async (req, res) => {
   const config = getSafepayConfig();
   if (!config || !featuredSafepayAvailable(await readFeaturedPaymentSettings())) {
     return fail(res, 503, "Safepay checkout is unavailable");

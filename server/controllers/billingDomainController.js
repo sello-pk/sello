@@ -5,7 +5,7 @@ import ProcessedWebhook from "../models/processedWebhookModel.js";
 import Promotion from "../models/promotionModel.js";
 import Notification from "../models/notificationModel.js";
 import Settings from "../models/settingsModel.js";
-import { Logger, sendEmail } from "../utils/helpers.js";
+import { Logger, sendEmail, createAuditLog } from "../utils/helpers.js";
 import { EMAIL_CONFIG } from "../config/index.js";
 import mongoose from "mongoose";
 
@@ -360,15 +360,25 @@ export const getActiveSubscriptionPlans = async (req, res) => {
 export const createSubscriptionPlan = async (req, res) => {
   try {
     const plan = await SubscriptionPlan.create({ ...req.body, createdBy: req.user._id });
+    await createAuditLog(req.user, "settings_changed", { operation: "listing_plan_created", before: null, after: plan.toObject() }, null, req);
     return res.status(201).json({ success: true, data: plan });
-  } catch (error) { return res.status(500).json({ success: false }); }
+  } catch (error) { return res.status(error.name === "ValidationError" || error.code === 11000 ? 400 : 500).json({ success: false, message: "Enter a unique package key, a non-negative price and a valid duration." }); }
 };
 
 export const updateSubscriptionPlan = async (req, res) => {
   try {
-    const plan = await SubscriptionPlan.findByIdAndUpdate(req.params.planId, req.body, { new: true });
+    const plan = await SubscriptionPlan.findById(req.params.planId);
+    if (!plan) return res.status(404).json({ success: false, message: "Package unavailable." });
+    if (req.body.name != null && req.body.name !== plan.name) return res.status(409).json({ success: false, message: "Keep the existing package key. You can edit its display name." });
+    const before = plan.toObject();
+    for (const key of ["displayName", "price", "duration", "features", "maxListings", "boostCredits", "isActive", "isDefault", "order", "description", "visible", "allowedRoles", "minUserLevel", "requiresApproval"]) {
+      if (Object.hasOwn(req.body, key)) plan.set(key, req.body[key]);
+    }
+    plan.updatedBy = req.user._id;
+    await plan.save();
+    await createAuditLog(req.user, "settings_changed", { operation: "listing_plan_updated", before, after: plan.toObject() }, null, req);
     return res.status(200).json({ success: true, data: plan });
-  } catch (error) { return res.status(500).json({ success: false }); }
+  } catch (error) { return res.status(error.name === "ValidationError" ? 400 : 500).json({ success: false, message: "Enter a non-negative price and a valid package duration." }); }
 };
 
 export const toggleSubscriptionPlanStatus = async (req, res) => {
@@ -406,8 +416,19 @@ export const getAllPayments = async (req, res) => {
 
 export const getAllSubscriptions = async (req, res) => {
     try {
-        const users = await User.find({ 'subscription.plan': { $ne: 'free' } }).select('name email role subscription totalSpent').sort({ 'subscription.endDate': -1 });
-        return res.status(200).json({ success: true, data: users });
+        const filter = { 'subscription.plan': { $exists: true, $nin: ['free', null] } };
+        if (req.query.owner) {
+          if (!mongoose.isObjectIdOrHexString(req.query.owner)) return res.status(400).json({ success: false, message: "Choose a valid owner." });
+          filter._id = req.query.owner;
+        }
+        if (req.query.status === "active") Object.assign(filter, { 'subscription.isActive': true, 'subscription.endDate': { $gt: new Date() } });
+        if (req.query.status === "inactive") filter.$or = [{ 'subscription.isActive': false }, { 'subscription.endDate': { $lte: new Date() } }];
+        const paginated = req.query.page != null || req.query.limit != null;
+        const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1), limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+        const query = User.find(filter).select('name email role subscription totalSpent').sort({ 'subscription.endDate': -1, _id: -1 });
+        if (paginated) query.skip((page - 1) * limit).limit(limit);
+        const [users, total] = await Promise.all([query, User.countDocuments(filter)]);
+        return res.status(200).json({ success: true, data: users, pagination: { page, limit: paginated ? limit : total, total, pages: paginated ? Math.max(1, Math.ceil(total / limit)) : 1 } });
     } catch (error) { return res.status(500).json({ success: false }); }
 };
 
@@ -415,11 +436,18 @@ export const adminUpdateSubscription = async (req, res) => {
     try {
         const { userId } = req.params;
         const { plan, duration = 30, isActive = true } = req.body;
+        if (typeof isActive !== "boolean" || !Number.isInteger(Number(duration)) || duration < 1 || duration > 730) return res.status(400).json({ success: false, message: "Choose a valid membership state and duration (1–730 days)." });
+        if (!plan && isActive === false) {
+          const user = await User.findByIdAndUpdate(userId, { $set: { "subscription.isActive": false, "subscription.autoRenew": false } }, { new: true }).select("-password");
+          if (!user) return res.status(404).json({ success: false, message: "Account unavailable" });
+          return res.status(200).json({ success: true, data: user });
+        }
         const dbPlan = await SubscriptionPlan.findOne({ name: plan });
         const p = dbPlan || SUBSCRIPTION_PLANS[plan];
+        if (!p) return res.status(400).json({ success: false, message: "Choose an existing listing package." });
         const endDate = new Date();
-        endDate.setDate(endDate.getDate() + duration);
-        const user = await User.findByIdAndUpdate(userId, { subscription: { plan, startDate: new Date(), endDate, isActive, autoRenew: false } }, { new: true });
+        endDate.setDate(endDate.getDate() + Number(duration));
+        const user = await User.findByIdAndUpdate(userId, { subscription: { plan, startDate: new Date(), endDate, isActive, autoRenew: false } }, { new: true }).select("-password");
         return res.status(200).json({ success: true, data: user });
     } catch (error) { return res.status(500).json({ success: false }); }
 };

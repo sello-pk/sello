@@ -1,3 +1,4 @@
+import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
 import express from "express";
 import { randomBytes } from "node:crypto";
@@ -317,7 +318,7 @@ router.patch("/inspection-marketplace/bookings/:id/reschedule", auth, handle(asy
   send(res, customerBooking(booking));
 }));
 
-router.post("/inspection-marketplace/bookings/:id/checkout", auth, handle(async (req, res) => {
+router.post("/inspection-marketplace/bookings/:id/checkout", auth, requirePaymentsEnabled, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   const config = getSafepayConfig();
   if (!config?.webhookSecret) fail(503, "Inspection checkout is unavailable.");
@@ -755,7 +756,7 @@ router.get("/admin/inspection-marketplace/provider-gaps", ...admin, handle(async
   if (req.query.after && !objectId(req.query.after)) fail(400, "Invalid report cursor.");
   const owners = typeof req.query.owners === "string" ? req.query.owners.split(",") : undefined;
   if (owners && (owners.length > 100 || owners.some(id => !objectId(id)))) fail(400, "Choose valid dealer accounts.");
-  const report = await eligibleDealerInspectionGaps({ after: req.query.after, owners, limit: INSPECTION_BACKFILL_BATCH_SIZE });
+  const report = await eligibleDealerInspectionGaps({ after: req.query.after, owners, kind: req.query.kind === "garage" ? "garage" : "dealer", limit: INSPECTION_BACKFILL_BATCH_SIZE });
   send(res, { ...report, missingCount: report.missing.length, backfillAllowed: true,
     batchSize: INSPECTION_BACKFILL_BATCH_SIZE, confirmationRequired: INSPECTION_BACKFILL_CONFIRMATION });
 }));

@@ -1,3 +1,4 @@
+import { requirePaymentsEnabled, platformPaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { notifyBusinessEvent } from "../services/businessMembershipEvents.js";
 import express from "express";
 import mongoose from "mongoose";
@@ -12,7 +13,7 @@ import Settings from "../models/settingsModel.js";
 import { BusinessCustomer, BusinessMembership, BusinessMembershipPlan as Plan } from "../models/businessMembershipModel.js";
 import { businessVerificationTransitions, canReceiveComplimentaryDealerMembership, hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
 import { fulfillBusinessMembership, pendingBusinessFulfillment } from "../services/businessMembership.js";
-import { getDealerFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
+import { getBusinessFeatureEligibility, getDealerFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { getSafepayConfig } from "../services/safepayCheckout.js";
 import { hostedMembershipCheckout } from "../services/membershipCheckout.js";
 import { reconcileBusinessPayment, reconcileAwaitingBusinessPayments } from "../services/businessPaymentReconciliation.js";
@@ -145,11 +146,12 @@ router.get("/business-membership/me", auth, handle(async (req, res) => {
   const orders = record ? await PaymentOrder.find({ ...paymentQuery, target: record._id, buyer: req.user._id })
     .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment createdAt")
     .sort({ createdAt: -1 }).limit(30).lean() : [];
-  const eligibility = req.user.role === "dealer" ? await loadDealerFeatureEligibility(req.user) : undefined;
+  const eligibility = record?.kind === "garage" ? getBusinessFeatureEligibility(req.user, record)
+    : req.user.role === "dealer" ? await loadDealerFeatureEligibility(req.user) : undefined;
   if (eligibility?.inspections) await ensureDealerInspectionProvider(req.user);
-  const provider = req.user.role === "dealer" ? await InspectionProvider.findOne({ owner: req.user._id, kind: "dealer" })
+  const provider = eligibility ? await InspectionProvider.findOne({ owner: req.user._id, kind: record?.kind === "garage" ? "garage" : "dealer" })
     .select("setupComplete services hours status").lean() : null;
-  send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret), eligibility,
+  send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled(), eligibility,
     onboarding: req.user.role === "dealer" ? getDealerOnboarding({ business: record, orders, eligibility, provider }) : undefined });
 }));
 
@@ -307,7 +309,7 @@ router.post("/business-membership/orders/:id/refresh", auth, limiter, handle(asy
   send(res, { id: current.id, status: current.status });
 }));
 
-router.post("/business-membership/checkout", auth, limiter, handle(async (req, res) => {
+router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limiter, handle(async (req, res) => {
   const config = getSafepayConfig();
   if (!config?.webhookSecret) fail(503, "Business membership checkout is unavailable.");
   const { planId, orderId } = req.body ?? {};
@@ -361,6 +363,10 @@ router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
   const { kind, membership, planId } = req.query;
   const verification = req.query.verification ?? "pending";
   const filter = {};
+  if (req.query.owner) {
+    if (!idValid(req.query.owner)) fail(400, "Choose a valid business owner.");
+    filter.owner = req.query.owner;
+  }
   if (["dealer", "garage"].includes(kind)) filter.kind = kind;
   if (Object.hasOwn(businessVerificationTransitions, verification || "")) filter.verification = verification;
   if (["enabled", "suspended", "cancelled"].includes(membership)) filter.membership = membership;
@@ -386,9 +392,18 @@ router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
   const orders = await PaymentOrder.find({ ...paymentQuery, target: { $in: records.map((record) => record._id) } })
     .select("target amountPaisas currency status productSnapshot payment.verifiedAt fulfillment createdAt +safepayTracker")
     .sort("-createdAt").limit(500).lean();
-  send(res, { plans, total, pendingCount, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret), records: records.map((record) => ({
+  const summaries = await PaymentOrder.aggregate([
+    { $match: { type: "business_membership", target: { $in: records.map(record => record._id) } } },
+    { $sort: { createdAt: -1, _id: -1 } },
+    { $group: { _id: "$target", latest: { $first: { id: "$_id", status: "$status", amountPaisas: "$amountPaisas", currency: "$currency" } },
+      states: { $addToSet: { status: "$status", fulfillment: { status: "$fulfillment.status" } } } } },
+  ]);
+  const byBusiness = new Map(summaries.map(row => [String(row._id), row]));
+  send(res, { plans, total, pendingCount, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled(), records: records.map((record) => ({
     ...memberView(record), owner: record.owner, history: record.history,
-    eligibility: record.owner?.role === "dealer" ? getDealerFeatureEligibility(record.owner, record) : undefined,
+    membershipState: getDealerOnboarding({ business: record, orders: byBusiness.get(record.id)?.states || [] }).membership,
+    latestPayment: byBusiness.get(record.id)?.latest,
+    eligibility: getBusinessFeatureEligibility(record.owner, record),
     canGrantComplimentary: record.kind === "dealer" && record.verification === "approved" &&
       record.membership === "enabled" && !hasActiveBusinessMembership(record) &&
       canReceiveComplimentaryDealerMembership(record.owner),
@@ -418,14 +433,15 @@ router.patch("/admin/business-membership/dealer-access/:owner", ...admin, handle
       typeof blocked !== "boolean" || typeof reason !== "string" || !reason.trim() || reason.length > 500) {
     fail(400, "Choose access and provide a reason.");
   }
-  const dealer = await User.findOneAndUpdate({ _id: req.params.owner, role: "dealer" },
+  const garage = feature === "inspections" && await BusinessMembership.findOne({ owner: req.params.owner, kind: "garage" }).lean();
+  const dealer = await User.findOneAndUpdate({ _id: req.params.owner, ...(!garage && { role: "dealer" }) },
     { $set: { [`dealerFeatureBlocks.${feature}`]: blocked } });
   if (!dealer) fail(404, "Dealer unavailable.");
   await createAuditLog(req.user, "settings_changed", { operation: "dealer_feature_access_changed",
     dealer: dealer.id, feature, blocked, reason: reason.trim(), before: { blocked: Boolean(dealer.dealerFeatureBlocks?.[feature]) }, after: { blocked } }, null, req);
   dealer.set(`dealerFeatureBlocks.${feature}`, blocked);
   await ensureDealerInspectionProvider(dealer);
-  send(res, await loadDealerFeatureEligibility(dealer));
+  send(res, garage ? getBusinessFeatureEligibility(dealer, garage) : await loadDealerFeatureEligibility(dealer));
 }));
 
 router.put("/admin/business-membership/payment-settings", ...admin, handle(async (req, res) => {
@@ -533,12 +549,12 @@ router.patch("/admin/business-membership/:id", ...admin, handle(async (req, res)
       fail(409, "Wait for the requested inspection evidence before approving.");
     }
     if (verification === "approved" && record.verification === "pending" &&
-        record.kind === "dealer" && !record.inspectionApplication?.submittedAt) {
-      fail(409, "The dealer must submit business verification documents before approval.");
+        !record.inspectionApplication?.submittedAt) {
+      fail(409, record.kind === "dealer" ? "The dealer must submit business verification documents before approval." : "The garage must submit business verification documents before approval.");
     }
     if (verification === "approved" && record.kind === "dealer" &&
-        !await User.exists({ _id: record.owner, role: "dealer", status: "active", "dealerInfo.verified": true })) {
-      fail(409, "Complete the existing Dealer verification first.");
+        !await User.exists({ _id: record.owner, role: "dealer", status: "active" })) {
+      fail(409, "An active dealer account is required before business approval.");
     }
     record.verification = verification;
   } else {
@@ -549,7 +565,23 @@ router.patch("/admin/business-membership/:id", ...admin, handle(async (req, res)
   const action = approveActivation ? "membership_activation_approved" : disabledTools != null ? "membership_tools_changed" :
     verification ? `verification_${verification}` : `membership_${membership}`;
   record.history.push({ action, actor: req.user._id, reason: reason.trim(), at: new Date() });
-  await record.save();
+  if (verification && record.kind === "dealer") {
+    // One explicit Admin review owns business approval and its registration
+    // projection. Payment and term fulfillment remain separate and idempotent.
+    await mongoose.connection.transaction(async session => {
+      const account = await User.findById(record.owner).select("dealerInfo.verified").session(session);
+      before.registrationVerified = Boolean(account?.dealerInfo?.verified);
+      if (verification === "approved") {
+        const changed = await User.updateOne({ _id: record.owner, role: "dealer", status: "active" }, { $set: {
+          "dealerInfo.verified": true, "dealerInfo.verifiedAt": new Date(), "dealerInfo.membershipEligibilityRequired": true,
+        } }, { session });
+        if (!changed.matchedCount) fail(409, "An active dealer account is required before business approval.");
+      } else if (["rejected", "suspended", "revoked"].includes(verification)) {
+        await User.updateOne({ _id: record.owner }, { $set: { "dealerInfo.verified": false }, $unset: { "dealerInfo.verifiedAt": "" } }, { session });
+      }
+      await record.save({ session });
+    });
+  } else await record.save();
   await notifyBusinessEvent(record, action, { reason });
   if (record.verification === "approved" && record.membership === "enabled" && !record.requiresActivationApproval) {
     const orders = await PaymentOrder.find({ ...paymentQuery, buyer: record.owner, target: record._id, status: "paid", "fulfillment.status": { $exists: false } })

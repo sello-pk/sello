@@ -29,7 +29,7 @@ export async function notifyBusinessEvent(business, event, { reason = "", key, s
   await Notification.updateOne({ _id }, { $setOnInsert: {
     title: copy[0], message: reason ? `${copy[1]} Reason: ${reason}` : copy[1], type: "info",
     recipient: admin ? null : business.owner, targetRole: admin ? "admin" : null,
-    actionUrl: admin ? "/admin/business-membership" : business.kind === "dealer" ? "/dealer/dashboard?tab=membership" : "/business-membership",
+    actionUrl: admin ? "/admin/dealers?tab=verification" : business.kind === "dealer" ? "/dealer/dashboard?tab=membership" : "/business-membership",
     actionText: admin ? "Review applications" : "Business Membership", metadata: { businessOwner: String(business.owner), business: String(business._id), event },
   } }, { upsert: true, session, setDefaultsOnInsert: true });
 }
