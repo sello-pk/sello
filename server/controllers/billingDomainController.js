@@ -122,6 +122,16 @@ export const purchaseSubscription = async (req, res) => {
       const selectedPlan = (await SubscriptionPlan.findOne({ name: plan, isActive: true })) || SUBSCRIPTION_PLANS[plan];
       if (!selectedPlan) return res.status(400).json({ success: false, message: "Invalid plan" });
 
+      // A client-supplied reference is not proof of payment. Paid legacy plans
+      // must use the existing verified checkout/webhook path, just like orders.
+      if (!Number.isFinite(selectedPlan.price) || selectedPlan.price < 0) {
+        return res.status(400).json({ success: false, message: "Invalid plan price" });
+      }
+      if (selectedPlan.price > 0) {
+        return res.status(409).json({ success: false, code: "PAYMENT_VERIFICATION_REQUIRED",
+          message: "Paid subscriptions require verified checkout. Continue through the payment checkout." });
+      }
+
       const user = await User.findById(req.user._id);
       const endDate = new Date();
       endDate.setDate(endDate.getDate() + (selectedPlan.duration || 30));

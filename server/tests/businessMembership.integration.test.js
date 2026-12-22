@@ -10,6 +10,7 @@ import bcrypt from "bcrypt";
 import { Writable } from "node:stream";
 import { v2 as cloudinary } from "cloudinary";
 import Category from "../models/categoryModel.js";
+import SubscriptionPlan from "../models/subscriptionPlanModel.js";
 import dotenv from "dotenv";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -163,6 +164,20 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         "X-SFPY-SIGNATURE": valid ? createHmac("sha512", secret).update(body).digest("hex") : "0".repeat(128) },
     }) };
   };
+
+  await t.test("central membership: legacy purchase aliases cannot activate paid plans from client payment references", async () => {
+    const plan = await SubscriptionPlan.create({ name: `paid_${runId}`, displayName: "Paid legacy package", price: 99, duration: 30, isActive: true });
+    const before = await User.findById(users.customer.id).lean();
+    for (const path of ["/billing/purchase", "/subscriptions/purchase"]) {
+      const result = await request(path, users.customer, "POST", { plan: plan.name, transactionId: "unverified-local-fixture" });
+      assert.equal(result.status, 409);
+      assert.equal((await result.json()).code, "PAYMENT_VERIFICATION_REQUIRED");
+    }
+    const after = await User.findById(users.customer.id).lean();
+    assert.deepEqual(after.subscription, before.subscription);
+    assert.deepEqual(after.paymentHistory, before.paymentHistory);
+    assert.equal(after.boostCredits, before.boostCredits);
+  });
 
   await t.test("G: invalid signature rejected and five concurrent signed replays extend an existing term once", async () => {
     const { order, send } = await webhookFixture("renew_active");
