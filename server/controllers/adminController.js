@@ -682,12 +682,14 @@ export const getAllDealers = async (req, res) => {
     if (search) {
       const esc = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const rx = new RegExp(esc, "i");
+      const businessOwners = await BusinessMembership.find({ name: rx }).distinct("owner");
       match.$and = [
         {
           $or: [
             { name: rx },
             { email: rx },
             { "dealerInfo.businessName": rx },
+            { _id: { $in: businessOwners } },
           ],
         },
       ];

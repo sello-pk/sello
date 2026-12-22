@@ -83,10 +83,10 @@ router.get("/billing/admin/transactions", auth, authorize("admin"), hasAnyPermis
     pipeline.push({ $match: common }, { $facet: {
       count: [{ $count: "total" }],
       rows: [{ $sort: { createdAt: -1, source: 1, recordId: -1 } }, { $skip: (page - 1) * limit }, { $limit: limit },
-        { $lookup: { from: User.collection.name, localField: "owner", foreignField: "_id", pipeline: [{ $project: { name: 1, email: 1 } }], as: "account" } },
+        { $lookup: { from: User.collection.name, let: { ownerId: "$owner" }, pipeline: [{ $match: { $expr: { $eq: ["$_id", "$$ownerId"] } } }, { $project: { name: 1, email: 1 } }], as: "account" } },
         { $set: { account: { $first: "$account" } } }],
     } });
-    const [result] = await PaymentOrder.aggregate(pipeline).allowDiskUse(true);
+    const [result] = await PaymentOrder.aggregate(pipeline).allowDiskUse(true).option({ maxTimeMS: 15000 });
     const total = result.count[0]?.total || 0;
     const [pendingActivationCount, paymentSetting] = await Promise.all([
       PaymentOrder.countDocuments({ type: "business_membership", status: "paid", "fulfillment.status": { $exists: false } }),

@@ -213,9 +213,13 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal(await InspectionProvider.countDocuments({ owner: garage.id, kind: "garage", setupComplete: false }), 1);
     const view = (await (await request(`/admin/dealers?kind=garage&search=garage-unified-${runId}`, users.admin)).json()).data.dealers;
     assert.equal(view.length, 1); assert.equal(view[0].featureEligibility.inspections, true); assert.equal(view[0].featureEligibility.auctions, false);
+    assert.equal((await request("/inspection-marketplace/provider/settings", garage)).status, 200);
+    assert.equal((await request("/inspection-marketplace/provider/bookings", garage)).status, 200);
     assert.equal((await request(`/admin/business-membership/dealer-access/${garage.id}`, users.admin, "PATCH", { feature: "inspections", blocked: true, reason: "Admin restriction" })).status, 200);
     const { isEligibleInspectionProvider } = await import("../services/inspectionProviderEligibility.js");
     assert.equal(await isEligibleInspectionProvider(await InspectionProvider.findOne({ owner: garage.id }), new Date()), false);
+    assert.equal((await request("/inspection-marketplace/provider/settings", garage)).status, 403);
+    assert.equal((await request("/inspection-marketplace/provider/bookings", garage)).status, 403);
     await User.updateOne({ _id: garage.id }, { $set: { status: "suspended" } });
     const suspended = (await (await request(`/admin/dealers?kind=garage&status=suspended&search=garage-unified-${runId}`, users.admin)).json()).data.dealers;
     assert.equal(suspended.length, 1); assert.equal(suspended[0].featureEligibility.inspections, false);
