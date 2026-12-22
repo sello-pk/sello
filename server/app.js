@@ -199,6 +199,8 @@ app.use(
       return callback(new Error("CORS not allowed"), false);
     },
     credentials: true,
+    // Let the separate frontend honor server throttling without exposing credentials.
+    exposedHeaders: ["Retry-After", "RateLimit-Limit", "RateLimit-Remaining", "RateLimit-Reset", "X-RateLimit-Reset"],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
       "Content-Type",

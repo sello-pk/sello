@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
+import { createServer as createHttpServer } from "node:http";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import mongoose from "mongoose";
@@ -49,7 +50,7 @@ test("production approval and login recordings: guarded real UI regressions", {
     let remaining = 0;
     for (const name of collections) remaining += await db.collection(name).countDocuments({ _testRunPrefix: prefix });
     await writeFile(`${output}/results.json`, JSON.stringify({ database: db.databaseName, prefix, cleanupRemaining: remaining,
-      boundaries: ["JWT fixture login prepares Admin session; subsequent actions use real UI and API", "Google OAuth and payment gateway not called"], results }, null, 2));
+      boundaries: ["JWT fixture login prepares sessions; subsequent actions use real UI and API", "Test gateway injects only HTTP 429/503 failures; all successful authentication and permission checks use the real API", "Google OAuth and payment gateway not called"], results }, null, 2));
     process.chdir(previous); await mongoose.disconnect(); assert.equal(remaining, 0);
     console.log(`Incident evidence: ${output}`);
   });
@@ -62,7 +63,30 @@ test("production approval and login recordings: guarded real UI regressions", {
   const password = randomBytes(18).toString("hex"), hash = await bcrypt.hash(password, 10);
   const dealer = await insert("users", { name: "Incident Dealer", email: `${prefix}.dealer@example.test`, role: "dealer", status: "active",
     isEmailVerified: true, password: hash, dealerInfo: { verified: true, membershipEligibilityRequired: true } });
-  http = app.listen(0, "127.0.0.1"); await once(http, "listening");
+  const failures = new Map(), requests = new Map();
+  let observeProfile, profileObserved = Promise.resolve();
+  http = createHttpServer((request, response) => {
+    const path = new URL(request.url, "http://local").pathname;
+    requests.set(path, (requests.get(path) || 0) + 1);
+    if (path === "/api/users/me") { observeProfile?.(); observeProfile = null; }
+    const failure = failures.get(path);
+    if (failure?.remaining > 0) {
+      failure.remaining--;
+      const send = () => {
+        response.writeHead(failure.status, { "Content-Type": "application/json",
+          ...(failure.retryAfter ? { "Retry-After": failure.retryAfter } : {}) });
+        response.end(JSON.stringify({ success: false, message: "Controlled local HTTP failure" }));
+      };
+      if (failure.afterProfile) void profileObserved.then(() => setTimeout(send, 50));
+      else send();
+      return;
+    }
+    app(request, response);
+  });
+  http.listen(0, "127.0.0.1"); await once(http, "listening");
+  const unauthorized = await fetch(`http://127.0.0.1:${http.address().port}/api/users/me`, { headers: { Origin: "http://localhost:5173" } });
+  assert.equal(unauthorized.status, 401);
+  assert.match(unauthorized.headers.get("access-control-expose-headers"), /Retry-After/);
   const root = fileURLToPath(new URL("../../client/", import.meta.url)); process.chdir(root);
   const { createServer, preview } = await import("../../client/node_modules/vite/dist/node/index.js");
   const proxy = { "^/(?:api(?:/|$)|socket\\.io(?:/|$))": { target: `http://127.0.0.1:${http.address().port}` } };
@@ -75,11 +99,11 @@ test("production approval and login recordings: guarded real UI regressions", {
   if (vite.listen) await vite.listen(); const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
   const { chromium } = await import("playwright"); browser = await chromium.launch({ headless: true });
   const token = user => jwt.sign({ id: String(user._id), type: "access" }, process.env.JWT_SECRET);
-  for (const width of [1366, 390]) {
+  for (const width of (process.env.SELLO_RECOVERY_WIDTHS ? process.env.SELLO_RECOVERY_WIDTHS.split(",").map(Number) : [1366, 390])) {
     const run = async (name, action) => t.test(`${width}: ${name}`, async () => {
       const context = await browser.newContext({ viewport: { width, height: 844 }, recordVideo: { dir: output } });
       await context.tracing.start({ screenshots: true, snapshots: true });
-      const page = await context.newPage(); page.setDefaultTimeout(15000);
+      const page = await context.newPage(); page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(60000);
       const errors = []; page.on("pageerror", e => errors.push(e.message));
       const row = { width, name, status: "FAIL" }; results.push(row);
       try { await action(page, context); assert.deepEqual(errors, []); row.status = "PASS"; }
@@ -90,8 +114,117 @@ test("production approval and login recordings: guarded real UI regressions", {
         await context.close(); row.video = await page.video().path();
       }
     });
+    await run("background-429-account-retry-reaches-server", async page => {
+      failures.clear(); requests.clear();
+      profileObserved = new Promise(resolve => { observeProfile = resolve; });
+      // Keep the account outage active while subscribers mount, then recover
+      // only when the user clicks Retry; never stub a successful identity.
+      failures.set("/api/users/me", { remaining: Infinity, status: 503 });
+      failures.set("/api/auctions/live", { remaining: 1, status: 429, retryAfter: "900", afterProfile: true });
+      await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded";
+        localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: token(dealer), user: { _id: String(dealer._id), role: "dealer", name: dealer.name } });
+      await page.goto(`${origin}/dealer/dashboard`);
+      await page.getByRole("heading", { name: "Couldn’t load your account", exact: true }).waitFor();
+      await page.getByText("Auction status unavailable", { exact: true }).waitFor();
+      const attempts = requests.get("/api/users/me");
+      assert.ok(attempts >= 1);
+      await page.screenshot({ path: `${output}/account-retry-before-${width}.png` });
+      failures.get("/api/users/me").remaining = 0;
+      const recovered = page.waitForResponse(r => new URL(r.url()).pathname === "/api/users/me" && r.request().method() === "GET", { timeout: 5000 });
+      await page.getByRole("button", { name: "Retry", exact: true }).click();
+      assert.equal((await recovered).status(), 200);
+      assert.equal(requests.get("/api/users/me"), attempts + 1, "Retry must send a new account request despite public cooldown");
+      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      const access = await page.evaluate(async () => {
+        const headers = { Authorization: `Bearer ${localStorage.getItem("token")}` };
+        const identity = await fetch("/api/users/me", { headers });
+        const member = await fetch("/api/business-membership/me", { headers });
+        const admin = await fetch("/api/admin/business-membership", { headers });
+        const paid = await fetch("/api/business-membership/tools/overview", { headers });
+        return { identity: (await identity.json()).data._id, member: (await member.json()).data.eligibility,
+          adminStatus: admin.status, paidStatus: paid.status };
+      });
+      assert.equal(access.identity, String(dealer._id));
+      assert.equal(access.member.auctions, false); assert.equal(access.member.inspections, false);
+      assert.equal(access.adminStatus, 403); assert.equal(access.paidStatus, 403);
+      assert.equal(await db.collection("businessmemberships").countDocuments({ owner: dealer._id }), 0);
+    });
+    await run("account-429-deadline-then-real-retry", async page => {
+      failures.clear(); requests.clear();
+      failures.set("/api/users/me", { remaining: 1, status: 429, retryAfter: "2" });
+      await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded";
+        localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: token(dealer), user: { _id: String(dealer._id), role: "dealer" } });
+      await page.goto(`${origin}/dealer/dashboard`);
+      await page.getByRole("status").filter({ hasText: "Your account request was rate limited" }).waitFor();
+      const retry = page.getByRole("button", { name: "Retry", exact: true });
+      assert.equal(await retry.isDisabled(), true, "The account endpoint's own Retry-After must be honored");
+      assert.equal(requests.get("/api/users/me"), 1);
+      await page.screenshot({ path: `${output}/account-limit-wait-${width}.png` });
+      const recovered = page.waitForResponse(r => new URL(r.url()).pathname === "/api/users/me" && r.status() === 200);
+      await retry.click(); assert.equal((await recovered).status(), 200);
+      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      assert.equal(requests.get("/api/users/me"), 2);
+    });
+    await run("expired-account-token-refreshes-without-losing-session", async (page, context) => {
+      failures.clear(); requests.clear();
+      const login = await context.request.post(`${origin}/api/auth/login`, { data: { email: dealer.email, password, rememberMe: true } });
+      assert.equal(login.status(), 200);
+      const expired = jwt.sign({ id: String(dealer._id), email: dealer.email, type: "access" }, process.env.JWT_SECRET, { expiresIn: -60 });
+      await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded";
+        localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: expired, user: { _id: String(dealer._id), role: "dealer" } });
+      const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === "/api/auth/refresh-token" && r.request().method() === "POST");
+      await page.goto(`${origin}/dealer/dashboard`);
+      assert.equal((await refreshed).status(), 200);
+      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      const identity = await page.evaluate(async () => {
+        const response = await fetch("/api/users/me", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
+        return { status: response.status, id: (await response.json()).data?._id };
+      });
+      assert.deepEqual(identity, { status: 200, id: String(dealer._id) });
+    });
+    await run("cached-admin-cannot-bypass-server-identity", async page => {
+      failures.clear(); requests.clear();
+      await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded";
+        localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: token(dealer), user: { _id: String(dealer._id), role: "admin", name: "Stale cached Admin" } });
+      await page.goto(`${origin}/admin/dashboard`);
+      await page.waitForURL(url => !url.pathname.startsWith("/admin"));
+      const denied = await page.evaluate(async () => (await fetch("/api/admin/business-membership", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      })).status);
+      assert.equal(denied, 403);
+    });
+    await run("rejected-session-still-returns-to-login", async page => {
+      failures.clear(); requests.clear();
+      // Seed once from the loaded login page; an init script would restore the
+      // deliberately rejected token if the login route reloads the document.
+      await page.goto(`${origin}/login`);
+      await page.getByPlaceholder("Enter your email", { exact: true }).waitFor();
+      await page.evaluate(({ token, user }) => {
+        localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: jwt.sign({ id: String(dealer._id), type: "access" }, "intentionally-invalid-local-test-signing-value"),
+        user: { _id: String(dealer._id), role: "admin" } });
+      await page.goto(`${origin}/dealer/dashboard`);
+      await page.waitForURL(url => url.pathname === "/login");
+      await page.getByPlaceholder("Enter your email", { exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => localStorage.getItem("token")), null);
+    });
+
+    if (process.env.SELLO_RECOVERY_ONLY !== "true") {
     await run("cached-token-must-not-lock-login", async page => {
       await page.addInitScript(() => {
+        if (window !== window.top) return;
         localStorage.setItem("token", "stale-token-from-an-older-session");
         localStorage.setItem("user", JSON.stringify({ _id: "cached-old-account" }));
       });
@@ -113,6 +246,8 @@ test("production approval and login recordings: guarded real UI regressions", {
         verification: "pending", membership: "enabled", history: [], disabledTools: [], createdAt: new Date() });
       // Deliberately no evidence: reproduce the recording without bypassing verification.
       await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded";
         localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
       }, { token: token(admin), user: { ...admin, _id: String(admin._id) } });
       try {
@@ -150,5 +285,6 @@ test("production approval and login recordings: guarded real UI regressions", {
         await db.collection("businessmemberships").deleteOne({ _id: business._id, _testRunPrefix: prefix });
       }
     });
+    }
   }
 });

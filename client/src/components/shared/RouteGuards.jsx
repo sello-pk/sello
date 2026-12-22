@@ -1,8 +1,43 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useGetMeQuery, useGetMyAuctionAccessStatusQuery } from "../../redux/services/api";
 import { canAccessMenu } from "../../utils/roleAccess";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { clearAuthSession, isAuthenticated } from "../../utils/tokenManager";
+
+function AccountLoadError({ error, isFetching, retry }) {
+  const deadline = error?.status === 429 && Number.isFinite(error?.data?.retryAt) ? error.data.retryAt : 0;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    setNow(Date.now());
+    if (deadline <= Date.now()) return;
+    const timer = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= deadline) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [deadline]);
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const message = error?.status === 429
+    ? "Your account request was rate limited. Please wait before trying again."
+    : error?.status === "TIMEOUT_ERROR"
+      ? "Loading your account timed out. Please try again."
+      : Number(error?.originalStatus ?? error?.status) >= 500
+        ? "The server couldn’t load your account. Please try again."
+        : error?.status === "PARSING_ERROR"
+          ? "The account service returned an unexpected response. Please try again."
+        : "Could not reach SELLO. Check your connection and try again.";
+  return <div className="min-h-[40vh] flex items-center justify-center bg-gray-50 px-4">
+    <div className="max-w-md text-center">
+      <h1 className="text-xl font-semibold text-gray-900">Couldn’t load your account</h1>
+      <p role="status" className="mt-2 text-sm text-gray-600">
+        {isFetching ? "Trying again…" : seconds ? `${message} Retry in ${seconds} seconds.` : message}
+      </p>
+      <button type="button" onClick={retry} disabled={isFetching || seconds > 0}
+        className="mt-4 rounded-lg bg-primary-500 px-4 py-2 font-semibold text-slate-950 disabled:opacity-60">Retry</button>
+    </div>
+  </div>;
+}
 
 /**
  * Protected Route Component
@@ -26,7 +61,7 @@ const ProtectedRoute = ({ children }) => {
   }
 
   // Show loading state - don't redirect while loading
-  if (isLoading) {
+  if (isLoading || (isFetching && !user)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="flex flex-col items-center">
@@ -44,24 +79,7 @@ const ProtectedRoute = ({ children }) => {
   }
 
   if (isError) {
-    return (
-      <div className="min-h-[40vh] flex items-center justify-center bg-gray-50 px-4">
-        <div className="text-center">
-          <h1 className="text-xl font-semibold text-gray-900">Couldn’t load your account</h1>
-          <p role="status" className="mt-2 text-sm text-gray-600">
-            {isFetching ? "Trying again…" : "Check your connection and try again."}
-          </p>
-          <button
-            type="button"
-            onClick={refetch}
-            disabled={isFetching}
-            className="mt-4 rounded-lg bg-primary-500 px-4 py-2 font-semibold text-slate-950 disabled:opacity-60"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
+    return <AccountLoadError error={error} isFetching={isFetching} retry={refetch} />;
   }
 
   return children || <Outlet />;
@@ -77,8 +95,10 @@ const AdminRoute = () => {
   const {
     data: currentUser,
     isLoading,
+    isFetching,
     isError,
     error,
+    refetch,
   } = useGetMeQuery(undefined, {
     skip: !authed,
   });
@@ -92,7 +112,7 @@ const AdminRoute = () => {
   }
 
   // Show loading state - don't redirect while loading
-  if (isLoading) {
+  if (isLoading || (isFetching && !currentUser)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-white">
         <div className="text-center">
@@ -105,25 +125,7 @@ const AdminRoute = () => {
 
   // Handle errors - check if it's a network error or auth error
   if (isError) {
-    console.error("AdminRoute - Error fetching user", error);
-
-    // Network error: don't trust stale local user data for admin route access.
     if (
-      error?.status === "FETCH_ERROR" ||
-      error?.data?.message?.includes("Failed to fetch") ||
-      error?.data?.error?.includes("Failed to fetch")
-    ) {
-      return (
-        <div className="min-h-screen flex items-center justify-center bg-white">
-          <div className="text-center">
-            <p className="text-red-500 mb-2">Couldn't load. Check your connection and try again.</p>
-            <p className="text-gray-600 text-sm">
-              Please check your connection and try again
-            </p>
-          </div>
-        </div>
-      );
-    } else if (
       error?.status === 401 ||
       error?.status === 403 ||
       error?.originalStatus === 401 ||
@@ -132,10 +134,9 @@ const AdminRoute = () => {
       // For auth errors (401, 403), clear session and redirect
       clearAuthSession();
       return <Navigate to="/login" replace />;
-    } else {
-      clearAuthSession();
-      return <Navigate to="/login" replace />;
     }
+    // Never render Admin routes using cached identity after a failed lookup.
+    return <AccountLoadError error={error} isFetching={isFetching} retry={refetch} />;
   }
 
   // Check if user data exists

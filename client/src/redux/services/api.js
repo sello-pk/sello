@@ -1,6 +1,6 @@
 import { getAuthSessionRevision, authSessionChangedResult } from "../../utils/authSessionEvents.js";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-import { shouldClearAuthOnUnauthorized } from "../../utils/authRequestPolicy.js";
+import { shouldClearAuthOnUnauthorized, createReadRequestCooldown, readRateLimitDelayMs } from "../../utils/authRequestPolicy.js";
 import {
   getAccessToken,
   clearTokens,
@@ -18,41 +18,12 @@ let refreshPromise = null;
 /**
  * The public API is rate limited per IP (300 requests / 15 min in production).
  * Polling components (live auction, notifications) can burn that budget fast,
- * and every rejected call prints a 429 in the browser console. After one 429 we
- * stop sending read requests for the cooldown window instead of retrying.
+ * and every rejected call prints a 429 in the browser console. Back off only
+ * the affected read endpoint within the current session, not account recovery.
  */
-const RATE_LIMIT_FALLBACK_MS = 60 * 1000;
-// Never block reads longer than one full production rate-limit window.
-const RATE_LIMIT_MAX_MS = 15 * 60 * 1000;
-let rateLimitedUntil = 0;
-let rateLimitStreak = 0;
+const readCooldown = createReadRequestCooldown();
 
-/** How long the server asked us to wait (0 when the headers are absent). */
-function readRateLimitDelayMs(response) {
-  try {
-    const headers = response?.headers;
-    if (!headers || typeof headers.get !== "function") return 0;
-
-    const retryAfter = headers.get("retry-after");
-    if (retryAfter) {
-      const seconds = Number(retryAfter);
-      if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
-      const retryAt = Date.parse(retryAfter);
-      if (Number.isFinite(retryAt)) return Math.max(0, retryAt - Date.now());
-    }
-
-    // express-rate-limit standardHeaders: seconds until the window resets
-    for (const header of ["ratelimit-reset", "x-ratelimit-reset"]) {
-      const seconds = Number(headers.get(header));
-      if (Number.isFinite(seconds) && seconds > 0) return seconds * 1000;
-    }
-  } catch {
-    /* opaque/blocked responses can throw on header access */
-  }
-  return 0;
-}
-
-function rateLimitedResult(message) {
+function rateLimitedResult({ message, retryAt } = {}) {
   return {
     error: {
       status: 429,
@@ -60,6 +31,7 @@ function rateLimitedResult(message) {
         message:
           message || "Too many requests. Please try again in a moment.",
         code: "RATE_LIMITED",
+        retryAt,
       },
       originalStatus: 429,
     },
@@ -124,7 +96,7 @@ const MSG_FETCH_GENERIC =
 function logApiErrorSafely(kind, error, args) {
   const payload = {
     kind,
-    url: args?.url || "",
+    url: (typeof args === "string" ? args : args?.url || "").split("?")[0],
     method: (args?.method || "GET").toUpperCase(),
     status: error?.status,
     originalStatus: error?.originalStatus,
@@ -318,11 +290,10 @@ export const api = createApi({
       // Cooling down after a 429: fail reads locally so pollers don't keep
       // firing requests (each would log another 429). Mutations still go out —
       // they are user-initiated and must not silently disappear.
-      if (isRead && Date.now() < rateLimitedUntil) {
-        return rateLimitedResult();
-      }
+      const cooldown = isRead && readCooldown.get(args, revision);
+      if (cooldown) return rateLimitedResult(cooldown);
 
-      const baseResult = await fetchBaseQuery({
+      let baseResult = await fetchBaseQuery({
         baseUrl,
         credentials: "include",
         prepareHeaders: (headers) => {
@@ -345,12 +316,9 @@ export const api = createApi({
       })(args, api, extraOptions);
       if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
 
-      // Any successful call clears the backoff streak.
-      if (!baseResult.error) rateLimitStreak = 0;
-
       // Handle 401 errors - try to refresh token
       if (baseResult.error && baseResult.error.status === 401) {
-        const url = args?.url || "";
+        const url = typeof args === "string" ? args : args?.url || "";
 
         // Try to refresh token (stored in httpOnly cookie) if this isn't an auth endpoint
         if (shouldRefreshToken(401, url)) {
@@ -376,7 +344,7 @@ export const api = createApi({
             const newToken = getAccessToken();
             if (newToken) {
               // Retry the original request with the new access token
-              return fetchBaseQuery({
+              baseResult = await fetchBaseQuery({
                 baseUrl,
                 credentials: "include",
                 prepareHeaders: (headers) => {
@@ -386,7 +354,8 @@ export const api = createApi({
                   }
                   return headers;
                 },
-              })(args, api, extraOptions).then(result => getAuthSessionRevision() === revision ? result : authSessionChangedResult());
+              })(args, api, extraOptions);
+              if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
             } else {
               // Token refresh succeeded but no new token received - clear and fail
               clearTokens();
@@ -409,13 +378,15 @@ export const api = createApi({
         }
 
         // If refresh failed or no refresh token, clear tokens
-        if (shouldClearAuthOnUnauthorized(url)) {
+        if (baseResult.error?.status === 401 && shouldClearAuthOnUnauthorized(url)) {
           clearTokens();
           localStorage.removeItem("user");
           clearAuthSession();
         }
         // Don't redirect automatically - let components handle it
       }
+
+      if (!baseResult.error) readCooldown.success(args, revision);
 
       // 429 Too Many Requests — back off instead of letting pollers retry in a
       // loop. Honour Retry-After / RateLimit-Reset when the proxy forwards it.
@@ -425,20 +396,12 @@ export const api = createApi({
           baseResult.error.originalStatus === 429)
       ) {
         const serverDelay = readRateLimitDelayMs(baseResult.meta?.response);
-        rateLimitStreak += 1;
-        // Exponential backoff: 60s, 2m, 4m… capped at the full window.
-        const backoff = RATE_LIMIT_FALLBACK_MS * 2 ** (rateLimitStreak - 1);
-        const cooldown = Math.min(
-          RATE_LIMIT_MAX_MS,
-          Math.max(serverDelay, backoff),
-        );
-        rateLimitedUntil = Date.now() + cooldown;
         logApiErrorSafely("http_429", baseResult.error, args);
         return rateLimitedResult(
-          getBestErrorMessage(
+          readCooldown.limited(args, revision, serverDelay, getBestErrorMessage(
             baseResult.error,
             "Too many requests. Please try again in a moment.",
-          ),
+          )),
         );
       }
 
@@ -705,8 +668,10 @@ export const api = createApi({
                 ? "The account request timed out. Please try again."
                 : errorData?.message || "Failed to fetch user data",
             error: errorData?.error,
+            code: errorData?.code,
+            retryAt: errorData?.retryAt,
           },
-          originalStatus: response?.status,
+          originalStatus: response?.originalStatus ?? response?.status,
         };
       },
     }),
