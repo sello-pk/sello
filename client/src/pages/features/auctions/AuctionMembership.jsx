@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { api } from "../../../redux/services/api";
 import AdminLayout from "../../../components/features/admin/AdminLayout";
+import InspectionDealerPicker from "../../admin/InspectionDealerPicker";
 
 const membershipApi = api.enhanceEndpoints({ addTagTypes: ["AuctionMembership"] }).injectEndpoints({
   endpoints: (builder) => ({
@@ -56,11 +57,13 @@ export default function AuctionMembership() {
   </main>;
 }
 
-export function AuctionMembershipAdmin() {
+export function AuctionMembershipAdmin({ embedded = false }) {
+  const Layout = embedded ? Fragment : AdminLayout;
   const { data, isLoading, isError, refetch } = membershipApi.useAuctionMembershipAdminQuery();
   const [save, { isLoading: saving }] = membershipApi.useSaveAuctionPlanMutation();
   const [update, { isLoading: updating }] = membershipApi.useUpdateAuctionMemberMutation();
   const [draft, setDraft] = useState(null);
+  const [selectedOwner, setSelectedOwner] = useState("");
   const [message, setMessage] = useState("");
   const changeMember = async (owner, status) => {
     try {
@@ -70,7 +73,7 @@ export function AuctionMembershipAdmin() {
       setMessage(failure?.data?.message || "Unable to update approval.");
     }
   };
-  return <AdminLayout><main className="space-y-4 p-4">
+  return <Layout><main className="space-y-4 p-4">
     <h1 className="text-xl font-semibold">Auction Membership</h1>
     {isLoading && <p>Loading plans and approvals…</p>}
     {isError && <button className={button} onClick={refetch}>Retry loading plans</button>}
@@ -100,9 +103,9 @@ export function AuctionMembershipAdmin() {
     </form>}
     <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
       event.preventDefault();
-      changeMember(String(new FormData(event.currentTarget).get("owner")).trim(), "approved");
+      if (selectedOwner) changeMember(selectedOwner, "approved");
     }}>
-      <label className="grid gap-1">Eligible dealer user ID<input name="owner" className="border px-2" required pattern="[0-9a-fA-F]{24}" /></label>
+      <div className="w-full"><p className="mb-3 text-sm">Legacy auction membership approval. Verified dealers with active Business Membership already receive automatic auction eligibility.</p><InspectionDealerPicker kind="dealer" value={selectedOwner} onChange={setSelectedOwner} /></div>
       <button className={button} disabled={updating}>Approve membership</button>
     </form>
     {data?.data.members.map((member) => <div key={member._id} className="flex items-center gap-3">
@@ -112,5 +115,5 @@ export function AuctionMembershipAdmin() {
       </button>}
     </div>)}
     {message && <p role="status">{message}</p>}
-  </main></AdminLayout>;
+  </main></Layout>;
 }

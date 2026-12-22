@@ -338,7 +338,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         await adminPage.getByLabel(/pending business applications$/).scrollIntoViewIfNeeded();
         await adminPage.screenshot({ path: join(evidence, `after-${width}-applications-queue-badge.png`), fullPage: true });
         if (width === 390) await adminPage.getByRole("button", { name: "Close menu", exact: true }).click();
-        await card.getByText("Private inspection evidence", { exact: true }).click();
+        await card.getByText("Business verification documents", { exact: true }).click();
         await card.getByLabel("Additional evidence needed", { exact: true }).fill("Upload a clearer business proof");
         await card.getByRole("button", { name: "Request documents", exact: true }).click();
         await adminPage.getByText("Document request recorded.", { exact: true }).waitFor();

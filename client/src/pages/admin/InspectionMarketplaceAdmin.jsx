@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { FiArrowRight, FiCalendar, FiClock, FiEdit2, FiMapPin, FiPlus, FiSearch, FiTool, FiRefreshCw, FiX, FiCreditCard } from "react-icons/fi";
 import { ChevronDown } from "lucide-react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
@@ -23,7 +23,7 @@ const weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 const formatTime = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 const muted = "text-sm text-slate-600 dark:text-slate-300";
 
-function InspectionWithdrawals() {
+export function InspectionWithdrawals() {
   const [filters, setFilters] = useState({ state: "pending", page: 1 });
   const { currentData: data, isFetching, isError } = inspectionApi.useAdminInspectionWithdrawalsQuery(filters);
   const [review, { isLoading }] = inspectionApi.useReviewInspectionWithdrawalMutation();
@@ -124,10 +124,6 @@ export default function InspectionMarketplaceAdmin() {
     refetchOnMountOrArgChange: true, pollingInterval: section === "bookings" ? 15000 : 0,
   });
   const [save, { isLoading: saving }] = inspectionApi.useSaveInspectionProviderMutation();
-  const [recordSettlement, { isLoading: recording }] = inspectionApi.useRecordInspectionSettlementMutation();
-  const [refreshRefund, { isLoading: refreshing }] = inspectionApi.useRefreshInspectionRefundMutation();
-  const [requestRefund, { isLoading: requesting }] = inspectionApi.useRequestInspectionRefundMutation();
-  const [manualRefund, { isLoading: reviewingManual }] = inspectionApi.useReviewManualInspectionRefundMutation();
   const [draft, setDraft] = useState(() => {
     const owner = searchParams.get("owner");
     const kind = searchParams.get("kind");
@@ -313,6 +309,35 @@ export default function InspectionMarketplaceAdmin() {
               </dl>
               {booking.order?.adjustment?.state && <p>Payment adjustment · {booking.order.adjustment.state.replaceAll("_", " ")}</p>}
               {booking.order?.inspectionRefund?.manualReviewedAt && <p>External refund verified · {booking.order.inspectionRefund.manualReference}</p>}
+              {booking.order && <Link className={action} to={`/admin/payments?booking=${booking._id}`}>Manage inspection payment, refund or payout</Link>}
+              {booking.status === "completed" && <DownloadInspectionReport id={booking._id} admin />}
+              </div>
+            </details>
+          ))}
+        </section>
+        {data && <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <button type="button" className={action} disabled={isFetching || filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous bookings</button>
+          <span>Page {filters.page} of {Math.max(1, Math.ceil(data.totalBookings / filters.limit))} · {data.totalBookings} bookings</span>
+          <button type="button" className={action} disabled={isFetching || filters.page * filters.limit >= data.totalBookings} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next bookings</button>
+        </div>}
+        </>}
+        {section === "office" && <>
+          <p className={muted}>Start and complete SELLO office appointments here. Partner dealers manage their own inspections from Vehicle Inspections.</p>
+          <InspectionProviderBookings office compact />
+        </>}
+        {section === "withdrawals" && <Navigate to="/admin/payments?tab=provider-withdrawals" replace />}
+      </main>
+    </AdminLayout>
+  );
+}
+
+export function InspectionBookingFinance({ booking }) {
+  const [recordSettlement, { isLoading: recording }] = inspectionApi.useRecordInspectionSettlementMutation();
+  const [refreshRefund, { isLoading: refreshing }] = inspectionApi.useRefreshInspectionRefundMutation();
+  const [requestRefund, { isLoading: requesting }] = inspectionApi.useRequestInspectionRefundMutation();
+  const [manualRefund, { isLoading: reviewingManual }] = inspectionApi.useReviewManualInspectionRefundMutation();
+  const [notice, setNotice] = useState("");
+  return <section className="space-y-3 rounded-xl border bg-white p-4 dark:bg-slate-900"><h3 className="text-lg font-semibold">Inspection payment review</h3><p>{booking.serviceName} · {booking.status} · {booking._id}</p>
               {booking.cancellation?.refundRequired && <>
                 <p>Refund review required</p>
                 {booking.order?.inspectionRefund?.status && <p>Refund request · {booking.order.inspectionRefund.status.replaceAll("_", " ")}</p>}
@@ -385,23 +410,6 @@ export default function InspectionMarketplaceAdmin() {
                     <button className={action} disabled={recording}>Record payout</button>
                   </form>
                 )}
-              {booking.status === "completed" && <DownloadInspectionReport id={booking._id} admin />}
-              </div>
-            </details>
-          ))}
-        </section>
-        {data && <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-          <button type="button" className={action} disabled={isFetching || filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous bookings</button>
-          <span>Page {filters.page} of {Math.max(1, Math.ceil(data.totalBookings / filters.limit))} · {data.totalBookings} bookings</span>
-          <button type="button" className={action} disabled={isFetching || filters.page * filters.limit >= data.totalBookings} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next bookings</button>
-        </div>}
-        </>}
-        {section === "office" && <>
-          <p className={muted}>Start and complete SELLO office appointments here. Partner dealers manage their own inspections from Vehicle Inspections.</p>
-          <InspectionProviderBookings office compact />
-        </>}
-        {section === "withdrawals" && <InspectionWithdrawals />}
-      </main>
-    </AdminLayout>
-  );
+    {notice && <p role="status">{notice}</p>}
+  </section>;
 }

@@ -34,7 +34,10 @@ export default function BusinessMembership({ garage = false }) {
       <h1 className="text-3xl font-bold">{garage ? "Garage Dashboard" : "Business Membership"}</h1>
       {garage && <nav aria-label="Garage tools" className="flex gap-4"><Link to="/my-listings" className="underline">Inventory</Link><Link to="/my-chats" className="underline">Customer inquiries</Link></nav>}
       <BusinessMembershipPanel kind={kind} />
-      {garage && data?.business?.kind === "garage" && <InspectionProviderBookings />}
+      {!garage && kind === "garage" && <Link className="inline-block rounded-lg border px-4 py-3 font-semibold" to="/garage/dashboard">Open Garage Dashboard</Link>}
+      {garage && data?.business?.kind === "garage" && (data?.eligibility?.inspections
+        ? <InspectionProviderBookings dealerSetup />
+        : <p role="status">Inspection services require an active membership and approved business verification. Review your membership above.</p>)}
     </main>
   );
 }

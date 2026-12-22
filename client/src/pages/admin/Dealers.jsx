@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import BusinessMembershipAdmin from "./BusinessMembershipAdmin";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { ROUTES } from "../../routes";
 import {
@@ -38,6 +39,11 @@ const getDocType = (url) => {
 
 const Dealers = () => {
   const navigate = useNavigate();
+  const [parameters, setParameters] = useSearchParams();
+  const verificationTab = parameters.get("tab") === "verification";
+  const owner = parameters.get("owner") || "";
+  const [businessKind, setBusinessKind] = useState("");
+  const [accountStatus, setAccountStatus] = useState("");
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [requestStatusFilter, setRequestStatusFilter] = useState("pending");
@@ -48,7 +54,8 @@ const Dealers = () => {
     page,
     limit: 20,
     search,
-  });
+    kind: businessKind, status: accountStatus,
+  }, { refetchOnMountOrArgChange: true, refetchOnFocus: true });
   const [verifyDealer] = useVerifyDealerMutation();
   const [deleteUser] = useDeleteUserMutation();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -80,6 +87,10 @@ const Dealers = () => {
   }, [search]);
 
   const handleVerify = async (userId, verified) => {
+    if (dealers.find(dealer => dealer._id === userId)?.businessMembership) {
+      setParameters({ tab: "verification", owner: userId });
+      return;
+    }
     try {
       await verifyDealer({ userId, verified }).unwrap();
       toast.success(
@@ -153,6 +164,7 @@ const Dealers = () => {
   };
 
   const getStatusBadge = (dealer) => {
+    if (dealer.businessMembership) return <span className="rounded-full bg-slate-100 px-2 py-1 text-xs capitalize text-slate-900">{dealer.businessMembership.inspectionApplication?.requestedDocuments ? "More information needed" : dealer.businessMembership.verification}</span>;
     if (dealer.dealerInfo?.verified) {
       return (
         <span className="px-2 py-1 rounded-full text-xs bg-green-100 text-green-800 flex items-center gap-1">
@@ -178,16 +190,26 @@ const Dealers = () => {
             Dealer Management
           </h2>
           <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-            Dealer accounts, verification, documents, and auction access review
+            Dealers and garages, business verification, membership summaries and feature access
           </p>
         </div>
 
-        {/* All Dealers Label and Search */}
+        <nav aria-label="Business management" className="mb-5 flex flex-wrap gap-2">
+          <button type="button" className="min-h-11 rounded-lg border px-4 py-2" aria-current={!verificationTab ? "page" : undefined} onClick={() => setParameters({})}>Accounts</button>
+          <button type="button" className="min-h-11 rounded-lg border px-4 py-2" aria-current={verificationTab ? "page" : undefined} onClick={() => setParameters({ tab: "verification" })}>Verification & access</button>
+          <Link className="min-h-11 rounded-lg border px-4 py-2" to="/admin/settings?tab=memberships">Plans & Memberships</Link>
+        </nav>
+        {verificationTab ? <BusinessMembershipAdmin key={owner} embedded area="verification" owner={owner} /> : <>
+        <div className="mb-4 flex flex-wrap gap-3 text-sm">
+          <label>Business type <select className="rounded-lg border p-2" value={businessKind} onChange={event => { setBusinessKind(event.target.value); setPage(1); }}><option value="">Dealers & garages</option><option value="dealer">Dealers</option><option value="garage">Garages</option></select></label>
+          <label>Account status <select className="rounded-lg border p-2" value={accountStatus} onChange={event => { setAccountStatus(event.target.value); setPage(1); }}><option value="">All account statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="inactive">Inactive</option></select></label>
+        </div>
+        {/* All businesses Label and Search */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 min-w-0">
           <div className="p-4 min-w-0">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between min-w-0">
               <h3 className="text-base font-semibold text-gray-900 dark:text-white shrink-0">
-                All Dealers
+                All businesses
               </h3>
               <div className="w-full sm:flex-1 sm:max-w-md sm:ml-4 min-w-0">
                 <div className="relative">
@@ -399,7 +421,7 @@ const Dealers = () => {
                           </div>
                           <div>
                             <p className="text-sm font-medium text-gray-900 dark:text-white">
-                              {dealer.dealerInfo?.businessName ||
+                              {dealer.businessMembership?.name || dealer.dealerInfo?.businessName ||
                                 dealer.name ||
                                 "N/A"}
                             </p>
@@ -430,28 +452,11 @@ const Dealers = () => {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex flex-col gap-1">
-                          <span
-                            className={`px-2 py-1 rounded-full text-xs font-medium ${getPlanBadge(dealer.subscription?.plan || "free")}`}
-                          >
-                            {(dealer.subscription?.plan || "free")
-                              .charAt(0)
-                              .toUpperCase() +
-                              (dealer.subscription?.plan || "free").slice(1)}
-                          </span>
-                          {dealer.subscription?.isActive &&
-                          dealer.subscription?.endDate &&
-                          new Date(dealer.subscription.endDate) > new Date() ? (
-                            <span className="text-xs text-green-600 dark:text-green-400 font-medium">
-                              Active until{" "}
-                              {new Date(
-                                dealer.subscription.endDate,
-                              ).toLocaleDateString()}
-                            </span>
-                          ) : (
-                            <span className="text-xs text-gray-500 dark:text-gray-400">
-                              Inactive
-                            </span>
-                          )}
+                          <span className={`rounded-full px-2 py-1 text-xs font-medium ${getPlanBadge(dealer.businessMembership ? "dealer" : "free")}`}>{dealer.businessMembership?.planSnapshot?.name || (dealer.businessMembership ? "Business membership" : "No Business Membership")}</span>
+                          {dealer.businessMembership && <p className="text-xs capitalize">{dealer.membershipState || dealer.businessMembership.membership}{dealer.businessMembership.expiresAt && ` · Ends ${new Date(dealer.businessMembership.expiresAt).toLocaleDateString()}`}</p>}
+                          <Link className="text-xs underline" to={`/admin/settings?tab=memberships&view=members&owner=${dealer._id}`}>View membership</Link>
+                          <Link className="text-xs underline" to={`/admin/payments?owner=${dealer._id}`}>View payments</Link>
+                          {dealer.subscription?.isActive && <p className="text-xs text-slate-500">Legacy listing package: {dealer.subscription.plan}</p>}
                         </div>
                       </td>
                       <td className="px-6 py-4">{getStatusBadge(dealer)}</td>
@@ -494,8 +499,8 @@ const Dealers = () => {
                             }
                             aria-label={
                               dealer.dealerInfo?.verified
-                                ? `Unverify dealer ${dealer.dealerInfo?.businessName || dealer.name}`
-                                : `Verify dealer ${dealer.dealerInfo?.businessName || dealer.name}`
+                                ? `Unverify dealer ${dealer.businessMembership?.name || dealer.dealerInfo?.businessName || dealer.name}`
+                                : `Verify dealer ${dealer.businessMembership?.name || dealer.dealerInfo?.businessName || dealer.name}`
                             }
                           >
                             {dealer.dealerInfo?.verified ? (
@@ -508,7 +513,7 @@ const Dealers = () => {
                             onClick={() => handleViewDetails(dealer._id)}
                             className="text-blue-600 hover:text-blue-700 transition-colors"
                             title="View Details"
-                            aria-label={`View details for dealer ${dealer.dealerInfo?.businessName || dealer.name}`}
+                            aria-label={`View details for dealer ${dealer.businessMembership?.name || dealer.dealerInfo?.businessName || dealer.name}`}
                           >
                             <FiEye size={18} aria-hidden="true" />
                           </button>
@@ -516,7 +521,7 @@ const Dealers = () => {
                             onClick={() => handleEdit(dealer._id)}
                             className="text-gray-600 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
                             title="Edit"
-                            aria-label={`Edit dealer ${dealer.dealerInfo?.businessName || dealer.name}`}
+                            aria-label={`Edit dealer ${dealer.businessMembership?.name || dealer.dealerInfo?.businessName || dealer.name}`}
                           >
                             <FiEdit2 size={18} aria-hidden="true" />
                           </button>
@@ -524,7 +529,7 @@ const Dealers = () => {
                             onClick={() => handleDelete(dealer._id)}
                             className="text-red-600 hover:text-red-700 transition-colors"
                             title="Delete"
-                            aria-label={`Delete dealer ${dealer.dealerInfo?.businessName || dealer.name}`}
+                            aria-label={`Delete dealer ${dealer.businessMembership?.name || dealer.dealerInfo?.businessName || dealer.name}`}
                           >
                             <FiTrash2 size={18} aria-hidden="true" />
                           </button>
@@ -563,6 +568,7 @@ const Dealers = () => {
           </div>
         )}
 
+        </>}
         {/* Delete Confirmation Modal */}
         <ConfirmModal
           isOpen={showDeleteModal}
@@ -584,7 +590,7 @@ const Dealers = () => {
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
               <div className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-6 py-4 flex items-center justify-between">
                 <h3 className="text-xl font-bold text-gray-900 dark:text-white">
-                  Dealer Details
+                  Business account details
                 </h3>
                 <button
                   onClick={handleCloseModal}
@@ -595,6 +601,7 @@ const Dealers = () => {
                 </button>
               </div>
               <div className="p-6">
+                <nav className="mb-4 flex flex-wrap gap-3 text-sm underline" aria-label="Related business records"><Link onClick={handleCloseModal} to={`/admin/dealers?tab=verification&owner=${selectedDealer}`}>Verification & access</Link><Link to={`/admin/settings?tab=memberships&view=members&owner=${selectedDealer}`}>Membership</Link><Link to={`/admin/payments?owner=${selectedDealer}`}>Payments</Link></nav>
                 {detailsLoading ? (
                   <div className="flex justify-center py-8">
                     <Spinner fullScreen={false} />

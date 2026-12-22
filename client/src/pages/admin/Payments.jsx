@@ -1,16 +1,17 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { businessMembershipApi } from "../../redux/services/businessMembershipApi";
+import { InspectionBookingFinance, InspectionWithdrawals } from "./InspectionMarketplaceAdmin";
+import { inspectionApi } from "../../redux/services/inspectionApi";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import {
   adminApi,
-  useGetAllPaymentsQuery,
   useGetAllSubscriptionsQuery,
   useAdminUpdateSubscriptionMutation,
   useAdminCancelSubscriptionMutation,
   useGetAllSubscriptionPlansQuery,
   useCreateSubscriptionPlanMutation,
   useUpdateSubscriptionPlanMutation,
-  useDeleteSubscriptionPlanMutation,
   useToggleSubscriptionPlanStatusMutation,
   useAdminGetAllWalletsQuery,
   useAdminUpdateWalletBalanceMutation,
@@ -23,18 +24,111 @@ import {
   useAdminGetAuditLogQuery,
 } from "../../redux/services/adminApi";
 import { Spinner } from "../../components/ui/Loading";
-import { exportToCSV, formatDateForExport, formatCurrencyForExport } from "../../utils/exportUtils";
+import { exportToCSV } from "../../utils/exportUtils";
 import toast from "react-hot-toast";
 import {
   FiCreditCard, FiCalendar, FiCheckCircle, FiXCircle, FiPlus,
   FiEdit2, FiTrash2, FiToggleLeft, FiToggleRight, FiDownload,
   FiDollarSign, FiSettings, FiFileText, FiSearch, FiArrowUp, FiArrowDown,
 } from "react-icons/fi";
-import ConfirmModal from "../../components/features/admin/ConfirmModal";
-import FeaturedPackagesSection from "../../components/features/admin/FeaturedPackagesSection";
 import FeaturedOrdersSection from "../../components/features/admin/FeaturedOrdersSection";
 
 const formatPrice = (p) => `PKR ${(p || 0).toLocaleString()}`;
+
+export function SubscriptionPlansSettings() {
+  const [parameters] = useSearchParams();
+  const { data: plans = [], isLoading, isError, refetch } = useGetAllSubscriptionPlansQuery();
+  const [create, { isLoading: creating }] = useCreateSubscriptionPlanMutation();
+  const [update, { isLoading: updating }] = useUpdateSubscriptionPlanMutation();
+  const [toggle] = useToggleSubscriptionPlanStatusMutation();
+  const [draft, setDraft] = useState(null);
+  const [message, setMessage] = useState("");
+  const [page, setPage] = useState(1);
+  const { data: rawMembers } = useGetAllSubscriptionsQuery({ page, limit: 25, ...(parameters.get("owner") && { owner: parameters.get("owner") }) });
+  const members = Array.isArray(rawMembers) ? rawMembers : rawMembers?.subscriptions || [];
+  const [changeMember] = useAdminUpdateSubscriptionMutation();
+  const [cancelMember] = useAdminCancelSubscriptionMutation();
+  const perform = async action => { setMessage(""); try { await action(); setMessage("Changes saved."); } catch (error) { setMessage(error?.data?.message || "Could not save changes."); } };
+  return <section className="space-y-5 rounded-xl border bg-white p-4 dark:bg-slate-900">
+    <h2 className="text-xl font-semibold">Listing packages</h2>
+    <p className="text-sm text-slate-600 dark:text-slate-300">Legacy listing allowances and boost credits. Prices retain their existing USD currency. Business Membership is managed separately in this same catalogue.</p>
+    {isLoading && <p role="status">Loading packages…</p>}
+    {isError && <button type="button" onClick={refetch}>Retry loading packages</button>}
+    <button type="button" className="rounded-lg bg-[#050B20] px-4 py-3 text-white" onClick={() => setDraft({ name: "", displayName: "", price: 0, duration: 30, features: [], maxListings: -1, boostCredits: 0, isActive: false, visible: true, allowedRoles: ["all"] })}>Add listing package</button>
+    {draft && <form key={draft._id || "new"} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2" onSubmit={event => {
+      event.preventDefault(); const fields = new FormData(event.currentTarget);
+      const body = { ...draft, name: fields.get("name"), displayName: fields.get("displayName"), description: fields.get("description"), features: fields.get("features").split("\n").filter(Boolean),
+        allowedRoles: fields.getAll("allowedRoles"), isActive: fields.has("isActive"), visible: fields.has("visible"), isDefault: fields.has("isDefault"), requiresApproval: fields.has("requiresApproval") };
+      for (const key of ["price", "duration", "maxListings", "boostCredits", "order", "minUserLevel"]) body[key] = Number(fields.get(key));
+      perform(async () => { if (draft._id) await update({ planId: draft._id, ...body }).unwrap(); else await create(body).unwrap(); setDraft(null); });
+    }}>
+      <label>Package key<input name="name" required readOnly={Boolean(draft._id)} defaultValue={draft.name} className="block w-full rounded border p-2" /></label>
+      <label>Display name<input name="displayName" required defaultValue={draft.displayName} className="block w-full rounded border p-2" /></label>
+      {[["price", "Price (USD)", 0, "0.01"], ["duration", "Duration (days)", 1, 1], ["maxListings", "Listing allowance (-1 unlimited)", -1, 1], ["boostCredits", "Boost credits", 0, 1], ["order", "Display order", 0, 1], ["minUserLevel", "Minimum account level", 0, 1]].map(([key, label, min, step]) =>
+        <label key={key}>{label}<input name={key} type="number" required min={min} step={step} defaultValue={draft[key] ?? 0} className="block w-full rounded border p-2" /></label>)}
+      <label>Description<textarea name="description" defaultValue={draft.description} className="block w-full rounded border p-2" /></label>
+      <label>Benefits, one per line<textarea name="features" defaultValue={draft.features?.join("\n")} className="block w-full rounded border p-2" /></label>
+      <fieldset><legend>Available to</legend>{["all", "user", "dealer", "admin"].map(role => <label key={role} className="mr-3 inline-flex gap-1"><input name="allowedRoles" type="checkbox" value={role} defaultChecked={draft.allowedRoles?.includes(role)} />{role}</label>)}</fieldset>
+      <div>{[["isActive", "Active"], ["visible", "Visible"], ["isDefault", "Default package"], ["requiresApproval", "Requires approval"]].map(([key, label]) => <label key={key} className="mr-3 inline-flex gap-1"><input name={key} type="checkbox" defaultChecked={draft[key]} />{label}</label>)}</div>
+      <div className="flex gap-3"><button disabled={creating || updating} className="rounded border px-4 py-2">Save listing package</button><button type="button" onClick={() => setDraft(null)}>Cancel</button></div>
+    </form>}
+    {plans.map(plan => <article key={plan._id} className="flex flex-wrap items-center gap-3 border-t py-3"><span>{plan.displayName} · USD {plan.price} · {plan.duration} days · {plan.isActive ? "Active" : "Inactive"}</span>
+      <button type="button" className="rounded border px-3 py-2" onClick={() => setDraft(plan)}>Edit package</button><button type="button" className="rounded border px-3 py-2" onClick={() => perform(() => toggle(plan._id).unwrap())}>{plan.isActive ? "Disable" : "Enable"} package</button></article>)}
+    <h3 className="text-lg font-semibold">Existing listing subscriptions</h3>
+    {members.map(member => <article key={member._id} className="space-y-2 border-t py-3"><p>{member.name} · {member.email} · {member.subscription?.plan} · {member.subscription?.isActive ? "Active" : "Inactive"}</p>
+      <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); perform(() => changeMember({ userId: member._id, plan: fields.get("plan"), duration: Number(fields.get("duration")), isActive: true }).unwrap()); }}>
+        <label>Listing package<select name="plan" defaultValue={member.subscription?.plan} className="block rounded border p-2">{plans.map(plan => <option key={plan._id} value={plan.name}>{plan.displayName}</option>)}</select></label>
+        <label>Term (days)<input name="duration" type="number" min="1" max="730" defaultValue="30" required className="block w-24 rounded border p-2" /></label><button className="rounded border px-3 py-2">Update listing subscription</button>
+        <button type="button" className="rounded border px-3 py-2" onClick={() => perform(() => cancelMember(member._id).unwrap())}>Suspend listing subscription</button>
+        <Link className="underline" to={`/admin/dealers?tab=verification&owner=${member._id}`}>Business verification</Link>
+      </form></article>)}
+    <div className="flex items-center gap-3"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous subscriptions</button><span>Page {page}</span><button type="button" disabled={members.length < 25} onClick={() => setPage(page + 1)}>Next subscriptions</button></div>
+    {message && <p role="status">{message}</p>}
+  </section>;
+}
+
+function InspectionPaymentReview({ id }) {
+  const valid = /^[a-f0-9]{24}$/i.test(id || "");
+  const { currentData: data, isFetching, isError } = inspectionApi.useInspectionAdminRecordsQuery({ q: id, limit: 10 }, { skip: !valid });
+  if (!valid) return <p role="alert">Choose a valid inspection booking.</p>;
+  if (isFetching && !data) return <p role="status">Loading inspection payment…</p>;
+  const booking = data?.bookings.find(row => row._id === id);
+  if (isError || !booking) return <p role="alert">Inspection payment record unavailable.</p>;
+  return <InspectionBookingFinance booking={booking} />;
+}
+
+function UnifiedTransactions() {
+  const [parameters] = useSearchParams();
+  const [filters, setFilters] = useState({ page: 1, limit: 25, owner: parameters.get("owner") || "", needsActivation: parameters.get("needsActivation") || "" });
+  const { data, isFetching, isError, refetch } = adminApi.useGetUnifiedTransactionsQuery(filters, { refetchOnMountOrArgChange: true, refetchOnFocus: true });
+  const [saveSettings, { isLoading: saving }] = businessMembershipApi.useSaveBusinessPaymentSettingsMutation();
+  const [message, setMessage] = useState("");
+  return <section className="space-y-4">
+    <h2 className="text-xl font-semibold">All transactions</h2>
+    {parameters.get("booking") && <InspectionPaymentReview id={parameters.get("booking")} />}
+    <p className="text-sm text-slate-600 dark:text-slate-300">Memberships, inspections, featured listings, legacy subscriptions and wallet records. Each row keeps its original currency and ledger reference.</p>
+    {data?.pendingActivationCount > 0 && <div className="rounded-lg border p-4"><h3 className="font-semibold">Paid orders awaiting activation</h3><p>{data.pendingActivationCount} paid membership orders require fulfillment or business review.</p><button type="button" className="mt-2 rounded border px-3 py-2" onClick={() => setFilters({ page: 1, limit: 25, needsActivation: "true" })}>Review awaiting activation</button></div>}
+    <form className="flex flex-wrap items-end gap-3 rounded-lg border p-4" onSubmit={event => { event.preventDefault(); setFilters({ ...Object.fromEntries(new FormData(event.currentTarget)), page: 1, limit: 25 }); }}>
+      <label>Search payments<input name="search" placeholder="Name, email or reference" className="block rounded border p-2" maxLength={100} /></label>
+      <label>Transaction type<select name="type" className="block rounded border p-2"><option value="">All types</option>{["business_membership", "auction_membership", "inspection_booking", "featured_listing", "legacy_subscription", "legacy_credits", "wallet_ledger", "wallet_deposit", "wallet_refund", "auction_token", "auction_escrow"].map(type => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}</select></label>
+      <label>Payment status<select name="status" className="block rounded border p-2"><option value="">All statuses</option>{["draft", "awaiting_payment", "manual_review", "paid", "completed", "failed", "cancelled", "expired", "refunded", "disputed", "approved", "pending", "rejected"].map(status => <option key={status}>{status}</option>)}</select></label>
+      <label>From (PKT)<input type="date" name="from" className="block rounded border p-2" /></label><label>To (PKT)<input type="date" name="to" className="block rounded border p-2" /></label>
+      <label>Owner ID<input name="owner" defaultValue={filters.owner} pattern="[a-fA-F0-9]{24}" className="block rounded border p-2" /></label>
+      <button className="rounded-lg bg-[#050B20] px-4 py-3 text-white">Search transactions</button>
+      <button type="button" className="rounded-lg border px-4 py-3" disabled={isFetching} onClick={refetch}>Refresh transactions</button>
+    </form>
+    {isFetching && <p role="status">Loading transactions…</p>}{isError && <p role="alert">Could not load transactions. <button type="button" onClick={refetch}>Retry transactions</button></p>}
+    <div className="overflow-x-auto rounded-lg border bg-white dark:bg-slate-900"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{["Account", "Purpose", "Amount", "Payment", "Fulfillment", "Reference", "Date", "Related record"].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>
+      {data?.rows.map(row => <tr key={`${row.source}:${row.recordId}`} className="border-t"><td className="p-3">{row.account?.name || "Account unavailable"}<span className="block text-xs">{row.account?.email}</span></td><td className="p-3">{row.type.replaceAll("_", " ")}<span className="block text-xs">{row.productName}</span></td>
+        <td className="p-3">{row.amountMinor == null ? "Not recorded" : `${row.currency} ${(row.amountMinor / 100).toLocaleString("en-PK", { minimumFractionDigits: 2 })}`}</td><td className="p-3">{row.status}{row.source === "legacy_subscription" && <span className="block text-xs">Historical legacy record</span>}</td><td className="p-3">{row.fulfillmentStatus || (row.type === "business_membership" && row.status === "paid" ? "Awaiting activation" : "—")}</td><td className="max-w-52 break-all p-3">{row.reference || row.recordId}</td><td className="p-3">{formatDate(row.createdAt)}</td>
+        <td className="p-3">{row.owner && <div className="grid gap-2"><Link className="underline" to={`/admin/users/${row.owner}`}>Account</Link>{row.type === "business_membership" && <><Link className="underline" to={`/admin/dealers?tab=verification&owner=${row.owner}`}>Business</Link><Link className="underline" to={`/admin/settings?tab=memberships&view=members&owner=${row.owner}`}>Membership</Link></>}{row.type === "legacy_subscription" && <Link className="underline" to={`/admin/settings?tab=memberships&view=listing&owner=${row.owner}`}>Listing subscription</Link>}</div>}{row.type === "inspection_booking" && <Link className="underline" to={`/admin/payments?booking=${row.target}`}>Review inspection payment</Link>}</td></tr>)}
+    </tbody></table>{data?.rows.length === 0 && <p className="p-5">No matching transactions.</p>}</div>
+    {data && <div className="flex items-center gap-3"><button type="button" disabled={filters.page === 1 || isFetching} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous transactions</button><span>Page {filters.page} of {data.pagination.pages} · {data.pagination.total} records</span><button type="button" disabled={filters.page >= data.pagination.pages || isFetching} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next transactions</button></div>}
+    {data && <details className="rounded-lg border p-4"><summary className="cursor-pointer font-semibold">Membership checkout controls</summary><p className="my-3 text-sm">Gateway configuration: {data.checkoutAvailable ? "Available" : "Unavailable"}. Credentials remain on the server.</p><label className="flex gap-2"><input type="checkbox" checked={data.businessCheckoutEnabled} disabled={saving} onChange={async event => { try { await saveSettings({ enabled: event.target.checked }).unwrap(); await refetch(); setMessage("Checkout permission saved."); } catch (error) { setMessage(error?.data?.message || "Could not save checkout settings."); } }} />Allow new Business Membership Safepay checkouts</label><Link className="mt-3 block underline" to="/admin/settings?tab=general">Platform payment visibility and settings</Link></details>}
+    {message && <p role="status">{message}</p>}
+    <details className="rounded-lg border p-4"><summary className="cursor-pointer font-semibold">Financial totals and CSV exports</summary><div className="mt-4"><PaymentOrderExport /></div></details>
+  </section>;
+}
 
 function PaymentOrderExport() {
   const [load, { isFetching }] = adminApi.useLazyGetPaymentOrderExportQuery();
@@ -128,14 +222,15 @@ const mainTabs = [
   { id: "refunds", label: "Refunds", icon: FiArrowUp },
   { id: "settings", label: "Platform Settings", icon: FiSettings },
   { id: "audit", label: "Audit Log", icon: FiFileText },
-  { id: "payments", label: "Subscriptions", icon: FiCreditCard },
+  { id: "payments", label: "All transactions", icon: FiCreditCard },
+  { id: "provider-withdrawals", label: "Provider withdrawals", icon: FiArrowUp },
   { id: "featured", label: "Featured Packages", icon: FiSettings },
   { id: "featured-orders", label: "Featured Orders", icon: FiFileText },
 ];
 
 const Payments = () => {
-  const [activeTab, setActiveTab] = useState("wallets");
-  const [page, setPage] = useState(1);
+  const [parameters] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(parameters.get("tab") || "payments");
 
   // ── Wallet State ──
   const [walletPage, setWalletPage] = useState(1);
@@ -158,24 +253,6 @@ const Payments = () => {
   const [auditPage, setAuditPage] = useState(1);
   const [auditTypeFilter, setAuditTypeFilter] = useState("all");
 
-  // ── Subscription State ──
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [showCancelModal, setShowCancelModal] = useState(false);
-  const [subscriptionToCancel, setSubscriptionToCancel] = useState(null);
-  const [showUpdateModal, setShowUpdateModal] = useState(false);
-  const [subscriptionToUpdate, setSubscriptionToUpdate] = useState(null);
-  const [updatePlan, setUpdatePlan] = useState("basic");
-  const [updateDuration, setUpdateDuration] = useState("30");
-  const [showPlanModal, setShowPlanModal] = useState(false);
-  const [editingPlan, setEditingPlan] = useState(null);
-  const [showDeletePlanModal, setShowDeletePlanModal] = useState(null);
-  const [planFormData, setPlanFormData] = useState({
-    name: "", displayName: "", price: "", duration: 30, features: [""],
-    maxListings: -1, boostCredits: 0, isActive: true, isDefault: false,
-    order: 0, description: "", visible: true, allowedRoles: ["all"],
-    minUserLevel: 0, requiresApproval: false,
-  });
-
   // ── Wallet Queries ──
   const { data: walletsData, isLoading: walletsLoading, refetch: refetchWallets } = useAdminGetAllWalletsQuery({ page: walletPage, limit: 50 });
   const [updateWalletBalance, { isLoading: updatingWallet }] = useAdminUpdateWalletBalanceMutation();
@@ -195,26 +272,12 @@ const Payments = () => {
   // ── Audit Queries ──
   const { data: auditData, isLoading: auditLoading } = useAdminGetAuditLogQuery({ page: auditPage, limit: 50, type: auditTypeFilter === "all" ? undefined : auditTypeFilter });
 
-  // ── Subscription Queries ──
-  const { data: paymentsData, isLoading: paymentsLoading } = useGetAllPaymentsQuery({ page, limit: 50 });
-  const { data: subscriptionsData, isLoading: subscriptionsLoading, refetch: refetchSubscriptions } = useGetAllSubscriptionsQuery({ page, limit: 50, status: statusFilter === "all" ? undefined : statusFilter });
-  const [updateSubscription] = useAdminUpdateSubscriptionMutation();
-  const [cancelSubscription] = useAdminCancelSubscriptionMutation();
-  const { data: plansData, isLoading: plansLoading, refetch: refetchPlans } = useGetAllSubscriptionPlansQuery({ includeInactive: true });
-  const [createPlan, { isLoading: isCreatingPlan }] = useCreateSubscriptionPlanMutation();
-  const [updatePlanMutation, { isLoading: isUpdatingPlan }] = useUpdateSubscriptionPlanMutation();
-  const [deletePlan] = useDeleteSubscriptionPlanMutation();
-  const [togglePlanStatus] = useToggleSubscriptionPlanStatusMutation();
-
   const wallets = walletsData?.wallets || [];
   const deposits = depositsData || [];
   const refunds = refundsData || [];
   const settings = settingsData;
   const auditTransactions = auditData?.transactions || [];
   const auditPagination = auditData?.pagination || {};
-  const payments = paymentsData?.payments || [];
-  const subscriptions = subscriptionsData?.subscriptions || [];
-  const plans = plansData || [];
 
   // ── Handlers ──
 
@@ -260,39 +323,6 @@ const Payments = () => {
     } catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
 
-  const handleCancelConfirm = async () => {
-    if (!subscriptionToCancel) return;
-    try {
-      await cancelSubscription(subscriptionToCancel).unwrap();
-      toast.success("Subscription cancelled");
-      refetchSubscriptions();
-    } catch (err) { toast.error(err?.data?.message || "Failed"); }
-    finally { setShowCancelModal(false); setSubscriptionToCancel(null); }
-  };
-
-  const handleUpdateConfirm = async () => {
-    if (!subscriptionToUpdate) return;
-    try {
-      await updateSubscription({ userId: subscriptionToUpdate, plan: updatePlan, duration: parseInt(updateDuration) }).unwrap();
-      toast.success("Subscription updated");
-      refetchSubscriptions();
-    } catch (err) { toast.error(err?.data?.message || "Failed"); }
-    finally { setShowUpdateModal(false); setSubscriptionToUpdate(null); }
-  };
-
-  const handleExportPayments = () => {
-    if (payments.length === 0) return toast.error("No payments to export");
-    const headers = [
-      { label: "User", accessor: (p) => p.userName || "N/A" },
-      { label: "Amount", accessor: (p) => formatCurrencyForExport(p.amount) },
-      { label: "Status", accessor: "status" },
-      { label: "Method", accessor: "paymentMethod" },
-      { label: "Date", accessor: (p) => formatDateForExport(p.createdAt) },
-    ];
-    exportToCSV(payments, headers, `payments_${new Date().toISOString().split("T")[0]}`);
-    toast.success("Exported");
-  };
-
   return (
     <AdminLayout>
       <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
@@ -314,11 +344,12 @@ const Payments = () => {
         </div>
 
         {/* ═══════════════════════ WALLETS ═══════════════════════ */}
-        {activeTab === "featured" && <FeaturedPackagesSection />}
+        {activeTab === "featured" && <Link className="underline" to="/admin/settings?tab=memberships&view=featured">Manage featured packages in Plans & Memberships</Link>}
         {activeTab === "featured-orders" && <FeaturedOrdersSection />}
-        {activeTab === "payments" && <PaymentOrderExport />}
-        {activeTab === "payments" && <Link to="/admin/business-membership" className="my-3 inline-block font-semibold underline">Manage Business Membership</Link>}
-        {activeTab === "payments" && <Link to="/admin/auction-membership" className="mx-3 inline-block font-semibold underline">Manage Auction Membership</Link>}
+        {activeTab === "payments" && <UnifiedTransactions key={parameters.toString()} />}
+        {activeTab === "provider-withdrawals" && <InspectionWithdrawals />}
+        {activeTab === "payments" && <Link to="/admin/settings?tab=memberships&view=members" className="my-3 inline-block font-semibold underline">Manage Business Membership</Link>}
+        {activeTab === "payments" && <Link to="/admin/settings?tab=memberships&view=auction" className="mx-3 inline-block font-semibold underline">Manage Auction Membership</Link>}
         {activeTab === "wallets" && (
           <div className="space-y-4">
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
@@ -850,132 +881,6 @@ const Payments = () => {
           </div>
         )}
 
-        {/* ═══════════════════════ SUBSCRIPTIONS ═══════════════════════ */}
-        {activeTab === "payments" && (
-          <div className="space-y-6">
-            {/* Sub-tabs: Payments / Subscriptions / Plans */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex gap-3">
-                <button onClick={() => setStatusFilter("all")}
-                  className="px-4 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200">
-                  <FiCreditCard className="inline mr-2" />All Payments
-                </button>
-                <button onClick={() => setStatusFilter("active")}
-                  className="px-4 py-2 text-sm font-medium bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200">
-                  <FiCalendar className="inline mr-2" />Subscriptions
-                </button>
-              </div>
-              <button onClick={handleExportPayments} disabled={payments.length === 0}
-                className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 disabled:opacity-50 flex items-center gap-2 text-sm">
-                <FiDownload size={16} />Export CSV
-              </button>
-            </div>
-
-            {/* Payments Table */}
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-              {paymentsLoading ? (
-                <div className="flex justify-center items-center h-64"><Spinner fullScreen={false} /></div>
-              ) : payments.length === 0 ? (
-                <div className="p-12 text-center"><p className="text-gray-500">No subscription payments found</p></div>
-              ) : (
-                <div className="overflow-x-auto admin-table-scroll">
-                  <table className="w-full min-w-[760px]">
-                    <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">User</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Amount</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Purpose</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Method</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Status</th>
-                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-                      {payments.map((payment) => (
-                        <tr key={payment._id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                          <td className="px-6 py-4">
-                            <p className="text-sm font-medium text-gray-900 dark:text-white">{payment.userName}</p>
-                            <p className="text-xs text-gray-500">{payment.userEmail}</p>
-                          </td>
-                          <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">${payment.amount?.toFixed(2)}</td>
-                          <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400 capitalize">{payment.purpose}</td>
-                          <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400 capitalize">{payment.paymentMethod || "N/A"}</td>
-                          <td className="px-6 py-4">
-                            <span className={`px-2 py-1 rounded-full text-xs font-semibold ${statusBadge(payment.status)}`}>{payment.status}</span>
-                          </td>
-                          <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">{formatDate(payment.createdAt)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ─── Shared Modals ─── */}
-        <ConfirmModal
-          isOpen={showCancelModal}
-          onClose={() => { setShowCancelModal(false); setSubscriptionToCancel(null); }}
-          onConfirm={handleCancelConfirm}
-          title="Cancel Subscription"
-          message="Are you sure you want to cancel this subscription?"
-          confirmText="Cancel Subscription"
-          variant="danger"
-        />
-
-        {showUpdateModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-md w-full p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold dark:text-white">Update Subscription</h3>
-                <button onClick={() => { setShowUpdateModal(false); setSubscriptionToUpdate(null); }} className="text-gray-400 hover:text-gray-600"><FiXCircle size={20} /></button>
-              </div>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Plan</label>
-                  <select value={updatePlan} onChange={(e) => setUpdatePlan(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white">
-                    <option value="">Select Plan</option>
-                    {plans.filter((p) => p.isActive).map((plan) => (
-                      <option key={plan._id} value={plan.name}>{plan.displayName} - ${plan.price}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Duration (days)</label>
-                  <input type="number" value={updateDuration} onChange={(e) => setUpdateDuration(e.target.value)} min="1"
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white" />
-                </div>
-                <div className="flex gap-3 justify-end pt-4">
-                  <button onClick={() => { setShowUpdateModal(false); setSubscriptionToUpdate(null); }}
-                    className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 dark:text-gray-300">Cancel</button>
-                  <button onClick={handleUpdateConfirm}
-                    className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:opacity-90">Update</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <ConfirmModal
-          isOpen={!!showDeletePlanModal}
-          onClose={() => setShowDeletePlanModal(null)}
-          onConfirm={async () => {
-            if (!showDeletePlanModal) return;
-            try {
-              await deletePlan(showDeletePlanModal).unwrap();
-              toast.success("Plan deleted");
-              refetchPlans();
-            } catch (error) { toast.error(error?.data?.message || "Failed to delete plan"); }
-            finally { setShowDeletePlanModal(null); }
-          }}
-          title="Delete Subscription Plan"
-          message="Are you sure you want to delete this plan? This action cannot be undone."
-          confirmText="Delete"
-          variant="danger"
-        />
       </div>
     </AdminLayout>
   );

@@ -3,14 +3,16 @@ import { inspectionApi } from "../../redux/services/inspectionApi";
 import { inspectionSecondary } from "../../components/features/CarInspection/inspectionStyles";
 
 export default function InspectionProviderGaps() {
+  const [kind, setKind] = useState("dealer");
   const [after, setAfter] = useState("");
   const [message, setMessage] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [selected, setSelected] = useState([]);
-  const { currentData: data, isFetching, isError } = inspectionApi.useInspectionProviderGapsQuery({ after: after || undefined });
+  const { currentData: data, isFetching, isError } = inspectionApi.useInspectionProviderGapsQuery({ after: after || undefined, kind });
   const [backfill, { isLoading }] = inspectionApi.useBackfillInspectionProvidersMutation();
   return <details className="rounded-xl border border-slate-200 bg-white p-4 dark:bg-slate-900">
     <summary className="cursor-pointer font-semibold">Eligible dealers missing an inspection profile</summary>
+    <label className="mt-3 block">Business type <select value={kind} className="rounded border p-2" onChange={event => { setKind(event.target.value); setAfter(""); setSelected([]); setConfirmed(false); }}><option value="dealer">Dealers</option><option value="garage">Garages</option></select></label>
     {isFetching && <p role="status">Loading read-only gap report…</p>}
     {isError && <p role="alert">Could not load the report.</p>}
     {data && <div className="mt-3 space-y-3">

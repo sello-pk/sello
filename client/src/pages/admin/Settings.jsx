@@ -1,10 +1,19 @@
-import React, { useState } from "react";
+import React from "react";
+import { useSearchParams } from "react-router-dom";
+import BusinessMembershipAdmin from "./BusinessMembershipAdmin";
+import { AuctionMembershipAdmin } from "../features/auctions/AuctionMembership";
+import { SubscriptionPlansSettings } from "./Payments";
+import FeaturedPackagesSection from "../../components/features/admin/FeaturedPackagesSection";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import GeneralSettingsTab from "../../components/features/admin/settings/GeneralSettingsTab";
 import UserRolesTab from "../../components/features/admin/settings/UserRolesTab";
 
 const Settings = () => {
-  const [activeTab, setActiveTab] = useState("general"); // 'general' or 'roles'
+  const [parameters, setParameters] = useSearchParams();
+  const activeTab = parameters.get("tab") || "general";
+  const view = parameters.get("view") || "business-plans";
+  const owner = parameters.get("owner") || "";
+  const setActiveTab = tab => setParameters({ tab });
 
   return (
     <AdminLayout>
@@ -22,6 +31,8 @@ const Settings = () => {
 
           {/* Tab Switcher */}
           <div className="bg-gray-100 dark:bg-gray-800 p-1 rounded-lg flex w-full md:w-auto overflow-x-auto">
+            <button type="button" onClick={() => setActiveTab("memberships")} aria-current={activeTab === "memberships" ? "page" : undefined}
+              className={`whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium ${activeTab === "memberships" ? "bg-[#050B20] text-white" : "text-gray-600 dark:text-gray-300"}`}>Plans & Memberships</button>
             <button
               onClick={() => setActiveTab("general")}
               className={`whitespace-nowrap px-4 sm:px-6 py-2 rounded-md font-medium text-sm transition-all ${
@@ -47,7 +58,19 @@ const Settings = () => {
 
         {/* Content Area */}
         <div className="animate-fade-in">
-          {activeTab === "roles" ? <UserRolesTab /> : <GeneralSettingsTab />}
+          {activeTab === "memberships" ? <div className="space-y-5">
+            <p className="text-sm text-slate-600 dark:text-slate-300">One catalogue for platform plans and membership terms. Review business verification in Dealer Management and transactions in Payments.</p>
+            <nav aria-label="Plan categories" className="flex flex-wrap gap-2">
+              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Auction memberships"], ["listing", "Listing packages"], ["featured", "Featured packages"]].map(([key, label]) =>
+                <button key={key} type="button" aria-current={view === key ? "page" : undefined} className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${view === key ? "bg-[#050B20] text-white" : "bg-white dark:bg-slate-900"}`}
+                  onClick={() => setParameters({ tab: "memberships", view: key })}>{label}</button>)}
+            </nav>
+            {view === "business-plans" && <BusinessMembershipAdmin embedded area="plans" />}
+            {view === "members" && <BusinessMembershipAdmin key={owner} embedded area="memberships" owner={owner} />}
+            {view === "auction" && <AuctionMembershipAdmin embedded />}
+            {view === "listing" && <SubscriptionPlansSettings />}
+            {view === "featured" && <FeaturedPackagesSection />}
+          </div> : activeTab === "roles" ? <UserRolesTab /> : <GeneralSettingsTab />}
         </div>
       </div>
     </AdminLayout>

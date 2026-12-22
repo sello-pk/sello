@@ -1386,8 +1386,12 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.locator("article details summary").first().click();
         await page.getByRole("button", { name: "Start inspection", exact: true }).first().waitFor();
         await sections.getByRole("button", { name: "Withdrawals", exact: true }).click();
+        await page.waitForURL(url => url.pathname === "/admin/payments" && url.searchParams.get("tab") === "provider-withdrawals");
         await page.getByRole("heading", { name: "Provider withdrawals", exact: true }).waitFor();
-        await sections.getByRole("button", { name: "Bookings", exact: true }).click();
+        // Withdrawals now live in the canonical Payments screen. Return through
+        // the real inspection route before exercising its operational controls.
+        await page.goto(`${origin}/admin/inspection-marketplace`, { waitUntil: "domcontentloaded" });
+        await page.getByRole("heading", { name: "Incoming bookings", exact: true }).waitFor();
         await compare("admin-marketplace", "/admin/business-membership");
         await page.getByRole("button", { name: "Add provider", exact: true }).click();
         await page.getByRole("button", { name: "Save provider", exact: true }).waitFor();

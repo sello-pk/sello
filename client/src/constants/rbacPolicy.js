@@ -36,6 +36,7 @@ export const PERMISSION_ROUTE_ACCESS = {
     "featureListings",
   ],
   "/admin/dealers": [
+    "managePayments",
     "viewDealers",
     "approveDealers",
     "editDealers",
@@ -113,6 +114,7 @@ export const PERMISSION_ROUTE_ACCESS = {
   ],
   "/admin/auctions": ["viewAuctions", "manageAuctions"],
   "/admin/settings": [
+    "managePayments",
     "viewSettings",
     "managePlatformSettings",
     "editSettings",

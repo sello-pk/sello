@@ -50,7 +50,7 @@ test("production approval and login recordings: guarded real UI regressions", {
     let remaining = 0;
     for (const name of collections) remaining += await db.collection(name).countDocuments({ _testRunPrefix: prefix });
     await writeFile(`${output}/results.json`, JSON.stringify({ database: db.databaseName, prefix, cleanupRemaining: remaining,
-      boundaries: ["JWT fixture login prepares sessions; subsequent actions use real UI and API", "Test gateway injects only HTTP 429/503 failures; all successful authentication and permission checks use the real API", "Google OAuth and payment gateway not called"], results }, null, 2));
+      boundaries: ["JWT fixture login prepares sessions; subsequent actions use real UI and API", "Test gateway injects only HTTP 429/503 failures; all successful authentication and permission checks use the real API", "Paid orders and external refund references are marked local fixtures; no funds are transferred", "Google OAuth and payment gateway not called"], results }, null, 2));
     process.chdir(previous); await mongoose.disconnect(); assert.equal(remaining, 0);
     console.log(`Incident evidence: ${output}`);
   });
@@ -106,7 +106,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       const page = await context.newPage(); page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(60000);
       const errors = []; page.on("pageerror", e => errors.push(e.message));
       const row = { width, name, status: "FAIL" }; results.push(row);
-      try { await action(page, context); assert.deepEqual(errors, []); row.status = "PASS"; }
+      try { const crossChecks = await action(page, context); if (crossChecks) row.crossChecks = crossChecks; assert.deepEqual(errors, []); row.status = "PASS"; }
       catch (error) { row.error = error.message; throw error; }
       finally {
         await page.screenshot({ path: `${output}/${name}-${width}.png`, fullPage: true });
@@ -222,6 +222,152 @@ test("production approval and login recordings: guarded real UI regressions", {
     });
 
     if (process.env.SELLO_RECOVERY_ONLY !== "true") {
+    await run("admin-platform-one-review-membership-payment-provider-flow", async (page, context) => {
+      failures.clear(); requests.clear();
+      const owner = await insert("users", { name: `Business UI ${width}`, email: `${prefix}.${width}.business@example.test`, role: "dealer", status: "active", isEmailVerified: true, password: hash,
+        dealerInfo: { verified: false, membershipEligibilityRequired: true } });
+      const business = await insert("businessmemberships", { owner: owner._id, kind: "dealer", name: `Business UI ${width} ${prefix}`, verification: "pending", membership: "enabled", requiresActivationApproval: false, disabledTools: [], history: [],
+        inspectionApplication: { path: "secp", submittedAt: new Date(), representative: "UI fixture", documentKinds: ["proof"] }, createdAt: new Date(), updatedAt: new Date() });
+      // Gateway boundary only: the paid, verified order is a marked fixture.
+      const order = await insert("paymentorders", { buyer: owner._id, target: business._id, product: new mongoose.Types.ObjectId(), type: "business_membership", amountPaisas: 500000, currency: "PKR", status: "paid",
+        productSnapshot: { name: "UI paid term", durationDays: 30, graceDays: 0 }, payment: { verifiedAt: new Date(), verificationSource: "webhook" }, idempotencyKey: `${prefix}_${width}_paid`, createdAt: new Date() });
+      await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded"; localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: token(admin), user: { _id: String(admin._id), role: "admin" } });
+      await page.goto(`${origin}/admin/dealers`);
+      await page.getByPlaceholder("Search by name or email...", { exact: true }).fill(business.name);
+      await page.getByRole("button", { name: `View details for dealer ${business.name}`, exact: true }).click();
+      await page.getByRole("navigation", { name: "Related business records", exact: true }).getByRole("link", { name: "Verification & access", exact: true }).click();
+      await page.waitForURL(url => url.searchParams.get("owner") === String(owner._id));
+      assert.equal(await page.getByRole("button", { name: "Close dealer details modal", exact: true }).count(), 0);
+      const card = page.getByRole("article").filter({ hasText: owner.email });
+      await card.getByRole("button", { name: "Verification → approved", exact: true }).click();
+      await card.getByLabel("Decision reason", { exact: true }).fill("Business documents reviewed once");
+      await card.getByRole("button", { name: "Confirm approved", exact: true }).click();
+      await page.getByText("Decision recorded.", { exact: true }).first().waitFor();
+      const active = await db.collection("businessmemberships").findOne({ _id: business._id });
+      assert.equal(active.verification, "approved"); assert.ok(active.expiresAt > new Date());
+      assert.equal((await db.collection("users").findOne({ _id: owner._id })).dealerInfo.verified, true);
+      const provider = await db.collection("inspectionproviders").findOne({ owner: owner._id });
+      assert.ok(provider); assert.equal(provider.setupComplete, false);
+      await page.screenshot({ path: `${output}/unified-review-approved-${width}.png`, fullPage: true });
+      await page.goto(`${origin}/admin/settings?tab=memberships&view=members&owner=${owner._id}`);
+      const termCard = page.getByRole("article").filter({ hasText: owner.email });
+      await termCard.getByText("active", { exact: true }).waitFor();
+      assert.equal(await termCard.getByRole("button", { name: "Verification → approved", exact: true }).count(), 0);
+      await termCard.getByRole("button", { name: "Membership → suspended", exact: true }).click();
+      await termCard.getByLabel("Decision reason", { exact: true }).fill("UI suspension check");
+      await termCard.getByRole("button", { name: "Confirm suspended", exact: true }).click();
+      await termCard.getByText("suspended", { exact: true }).waitFor();
+      await termCard.getByRole("button", { name: "Membership → enabled", exact: true }).click();
+      await termCard.getByLabel("Decision reason", { exact: true }).fill("UI reactivation check");
+      await termCard.getByRole("button", { name: "Confirm enabled", exact: true }).click();
+      await termCard.getByText("active", { exact: true }).waitFor();
+      assert.equal(+(await db.collection("businessmemberships").findOne({ _id: business._id })).expiresAt, +active.expiresAt);
+      await page.screenshot({ path: `${output}/unified-membership-${width}.png`, fullPage: true });
+      await page.goto(`${origin}/admin/payments?owner=${owner._id}`);
+      await page.getByRole("heading", { name: "All transactions", exact: true }).waitFor();
+      await page.getByRole("cell", { name: "paid", exact: true }).waitFor();
+      await page.getByRole("cell", { name: "PKR 5,000.00", exact: true }).waitFor();
+      assert.equal((await db.collection("paymentorders").findOne({ _id: order._id })).fulfillment.status, "active");
+      await page.screenshot({ path: `${output}/unified-payments-${width}.png`, fullPage: true });
+      await page.goto(`${origin}/admin/inspection-marketplace`);
+      await page.getByRole("button", { name: "Providers", exact: true }).click();
+      await page.getByRole("searchbox", { name: "Find providers", exact: true }).fill(business.name);
+      await page.getByText(business.name, { exact: true }).waitFor();
+      await page.screenshot({ path: `${output}/unified-auto-provider-${width}.png`, fullPage: true });
+      await context.clearCookies(); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+      await page.goto(`${origin}/login`);
+      await page.getByPlaceholder("Enter your email", { exact: true }).fill(owner.email);
+      await page.getByPlaceholder("Enter your password", { exact: true }).fill(password);
+      await page.getByRole("button", { name: "Sign In", exact: true }).click();
+      await page.waitForURL(/dealer\/dashboard/);
+      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      const result = await page.evaluate(async () => {
+        const headers = { Authorization: `Bearer ${localStorage.getItem("token")}` };
+        return (await (await fetch("/api/business-membership/me", { headers })).json()).data.eligibility;
+      });
+      assert.equal(result.auctions, true); assert.equal(result.inspections, true);
+      assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 1);
+      return { membershipActive: true, paymentAmountPaisas: 500000, termNotExtendedBySuspendReactivate: true, providerCount: 1, providerPublic: false,
+        auctions: result.auctions, inspections: result.inspections, database: db.databaseName };
+    });
+    await run("admin-platform-settings-plan-edit-updates-client", async (page, context) => {
+      failures.clear(); requests.clear();
+      const name = `UI catalogue ${width} ${prefix}`;
+      await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded"; localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: token(admin), user: { _id: String(admin._id), role: "admin" } });
+      await page.goto(`${origin}/admin/settings?tab=memberships`);
+      await page.getByRole("button", { name: "Add plan", exact: true }).click();
+      await page.getByLabel("Name", { exact: true }).fill(name);
+      await page.getByLabel("Price (PKR)", { exact: true }).fill("121");
+      await page.getByLabel("Duration (days)", { exact: true }).fill("30");
+      await page.getByLabel("Active", { exact: true }).check();
+      await page.getByRole("button", { name: "Save plan", exact: true }).click();
+      await page.getByText("Plan saved.", { exact: true }).waitFor();
+      const row = page.locator("p").filter({ hasText: name }).locator("..");
+      await row.getByRole("button", { name: "Edit", exact: true }).click();
+      await page.getByLabel("Price (PKR)", { exact: true }).fill("143");
+      await page.getByLabel("Duration (days)", { exact: true }).fill("45");
+      await page.getByRole("button", { name: "Save plan", exact: true }).click();
+      await page.getByText("Plan saved.", { exact: true }).waitFor();
+      await row.getByRole("button", { name: "Edit", exact: true }).click();
+      await page.getByLabel("Active", { exact: true }).uncheck();
+      await page.getByRole("button", { name: "Save plan", exact: true }).click();
+      await row.getByText(/Unavailable for purchase/).waitFor();
+      const publicPlans = await page.evaluate(async () => (await (await fetch("/api/business-membership/plans")).json()).data);
+      assert.equal(publicPlans.some(plan => plan.name === name), false);
+      await row.getByRole("button", { name: "Edit", exact: true }).click();
+      await page.getByLabel("Active", { exact: true }).check();
+      await page.getByRole("button", { name: "Save plan", exact: true }).click();
+      await row.getByText(/Available for purchase/).waitFor();
+      const plan = await db.collection("businessmembershipplans").findOne({ name, _testRunPrefix: prefix });
+      assert.equal(plan.pricePaisas, 14300); assert.equal(plan.durationDays, 45); assert.equal(plan.active, true);
+      await page.screenshot({ path: `${output}/unified-catalogue-${width}.png`, fullPage: true });
+      const owner = await insert("users", { name: "Catalogue dealer", email: `${prefix}.${width}.catalogue@example.test`, role: "dealer", status: "active", isEmailVerified: true, password: hash, dealerInfo: { verified: false, membershipEligibilityRequired: true } });
+      await insert("businessmemberships", { owner: owner._id, kind: "dealer", name: "Catalogue business", verification: "pending", membership: "enabled", disabledTools: [], history: [], createdAt: new Date() });
+      await context.clearCookies(); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+      await page.goto(`${origin}/login`);
+      await page.getByPlaceholder("Enter your email", { exact: true }).fill(owner.email);
+      await page.getByPlaceholder("Enter your password", { exact: true }).fill(password);
+      await page.getByRole("button", { name: "Sign In", exact: true }).click();
+      await page.waitForURL(/dealer\/dashboard/);
+      await page.goto(`${origin}/dealer/dashboard?tab=membership`);
+      const expandPlans = page.getByRole("button", { name: /^Show all \d+ plans$/ });
+      if (await expandPlans.count()) await expandPlans.click();
+      await page.getByRole("heading", { name: `${name} · 45 days`, exact: true }).waitFor();
+      const offer = page.getByRole("article").filter({ hasText: name });
+      await offer.getByText("PKR 143", { exact: true }).waitFor();
+      assert.equal(await db.collection("paymentorders").countDocuments({ buyer: owner._id }), 0);
+      return { planPricePaisas: 14300, durationDays: 45, active: true, clientPrice: "PKR 143", automaticFreeTerm: false };
+    });
+    await run("admin-platform-refund-review-lives-in-payments", async page => {
+      failures.clear(); requests.clear();
+      const booking = await insert("marketplaceinspectionbookings", { customer: dealer._id, provider: new mongoose.Types.ObjectId(), service: new mongoose.Types.ObjectId(), serviceName: `Finance UI ${width} ${prefix}`,
+        mode: "onsite", vehicle: { make: "Toyota", model: "Corolla", year: 2020, mileage: 20000 },
+        startsAt: new Date(), endsAt: new Date(Date.now() + 3600000), occupiedUntil: new Date(Date.now() + 3600000),
+        idempotencyKey: `${prefix}_${width}_booking`, status: "cancelled", basePricePaisas: 100000, totalPaisas: 100000, commissionPaisas: 20000, taxPaisas: 0, providerPayablePaisas: 80000, cancellation: { refundRequired: true }, createdAt: new Date() });
+      const order = await insert("paymentorders", { buyer: dealer._id, type: "inspection_booking", target: booking._id, product: new mongoose.Types.ObjectId(), amountPaisas: 100000, currency: "PKR",
+        status: "paid", productSnapshot: { name: booking.serviceName }, payment: { verifiedAt: new Date() }, idempotencyKey: `${prefix}_${width}_refund`, createdAt: new Date() });
+      await db.collection("marketplaceinspectionbookings").updateOne({ _id: booking._id, _testRunPrefix: prefix }, { $set: { order: order._id } });
+      await page.addInitScript(({ token, user }) => {
+        if (window !== window.top || window.name === "fixture-loaded") return;
+        window.name = "fixture-loaded"; localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
+      }, { token: token(admin), user: { _id: String(admin._id), role: "admin" } });
+      await page.goto(`${origin}/admin/payments?booking=${booking._id}`);
+      await page.getByRole("heading", { name: "Inspection payment review", exact: true }).waitFor();
+      const reference = `${prefix}_${width}_manual_fixture`;
+      await page.getByLabel("External refund transfer reference", { exact: true }).fill(reference);
+      await page.getByRole("button", { name: "Record for review", exact: true }).click();
+      await page.getByText("External refund recorded for independent review.", { exact: true }).waitFor();
+      const updated = await db.collection("paymentorders").findOne({ _id: order._id });
+      assert.equal(updated.status, "paid"); assert.equal(updated.inspectionRefund.status, "needs_review");
+      assert.equal(updated.inspectionRefund.manualReference, reference);
+      return { controlledManualReference: true, paymentStatus: "paid", refundStatus: "needs_review", fundsTransferred: false, gatewayCalled: false };
+    });
     await run("cached-token-must-not-lock-login", async page => {
       await page.addInitScript(() => {
         if (window !== window.top) return;
