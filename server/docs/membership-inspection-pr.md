@@ -1,91 +1,76 @@
-# Automatic dealer eligibility and inspection privacy with end-to-end coverage
+# Final membership and inspection regression restoration
 
-Status: **DRAFT FOR REVIEW / STAGING. Production release is NOT VERIFIED.** No push, PR edit, merge or deployment was performed by the housekeeping run.
+Draft for review and staging only. No push, PR action, deployment, production connection, or production data change was performed in this pass.
 
-## Automatic paid activation correction
+## Branch reconciliation
 
-New dealer applications now use the existing `requiresActivationApproval=false` schema default. An enabled membership activates through the existing transactional fulfillment path once both business verification and a verified paid order are present, in either order. Approval, webhook, payment-status recovery and scheduler races must create one term extension, one activation notice and one private inspection provider. Unpaid, suspended and cancelled accounts stay locked. Service setup must still be completed before the provider becomes public.
+The run started on clean `main` at `051e419`, equal to fetched `origin/main`. Its parent `102f4e6` already contains the final automatic paid-membership activation change. `051e419` removed the 29 repository test files at the owner's previous request.
 
-Existing records with `requiresActivationApproval=true` are preserved without migration. Admin can still use **Approve paid membership activation** for each approved, paid held application in the existing paid-orders queue. No new report script, production backfill or production database operation is included in this fix.
+`qa/release-candidate` remains at `f324483` and contains `7a5f56b`; the two histories diverge at `8dec836` with 19 unique commits each. The membership, fulfillment, eligibility and provisioning implementation agrees between the two histories; the route differences are comments. The release-candidate activation work (`aa3937a`, `a45668d`) is functionally represented on main by `102f4e6`. Main also has later login, Terms and UI fixes. No histories were merged and the existing release-candidate worktree was not modified.
 
-Dealer messages distinguish pending business verification, an existing activation hold, automatic activation recovery and explicit Admin stops. Temporary local QA covers a new application through the real application API, payment-before-approval, approval-before-payment, concurrent signed delivery/recovery, renewal, explicit holds and the authorized Admin-only free grant. At the user's explicit request, all 29 tracked repository test files have been removed; this change supplies no persistent automated regression suite. Earlier test counts refer to runs before that removal. Controlled sandbox fixtures do not certify a real gateway purchase or webhook delivery.
+`release/final` was created from main. Before this documentation update, its only differences from origin/main are the restored tests. There is **no new production application behavior in this PR**. Merging a test restoration cannot by itself repair a production dashboard connectivity or deployment problem.
 
-## Problem and resulting behavior
+## Changes
 
-An active Business Membership plus Admin-approved business verification enables Auctions and Vehicle Inspections automatically. Payment and verification remain separate. Expiry, suspension, cancellation and explicit Admin feature revocation remove access. Only the authorized free-membership email may receive an Admin-granted complimentary term; no automatic term or badge is granted.
+- Restore all 29 files in `server/tests` from exactly `051e419^`.
+- Adapt only `businessMembership.integration.test.js`, `businessPaymentReconciliation.integration.test.js` and `dealerOnboarding.test.js` for the final activation contract. Other restored files are unchanged from that source.
+- Verify both payment/verification orderings, concurrent signed local deliveries and recovery, renewal, paid-order recovery, unpaid and terminal states, authorized Admin-only free grants and preserved legacy activation holds.
+- Correct the old unpaid-dealer assertion to accept the real current-membership-term denial reason. No application behavior was changed to satisfy a test.
+- Replace the stale PR text that said no regression suite exists.
 
-The current diff against `main` completes Admin audit visibility/pagination, financial mutation history, the scoped navy theme, and final regression/documentation coverage. The underlying membership/inspection feature and the first three Admin fixes below are already on `main` via PR #3; the seven-commit table records the full relevant change history rather than claiming all seven are unmerged.
+Checkpoint commits: `b01739b` restores/adapts the suite; `74be212` corrects the stale lock-reason assertion. This document's commit records the final evidence and gates.
 
-Inspection coverage includes booking/status changes, validated findings and vehicle data, draft/report persistence, PDFs, explicit share-link consent, identifiers hidden by default, privacy allowlists and link revocation. Verified-payment recovery and expiry are idempotent and transaction-backed. Paid behavior is retained.
+## Activation behavior already on main
 
-## Registration approval is a deliberate behavior change
+New applications retain the optional `BusinessMembership.requiresActivationApproval` field and its `false` default (`server/models/businessMembershipModel.js:52`). Payment and business verification remain separate. A verified paid order plus approved verification and enabled membership triggers the existing transactional `fulfillBusinessMembership` path (`server/services/businessMembership.js:26`). Verification approval processes waiting paid orders (`server/routes/businessMembershipRoutes.js:554`). The paid order is conditionally claimed in the same transaction as the term, provider and activation notification. Renewal extends from the later of the current end date and now.
 
-`ba1de62` separates registration verification from auction approval. Approving a **new dealer registration**, through either the verify action or a `type=dealer` request review, sets registration verification but does not manufacture legacy auction flags. An approved new dealer without an active approved Business Membership receives **403** for a valid funded bid. Once the active approved term exists, the same bid succeeds.
+Suspension, cancellation, unpaid state, pending verification and an existing explicit activation hold prevent fulfillment. A free-email match alone creates no term; the authorized Admin grant remains necessary. Existing `requiresActivationApproval=true` records are not migrated. Their optional **Approve paid membership activation** action remains usable individually.
 
-Existing dealers retain access through their explicit legacy flags. `dealerInfo.membershipEligibilityRequired` is optional and defaults false; no fields are renamed/removed and no destructive migration is needed. The new real-database regression inserts a 2020 old-shaped dealer without that field, proves successful bidding without a Business Membership, and proves that re-verifying the registration preserves the explicit legacy approval. This is membership eligibility coverage, not a real-payment certification.
+The read-only local report found **17 existing held membership IDs**, listed in `qa-evidence/release-final-20261222/activation-holds.json`. The operation executed only a `find` with `_id` projection, after database and replica-set guards. This is a local count; the production count is unknown. No holds were cleared or bulk-updated.
 
-## Seven Admin QA commits
+## Executed verification
 
-| Commit | Change | Already on current main? |
-|---|---|---|
-| `936cce1` | Membership/plan/override/evidence before/after audits; valid dealer audit action; office progress/draft/report/provider/withdrawal auditing. | Yes |
-| `ba1de62` | New registration approval no longer creates legacy auction access; explicit legacy access remains compatible. | Yes |
-| `4882c93` | Admin office reschedule uses the proper office fulfillment scope instead of requiring provider ownership. | Yes |
-| `414a70c` | Repair Activity Log array/object response adaptation; add server-side filtering and additive pagination. | No |
-| `5230ec9` | Before/after manual-refund and settlement audits; independent refund reviewer and one settlement/audit for five concurrent retries. | No |
-| `5eeb53f` | Match Admin dark backgrounds/sidebar to footer navy `#050B20`, preserving primary accents and semantic status colors. | No |
-| `49dbd81` | Browser DOM navigation, cold Vite warm-up, real Dashboard reference assertion and failure screenshots/diagnostics. | No |
+All database execution used local `sello_test` on `127.0.0.1:27151`, replica set `partner-qa`, writable primary. Recording fixtures carried a unique exact `_releaseQaRun` marker. Both runs ended with unchanged seed fingerprints and zero matching fixture records remaining.
 
-`c50d5ae` records the detailed Admin audit. This housekeeping adds the explicit registration/bidding contract test and a reproducible Admin-only dark paired comparison; it adds no application feature.
+| Recorded journey | 1366 px | 390 px | Evidence directory |
+|---|---|---|---|
+| Pay, then approve business verification; no second approval; signed replay does not extend twice | PASS | PASS | `qa-evidence/2026-12-22T03-39-23-501Z/A1-{width}` |
+| Approve verification, then Check payment status recovery; active term persists after login | PASS | PASS | `qa-evidence/2026-12-22T03-32-24-508Z/A2-{width}` |
+| Suspended, cancelled, unpaid, free email without grant, pending verification and existing activation hold stay locked; optional legacy approval works | PASS | PASS | `qa-evidence/2026-12-22T03-39-23-501Z/ALocks-{width}` |
+| Provider appears in Admin without typing a dealer ID; setup completed through UI; customer books public service | PASS | PASS | `qa-evidence/2026-12-22T03-32-24-508Z/J3-{width}` |
+| Free office and paid dealer booking, validation, Admin/dealer status/report, customer report/PDF, private sharing/revocation/expiry and notifications | PASS | PASS | `qa-evidence/2026-12-22T03-32-24-508Z/J5-{width}` |
 
-## Shared-code review
+Ten final recordings contain **290 read-only cross-checks with zero mismatches**. Each has video, trace and screenshots. Retained first-attempt A1/ALocks failures came from choosing a hidden duplicate status message inside a collapsed accordion; only ignored recorder selectors changed. No application patch was required. Browser actions use actual local UI and API; API/database shortcuts prepare fixtures or cross-check results only.
 
-- `client/src/redux/services/adminApi.js`: only the `getAuditLogs` response adapter changed. Its consumer, Activity Log, expects `{logs, pagination}`. The other API endpoints are unchanged.
-- `server/controllers/adminController.js`: audit responses retain the existing `data` array contract and add pagination/filtering. Registration review no longer implicitly grants an auction capability; valid audit event names and before/after values are retained. Admin approval still controls verification.
-- `server/models/userModel.js` and `server/services/dealerFeatureEligibility.js`: optional compatibility field and shared eligibility computation. Explicit legacy approvals remain stored and honored, subject to terminal state and Admin revoke.
-- `client/src/components/features/admin/AdminLayout.jsx` and `client/src/index.css`: theme-only change. New CSS is scoped to `.admin-theme`; public pages and the global primary token are unchanged. Text contrast and the theme-toggle neutral surface are supporting palette adjustments. Commit `5eeb53f` passed a reverse-patch applicability check without being reverted.
-- Auction consumers and the earlier independent bidding fix remain documented in [the scope audit](membership-inspection-scope-audit.md). No unrelated behavior was added in this housekeeping pass.
+Controlled external boundaries: document/Cloudinary upload, Safepay sandbox transport plus locally signed webhook fixtures, and cosmetic advertising/avatar assets. No real hosted payment or delivered external webhook is claimed. Google OAuth was not exercised and was not stubbed.
 
-## Admin QA A–K
+Downloaded short reports have **2 pages** and **964 / 963 extracted characters** (desktop/mobile). Five-photo long reports have **8 pages** and **11,698 / 11,697 extracted characters**. All seven submitted findings appear in full. All **20 rendered pages** were individually inspected, with no clipped or overlapping text. Photos are controlled solid-color images. The short PDF's disclaimer occupies page two with unused space; this is a layout inefficiency, not truncated content, and is unchanged.
 
-The UI runs used 1366px and 390px with real local API/database state. The full steps, expected/actual results, screenshots and limitations are in [the Admin audit](admin-panel-local-qa-2026-12-14.md).
+An existing separate listing-subscription card can still display Free Plan/Inactive while Business Membership is Active. It reads listing-subscription statistics, not the Business Membership term. This bounded pass does not redesign that pre-existing distinction.
 
-| Check | Result and scope |
-|---|---|
-| A — Plans/pricing | PASS for create/edit/disable/enable/archive, validation, dealer quote updates and old snapshot preservation. Actual gateway purchase excluded. |
-| B — Dealer requests | PASS for search, filters, 25/2 pagination, evidence upload/download, more-info/resubmission, approval/rejection and dealer status synchronization. |
-| C — Free grant | PASS for authorized email plus Admin approval/grant, absence of automatic access/badge, and refusal for other dealers. |
-| D — Lifecycle | PASS for local suspension, reactivation, extension, cancellation, renewal/date math and expiry gating; paid states were marked test fixtures. |
-| E — Eligibility/legacy | PASS for computed reasons, legacy report/access, and Admin revoke/restore. |
-| F — Payments | PASS for local paid-awaiting-approval message/alert, once-only activation, history, totals and exact-reference CSV. Not real Safepay delivery. |
-| G — Inspection | PASS for provider/offers/availability/status, pagination, office reschedule, report validation/draft/completion, customer Report ready, PDF, copy/share/revoke. |
-| H — Audit | PASS for persisted actor/action/time/before/after and visible Activity Log; independent refund review and idempotent settlement audits. |
-| I — Permissions | PASS for exercised dealer/customer/inspector/anonymous denials, plus owner/document isolation in API tests. |
-| J — Other Admin pages | Earlier comparison: 46 paired captures matched main before navy; final post-theme comparison is recorded below. Historical avatar DNS warnings occurred on both variants. |
-| K — Conditional controls | Local tool/payment settings, provider row controls, withdrawal/manual-refund/payout and share controls exercised. Real gateway refund/status and native external sharing outcomes remain NOT VERIFIED. No exhaustive conditional-control claim. |
+## Suite, build and lint
 
-## Final housekeeping validation
+The original main tip had no tracked test suite after `051e419`. The restored connected baseline ran **193 tests: 189 passed, 3 failed, 1 skipped**. The obsolete lock-reason assertion aborted the shared scenario and caused dependent browser eligibility failures. After adapting that assertion: **193 tests, 192 passed, 0 failed, 1 optional Terms browser check skipped**.
 
-- Git reconciliation: all seven commits present; clean starting branch. Main-only commits were the PR #2 and PR #3 merge records, not unrelated work. Main was ahead by two merge commits; its tree equaled `4882c93`. Five later feature commits were task-related.
-- Baseline full suite: **93/93 passed**, zero failures/skips. New registration-to-bidding test: **PASS**, real funded bids prove legacy 200, both new-registration paths 403 without membership, and 200 after an active approved term.
-- Final full suite: **94/94 passed**, zero failures/skips (120.698 seconds). The increase from 93 is one registration/bidding child test. Sandbox build: **PASS**, `npm run build:spa -- --mode sandbox`, 4,111 modules. Production HTTPS guard unchanged.
-- Lint against current main: both **115 errors / 47 warnings**, **zero new normalized diagnostics**. This is parity, not clean lint.
-- Paired post-theme Admin comparison: **46 pairs / 92 page renders, zero failed variants**, against main `5097e67` in a dedicated detached worktree; dark mode at 1366px and 390px. Only control/layout difference: Activity Log now displays real records and pagination. Beyond navy, base text is lighter and the theme toggle uses a translucent neutral surface. Historical avatar DNS warnings occur on both branches. Screenshots/metadata: `C:/Users/Lenovo/AppData/Local/Temp/sello-scope-JwS91s/`. The pixel threshold alone is not a visual-equivalence assertion; paired screenshots and control geometry were also reviewed.
-- Reverse applicability of the isolated theme commit: **PASS**, `git apply --reverse --check`; no revert performed.
-- Secret review: no known local secret values or common secret token formats in added lines against main; no environment file changes. The unchanged tracked `client/.env` is baseline public client configuration, not a newly added server secret file. The housekeeping commit contains only the test, comparison tool and documentation. See [the final evidence report](membership-inspection-housekeeping-2026-12-15.md) for commands, artifacts and the clean-tree gate.
+Final suite: **195 tests, 195 passed, 0 failed, 0 skipped**. The final invocation enables `SELLO_INCIDENT_BROWSER`, `SELLO_TEST_BUILT_CLIENT` and `SELLO_TERMS_BROWSER` and runs `node --test --test-concurrency=1` with guarded `SELLO_TEST_URI`. Enabling the Terms browser parent adds its desktop/mobile child tests, explaining the count increase if both execute.
 
-## NOT VERIFIED — release gates
+Sandbox build: **PASS**, 4,126 modules, 1m42s, using `node scripts/build-sandbox-qa.mjs` with `NODE_OPTIONS=--max-old-space-size=4096`. Non-agent Node processes were closed first; free physical memory was 1,122 MB and free virtual memory 2,788 MB. The production HTTPS API guard was preserved.
 
-- [ ] **Real Safepay E/F:** sandbox purchase, renewal, cancelled/failed checkout, delivered signed webhook, Admin record, exactly-once term change and redelivery. Signed local replay/recovery tests are not real gateway delivery.
-- [ ] **Real Cloudinary upload:** registration browser tests replace only the external SDK boundary. Private membership evidence storage/upload is locally exercised; a real Cloudinary destination still needs staging verification.
-- [ ] **Native share completion:** PDF preparation/download fallback, clipboard and anonymous link/revoke pass locally. OS share-sheet completion and sending via real email/WhatsApp have not been verified.
-- [ ] **Real refunds/payouts:** local fixtures prove validation, independent Admin review, wallet/record transitions and auditing. No real bank refund/payout or Safepay refund was executed.
-- [ ] **Production replica set and backup/index preflight:** transactions are required by fulfillment/recovery, inspection finance and bidding. Local `partner-qa` success does not prove production topology or index safety.
-- [ ] **Production catalogue/policies/contact:** local seeded offers and policy/footer renders pass. Eight actual production offers, their live price/description, policies and the real office contact details still need staging/production confirmation.
-- [ ] Confirm production `FREE_MEMBERSHIP_EMAIL`, `DEBUG_AUTH` off and payment environment settings through the approved operations process; do not put values in the PR.
+ESLint: **114 existing errors and 46 warnings**, no new diagnostics. One current-client lint execution was performed. All tracked client source/configuration is byte-identical to origin/main (`git diff --quiet origin/main -- client`), so the diagnostics match main without inventing a second execution. This does not mean the repository is lint-clean.
 
-Follow [the deployment runbook](membership-inspection-deployment.md): verify a restorable backup, review the read-only legacy report and share-token index preflight, deploy backend before frontend, then smoke-test access and paid orders. Roll back matching application versions without removing additive fields or overwriting newer payment activity.
+Evidence index: `qa-evidence/release-final-20261222/index.html`. Logs, failed attempts, cross-checks, PDF extracts, every rendered PDF page, memory report, lint report and local activation-hold IDs are linked there. Evidence and temporary recorder helpers are excluded locally and are not committed.
 
-## Client-facing summary
+## NOT VERIFIED / production gates
 
-The dealer membership, verification, automatic access and inspection workflows have been exercised locally, including Admin decisions, PDFs, share links and audit history. The Admin dark theme now matches the footer navy. Final local regression evidence is included for review; real payment delivery, external uploads/sharing/refunds and production checks remain release gates. Do not describe this as 100% production-ready or reply “Acknowledge” to Safepay yet.
+- Current production authenticated dealer dashboard, deployed API/client SHA, failing request/response and connectivity from the affected user's browser. An unauthenticated health response does not certify this flow. The earlier supplied deployment SHA `db4a77f` predates `102f4e6`; the currently deployed SHA was not inspected here.
+- Real Safepay E/F: sandbox purchase, renewal, cancelled/failed hosted checkout, public delivered webhook and redelivery. Local signed fixtures are not gateway certification.
+- Real Cloudinary storage, live Google OAuth, native share-sheet completion, real refunds/payouts.
+- Production replica set, restorable backup, configuration, indexes, held-record inventory, real public catalogue and contact data.
+
+**Staging: GO for review and controlled deployment/smoke tests**, with the local suite and sandbox build gates passed. **Production: NO-GO certification from this pass** until the affected authenticated dashboard and external/deployment gates are verified. Do not claim the production incident fixed merely because local recordings pass.
+
+## Deployment review
+
+Back up first and verify restoration and replica-set support. Verify the deployed SHA includes `102f4e6`; deploy matching API before client. Review production settings through the approved operations process without exposing values, keep `LEGACY_DEALER_GRACE_UNTIL` off, and do not enable live checkout without approved live credentials. Review held records read-only and clear only deliberately selected eligible paid records through the existing Admin action. Smoke-test the actual affected account, payment/verification states, both feature links, provider visibility, booking/report/PDF and share revocation. Roll back matching application versions without dropping additive fields, indexes or newer payment data. See `release-runbook.md` for the broader release procedure.
+
+Client summary: the final automatic-activation code is already on main, and local desktop/mobile membership and inspection workflows have now been recorded successfully. Regression tests are restored. Production and real external payment/upload verification remain separate release gates.
