@@ -235,7 +235,7 @@ export default function InspectionMarketplaceAdmin() {
               <div className="min-w-0">
                 {data && !providers.length && <p className="p-6 text-center text-sm text-slate-500">{query ? "No providers match your search." : "No inspection providers configured."}</p>}
                 <div className="divide-y divide-slate-200 dark:divide-slate-700">
-                  {visibleProviders.map((provider) => <article key={provider._id} className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3">
+                  {visibleProviders.map((provider) => <article key={provider._id} className={`flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-lg px-3 py-3 ${selectedId === provider._id ? "bg-primary-50 ring-1 ring-inset ring-primary-200 dark:bg-slate-800" : ""}`}>
                     <div className="min-w-0 flex-1"><h3 className="break-words text-sm font-semibold">{provider.name}</h3>
                       <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">{kindLabels[provider.kind] || "Provider"} · {provider.city} · {provider.services?.filter(service => service.active).length ?? 0} active services</p>
                     </div>
@@ -265,12 +265,9 @@ export default function InspectionMarketplaceAdmin() {
               <p className={muted}>Newest bookings first. Open a row for payment, report and refund actions.</p></div>
             <button type="button" className={action} disabled={isFetching} onClick={refetch}><FiRefreshCw aria-hidden className={isFetching ? "animate-spin" : ""} /> Refresh bookings</button>
           </div>
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); setFilters({ ...filters, q: bookingSearch.trim(), page: 1 }); }}>
-            <label className="grid w-full min-w-0 flex-none gap-1.5 text-sm font-medium sm:w-auto sm:flex-1">Find a booking
+          <form className="grid grid-cols-2 items-end gap-3 rounded-xl bg-slate-50 p-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] dark:bg-slate-800/50" onSubmit={(event) => { event.preventDefault(); setFilters({ ...filters, q: bookingSearch.trim(), page: 1 }); }}>
+            <label className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium xl:col-span-1">Find a booking
               <input type="search" maxLength={100} placeholder="Customer, email, vehicle or booking ID" className={filterControl} value={bookingSearch} onChange={event => setBookingSearch(event.target.value)} /></label>
-            <button type="submit" className={action + " w-full sm:w-auto"}><FiSearch aria-hidden /> Search bookings</button>
-          </form>
-          <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">Provider <select className={filterControl} value={filters.provider} onChange={(event) => setFilters({ ...filters, provider: event.target.value, page: 1 })}>
               <option value="">All providers</option>
               {data?.providers.map((provider) => <option key={provider._id} value={provider._id}>{provider.name}</option>)}
@@ -280,9 +277,13 @@ export default function InspectionMarketplaceAdmin() {
               {["held", "expired", "confirmed", "in_progress", "completed", "needs_reschedule", "cancelled"].map((status) =>
                 <option key={status} value={status}>{status.replaceAll("_", " ")}</option>)}
             </select></label>
-          </div>
+            <button type="submit" className={action + " col-span-2 w-full xl:col-span-1 xl:w-auto"}><FiSearch aria-hidden /> Search bookings</button>
+          </form>
           {(filters.q || filters.provider || filters.status) && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <p>{data?.totalBookings ?? "…"} matching bookings{filters.q ? ` for “${filters.q}”` : ""}</p>
+            <div className="min-w-0 flex-1">
+              <p>{data?.totalBookings ?? "…"} matching bookings</p>
+              {filters.q && <p className="truncate text-xs text-slate-600 dark:text-slate-300" title={filters.q}>Search: {filters.q}</p>}
+            </div>
             <button type="button" className={action} onClick={() => { setBookingSearch(""); setFilters({ provider: "", status: "", q: "", page: 1, limit: 10 }); }}>Clear filters</button>
           </div>}
           {isFetching && <p role="status">Loading bookings…</p>}

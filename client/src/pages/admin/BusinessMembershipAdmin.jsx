@@ -104,10 +104,10 @@ export default function BusinessMembershipAdmin() {
       <main className="mx-auto min-w-0 max-w-7xl space-y-5 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
         <header><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Business Membership</h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Review applications, manage paid plans and check existing access.</p></header>
-        <nav aria-label="Membership sections" className="grid grid-cols-1 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 sm:grid-cols-3 dark:border-slate-700 dark:bg-slate-900">
+        <nav aria-label="Membership sections" className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 sm:grid-cols-3 dark:border-slate-700 dark:bg-slate-900">
           {[["applications", "Applications", <FiUsers aria-hidden key="applications" />], ["plans", "Plans & payments", <FiCreditCard aria-hidden key="plans" />], ["legacy", "Legacy access", <FiShield aria-hidden key="legacy" />]].map(([id, label, icon]) =>
             <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}
-              className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"}`}>{icon}{label}</button>)}
+              className={`inline-flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"}`}>{icon}{label}</button>)}
         </nav>
         {feedback && !feedback.businessId && <p ref={feedbackElement} tabIndex={-1} role={feedback.type} className={panel + " text-sm"}>{feedback.text}</p>}
         {error && <p role="alert">Could not load Business Membership management.</p>}
@@ -184,27 +184,37 @@ export default function BusinessMembershipAdmin() {
         </section>}
         {section === "applications" && <section className="min-w-0 space-y-4">
           <h2 className="text-lg font-semibold">Business accounts</h2>
-          <form className={panel + " grid gap-3 sm:grid-cols-2 xl:grid-cols-3"} onSubmit={(event) => { event.preventDefault(); filter("search", search); }}>
-            <input aria-label="Business name" placeholder="Business name" className={businessInput} value={search} onChange={(event) => setSearch(event.target.value)} />
-            <select aria-label="Business type" className={businessInput} value={filters.kind || ""} onChange={(event) => filter("kind", event.target.value)}>
+          <form className={panel + " grid grid-cols-2 items-end gap-3 xl:grid-cols-[minmax(10rem,1.6fr)_repeat(4,minmax(0,1fr))_auto]"} onSubmit={(event) => { event.preventDefault(); filter("search", search); }}>
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"><span>Name or email</span><input aria-label="Business name" placeholder="Business name" className={businessInput} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"><span>Type</span><select aria-label="Business type" className={businessInput} value={filters.kind || ""} onChange={(event) => filter("kind", event.target.value)}>
               <option value="">All business types</option><option value="dealer">Dealer</option><option value="garage">Garage</option>
-            </select>
-            <select aria-label="Verification status" className={businessInput} value={filters.verification || "all"} onChange={(event) => filter("verification", event.target.value)}>
+            </select></label>
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"><span>Verification</span><select aria-label="Verification status" className={businessInput} value={filters.verification || "all"} onChange={(event) => filter("verification", event.target.value)}>
               <option value="all">All verification statuses</option>{Object.keys(decisions).map((key) => <option key={key}>{key}</option>)}
-            </select>
-            <select aria-label="Membership state" className={businessInput} value={filters.membership || ""} onChange={(event) => filter("membership", event.target.value)}>
+            </select></label>
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"><span>Membership</span><select aria-label="Membership state" className={businessInput} value={filters.membership || ""} onChange={(event) => filter("membership", event.target.value)}>
               <option value="">All membership states</option>{["enabled", "expired", "suspended", "cancelled"].map((key) => <option key={key}>{key}</option>)}
-            </select>
-            <select aria-label="Membership plan" className={businessInput} value={filters.planId || ""} onChange={(event) => filter("planId", event.target.value)}>
+            </select></label>
+            <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"><span>Plan</span><select aria-label="Membership plan" className={businessInput} value={filters.planId || ""} onChange={(event) => filter("planId", event.target.value)}>
               <option value="">All plans</option>{data?.plans.map((plan) => <option key={plan._id} value={plan._id}>{plan.name}</option>)}
-            </select>
+            </select></label>
             <button className={businessButton}>Search</button>
           </form>
           {data?.records.length === 0 && <p className={panel + " py-10 text-center text-sm text-slate-500"}>No matching businesses.</p>}
           {data?.records.map((business) => (
             <article key={business.id} className={panel + " space-y-3 text-sm [&_p]:break-words"}>
-              <h3 className="break-words text-base font-semibold">{business.name} · {business.kind}</h3>
-              <p className="break-all text-sm text-slate-600 dark:text-slate-300">{business.owner?.email} · Verification {business.verification} · Membership {business.membership}</p>
+              <header className="flex flex-col items-start justify-between gap-3 border-b border-slate-100 pb-3 sm:flex-row dark:border-slate-700">
+                <div className="w-full min-w-0 flex-1 sm:w-auto">
+                  <h3 className="break-words text-base font-semibold">{business.name} · {business.kind}</h3>
+                  <p className="mt-1 break-all text-sm text-slate-600 dark:text-slate-300">{business.owner?.email}</p>
+                </div>
+                <dl className="flex flex-wrap gap-2 text-xs">
+                  {[["Verification", business.verification], ["Membership", business.membership]].map(([label, value]) =>
+                    <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
+                      <dt className="text-slate-500 dark:text-slate-300">{label}</dt><dd className="mt-0.5 font-semibold capitalize">{value}</dd>
+                    </div>)}
+                </dl>
+              </header>
               {featureControls(business.eligibility, business.owner?._id)}
               {business.profile && <p>{[business.profile.city, business.profile.address, business.profile.contact].filter(Boolean).join(" · ")}</p>}
               {business.kind === "dealer" && !business.owner?.dealerInfo?.verified && <Link className={inspectionSecondary} to="/admin/dealers">
