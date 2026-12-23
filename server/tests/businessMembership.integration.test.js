@@ -225,6 +225,33 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal(suspended.length, 1); assert.equal(suspended[0].featureEligibility.inspections, false);
   });
 
+  await t.test("central document approval never verifies identity or invents a payment for an unpaid dealer", async () => {
+    const owner = await User.create({ name: "Unpaid approval fixture", email: `unpaid-review-${runId}@example.test`, password: passwordHash, role: "dealer", status: "active" });
+    const business = await BusinessMembership.create({ owner: owner.id, kind: "dealer", name: "Unpaid business",
+      inspectionApplication: { path: "secp", submittedAt: new Date(), representative: "Fixture representative", documentKinds: ["proof"] } });
+    const order = await PaymentOrder.create({ buyer: owner.id, type: "business_membership", target: business.id, product: new mongoose.Types.ObjectId(),
+      productSnapshot: { name: "Unpaid plan", durationDays: 30 }, amountPaisas: 500000, status: "awaiting_payment", idempotencyKey: `unpaid-review-${runId}` });
+    assert.equal((await request(`/admin/business-membership/${business.id}`, users.admin, "PATCH", { verification: "approved", reason: "Documents reviewed; no payment proof exists" })).status, 200);
+    const saved = await User.findById(owner.id).lean(), invoice = await PaymentOrder.findById(order.id).lean();
+    assert.equal(saved.dealerInfo.verified, true);
+    for (const key of ["verified", "isVerified", "profileIdentityVerified"]) assert.equal(saved[key], false);
+    assert.equal(invoice.status, "awaiting_payment"); assert.equal(invoice.payment?.verifiedAt, undefined); assert.equal(invoice.fulfillment?.status, undefined);
+    const view = (await (await request("/business-membership/me", owner)).json()).data;
+    assert.equal(view.business.badge, false); assert.equal(view.eligibility.auctions, false); assert.equal(view.eligibility.inspections, false);
+  });
+
+  await t.test("inspection eligibility projections retain the new-dealer gate while honoring older listing subscriptions", async () => {
+    const { isEligibleInspectionProvider, eligibleInspectionOwnerIds } = await import("../services/inspectionProviderEligibility.js");
+    for (const modern of [true, false]) {
+      const owner = await User.create({ name: "Listing-only inspection owner", email: `listing-only-${modern}-${runId}@example.test`, password: passwordHash,
+        role: "dealer", status: "active", dealerInfo: { verified: true, ...(modern && { membershipEligibilityRequired: true }) },
+        subscription: { plan: "premium", isActive: true, endDate: new Date(Date.now() + day) } });
+      const profile = await InspectionProvider.create({ owner: owner.id, kind: "dealer", status: "approved", name: "Legacy-shaped provider", city: "Kasur", address: "Local test road" });
+      assert.equal(await isEligibleInspectionProvider(profile, new Date()), !modern);
+      assert.equal((await eligibleInspectionOwnerIds(new Date(), "dealer", owner.id)).length, modern ? 0 : 1);
+    }
+  });
+
   await t.test("central Payments projects all ledgers with exact totals, stable pagination, original currencies and no private fields", async () => {
     const owner = await User.create({ name: `Ledger ${runId}`, email: `ledger-${runId}@example.test`, role: "individual", password: passwordHash, status: "active",
       paymentHistory: [{ amount: 12.34, currency: "USD", purpose: "subscription", status: "completed", transactionId: `legacy_${runId}` }] });

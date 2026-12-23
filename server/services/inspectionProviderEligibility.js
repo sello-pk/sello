@@ -10,7 +10,7 @@ export const eligibleInspectionOwnerIds = async (now, kind, owner, session = nul
     const dealers = await User.find({ ...(owner ? { _id: owner } : {}), role: "dealer", status: "active",
       $or: [{ _id: { $in: memberships.map((membership) => membership.owner) } },
         { "subscription.isActive": true, "subscription.endDate": { $gt: now } }],
-    }).select("role status dealerInfo.verified subscription dealerFeatureBlocks").session(session).lean();
+    }).select("role status dealerInfo.verified dealerInfo.membershipEligibilityRequired subscription dealerFeatureBlocks").session(session).lean();
     const byOwner = new Map(memberships.map((membership) => [String(membership.owner), membership]));
     return dealers.filter((dealer) => getDealerFeatureEligibility(dealer, byOwner.get(String(dealer._id)), now).inspections)
       .map(({ _id }) => _id);
@@ -38,7 +38,7 @@ export const isEligibleInspectionProvider = async (provider, now, session = null
   if (provider.kind === "okara_office") return true;
   if (!provider.owner) return false;
   if (provider.kind === "dealer") {
-    const dealer = await User.findById(provider.owner).select("role status dealerInfo.verified subscription dealerFeatureBlocks").session(session);
+    const dealer = await User.findById(provider.owner).select("role status dealerInfo.verified dealerInfo.membershipEligibilityRequired subscription dealerFeatureBlocks").session(session);
     return (await loadDealerFeatureEligibility(dealer, now, session)).inspections;
   }
   return (await eligibleInspectionOwnerIds(now, provider.kind, provider.owner, session)).length > 0 &&
