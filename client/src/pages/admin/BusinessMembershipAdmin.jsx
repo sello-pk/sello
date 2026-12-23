@@ -127,7 +127,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
         {section === "plans" && <section className={panel + " space-y-4 [&_label]:text-sm [&_label]:font-medium"}>
           <h2 className="text-lg font-semibold">Monthly and yearly plans</h2>
           {data?.checkoutAvailable === false && <p role="alert">Checkout is unavailable. Review payment configuration and the platform payment setting in Payments.</p>}
-          <button type="button" className={businessButton} onClick={() => setEdit(defaults)}>Add plan</button>
+          <button type="button" className={businessButton} disabled={saving || isFetching} onClick={() => setEdit(defaults)}>Add plan</button>
           {edit && <form ref={planEditor} className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2 dark:bg-slate-800" onSubmit={(event) => {
             event.preventDefault();
             const { id, name, period, price, discount, durationDays, graceDays, benefits, active } = edit;
@@ -152,9 +152,9 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
             <div key={plan._id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
               <p className="min-w-0 flex-1 break-words text-sm font-medium">{plan.name} · {plan.period} · {businessPrice(plan.pricePaisas - plan.discountPaisas)} · {plan.archivedAt ? "Archived" : plan.active ? "Available for purchase" : "Unavailable for purchase"}</p>
               {!plan.archivedAt && <>
-                <button type="button" className={inspectionSecondary} onClick={() => setEdit({ ...plan, id: plan._id,
+                <button type="button" className={inspectionSecondary} disabled={saving || isFetching} onClick={() => setEdit({ ...plan, id: plan._id,
                   price: String(plan.pricePaisas / 100), discount: String((plan.discountPaisas || 0) / 100), benefits: (plan.benefits || []).join("\n") })}>Edit</button>
-                <button type="button" className={inspectionSecondary} onClick={() => {
+                <button type="button" className={inspectionSecondary} disabled={saving || isFetching} onClick={() => {
                   if (window.confirm("Archive this plan? Existing orders and membership history will be retained.")) {
                     process(() => archive(plan._id).unwrap(), "Plan archived.");
                   }

@@ -312,8 +312,20 @@ test("production approval and login recordings: guarded real UI regressions", {
       await row.getByRole("button", { name: "Edit", exact: true }).click();
       await page.getByLabel("Price (PKR)", { exact: true }).fill("143");
       await page.getByLabel("Duration (days)", { exact: true }).fill("45");
-      await page.getByRole("button", { name: "Save plan", exact: true }).click();
-      await page.getByText("Plan saved.", { exact: true }).waitFor();
+      // Delay transport only: the list still comes from the real API/database.
+      // Reopening a stale row here used to overwrite the saved price/duration.
+      let releaseList, listStarted, listForwarded;
+      const listGate = new Promise(resolve => { releaseList = resolve; });
+      const listRequest = new Promise(resolve => { listStarted = resolve; });
+      const listHandled = new Promise(resolve => { listForwarded = resolve; });
+      const listPattern = /\/api\/admin\/business-membership(?:\?|$)/;
+      await context.route(listPattern, async route => { listStarted(); await listGate; try { await route.continue(); } finally { listForwarded(); } });
+      try {
+        await page.getByRole("button", { name: "Save plan", exact: true }).click();
+        await listRequest;
+        assert.equal(await row.getByRole("button", { name: "Edit", exact: true }).isDisabled(), true);
+      } finally { releaseList(); await listHandled; await context.unroute(listPattern); }
+      await row.getByText(/PKR 143/).waitFor();
       await row.getByRole("button", { name: "Edit", exact: true }).click();
       await page.getByLabel("Active", { exact: true }).uncheck();
       await page.getByRole("button", { name: "Save plan", exact: true }).click();
@@ -336,6 +348,11 @@ test("production approval and login recordings: guarded real UI regressions", {
       await page.getByRole("button", { name: "Sign In", exact: true }).click();
       await page.waitForURL(/dealer\/dashboard/);
       await page.goto(`${origin}/dealer/dashboard?tab=membership`);
+      // Wait for catalogue data before checking the optional expansion button.
+      // A count immediately after navigation can observe the loading frame.
+      await page.getByRole("heading", { name: "Membership plans", exact: true }).waitFor();
+      const consent = page.getByRole("button", { name: "Got it", exact: true });
+      if (await consent.isVisible()) await consent.click();
       const expandPlans = page.getByRole("button", { name: /^Show all \d+ plans$/ });
       if (await expandPlans.count()) await expandPlans.click();
       await page.getByRole("heading", { name: `${name} · 45 days`, exact: true }).waitFor();
