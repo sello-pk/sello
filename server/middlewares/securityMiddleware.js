@@ -16,10 +16,10 @@ const isLocalhost = (req) => {
   return ip === "::1" || ip === "127.0.0.1" || ip === "::ffff:127.0.0.1";
 };
 
-/** General API rate limit – protects all /api routes from abuse */
+/** General API rate limit – leaves headroom for normal multi-request SPA sessions behind shared IPs. */
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: isProduction ? 300 : 10000,
+  max: isProduction ? 900 : 10000,
   message: { success: false, message: "Too many requests. Please try again in a few minutes." },
   standardHeaders: true,
   legacyHeaders: false,

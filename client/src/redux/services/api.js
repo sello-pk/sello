@@ -16,7 +16,7 @@ let isRefreshing = false;
 let refreshPromise = null;
 
 /**
- * The public API is rate limited per IP (300 requests / 15 min in production).
+ * The public API is rate limited per IP (900 requests / 15 min in production).
  * Polling components (live auction, notifications) can burn that budget fast,
  * and every rejected call prints a 429 in the browser console. Back off only
  * the affected read endpoint within the current session, not account recovery.
