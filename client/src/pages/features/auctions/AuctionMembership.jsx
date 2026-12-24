@@ -29,17 +29,18 @@ export default function AuctionMembership() {
   const { data, isLoading, isError, refetch } = membershipApi.useAuctionMembershipQuery(undefined, { refetchOnMountOrArgChange: true });
   const [checkout, { isLoading: paying }] = membershipApi.useAuctionMembershipCheckoutMutation();
   const [error, setError] = useState("");
-  const { member, plans = [], eligible, checkoutAvailable } = data?.data ?? {};
+  const { member, plans = [], eligible, automaticAccess, checkoutAvailable } = data?.data ?? {};
   const active = eligible && member?.status === "approved" && Date.parse(member.expiresAt) > Date.now();
   return <main className="mx-auto max-w-3xl space-y-4 p-5">
     <h1 className="text-2xl font-semibold">Auction Membership</h1>
     <p>Auction Membership and refundable auction deposits are paid separately.</p>
     {isLoading && <p>Loading membership…</p>}
     {isError && <button className={button} onClick={refetch}>Retry loading membership</button>}
-    {data && (!eligible || member?.status !== "approved") && <p>SELLO approval and verified dealer auction eligibility are required.</p>}
+    {automaticAccess && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-900">Your active Business Membership includes auction access. You do not need a separate Auction Membership.</p>}
+    {data && !automaticAccess && (!eligible || member?.status !== "approved") && <p>Verified dealer auction eligibility and Admin approval are required here. Manage dealer verification and feature access in Admin → Dealer Management.</p>}
     {active && <p>Active through {new Date(member.expiresAt).toLocaleDateString("en-PK")}.</p>}
-    {eligible && member?.status === "approved" && (!plans.length || !checkoutAvailable) && <p>Membership checkout is currently unavailable.</p>}
-    {eligible && member?.status === "approved" && plans.map((plan) => <article className="space-y-2 rounded-lg border p-4" key={plan._id}>
+    {!automaticAccess && eligible && member?.status === "approved" && (!plans.length || !checkoutAvailable) && <p>Membership checkout is currently unavailable.</p>}
+    {!automaticAccess && eligible && member?.status === "approved" && plans.map((plan) => <article className="space-y-2 rounded-lg border p-4" key={plan._id}>
       <h2 className="font-semibold">{plan.name} · {plan.durationDays} days</h2>
       {plan.discountPaisas > 0 && <p>{money(plan.pricePaisas)} before a {money(plan.discountPaisas)} discount</p>}
       <p>{money(plan.pricePaisas - plan.discountPaisas)}</p>
@@ -75,9 +76,10 @@ export function AuctionMembershipAdmin({ embedded = false }) {
   };
   return <Layout><main className="space-y-4 p-4">
     <h1 className="text-xl font-semibold">Auction Membership</h1>
+    <p className="max-w-3xl text-sm text-slate-600">Use this section for auction plans and legacy auction approvals. A dealer with an approved, active Business Membership already receives auction eligibility; do not create a second paid membership for that dealer.</p>
     {isLoading && <p>Loading plans and approvals…</p>}
     {isError && <button className={button} onClick={refetch}>Retry loading plans</button>}
-    <button className={button} onClick={() => setDraft({})}>New plan</button>
+    <button className={button} onClick={() => setDraft({ active: true })}>New plan</button>
     {data?.data.plans.map((plan) => <div key={plan._id} className="flex items-center gap-3">
       <span>{plan.name} · {plan.durationDays} days · {money(plan.pricePaisas - plan.discountPaisas)} · {plan.active ? "Active" : "Inactive"}</span>
       <button className={button} onClick={() => setDraft(plan)}>Edit</button>

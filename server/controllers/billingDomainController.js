@@ -1,7 +1,6 @@
 import Stripe from "stripe";
 import User from "../models/userModel.js";
 import SubscriptionPlan from "../models/subscriptionPlanModel.js";
-import ProcessedWebhook from "../models/processedWebhookModel.js";
 import Promotion from "../models/promotionModel.js";
 import Notification from "../models/notificationModel.js";
 import Settings from "../models/settingsModel.js";
@@ -154,8 +153,14 @@ export const purchaseSubscription = async (req, res) => {
 
 export const cancelSubscription = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await User.findById(req.user._id).select("+subscription.stripeSubscriptionId");
+    if (!user) return res.status(404).json({ success: false, message: "Account not found" });
     if (!user.subscription.isActive) return res.status(400).json({ success: false, message: "No active subscription" });
+    if (user.subscription.autoRenew) {
+      if (!stripe) return res.status(503).json({ success: false, message: "Subscription billing is unavailable. Please contact support." });
+      if (!user.subscription.stripeSubscriptionId) return res.status(409).json({ success: false, message: "This recurring subscription is missing its billing reference. Please contact support so renewal can be stopped safely." });
+      await stripe.subscriptions.update(user.subscription.stripeSubscriptionId, { cancel_at_period_end: true });
+    }
     user.subscription.autoRenew = false;
     await user.save({ validateBeforeSave: false });
     return res.status(200).json({ success: true, message: "Auto-renew cancelled" });
@@ -229,15 +234,46 @@ export const stripeWebhook = async (req, res) => {
       const { userId, plan } = session.metadata;
       const user = await User.findById(userId);
       if (user) {
-        const dbPlan = await SubscriptionPlan.findOne({ name: plan });
-        const p = dbPlan || SUBSCRIPTION_PLANS[plan];
-        const endDate = new Date();
-        endDate.setDate(endDate.getDate() + (p.duration || 30));
-        user.subscription = { plan, startDate: new Date(), endDate, isActive: true, autoRenew: session.metadata.autoRenew === "true" };
-        user.paymentHistory.push({ amount: p.price, currency: "USD", paymentMethod: "stripe", transactionId: session.id, purpose: "subscription", status: "completed", createdAt: new Date() });
-        user.totalSpent += (p.price || 0);
+        if (!user.paymentHistory.some((payment) => payment.transactionId === session.id)) {
+          const dbPlan = await SubscriptionPlan.findOne({ name: plan });
+          const p = dbPlan || SUBSCRIPTION_PLANS[plan];
+          const endDate = new Date();
+          endDate.setDate(endDate.getDate() + (p.duration || 30));
+          user.subscription = { plan, startDate: new Date(), endDate, isActive: true, autoRenew: session.metadata.autoRenew === "true",
+            stripeSubscriptionId: session.metadata.autoRenew === "true"
+              ? (typeof session.subscription === "string" ? session.subscription : session.subscription?.id)
+              : null };
+          user.paymentHistory.push({ amount: p.price, currency: "USD", paymentMethod: "stripe", transactionId: session.id, purpose: "subscription", status: "completed", createdAt: new Date() });
+          user.totalSpent += (p.price || 0);
+        }
         await user.save();
       }
+    }
+  } else if (event.type === "invoice.paid") {
+    const invoice = event.data.object;
+    const rawSubscriptionId = invoice.subscription || invoice.parent?.subscription_details?.subscription;
+    const subscriptionId = typeof rawSubscriptionId === "string" ? rawSubscriptionId : rawSubscriptionId?.id;
+    if (subscriptionId && invoice.billing_reason !== "subscription_create") {
+      const user = await User.findOne({ "subscription.stripeSubscriptionId": subscriptionId }).select("+subscription.stripeSubscriptionId");
+      const transactionId = invoice.id;
+      if (user && transactionId && !user.paymentHistory.some((payment) => payment.transactionId === transactionId)) {
+        const periodEnd = invoice.lines?.data?.map((line) => line.period?.end).find(Boolean);
+        if (periodEnd) user.subscription.endDate = new Date(periodEnd * 1000);
+        user.subscription.isActive = true;
+        user.paymentHistory.push({ amount: (invoice.amount_paid || 0) / 100, currency: String(invoice.currency || "usd").toUpperCase(),
+          paymentMethod: "stripe", transactionId, purpose: "subscription", status: "completed", createdAt: new Date() });
+        user.totalSpent += (invoice.amount_paid || 0) / 100;
+        await user.save();
+      }
+    }
+  } else if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
+    const subscription = event.data.object;
+    const user = await User.findOne({ "subscription.stripeSubscriptionId": subscription.id }).select("+subscription.stripeSubscriptionId");
+    if (user) {
+      user.subscription.autoRenew = event.type !== "customer.subscription.deleted" && !subscription.cancel_at_period_end;
+      if (event.type === "customer.subscription.deleted" || subscription.status === "canceled") user.subscription.isActive = false;
+      if (subscription.current_period_end) user.subscription.endDate = new Date(subscription.current_period_end * 1000);
+      await user.save();
     }
   }
   res.json({ received: true });

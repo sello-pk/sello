@@ -12,7 +12,6 @@ import {
 import {
   useGetSubscriptionPlansQuery,
   useGetMySubscriptionQuery,
-  usePurchaseSubscriptionMutation,
   useCancelSubscriptionMutation,
   useGetPaymentHistoryQuery,
   useCreateSubscriptionCheckoutMutation,
@@ -25,7 +24,6 @@ import ConfirmModal from "../features/admin/ConfirmModal";
 const SubscriptionManagement = () => {
   const [selectedPlan, setSelectedPlan] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("card");
   const [autoRenew, setAutoRenew] = useState(true);
   const [showCancelModal, setShowCancelModal] = useState(false);
 
@@ -36,10 +34,8 @@ const SubscriptionManagement = () => {
     isLoading: subLoading,
     refetch: refetchSubscription,
   } = useGetMySubscriptionQuery();
-  const { data: paymentHistory, isLoading: historyLoading } =
+  const { data: paymentHistory } =
     useGetPaymentHistoryQuery();
-  const [purchaseSubscription, { isLoading: isPurchasing }] =
-    usePurchaseSubscriptionMutation();
   const [createSubscriptionCheckout, { isLoading: isCreatingCheckout }] =
     useCreateSubscriptionCheckoutMutation();
   const [cancelSubscription, { isLoading: isCancelling }] =
@@ -53,6 +49,9 @@ const SubscriptionManagement = () => {
       : true;
   const subscriptionPlans = plans;
   const currentSubscription = mySubscription?.subscription;
+  const subscriptionPayments = (paymentHistory?.payments || []).filter(
+    (payment) => payment.purpose === "subscription",
+  );
   const planDetails = mySubscription?.planDetails;
   const isActive = currentSubscription?.isActive || false;
   const daysRemaining = currentSubscription?.endDate
@@ -138,25 +137,11 @@ const SubscriptionManagement = () => {
     );
   }
 
-  // If payment system is explicitly disabled, don't show anything
-  if (paymentSystemEnabled === false) {
-    return null;
-  }
-
-  // If no plans available but payment system is enabled, show message
-  if (Object.keys(subscriptionPlans).length === 0) {
-    return (
-      <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 text-center">
-        <p className="text-yellow-800">
-          No subscription plans are currently available. Please check back
-          later.
-        </p>
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-6">
+      {paymentSystemEnabled === false && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+        New subscription purchases are temporarily paused. Your current plan and payment history remain available below.
+      </p>}
       {/* Current Subscription Status */}
       {isActive && (
         <div className="bg-gradient-to-r from-primary-500 to-primary-500 rounded-xl shadow-lg p-6 text-white">
@@ -226,7 +211,8 @@ const SubscriptionManagement = () => {
         <h2 className="text-2xl font-bold text-gray-900 mb-4">
           {isActive ? "Upgrade Your Plan" : "Choose a Subscription Plan"}
         </h2>
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {Object.keys(subscriptionPlans).length === 0 && <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No listing packages are currently available. Your current plan and payment history remain below.</p>}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Object.entries(subscriptionPlans).map(([planKey, plan]) => {
             const isCurrentPlan =
               currentSubscription?.plan === planKey && isActive;
@@ -237,7 +223,7 @@ const SubscriptionManagement = () => {
             return (
               <div
                 key={planKey}
-                className={`relative rounded-xl border-2 p-6 transition-all ${
+                className={`relative rounded-xl border-2 p-4 transition-all sm:p-5 ${
                   isCurrentPlan
                     ? "border-primary-500 bg-primary-50"
                     : planKey === "premium"
@@ -273,8 +259,12 @@ const SubscriptionManagement = () => {
                   </div>
                 </div>
 
-                <ul className="space-y-2 mb-6">
-                  {plan.features.map((feature, index) => (
+                <details className="mb-5 rounded-lg border border-gray-200 px-3 py-2">
+                  <summary className="cursor-pointer py-1 text-sm font-medium text-gray-700">
+                    Plan features ({plan.features.length})
+                  </summary>
+                  <ul className="mt-3 space-y-2">
+                    {plan.features.map((feature, index) => (
                     <li
                       key={index}
                       className="flex items-start gap-2 text-sm text-gray-700"
@@ -285,8 +275,9 @@ const SubscriptionManagement = () => {
                       />
                       <span>{feature}</span>
                     </li>
-                  ))}
-                </ul>
+                    ))}
+                  </ul>
+                </details>
 
                 <button
                   onClick={() => {
@@ -297,7 +288,7 @@ const SubscriptionManagement = () => {
                     setSelectedPlan(planKey);
                     setShowPaymentModal(true);
                   }}
-                  disabled={isCurrentPlan}
+                  disabled={isCurrentPlan || paymentSystemEnabled === false}
                   className={`w-full py-2 rounded-lg font-semibold transition-all ${
                     isCurrentPlan
                       ? "bg-gray-300 text-gray-500 cursor-not-allowed"
@@ -321,16 +312,13 @@ const SubscriptionManagement = () => {
       </div>
 
       {/* Payment History - Only show if enabled */}
-      {paymentHistory &&
-        paymentHistory.payments &&
-        paymentHistory.payments.length > 0 && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h3 className="text-xl font-bold text-gray-900 mb-4">
-              Payment History
-            </h3>
+      {subscriptionPayments.length > 0 && (
+          <details className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
+            <summary className="cursor-pointer text-lg font-semibold text-gray-900">
+              Payment history ({subscriptionPayments.length})
+            </summary>
             <div className="space-y-3">
-              {paymentHistory.payments
-                .filter((p) => p.purpose === "subscription")
+              {subscriptionPayments
                 .slice(0, 5)
                 .map((payment, index) => (
                   <div
@@ -372,7 +360,7 @@ const SubscriptionManagement = () => {
                 </p>
               </div>
             )}
-          </div>
+          </details>
         )}
 
       {/* Payment Modal */}
@@ -448,16 +436,16 @@ const SubscriptionManagement = () => {
                     setSelectedPlan(null);
                   }}
                   className="px-6 py-2 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
-                  disabled={isPurchasing}
+                  disabled={isCreatingCheckout}
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handlePurchase}
-                  disabled={isPurchasing || isCreatingCheckout}
+                  disabled={isCreatingCheckout || paymentSystemEnabled === false}
                   className="px-6 py-2 bg-primary-500 hover:opacity-90 text-white rounded-lg font-medium shadow-md hover:shadow-lg transform active:scale-95 transition-all flex items-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
                 >
-                  {isPurchasing || isCreatingCheckout ? (
+                  {isCreatingCheckout ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                       Processing...

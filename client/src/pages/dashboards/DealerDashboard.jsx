@@ -59,6 +59,7 @@ import { images } from "../../assets/assets";
 import AccountDeletionRequest from "../../components/features/profile/AccountDeletionRequest";
 import InspectionProviderBookings from "../../components/features/CarInspection/InspectionProviderBookings";
 import BusinessMembershipPanel from "../../components/features/profile/BusinessMembershipPanel";
+import SubscriptionManagement from "../../components/subscriptions/SubscriptionManagement";
 import DealerOnboarding from "../../components/features/profile/DealerOnboarding";
 import SearchableSelect from "../../components/common/SearchableSelect";
 import { useCarCategories } from "../../hooks/useCarCategories";
@@ -94,7 +95,7 @@ const dealerTabs = {
   inspections: "Vehicle Inspections",
   membership: "Business Membership",
   messages: "Messages",
-  payments: "Payments",
+  payments: "Plans & Payments",
   analytics: "Analytics",
   settings: "Settings",
 };
@@ -884,7 +885,7 @@ const DealerDashboard = () => {
               }`}
             >
               <FiCreditCard size={20} />
-              <span>Payments</span>
+              <span>Plans & Payments</span>
             </button>
           )}
 
@@ -1070,12 +1071,12 @@ const DealerDashboard = () => {
                 </div>
               )}
 
-              {/* Subscription Status Card - Only show if subscription tab is enabled */}
+              {/* Legacy listing package summary; business access is managed above. */}
               {showSubscriptionTab && (
                 <div className="bg-gradient-to-r from-primary-500 to-primary-500 rounded-lg shadow-sm border border-gray-200 p-6 text-white">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-semibold">
-                      Subscription Status
+                      Listing Package
                     </h3>
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-semibold ${
@@ -1122,7 +1123,7 @@ const DealerDashboard = () => {
                     )}
                   {(!stats.subscriptionActive || !stats.canPostMore) && (
                     <button
-                      onClick={() => navigate("/profile")}
+                      onClick={() => setActiveTab("payments")}
                       className="w-full md:w-auto px-6 py-2 bg-white text-primary-500 rounded-lg hover:bg-primary-50 transition-colors font-semibold"
                     >
                       {!stats.subscriptionActive
@@ -1911,14 +1912,13 @@ const DealerDashboard = () => {
           )}
 
           {activeTab === "payments" && showSubscriptionTab && (
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <h3 className="text-xl font-semibold text-gray-900 mb-6">
-                Payments
-              </h3>
-              <p className="text-gray-600">
-                Payment history and subscription management coming soon.
-              </p>
-            </div>
+            <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+              <header className="mb-5">
+                <h2 className="text-xl font-semibold text-slate-950">Listing package and payments</h2>
+                <p className="mt-1 text-sm text-slate-600">Manage listing limits and boost credits here. Business Membership, verification and inspection access are in the Business Membership tab.</p>
+              </header>
+              <SubscriptionManagement />
+            </section>
           )}
 
           {activeTab === "analytics" && (

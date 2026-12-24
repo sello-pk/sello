@@ -1,5 +1,5 @@
 import React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import BusinessMembershipAdmin from "./BusinessMembershipAdmin";
 import { AuctionMembershipAdmin } from "../features/auctions/AuctionMembership";
 import { SubscriptionPlansSettings } from "./Payments";
@@ -59,9 +59,18 @@ const Settings = () => {
         {/* Content Area */}
         <div className="animate-fade-in">
           {activeTab === "memberships" ? <div className="space-y-5">
-            <p className="text-sm text-slate-600 dark:text-slate-300">One catalogue for platform plans and membership terms. Review business verification in Dealer Management and transactions in Payments.</p>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Manage products and membership terms here. Use the steps below to handle a business from application through payment and access.</p>
+            <details className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm dark:border-slate-700 dark:bg-slate-900">
+              <summary className="cursor-pointer font-semibold">Where to manage each part</summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <p><strong>1. Review dealer or garage</strong><br /><Link className="underline" to="/admin/dealers?tab=verification">Dealer Management → Verification & access</Link></p>
+              <p><strong>2. Set membership plan or term</strong><br /><button type="button" className="underline" onClick={() => setParameters({ tab: "memberships", view: "business-plans" })}>Business plans and memberships</button></p>
+              <p><strong>3. Check payment or refund</strong><br /><Link className="underline" to="/admin/payments">Payments → All transactions</Link></p>
+              <p><strong>4. Set up inspection provider</strong><br /><Link className="underline" to="/admin/inspection-marketplace">Vehicle Inspections</Link></p>
+              </div>
+            </details>
             <nav aria-label="Plan categories" className="flex flex-wrap gap-2">
-              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Auction memberships"], ["listing", "Listing packages"], ["featured", "Featured packages"]].map(([key, label]) =>
+              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Legacy auction access"], ["listing", "Listing packages"], ["featured", "Featured packages"]].map(([key, label]) =>
                 <button key={key} type="button" aria-current={view === key ? "page" : undefined} className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${view === key ? "bg-[#050B20] text-white" : "bg-white dark:bg-slate-900"}`}
                   onClick={() => setParameters({ tab: "memberships", view: key })}>{label}</button>)}
             </nav>

@@ -159,6 +159,11 @@ const userSchema = new mongoose.Schema(
         type: Boolean,
         default: false,
       },
+      stripeSubscriptionId: {
+        type: String,
+        default: null,
+        select: false,
+      },
     },
     paymentHistory: {
       type: [

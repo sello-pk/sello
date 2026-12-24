@@ -54,7 +54,7 @@ export function SubscriptionPlansSettings() {
     <p className="text-sm text-slate-600 dark:text-slate-300">Legacy listing allowances and boost credits. Prices retain their existing USD currency. Business Membership is managed separately in this same catalogue.</p>
     {isLoading && <p role="status">Loading packages…</p>}
     {isError && <button type="button" onClick={refetch}>Retry loading packages</button>}
-    <button type="button" className="rounded-lg bg-[#050B20] px-4 py-3 text-white" onClick={() => setDraft({ name: "", displayName: "", price: 0, duration: 30, features: [], maxListings: -1, boostCredits: 0, isActive: false, visible: true, allowedRoles: ["all"] })}>Add listing package</button>
+    <button type="button" className="rounded-lg bg-[#050B20] px-4 py-3 text-white" onClick={() => setDraft({ name: "", displayName: "", price: 0, duration: 30, features: [], maxListings: -1, boostCredits: 0, isActive: true, visible: true, allowedRoles: ["all"] })}>Add listing package</button>
     {draft && <form key={draft._id || "new"} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2" onSubmit={event => {
       event.preventDefault(); const fields = new FormData(event.currentTarget);
       const body = { ...draft, name: fields.get("name"), displayName: fields.get("displayName"), description: fields.get("description"), features: fields.get("features").split("\n").filter(Boolean),
@@ -74,15 +74,18 @@ export function SubscriptionPlansSettings() {
     </form>}
     {plans.map(plan => <article key={plan._id} className="flex flex-wrap items-center gap-3 border-t py-3"><span>{plan.displayName} · USD {plan.price} · {plan.duration} days · {plan.isActive ? "Active" : "Inactive"}</span>
       <button type="button" className="rounded border px-3 py-2" onClick={() => setDraft(plan)}>Edit package</button><button type="button" className="rounded border px-3 py-2" onClick={() => perform(() => toggle(plan._id).unwrap())}>{plan.isActive ? "Disable" : "Enable"} package</button></article>)}
-    <h3 className="text-lg font-semibold">Existing listing subscriptions</h3>
-    {members.map(member => <article key={member._id} className="space-y-2 border-t py-3"><p>{member.name} · {member.email} · {member.subscription?.plan} · {member.subscription?.isActive ? "Active" : "Inactive"}</p>
+    <details className="rounded-xl border border-slate-200 p-4">
+      <summary className="cursor-pointer font-semibold">Existing listing subscriptions ({members.length} on this page)</summary>
+      <p className="my-3 text-sm text-slate-600">These are legacy listing limits and credits. Business membership terms are managed in the Business memberships section above.</p>
+      {members.map(member => <details key={member._id} className="border-t py-3"><summary className="cursor-pointer">{member.name} · {member.email} · {member.subscription?.plan} · {member.subscription?.isActive ? "Active" : "Inactive"}</summary>
       <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); const fields = new FormData(event.currentTarget); perform(() => changeMember({ userId: member._id, plan: fields.get("plan"), duration: Number(fields.get("duration")), isActive: true }).unwrap()); }}>
         <label>Listing package<select name="plan" defaultValue={member.subscription?.plan} className="block rounded border p-2">{plans.map(plan => <option key={plan._id} value={plan.name}>{plan.displayName}</option>)}</select></label>
         <label>Term (days)<input name="duration" type="number" min="1" max="730" defaultValue="30" required className="block w-24 rounded border p-2" /></label><button className="rounded border px-3 py-2">Update listing subscription</button>
         <button type="button" className="rounded border px-3 py-2" onClick={() => perform(() => cancelMember(member._id).unwrap())}>Suspend listing subscription</button>
         <Link className="underline" to={`/admin/dealers?tab=verification&owner=${member._id}`}>Business verification</Link>
-      </form></article>)}
-    <div className="flex items-center gap-3"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous subscriptions</button><span>Page {page}</span><button type="button" disabled={members.length < 25} onClick={() => setPage(page + 1)}>Next subscriptions</button></div>
+      </form></details>)}
+      <div className="mt-3 flex items-center gap-3"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous subscriptions</button><span>Page {page}</span><button type="button" disabled={members.length < 25} onClick={() => setPage(page + 1)}>Next subscriptions</button></div>
+    </details>
     {message && <p role="status">{message}</p>}
   </section>;
 }
@@ -233,7 +236,7 @@ const Payments = () => {
   const [activeTab, setActiveTab] = useState(parameters.get("tab") || "payments");
 
   // ── Wallet State ──
-  const [walletPage, setWalletPage] = useState(1);
+  const walletPage = 1;
   const [showWalletModal, setShowWalletModal] = useState(false);
   const [walletTarget, setWalletTarget] = useState(null);
   const [walletAction, setWalletAction] = useState({ type: "credit", amount: "", notes: "" });
@@ -349,7 +352,7 @@ const Payments = () => {
         {activeTab === "payments" && <UnifiedTransactions key={parameters.toString()} />}
         {activeTab === "provider-withdrawals" && <InspectionWithdrawals />}
         {activeTab === "payments" && <Link to="/admin/settings?tab=memberships&view=members" className="my-3 inline-block font-semibold underline">Manage Business Membership</Link>}
-        {activeTab === "payments" && <Link to="/admin/settings?tab=memberships&view=auction" className="mx-3 inline-block font-semibold underline">Manage Auction Membership</Link>}
+        {activeTab === "payments" && <Link to="/admin/settings?tab=memberships&view=auction" className="mx-3 inline-block font-semibold underline">Manage legacy auction access</Link>}
         {activeTab === "wallets" && (
           <div className="space-y-4">
             <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">

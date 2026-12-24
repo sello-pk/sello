@@ -197,7 +197,7 @@ export default function InspectionMarketplaceAdmin() {
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Inspection Marketplace</h1>
-              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Find incoming bookings, manage providers and keep inspection work moving.</p>
+              <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Bookings are customer appointments. Providers control services, areas and availability. Office desk is for SELLO office appointments; partner dealers and garages manage their own bookings.</p>
             </div>
             <button className={inspectionPrimary + " !bg-[#050B20] !text-white"} type="button" onClick={() => edit(null)}>
               <FiPlus aria-hidden /> Add provider
@@ -208,6 +208,11 @@ export default function InspectionMarketplaceAdmin() {
             className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}
             onClick={() => { setSection(id); setNotice(""); }}>{icon}{label}</button>)}
         </nav>
+        <p className={muted}>
+          {section === "providers" ? "Add or edit an inspection provider here. A dealer or garage also needs approved verification and inspection access in Dealer Management." :
+            section === "bookings" ? "Review appointment status and open a booking to handle its payment, refund or settlement in Payments." :
+              section === "office" ? "Manage appointments assigned to the SELLO office provider." : "Provider withdrawals are reviewed in the Payments section."}
+        </p>
         {notice && <p role="status" className={panel + " px-4 py-3 text-sm"}>{notice}</p>}
         {isError && <div role="alert" className={panel + " flex flex-wrap items-center justify-between gap-3 p-4"}>
           <p>Could not load marketplace records.</p><button type="button" className={action} onClick={refetch}>Try again</button>

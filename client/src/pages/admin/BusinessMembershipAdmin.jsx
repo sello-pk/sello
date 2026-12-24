@@ -11,7 +11,7 @@ import { getAccessToken } from "../../utils/tokenRefresh";
 
 const panel = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-700 dark:bg-slate-900";
 const businessButton = "inline-flex min-h-11 items-center justify-center rounded-lg bg-[#050B20] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
-const defaults = { name: "", period: "monthly", price: "", discount: "0", durationDays: "", graceDays: "0", benefits: "", active: false };
+const defaults = { name: "", period: "monthly", price: "", discount: "0", durationDays: "", graceDays: "0", benefits: "", active: true };
 const decisions = {
   pending: ["approved", "rejected"], approved: ["suspended", "revoked"],
   rejected: ["pending"], suspended: ["approved", "revoked"], revoked: ["pending"],

@@ -11,6 +11,7 @@ import { fulfillAuctionMembership, isEligibleAuctionMember } from "../services/a
 import { getSafepayConfig } from "../services/safepayCheckout.js";
 import { hostedMembershipCheckout } from "../services/membershipCheckout.js";
 import { reconcilePendingFeaturedCheckout } from "../services/featuredSafepayStatus.js";
+import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePayments")];
@@ -30,7 +31,10 @@ const payment = { type: "auction_membership" };
 
 router.get("/auction-membership", auth, handle(async (req, res) => {
   const [user, member, plans] = await Promise.all([account(req.user._id), AuctionMembership.findOne({ owner: req.user._id }), Plan.find({ active: true }).sort("durationDays")]);
-  res.json({ data: { member, plans, eligible: isEligibleAuctionMember(user), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled() } });
+  const eligibility = user?.role === "dealer" ? await loadDealerFeatureEligibility(user) : null;
+  const automaticAccess = Boolean(eligibility?.automatic && eligibility.auctions);
+  res.json({ data: { member, plans, eligible: isEligibleAuctionMember(user), automaticAccess,
+    checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled() } });
 }));
 
 router.post("/auction-membership/checkout", auth, requirePaymentsEnabled, limit, handle(async (req, res) => {
