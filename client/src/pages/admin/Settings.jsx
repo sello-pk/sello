@@ -70,7 +70,7 @@ const Settings = () => {
               </div>
             </details>
             <nav aria-label="Plan categories" className="flex flex-wrap gap-2">
-              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Legacy auction access"], ["listing", "Listing packages"], ["featured", "Featured packages"]].map(([key, label]) =>
+              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Legacy auction access"], ["listing", "Subscription management"], ["featured", "Featured packages"]].map(([key, label]) =>
                 <button key={key} type="button" aria-current={view === key ? "page" : undefined} className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${view === key ? "bg-[#050B20] text-white" : "bg-white dark:bg-slate-900"}`}
                   onClick={() => setParameters({ tab: "memberships", view: key })}>{label}</button>)}
             </nav>

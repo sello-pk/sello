@@ -95,7 +95,7 @@ const dealerTabs = {
   inspections: "Vehicle Inspections",
   membership: "Business Membership",
   messages: "Messages",
-  payments: "Plans & Payments",
+  payments: "Subscription Management",
   analytics: "Analytics",
   settings: "Settings",
 };
@@ -885,7 +885,7 @@ const DealerDashboard = () => {
               }`}
             >
               <FiCreditCard size={20} />
-              <span>Plans & Payments</span>
+              <span>Subscriptions</span>
             </button>
           )}
 
@@ -1076,7 +1076,7 @@ const DealerDashboard = () => {
                 <div className="bg-gradient-to-r from-primary-500 to-primary-500 rounded-lg shadow-sm border border-gray-200 p-6 text-white">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-lg font-semibold">
-                      Listing Package
+                      Listing Subscription
                     </h3>
                     <span
                       className={`px-3 py-1 rounded-full text-xs font-semibold ${
@@ -1914,8 +1914,8 @@ const DealerDashboard = () => {
           {activeTab === "payments" && showSubscriptionTab && (
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <header className="mb-5">
-                <h2 className="text-xl font-semibold text-slate-950">Listing package and payments</h2>
-                <p className="mt-1 text-sm text-slate-600">Manage listing limits and boost credits here. Business Membership, verification and inspection access are in the Business Membership tab.</p>
+                <h2 className="text-xl font-semibold text-slate-950">Subscription Management</h2>
+                <p className="mt-1 text-sm text-slate-600">Manage your listing subscription, renewal, and payment history here. Business Membership is managed separately in its own tab.</p>
               </header>
               <SubscriptionManagement />
             </section>
