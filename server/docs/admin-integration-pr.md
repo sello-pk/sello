@@ -94,3 +94,24 @@ git push -u origin release/admin-integration
 # Create a draft PR using this file as the description
 gh pr create --draft --base main --head release/admin-integration --title "Integrated Admin: dealer review, plans and payments" --body-file server/docs/admin-integration-pr.md
 ```
+
+## Owner-run final verification
+
+Run `scripts/qa/run-final-verification.ps1` from the repository root in Windows PowerShell 5+. It requires the approved local `sello-mongo-test` container and only connects to `sello_test` on replica set `partner-qa` at `127.0.0.1:27151`. It captures backend, client build, lint comparison and secret scan logs in ignored `qa-evidence/final/`. This script does not replace staging smoke or external service checks.
+
+This handoff pass did not run database-backed verification because the current session could not reach Docker or the local Mongo endpoint. Current backend, database and connected walkthrough results are **NOT RUN**; previous PASS records are historical evidence only. Real Safepay, Cloudinary, live Google and production checks remain NOT VERIFIED.
+
+Retry-After history correction: the 2-to-5-second fixture adjustment is present in `4dde97b` (`fix(auth): isolate endpoint cooldowns and restore dashboard retries`). That commit also includes production client/server authentication changes; it did **not** touch only the test file. `git show --stat 4dde97b` reports six files changed: `RouteGuards.jsx`, `api.js`, `authRequestPolicy.js`, `server/app.js`, `localCheckoutSetup.test.js`, and `productionIncidents.integration.test.js` (345 insertions, 104 deletions).
+
+Exact Retry-After commit stat inspected with `git show --stat 4dde97b`:
+
+```text
+4dde97b fix(auth): isolate endpoint cooldowns and restore dashboard retries
+ client/src/components/shared/RouteGuards.jsx       |  85 ++++++------
+ client/src/redux/services/api.js                   |  79 ++++-------
+ client/src/utils/authRequestPolicy.js              |  65 ++++++++++
+ server/app.js                                      |   2 +
+ server/tests/localCheckoutSetup.test.js            |  74 ++++++++++-
+ server/tests/productionIncidents.integration.test.js | 144 ++++++++++++++++++++-
+ 6 files changed, 345 insertions(+), 104 deletions(-)
+```

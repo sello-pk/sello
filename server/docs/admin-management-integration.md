@@ -88,3 +88,11 @@ Historical listing packages and auction products retain their own prices, curren
 - Full client lint comparison with `origin/main`: 114 errors/46 warnings before versus 99 errors/46 warnings after, with zero new diagnostics. Existing lint debt remains. Comparison: `qa-evidence/ceo-pack/lint-comparison.json`.
 - Twenty recorded incident/recovery browser cases passed at 1366 px and 390 px, including the three central-management journeys added with this integration. Other existing browser workflows also exercised booking, reports, PDF and sharing. No production database or gateway was used; test-created incident markers remaining in `sello_test` were zero after the final run.
 - Earlier admin-integration evidence, including build/lint history and retained failed attempts, remains under ignored `qa-evidence/admin-integration/index.html`. The CEO handoff index is `qa-evidence/ceo-pack/index.html` with screen locations in `qa-evidence/ceo-pack/README.md` and measurements in `qa-evidence/ceo-pack/comparisons.json`.
+
+## Current owner-run verification status
+
+Run `scripts/qa/run-final-verification.ps1` from the repository root in Windows PowerShell 5+ to reproduce the local checks. The script verifies `sello-mongo-test`, `127.0.0.1:27151`, and the `partner-qa` writable primary before tests, and refuses any database name except `sello_test`. It then runs the serial backend suite, sandbox build, normalized lint comparison against a temporary clean `origin/main` worktree, and a secret-pattern scan. Logs and summary go to ignored `qa-evidence/final/`.
+
+In this handoff session, database checks, backend suite, and connected walkthrough are **NOT RUN** because Docker and the local endpoint were inaccessible. Do not treat historical suite or walkthrough PASS records above as fresh results from this pass. The owner-run script must finish with `READY` before the local technical gate is considered passed. Real Safepay, Cloudinary, live Google, and production checks remain NOT VERIFIED.
+
+Retry-After fixture note: the change is present in commit `4dde97b`; its stat includes client authentication files, `server/app.js`, and two test files. It is incorrect to describe that whole commit as test-only.
