@@ -371,31 +371,41 @@ const Dealers = () => {
         ) : (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
             <div className="overflow-x-auto admin-table-scroll">
-              <table className="w-full min-w-[760px]">
+              <table className="w-full min-w-[1340px] table-fixed">
+                <colgroup>
+                  <col className="w-[200px]" />
+                  <col className="w-[250px]" />
+                  <col className="w-[150px]" />
+                  <col className="w-[230px]" />
+                  <col className="w-[130px]" />
+                  <col className="w-[140px]" />
+                  <col className="w-[80px]" />
+                  <col className="w-[160px]" />
+                </colgroup>
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Business Name
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Contact
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Location
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Plan
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Status
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Listings Limit
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Sales
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Actions
                     </th>
                   </tr>
@@ -406,7 +416,7 @@ const Dealers = () => {
                       key={dealer._id}
                       className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                     >
-                      <td className="px-6 py-4">
+                      <td className="px-4 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-10 h-10 rounded-full bg-yellow-500 flex items-center justify-center text-white font-semibold flex-shrink-0 overflow-hidden">
                             {dealer.avatar ? (
@@ -419,8 +429,8 @@ const Dealers = () => {
                               (dealer.name?.charAt(0) || "D").toUpperCase()
                             )}
                           </div>
-                          <div>
-                            <p className="text-sm font-medium text-gray-900 dark:text-white">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium leading-5 text-gray-900 dark:text-white break-words">
                               {dealer.businessMembership?.name || dealer.dealerInfo?.businessName ||
                                 dealer.name ||
                                 "N/A"}
@@ -431,9 +441,9 @@ const Dealers = () => {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <div>
-                          <p className="text-sm text-gray-900 dark:text-white">
+                      <td className="px-4 py-4">
+                        <div className="min-w-0">
+                          <p className="text-sm leading-5 text-gray-900 dark:text-white break-all">
                             {dealer.email || "N/A"}
                           </p>
                           <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -443,24 +453,26 @@ const Dealers = () => {
                           </p>
                         </div>
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="text-sm text-gray-600 dark:text-gray-300">
+                      <td className="px-4 py-4">
+                        <span className="text-sm text-gray-600 dark:text-gray-300 break-words">
                           {dealer.dealerInfo?.businessAddress ||
                             dealer.city ||
                             "N/A"}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
-                        <div className="flex flex-col gap-1">
-                          <span className={`rounded-full px-2 py-1 text-xs font-medium ${getPlanBadge(dealer.businessMembership ? "dealer" : "free")}`}>{dealer.businessMembership?.planSnapshot?.name || (dealer.businessMembership ? "Business membership" : "No Business Membership")}</span>
-                          {dealer.businessMembership && <p className="text-xs capitalize">{dealer.membershipState || dealer.businessMembership.membership}{dealer.businessMembership.expiresAt && ` · Ends ${new Date(dealer.businessMembership.expiresAt).toLocaleDateString()}`}</p>}
-                          <Link className="text-xs underline" to={`/admin/settings?tab=memberships&view=members&owner=${dealer._id}`}>View membership</Link>
-                          <Link className="text-xs underline" to={`/admin/payments?owner=${dealer._id}`}>View payments</Link>
-                          {dealer.subscription?.isActive && <p className="text-xs text-slate-500">Legacy listing package: {dealer.subscription.plan}</p>}
+                      <td className="px-4 py-4">
+                        <div className="flex min-w-0 flex-col items-start gap-2">
+                          <span className={`inline-flex w-fit max-w-full rounded-full px-3 py-1 text-xs font-semibold leading-5 ${getPlanBadge(dealer.businessMembership ? "dealer" : "free")}`}>{dealer.businessMembership?.planSnapshot?.name || (dealer.businessMembership ? "Business membership" : "No Business Membership")}</span>
+                          {dealer.businessMembership && <p className="text-xs leading-4 text-gray-600 dark:text-gray-300 capitalize">{dealer.membershipState || dealer.businessMembership.membership}{dealer.businessMembership.expiresAt && ` · Ends ${new Date(dealer.businessMembership.expiresAt).toLocaleDateString()}`}</p>}
+                          <div className="flex flex-wrap gap-2">
+                            <Link className="inline-flex min-h-8 items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50" to={`/admin/settings?tab=memberships&view=members&owner=${dealer._id}`}>Membership</Link>
+                            <Link className="inline-flex min-h-8 items-center rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600" to={`/admin/payments?owner=${dealer._id}`}>Payments</Link>
+                          </div>
+                          {dealer.subscription?.isActive && <p className="text-xs leading-4 text-slate-500 dark:text-gray-400 break-words">Legacy listing package: {dealer.subscription.plan}</p>}
                         </div>
                       </td>
-                      <td className="px-6 py-4">{getStatusBadge(dealer)}</td>
-                      <td className="px-6 py-4">
+                      <td className="px-4 py-4">{getStatusBadge(dealer)}</td>
+                      <td className="px-4 py-4">
                         <div className="flex flex-col">
                           <span className="text-sm font-medium text-gray-900 dark:text-white">
                             {dealer.listingsCount || 0}
@@ -473,12 +485,12 @@ const Dealers = () => {
                             )}
                         </div>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-4 py-4">
                         <span className="text-sm font-medium text-gray-900 dark:text-white">
                           {dealer.salesCount || 0}
                         </span>
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-4 py-4">
                         <div className="flex items-center gap-3">
                           <button
                             onClick={() =>
