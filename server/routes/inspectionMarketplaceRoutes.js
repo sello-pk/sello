@@ -1,3 +1,4 @@
+import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
 import express from "express";
 import { randomBytes } from "node:crypto";
@@ -21,17 +22,20 @@ import { fetchOrderTracker, safepayAdjustmentStates } from "../services/featured
 import { reconcileInspectionRefund } from "../services/inspectionPayment.js";
 import { eligibleInspectionOwnerIds, isEligibleInspectionProvider as isEligible } from "../services/inspectionProviderEligibility.js";
 import { creditInspectionWallet } from "../services/inspectionWallet.js";
-import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
+import { getBusinessFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { ensureDealerInspectionProvider, eligibleDealerInspectionGaps, inspectionSetupComplete } from "../services/dealerInspectionProvisioning.js";
 import { publicRecordFilter } from "../services/publicRecordVisibility.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePlatformSettings")];
 const objectId = mongoose.isObjectIdOrHexString;
-const fulfillmentProviderFilter = async (user) => user.role === "admin"
-  ? { kind: "okara_office" }
-  : { owner: user._id, ...(user.role === "dealer" && !(await loadDealerFeatureEligibility(user)).inspections
+const fulfillmentProviderFilter = async (user) => {
+  if (user.role === "admin") return { kind: "okara_office" };
+  const garage = await BusinessMembership.findOne({ owner: user._id, kind: "garage" }).lean();
+  if (garage && !getBusinessFeatureEligibility(user, garage).inspections) fail(403, "An active garage membership and approved business verification are required.");
+  return { owner: user._id, ...(user.role === "dealer" && !garage && !(await loadDealerFeatureEligibility(user)).inspections
     ? { kind: { $ne: "dealer" } } : {}) };
+};
 const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const handle = (callback) => (req, res, next) => {
@@ -317,7 +321,7 @@ router.patch("/inspection-marketplace/bookings/:id/reschedule", auth, handle(asy
   send(res, customerBooking(booking));
 }));
 
-router.post("/inspection-marketplace/bookings/:id/checkout", auth, handle(async (req, res) => {
+router.post("/inspection-marketplace/bookings/:id/checkout", auth, requirePaymentsEnabled, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   const config = getSafepayConfig();
   if (!config?.webhookSecret) fail(503, "Inspection checkout is unavailable.");
@@ -755,7 +759,7 @@ router.get("/admin/inspection-marketplace/provider-gaps", ...admin, handle(async
   if (req.query.after && !objectId(req.query.after)) fail(400, "Invalid report cursor.");
   const owners = typeof req.query.owners === "string" ? req.query.owners.split(",") : undefined;
   if (owners && (owners.length > 100 || owners.some(id => !objectId(id)))) fail(400, "Choose valid dealer accounts.");
-  const report = await eligibleDealerInspectionGaps({ after: req.query.after, owners, limit: INSPECTION_BACKFILL_BATCH_SIZE });
+  const report = await eligibleDealerInspectionGaps({ after: req.query.after, owners, kind: req.query.kind === "garage" ? "garage" : "dealer", limit: INSPECTION_BACKFILL_BATCH_SIZE });
   send(res, { ...report, missingCount: report.missing.length, backfillAllowed: true,
     batchSize: INSPECTION_BACKFILL_BATCH_SIZE, confirmationRequired: INSPECTION_BACKFILL_CONFIRMATION });
 }));
@@ -930,8 +934,10 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
   if (id && !objectId(id)) fail(400, "Invalid provider.");
   let provider;
   if (selfService) {
-    if (!(await loadDealerFeatureEligibility(req.user)).inspections) fail(403, "Inspection access requires an eligible dealer account.");
-    const scope = { owner: req.user._id, kind: "dealer" };
+    const business = await BusinessMembership.findOne({ owner: req.user._id }).lean();
+    const eligibility = business?.kind === "garage" ? getBusinessFeatureEligibility(req.user, business) : await loadDealerFeatureEligibility(req.user);
+    if (!eligibility.inspections) fail(403, "Inspection access requires active membership and approved business verification.");
+    const scope = { owner: req.user._id, kind: business?.kind === "garage" ? "garage" : "dealer" };
     provider = id ? await InspectionProvider.findOne({ ...scope, _id: id }) : await ensureDealerInspectionProvider(req.user);
     if (["suspended", "revoked"].includes(provider?.status)) fail(403, "Admin has restricted this inspection provider.");
     input.status = "approved";
@@ -988,11 +994,13 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
   send(res, provider, created ? 201 : 200);
 });
 
-router.get("/inspection-marketplace/provider/settings", auth, authorize("dealer"), handle(async (req, res) => {
-  if (!(await loadDealerFeatureEligibility(req.user)).inspections) fail(403, "Inspection access requires an eligible dealer account.");
+router.get("/inspection-marketplace/provider/settings", auth, authorize("dealer", "individual"), handle(async (req, res) => {
+  const business = await BusinessMembership.findOne({ owner: req.user._id }).lean();
+  const eligibility = business?.kind === "garage" ? getBusinessFeatureEligibility(req.user, business) : await loadDealerFeatureEligibility(req.user);
+  if (!eligibility.inspections) fail(403, "Inspection access requires active membership and approved business verification.");
   send(res, await ensureDealerInspectionProvider(req.user));
 }));
-router.put("/inspection-marketplace/provider/settings", auth, authorize("dealer"), saveInspectionProvider(true));
+router.put("/inspection-marketplace/provider/settings", auth, authorize("dealer", "individual"), saveInspectionProvider(true));
 router.post("/admin/inspection-marketplace/providers", ...admin, saveInspectionProvider());
 
 export default router;

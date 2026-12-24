@@ -1,4 +1,8 @@
 import { ensureDealerInspectionProvider } from "../services/dealerInspectionProvisioning.js";
+import { BusinessMembership } from "../models/businessMembershipModel.js";
+import { getBusinessFeatureEligibility } from "../services/dealerFeatureEligibility.js";
+import { getDealerOnboarding } from "../services/dealerOnboarding.js";
+import PaymentOrder from "../models/paymentOrderModel.js";
 import mongoose from "mongoose";
 import Car from "../models/carModel.js";
 import User from "../models/userModel.js";
@@ -661,25 +665,31 @@ export const getAllDealers = async (req, res) => {
     const skip = (page - 1) * limit;
     const search = String(req.query.search || "").trim();
 
-    // Include both dealers and users with pending auctionDealer capability
+    const garageOwners = await BusinessMembership.find({ kind: "garage" }).distinct("owner");
+    // One directory includes businesses, registration applicants and suspended accounts.
     const match = {
-      status: { $ne: "suspended" },
       $or: [
         { role: "dealer" },
+        { _id: { $in: garageOwners } },
         { "auctionCapabilities.auctionDealer.status": "pending" },
         { "auctionCapabilities.auctionBidder.status": "pending" },
       ],
     };
+    if (req.query.kind === "garage") { delete match.$or; match._id = { $in: garageOwners }; }
+    if (req.query.kind === "dealer") { delete match.$or; match.role = "dealer"; match._id = { $nin: garageOwners }; }
+    if (["active", "inactive", "suspended", "pending"].includes(req.query.status)) match.status = req.query.status;
 
     if (search) {
       const esc = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const rx = new RegExp(esc, "i");
+      const businessOwners = await BusinessMembership.find({ name: rx }).distinct("owner");
       match.$and = [
         {
           $or: [
             { name: rx },
             { email: rx },
             { "dealerInfo.businessName": rx },
+            { _id: { $in: businessOwners } },
           ],
         },
       ];
@@ -688,7 +698,7 @@ export const getAllDealers = async (req, res) => {
     const [dealers, total] = await Promise.all([
       User.find(match)
         .select("-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry -paymentHistory")
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
@@ -696,6 +706,15 @@ export const getAllDealers = async (req, res) => {
     ]);
 
     const ids = dealers.map((d) => d._id);
+    const businesses = await BusinessMembership.find({ owner: { $in: ids } })
+      .select("owner kind name verification membership startsAt expiresAt requiresActivationApproval inspectionApplication.requestedDocuments planSnapshot.name").lean();
+    const byOwner = new Map(businesses.map(business => [String(business.owner), business]));
+    // Deduplicate state combinations instead of loading every historical order.
+    const orderStates = await PaymentOrder.aggregate([
+      { $match: { buyer: { $in: ids }, type: "business_membership" } },
+      { $group: { _id: "$buyer", orders: { $addToSet: { status: "$status", fulfillment: { status: "$fulfillment.status" } } } } },
+    ]);
+    const ordersByOwner = new Map(orderStates.map(row => [String(row._id), row.orders]));
     const countMap = new Map();
     if (ids.length) {
       const counts = await Car.aggregate([
@@ -709,6 +728,10 @@ export const getAllDealers = async (req, res) => {
 
     const enriched = dealers.map((d) => ({
       ...d,
+      businessMembership: byOwner.get(String(d._id)) || null,
+      featureEligibility: getBusinessFeatureEligibility(d, byOwner.get(String(d._id))),
+      membershipState: getDealerOnboarding({ business: byOwner.get(String(d._id)),
+        eligibility: getBusinessFeatureEligibility(d, byOwner.get(String(d._id))), orders: ordersByOwner.get(String(d._id)) || [] }).membership,
       listingsCount: countMap.get(String(d._id)) || 0,
       salesCount: typeof d.salesCount === "number" ? d.salesCount : 0,
     }));

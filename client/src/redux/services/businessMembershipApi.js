@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { adminApi } from "./adminApi";
 
 const unwrap = (response) => response.data;
 export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["BusinessMembership"] }).injectEndpoints({
@@ -60,3 +61,15 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
     }),
   }),
 });
+
+// The two existing RTK slices share records, not caches. Invalidate both after
+// successful changes so directory, membership, provider and financial views agree.
+const refreshManagement = async (_arg, { dispatch, queryFulfilled }) => {
+  try { await queryFulfilled; } catch { return; }
+  dispatch(adminApi.util.invalidateTags(["Dealers", "Users", "Payments", "Subscriptions", "AuditLogs"]));
+  dispatch(api.util.invalidateTags(["User", "InspectionProviders", "InspectionBookings"]));
+};
+businessMembershipApi.enhanceEndpoints({ endpoints: Object.fromEntries([
+  "applyBusinessMembership", "submitInspectionEvidence", "requestInspectionEvidence", "updateBusinessProfile",
+  "reviewBusinessMembership", "grantComplimentaryBusinessMembership", "setDealerFeatureBlock", "refreshBusinessPayment",
+].map(name => [name, { onQueryStarted: refreshManagement }])) });

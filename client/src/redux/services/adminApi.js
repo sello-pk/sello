@@ -23,6 +23,11 @@ const refreshPublicTestimonials = async (_arg, { dispatch, queryFulfilled }) => 
   dispatch(api.util.invalidateTags(["Testimonial"]));
 };
 
+const refreshBusinessViews = async (_arg, { dispatch, queryFulfilled }) => {
+  try { await queryFulfilled; } catch { return; }
+  dispatch(api.util.invalidateTags(["User", "BusinessMembership", "InspectionProviders", "InspectionBookings", "ListingPlans"]));
+};
+
 export const adminApi = createApi({
   reducerPath: "adminApi",
   // Optimize caching configuration
@@ -333,6 +338,7 @@ export const adminApi = createApi({
       transformResponse: (response) => response?.data || response,
     }),
     verifyDealer: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: ({ userId, verified }) => ({
         url: `/admin/dealers/${userId}/verify`,
         method: "PUT",
@@ -349,6 +355,7 @@ export const adminApi = createApi({
       transformResponse: (response) => response?.data || response,
     }),
     reviewAuctionAccessRequest: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: ({ userId, ...data }) => ({
         url: `/admin/auction-access/review/${userId}`,
         method: "PUT",
@@ -1003,6 +1010,11 @@ export const adminApi = createApi({
     }),
 
     // Payment Management
+    getUnifiedTransactions: builder.query({
+      query: (params = {}) => ({ url: "/billing/admin/transactions", params }),
+      transformResponse: response => response.data,
+      providesTags: ["Payments", "Subscriptions"],
+    }),
     getAllPayments: builder.query({
       query: (params = {}) => {
         const searchParams = new URLSearchParams(params).toString();
@@ -1020,21 +1032,23 @@ export const adminApi = createApi({
       transformResponse: (response) => response?.data || response,
     }),
     adminUpdateSubscription: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: ({ userId, ...data }) => ({
         url: `/billing/admin/subscriptions/${userId}`,
         method: "PUT",
         body: data,
       }),
-      invalidatesTags: ["Subscriptions", "Users"],
+      invalidatesTags: ["Subscriptions", "Users", "Dealers", "Payments"],
       transformResponse: (response) => response?.data || response,
     }),
     adminCancelSubscription: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: (userId) => ({
         url: `/billing/admin/subscriptions/${userId}`,
         method: "PUT",
         body: { isActive: false },
       }),
-      invalidatesTags: ["Subscriptions", "Users"],
+      invalidatesTags: ["Subscriptions", "Users", "Dealers", "Payments"],
       transformResponse: (response) => response?.data || response,
     }),
 
@@ -1089,6 +1103,7 @@ export const adminApi = createApi({
       transformResponse: (response) => response?.data || response,
     }),
     createSubscriptionPlan: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: (data) => ({
         url: "/billing/subscription-plans",
         method: "POST",
@@ -1097,6 +1112,7 @@ export const adminApi = createApi({
       invalidatesTags: ["SubscriptionPlans"],
     }),
     updateSubscriptionPlan: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: ({ planId, ...data }) => ({
         url: `/billing/subscription-plans/${planId}`,
         method: "PUT",
@@ -1105,6 +1121,7 @@ export const adminApi = createApi({
       invalidatesTags: ["SubscriptionPlans"],
     }),
     deleteSubscriptionPlan: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: (planId) => ({
         url: `/billing/subscription-plans/${planId}`,
         method: "DELETE",
@@ -1112,6 +1129,7 @@ export const adminApi = createApi({
       invalidatesTags: ["SubscriptionPlans"],
     }),
     toggleSubscriptionPlanStatus: builder.mutation({
+      onQueryStarted: refreshBusinessViews,
       query: (planId) => ({
         url: `/billing/subscription-plans/${planId}/toggle`,
         method: "PATCH",
@@ -1605,3 +1623,5 @@ export const {
   useAdminUpdatePlatformSettingsMutation,
   useAdminGetAuditLogQuery,
 } = adminApi;
+
+api.enhanceEndpoints({ addTagTypes: ["ListingPlans"], endpoints: { getSubscriptionPlans: { providesTags: ["ListingPlans"] }, getMySubscription: { providesTags: ["User"] } } });

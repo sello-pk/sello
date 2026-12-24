@@ -52,9 +52,7 @@ const SharedInspectionReport = lazyImport(() => import("../pages/features/Shared
 const InspectionMarketplaceAdmin = lazyImport(() => import("../pages/admin/InspectionMarketplaceAdmin.jsx"));
 const BusinessMembership = lazyImport(() => import("../pages/features/BusinessMembership.jsx"));
 const AuctionMembership = lazyImport(() => import("../pages/features/auctions/AuctionMembership.jsx"));
-const AuctionMembershipAdmin = lazyImport(async () => ({ default: (await import("../pages/features/auctions/AuctionMembership.jsx")).AuctionMembershipAdmin }));
 const PublicBusinessMembership = lazyImport(async () => ({ default: (await import("../pages/features/BusinessMembership.jsx")).PublicBusinessMembership }));
-const BusinessMembershipAdmin = lazyImport(() => import("../pages/admin/BusinessMembershipAdmin.jsx"));
 
 const CarLoanCalculator = lazyImport(() => import("../pages/CarLoanCalculator.jsx"));
 const OurPrivacyPolicy = lazyImport(() => import("../pages/ourPages/OurPrivacyPolicy.jsx"));
@@ -333,8 +331,8 @@ const AppRouter = () => {
           <Route path="/admin/notifications" element={<AdminNotifications />} />
           <Route path="/admin/payments" element={<AdminPayments />} />
           <Route path="/admin/inspection-marketplace" element={<InspectionMarketplaceAdmin />} />
-          <Route path="/admin/business-membership" element={<BusinessMembershipAdmin />} />
-          <Route path="/admin/auction-membership" element={<AuctionMembershipAdmin />} />
+          <Route path="/admin/business-membership" element={<Navigate replace to={`/admin/dealers?tab=verification${location.search ? `&${location.search.slice(1)}` : ""}`} />} />
+          <Route path="/admin/auction-membership" element={<Navigate replace to="/admin/settings?tab=memberships&view=auction" />} />
           <Route path="/admin/analytics" element={<AdminReports />} />
           <Route path="/admin/activity-log" element={<ActivityLog />} />
           <Route

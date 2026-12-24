@@ -4,6 +4,21 @@ import { hasActiveBusinessMembership } from "./businessMembershipRules.js";
 import { hasCurrentAuctionMembership, isEligibleAuctionMember } from "./auctionMembership.js";
 import { hasApprovedAuctionBidAccess } from "../utils/auctionAccess.js";
 
+export function getBusinessFeatureEligibility(account, membership, now = new Date()) {
+  if (membership?.kind !== "garage") return getDealerFeatureEligibility(account, membership, now);
+  const active = account?.status === "active" && hasActiveBusinessMembership(membership, now);
+  const dealer = getDealerFeatureEligibility(account, membership, now);
+  const blocked = { auctions: Boolean(account?.dealerFeatureBlocks?.auctions), inspections: Boolean(account?.dealerFeatureBlocks?.inspections) };
+  const reasons = [];
+  if (account?.status !== "active") reasons.push("An active business account is required.");
+  if (membership.verification !== "approved") reasons.push("Admin-approved business verification is required.");
+  if (!hasActiveBusinessMembership(membership, now)) reasons.push("A current, enabled membership term is required.");
+  if (blocked.inspections) reasons.push("Admin has revoked inspection access.");
+  return { automatic: Boolean(active), auctions: dealer.auctions, auctionSubmissions: dealer.auctionSubmissions,
+    inspections: Boolean(active && !blocked.inspections), blocked, reasons,
+    legacy: dealer.legacy };
+}
+
 export function getDealerFeatureEligibility(dealer, membership, now = new Date(), legacySubscriptions = process.env.INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED !== "true") {
   const activeDealer = dealer?.role === "dealer" && dealer.status === "active";
   const automatic = Boolean(activeDealer && membership?.kind === "dealer" && hasActiveBusinessMembership(membership, now));
@@ -19,7 +34,7 @@ export function getDealerFeatureEligibility(dealer, membership, now = new Date()
   const legacy = {
     auctions: Boolean(legacyAllowed && hasApprovedAuctionBidAccess(dealer)),
     submissions: Boolean(legacyAllowed && dealer.dealerInfo?.verified && !dealer.dealerInfo.membershipEligibilityRequired),
-    inspections: Boolean(legacyAllowed && legacySubscriptions && dealer.dealerInfo?.verified &&
+    inspections: Boolean(legacyAllowed && legacySubscriptions && dealer.dealerInfo?.verified && !dealer.dealerInfo.membershipEligibilityRequired &&
       dealer.subscription?.isActive && new Date(dealer.subscription.endDate) > now &&
       ["basic", "premium", "dealer"].includes(dealer.subscription.plan)),
   };

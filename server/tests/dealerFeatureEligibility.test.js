@@ -9,6 +9,14 @@ const term = {
   startsAt: new Date("2026-12-01"), expiresAt: new Date("2027-01-01"),
 };
 
+test("new dealer registrations cannot use a listing package instead of Business Membership", () => {
+  const account = { ...dealer, dealerInfo: { verified: true, membershipEligibilityRequired: true },
+    subscription: { isActive: true, plan: "premium", endDate: term.expiresAt } };
+  assert.equal(getDealerFeatureEligibility(account, null, now, true).inspections, false);
+  assert.equal(getDealerFeatureEligibility({ ...account, dealerInfo: { verified: true } }, null, now, true).inspections, true);
+  assert.equal(getDealerFeatureEligibility(account, term, now, true).inspections, true);
+});
+
 for (const [label, account, membership, allowed] of [
   ["no membership", dealer, null, false],
   ["paid active and approved", dealer, term, true],

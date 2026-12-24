@@ -1,3 +1,4 @@
+import { requirePaymentsEnabled, platformPaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import express from "express";
 import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
@@ -29,10 +30,10 @@ const payment = { type: "auction_membership" };
 
 router.get("/auction-membership", auth, handle(async (req, res) => {
   const [user, member, plans] = await Promise.all([account(req.user._id), AuctionMembership.findOne({ owner: req.user._id }), Plan.find({ active: true }).sort("durationDays")]);
-  res.json({ data: { member, plans, eligible: isEligibleAuctionMember(user), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) } });
+  res.json({ data: { member, plans, eligible: isEligibleAuctionMember(user), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled() } });
 }));
 
-router.post("/auction-membership/checkout", auth, limit, handle(async (req, res) => {
+router.post("/auction-membership/checkout", auth, requirePaymentsEnabled, limit, handle(async (req, res) => {
   const config = getSafepayConfig();
   if (!config?.webhookSecret) fail(503, "Auction Membership checkout is unavailable.");
   const { planId } = req.body ?? {};

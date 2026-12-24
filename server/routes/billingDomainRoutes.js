@@ -1,3 +1,4 @@
+import { requirePaymentsEnabled, platformPaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import express from "express";
 import {
   getSubscriptionPlans, getMySubscription, purchaseSubscription, cancelSubscription, getPaymentHistory,
@@ -12,6 +13,9 @@ import { MarketplaceInspectionBooking } from "../models/inspectionMarketplaceMod
 import { Escrow, TokenPayment, WalletTransaction } from "../models/auctionModel.js";
 import { Deposit, RefundRequest } from "../models/paymentModel.js";
 import mongoose from "mongoose";
+import User from "../models/userModel.js";
+import Settings from "../models/settingsModel.js";
+import { getSafepayConfig } from "../services/safepayCheckout.js";
 
 const router = express.Router();
 const legacySources = [
@@ -28,6 +32,72 @@ const legacyFilterFields = {
   auction_token: { owner: "user", method: "paymentMethod", references: ["transactionId", "walletTransactionId"] },
   auction_escrow: { owner: "buyer", references: ["auctionCar"] },
 };
+
+// A read-only projection over existing ledgers. Historical records, currencies,
+// gateway fulfillment and wallet balances keep their original owners and meaning.
+router.get("/billing/admin/transactions", auth, authorize("admin"), hasAnyPermission("viewFinancialReports", "managePayments"), async (req, res, next) => {
+  try {
+    const { type, status, owner, search, from, to } = req.query;
+    if ((owner && !mongoose.isObjectIdOrHexString(owner)) ||
+        (search && (typeof search !== "string" || search.length > 100))) return res.status(400).json({ message: "Choose a valid owner and search." });
+    const page = Math.max(1, Math.min(10000, Number.parseInt(req.query.page, 10) || 1));
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
+    const common = { ...(type && { type }), ...(status && { status }), ...(owner && { owner: new mongoose.Types.ObjectId(owner) }) };
+    if (req.query.needsActivation === "true") Object.assign(common, { type: "business_membership", status: "paid", fulfillmentStatus: null });
+    if (from || to) {
+      const date = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00+05:00`) : new Date(NaN);
+      const start = from ? date(from) : null, end = to ? date(to) : null;
+      if ((start && !Number.isFinite(+start)) || (end && !Number.isFinite(+end)) || (start && end && end < start)) return res.status(400).json({ message: "Choose valid dates." });
+      common.createdAt = { ...(start && { $gte: start }), ...(end && { $lt: new Date(+end + 86400000) }) };
+    }
+    const id = { $toString: "$_id" };
+    const pipeline = [{ $project: { _id: 0, recordId: id, source: { $literal: "payment_order" }, type: 1, status: 1,
+      owner: "$buyer", target: 1, amountMinor: "$amountPaisas", currency: 1, createdAt: 1,
+      productName: "$productSnapshot.name", verifiedAt: "$payment.verifiedAt",
+      fulfillmentStatus: { $ifNull: ["$fulfillment.status", null] },
+      reference: { $ifNull: ["$manualPayment.reference", { $ifNull: ["$safepayTracker", id] }] },
+    } }];
+    for (const [source, model] of legacySources) {
+      pipeline.push({ $unionWith: { coll: model.collection.name, pipeline: [{ $project: { _id: 0, recordId: id,
+        source: { $literal: source }, type: { $literal: source }, status: { $ifNull: ["$status", "recorded"] },
+        owner: source === "auction_escrow" ? "$buyer" : "$user", createdAt: 1, currency: { $literal: "PKR" },
+        amountMinor: { $cond: [{ $isNumber: "$amount" }, { $round: [{ $multiply: ["$amount", 100] }, 0] }, null] },
+        reference: { $ifNull: ["$transactionId", { $ifNull: ["$paymentReference", { $convert: { input: "$reference", to: "string", onNull: null, onError: null } }] }] },
+        productName: "$type",
+      } }] } });
+    }
+    pipeline.push({ $unionWith: { coll: User.collection.name, pipeline: [
+      { $match: { "paymentHistory.0": { $exists: true } } }, { $unwind: "$paymentHistory" },
+      { $project: { _id: 0, recordId: { $toString: "$paymentHistory._id" }, source: { $literal: "legacy_subscription" },
+        type: { $cond: [{ $eq: ["$paymentHistory.purpose", "credits"] }, "legacy_credits", "legacy_subscription"] },
+        owner: "$_id", status: "$paymentHistory.status", createdAt: "$paymentHistory.createdAt",
+        currency: { $ifNull: ["$paymentHistory.currency", "USD"] }, amountMinor: { $round: [{ $multiply: ["$paymentHistory.amount", 100] }, 0] },
+        reference: "$paymentHistory.transactionId", productName: "$paymentHistory.purpose",
+      } },
+    ] } });
+    if (search?.trim()) {
+      const expression = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      const owners = await User.find({ $or: [{ name: expression }, { email: expression }] }).distinct("_id");
+      common.$or = [{ reference: expression }, { productName: expression }, { owner: { $in: owners } }];
+    }
+    pipeline.push({ $match: common }, { $facet: {
+      count: [{ $count: "total" }],
+      rows: [{ $sort: { createdAt: -1, source: 1, recordId: -1 } }, { $skip: (page - 1) * limit }, { $limit: limit },
+        { $lookup: { from: User.collection.name, let: { ownerId: "$owner" }, pipeline: [{ $match: { $expr: { $eq: ["$_id", "$$ownerId"] } } }, { $project: { name: 1, email: 1 } }], as: "account" } },
+        { $set: { account: { $first: "$account" } } }],
+    } });
+    const [result] = await PaymentOrder.aggregate(pipeline).allowDiskUse(true).option({ maxTimeMS: 15000 });
+    const total = result.count[0]?.total || 0;
+    const [pendingActivationCount, paymentSetting] = await Promise.all([
+      PaymentOrder.countDocuments({ type: "business_membership", status: "paid", "fulfillment.status": { $exists: false } }),
+      Settings.findOne({ key: "businessMembershipSafepayEnabled" }).lean(),
+    ]);
+    res.set("Cache-Control", "no-store").json({ success: true, data: { rows: result.rows,
+      pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, pendingActivationCount,
+      platformPaymentsEnabled: await platformPaymentsEnabled(), businessCheckoutEnabled: paymentSetting?.value !== false, checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret),
+    } });
+  } catch (error) { next(error); }
+});
 
 router.get("/billing/admin/order-export", auth, authorize("admin"), hasPermission("managePayments"), async (req, res, next) => {
   try {
@@ -135,7 +205,7 @@ router.get("/billing/my-subscription", auth, getMySubscription);
 router.post("/billing/purchase", auth, purchaseSubscription);
 router.post("/billing/cancel", auth, cancelSubscription);
 router.get("/billing/payment-history", auth, getPaymentHistory);
-router.post("/billing/checkout", auth, createSubscriptionCheckout);
+router.post("/billing/checkout", auth, requirePaymentsEnabled, createSubscriptionCheckout);
 router.get("/billing/verify-payment/:sessionId", auth, verifyPaymentSession);
 
 /* ------------------------------ SUBSCRIPTIONS (alias for frontend) --------- */
@@ -144,9 +214,9 @@ router.get("/subscriptions/my-subscription", auth, getMySubscription);
 router.post("/subscriptions/purchase", auth, purchaseSubscription);
 router.post("/subscriptions/cancel", auth, cancelSubscription);
 router.get("/subscriptions/payment-history", auth, getPaymentHistory);
-router.post("/subscriptions/checkout", auth, createSubscriptionCheckout);
+router.post("/subscriptions/checkout", auth, requirePaymentsEnabled, createSubscriptionCheckout);
 router.get("/subscriptions/verify-payment/:sessionId", auth, verifyPaymentSession);
-router.post("/subscriptions/boost-checkout", auth, createSubscriptionCheckout);
+router.post("/subscriptions/boost-checkout", auth, requirePaymentsEnabled, createSubscriptionCheckout);
 
 /* ------------------------------- PROMOTIONS ------------------------------- */
 router.post("/billing/promotions/validate", validatePromoCode);

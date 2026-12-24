@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { adminApi } from "./adminApi";
 
 export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBookings", "InspectionProviders", "InspectionWallet"] }).injectEndpoints({
   endpoints: (builder) => ({
@@ -149,3 +150,11 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
     }),
   }),
 });
+
+const refreshFinancialViews = async (_arg, { dispatch, queryFulfilled }) => {
+  try { await queryFulfilled; } catch { return; }
+  dispatch(adminApi.util.invalidateTags(["Payments", "AuditLogs"]));
+};
+inspectionApi.enhanceEndpoints({ endpoints: Object.fromEntries([
+  "reviewInspectionWithdrawal", "refreshInspectionRefund", "requestInspectionRefund", "reviewManualInspectionRefund", "recordInspectionSettlement",
+].map(name => [name, { onQueryStarted: refreshFinancialViews }])) });
