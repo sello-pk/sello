@@ -813,15 +813,15 @@ const InspectionMarketplace = () => {
                 <button type="button" className={secondary} disabled={reserving || paying} onClick={changeProvider}><FiArrowLeft aria-hidden /> Change provider</button>
               </div>
               <nav aria-label="Booking progress">
-                <ol className="grid grid-cols-4 gap-1 sm:gap-3">
+                <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
                   {bookingSteps.map(({ title }, index) => <li key={title}>
                     <button type="button" aria-current={bookingStep === index ? "step" : undefined}
                       disabled={index > bookingStep || reserving || paying} onClick={() => goToStep(index)}
-                      className={`flex min-h-16 w-full flex-col items-center gap-2 rounded-lg p-2 text-center text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 sm:flex-row sm:text-left sm:text-sm ${index === bookingStep ? "bg-primary-50 text-[#050B20]" : "text-slate-500"}`}>
+                      className={`flex min-h-16 w-full min-w-0 flex-col items-center gap-2 rounded-lg p-2 text-center text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 sm:flex-row sm:text-left sm:text-sm ${index === bookingStep ? "bg-primary-50 text-[#050B20]" : "text-slate-500"}`}>
                       <span className={`grid size-8 shrink-0 place-items-center rounded-full border font-semibold ${index === bookingStep ? "border-primary-500 bg-primary-500 text-[#050B20]" : index < bookingStep ? "border-[#050B20] bg-[#050B20] text-white" : "border-slate-200 bg-white text-slate-500"}`}>
                         {index < bookingStep ? <FiCheck aria-label="Completed" /> : index + 1}
                       </span>
-                      <span>{title}</span>
+                      <span className="min-w-0 break-words">{title}</span>
                     </button>
                   </li>)}
                 </ol>
@@ -852,7 +852,7 @@ const InspectionMarketplace = () => {
                           update({ serviceId: offer.id, start: "", mode: "" })
                         }
                       />
-                      <span>
+                      <span className="min-w-0 flex-1 break-words">
                         <strong className="block">
                           {offer.name} · {offer.durationMinutes} min
                         </strong>
