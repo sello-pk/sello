@@ -151,6 +151,7 @@ const AdminChatMonitoring = lazyImport(
 );
 const AdminPromotions = lazyImport(() => import("../pages/admin/Promotions.jsx"));
 const AdminPayments = lazyImport(() => import("../pages/admin/Payments.jsx"));
+const AdminSubscriptions = lazyImport(() => import("../pages/admin/SubscriptionManagementAdmin.jsx"));
 const AdminNotifications = lazyImport(
   () => import("../pages/admin/Notifications.jsx"),
 );
@@ -330,6 +331,7 @@ const AppRouter = () => {
           <Route path="/admin/promotions" element={<AdminPromotions />} />
           <Route path="/admin/notifications" element={<AdminNotifications />} />
           <Route path="/admin/payments" element={<AdminPayments />} />
+          <Route path="/admin/subscriptions" element={<AdminSubscriptions />} />
           <Route path="/admin/inspection-marketplace" element={<InspectionMarketplaceAdmin />} />
           <Route path="/admin/business-membership" element={<Navigate replace to={`/admin/dealers?tab=verification${location.search ? `&${location.search.slice(1)}` : ""}`} />} />
           <Route path="/admin/auction-membership" element={<Navigate replace to="/admin/settings?tab=memberships&view=auction" />} />

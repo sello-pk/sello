@@ -136,6 +136,7 @@ const AdminLayout = ({ children }) => {
     },
     { path: "/admin/promotions", icon: FiHeart, label: "Promotions" },
     { path: "/admin/payments", icon: FiCreditCard, label: "Payments" },
+    { path: "/admin/subscriptions", icon: FiCreditCard, label: "Subscription Management" },
     { path: "/admin/notifications", icon: FiBell, label: "Notifications" },
     { path: "/admin/auctions", icon: FiActivity, label: "Auction Management" },
     { path: "/admin/inspection-marketplace", icon: FiTool, label: "Inspection Marketplace" },

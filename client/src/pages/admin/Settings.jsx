@@ -1,8 +1,7 @@
 import React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import BusinessMembershipAdmin from "./BusinessMembershipAdmin";
 import { AuctionMembershipAdmin } from "../features/auctions/AuctionMembership";
-import { SubscriptionPlansSettings } from "./Payments";
 import FeaturedPackagesSection from "../../components/features/admin/FeaturedPackagesSection";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import GeneralSettingsTab from "../../components/features/admin/settings/GeneralSettingsTab";
@@ -14,6 +13,9 @@ const Settings = () => {
   const view = parameters.get("view") || "business-plans";
   const owner = parameters.get("owner") || "";
   const setActiveTab = tab => setParameters({ tab });
+  if (activeTab === "memberships" && view === "listing") {
+    return <Navigate replace to={`/admin/subscriptions${owner ? `?owner=${encodeURIComponent(owner)}` : ""}`} />;
+  }
 
   return (
     <AdminLayout>
@@ -70,14 +72,13 @@ const Settings = () => {
               </div>
             </details>
             <nav aria-label="Plan categories" className="flex flex-wrap gap-2">
-              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Legacy auction access"], ["listing", "Subscription management"], ["featured", "Featured packages"]].map(([key, label]) =>
+              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Legacy auction access"], ["featured", "Featured packages"]].map(([key, label]) =>
                 <button key={key} type="button" aria-current={view === key ? "page" : undefined} className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${view === key ? "bg-[#050B20] text-white" : "bg-white dark:bg-slate-900"}`}
                   onClick={() => setParameters({ tab: "memberships", view: key })}>{label}</button>)}
             </nav>
             {view === "business-plans" && <BusinessMembershipAdmin embedded area="plans" />}
             {view === "members" && <BusinessMembershipAdmin key={owner} embedded area="memberships" owner={owner} />}
             {view === "auction" && <AuctionMembershipAdmin embedded />}
-            {view === "listing" && <SubscriptionPlansSettings />}
             {view === "featured" && <FeaturedPackagesSection />}
           </div> : activeTab === "roles" ? <UserRolesTab /> : <GeneralSettingsTab />}
         </div>

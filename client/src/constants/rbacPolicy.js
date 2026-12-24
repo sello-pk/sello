@@ -101,6 +101,7 @@ export const PERMISSION_ROUTE_ACCESS = {
     "managePromotions",
   ],
   "/admin/payments": ["viewFinancialReports", "managePayments", "manageCommission"],
+  "/admin/subscriptions": ["managePayments"],
   "/admin/inspection-marketplace": ["managePlatformSettings"],
   "/admin/business-membership": ["managePayments"],
   "/admin/auction-membership": ["managePayments"],
