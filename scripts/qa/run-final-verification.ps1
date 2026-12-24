@@ -8,7 +8,7 @@ SELLO_RECOVERY_ONLY, SELLO_RECOVERY_WIDTHS, SELLO_TERMS_BROWSER, SELLO_TEST_BUIL
 SELLO_TEST_URI. The full-suite run enables the established full-run flags listed below.
 #>
 [CmdletBinding()]
-param()
+param([switch]$ConfirmDocumentedTestSigningException)
 $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
 $evidence = Join-Path $root 'qa-evidence/final'
@@ -50,6 +50,9 @@ function Write-Summary([string]$Verdict) {
   $lines = @('# Final verification summary','',("- UTC: {0}" -f $record.timestamp),("- Branch: {0}" -f $record.branch),("- Commit: {0}" -f $record.commit),'',('| Check | Result | Detail |'),'|---|---|---|')
   foreach ($key in $checks.Keys) { $v=$checks[$key]; $lines += "| $key | $($v.status) | $($v.detail.Replace('|','/')) |" }
   $lines += @('',("Backend totals: tests {0}, passed {1}, failed {2}, skipped {3}, cancelled {4}." -f $backend.tests,$backend.passed,$backend.failed,$backend.skipped,$backend.cancelled),("Client build modules: {0}." -f $moduleCount),("Lint: {0} errors, {1} warnings, {2} new diagnostics." -f $lintCounts.errors,$lintCounts.warnings,$lintCounts.newDiagnostics),'','Evidence folders: `qa-evidence/ceo-pack/before/`, `qa-evidence/ceo-pack/after/`, `qa-evidence/ceo-pack/incident_fa477c60fb34/`.','',("Final verdict: **{0}**" -f $Verdict))
+  $lines += @('', '## Final 40 lines of backend.log', '', '```text')
+  if (Test-Path -LiteralPath $backendLog) { $lines += @(Get-Content -LiteralPath $backendLog -Tail 40) } else { $lines += 'NOT RUN: backend.log was not created.' }
+  $lines += '```'
   $lines | Set-Content -Encoding UTF8 $summaryMd
 }
 
@@ -86,9 +89,23 @@ try {
   Set-Check 'database-guard' 'PASS' 'Process-only URI resolves exactly to sello_test.'
 
   Push-Location (Join-Path $root 'server')
-  try { & node --experimental-test-module-mocks --test --test-concurrency=1 tests/*.test.js 2>&1 | Tee-Object -FilePath $backendLog; $testExit=$LASTEXITCODE } finally { Pop-Location }
+  try {
+    $nodeVersionText = (& node --version).Trim()
+    Write-Host "Node version: $nodeVersionText"
+    $nodeVersion = [version]$nodeVersionText.TrimStart('v')
+    $usesMockModule = @(Get-ChildItem tests -Filter '*.test.js' -Recurse | Select-String -Pattern '\bmock\.module\b' -List).Count -gt 0
+    $supportsTestModuleMocks = ($nodeVersion.Major -gt 22 -or ($nodeVersion.Major -eq 22 -and $nodeVersion -ge [version]'22.3.0'))
+    $testArgs = @('--test','--test-concurrency=1')
+    if ($usesMockModule -and $supportsTestModuleMocks) { $testArgs = @('--experimental-test-module-mocks') + $testArgs; Write-Host 'Using --experimental-test-module-mocks (Node >=22.3 and mock.module is imported).' }
+    elseif ($usesMockModule) { Write-Host 'Omitting --experimental-test-module-mocks (Node is older than 22.3).' }
+    else { Write-Host 'Omitting --experimental-test-module-mocks (no test imports mock.module).' }
+    & node @testArgs 2>&1 | Tee-Object -FilePath $backendLog; $testExit=$LASTEXITCODE
+  } finally { Pop-Location }
   $raw = Get-Content $backendLog -Raw
-  foreach ($pair in @(@('tests','tests'),@('pass','passed'),@('fail','failed'),@('skipped','skipped'),@('cancelled','cancelled'))) { if ($raw -match "(?m)^.*\b$($pair[0]) (\d+)$") { $backend[$pair[1]]=[int]$Matches[1] } }
+  foreach ($pair in @(@('tests','tests'),@('pass','passed'),@('fail','failed'),@('skipped','skipped'),@('cancelled','cancelled'))) {
+    $summaryMatches = [regex]::Matches($raw, "(?m)^.*\b$($pair[0])\s+(\d+)\s*$")
+    if ($summaryMatches.Count -gt 0) { $backend[$pair[1]]=[int]$summaryMatches[$summaryMatches.Count-1].Groups[1].Value }
+  }
   $backendOk = ($testExit -eq 0 -and $backend.tests -gt 0 -and $backend.failed -eq 0 -and $backend.skipped -eq 0 -and $backend.cancelled -eq 0)
   Set-Check 'backend-suite' $(if($backendOk){'PASS'}else{'FAIL'}) ("tests={0}, pass={1}, fail={2}, skipped={3}, cancelled={4}" -f $backend.tests,$backend.passed,$backend.failed,$backend.skipped,$backend.cancelled)
 
@@ -101,6 +118,11 @@ try {
   $client=Join-Path $root 'client'
   Push-Location $client
   try { & .\node_modules\.bin\eslint.cmd . -f json 2>$null | Set-Content -Encoding UTF8 $lintCurrentLog; $lintCurrentExit=$LASTEXITCODE } finally { Pop-Location }
+  & git fetch origin 2>&1 | Tee-Object -FilePath $lintLog
+  if ($LASTEXITCODE -ne 0) { throw 'git fetch origin failed; lint baseline was not updated.' }
+  $originMainCommit = (& git rev-parse origin/main).Trim()
+  Write-Host "origin/main commit: $originMainCommit"
+  Set-Check 'origin-main-baseline' 'PASS' "Fetched origin; origin/main is $originMainCommit."
   $tempRoot=Join-Path $env:TEMP ('sello-main-lint-'+[guid]::NewGuid().ToString('N'))
   $baselineWorktree=Join-Path $tempRoot 'worktree'
   New-Item -ItemType Directory -Force $tempRoot | Out-Null
@@ -118,16 +140,32 @@ try {
   & git worktree remove $baselineWorktree
   if($LASTEXITCODE -ne 0){throw 'Could not remove clean baseline worktree.'}; $worktreeAdded=$false; Remove-Item -LiteralPath $tempRoot -Recurse -ErrorAction SilentlyContinue
 
+  # This one test file contains the controlled Safepay test-signing fixture. A match there is always surfaced as needs review; it never silently passes.
+  $documentedExceptionFiles = @('server/tests/productionIncidents.integration.test.js')
   $secretMatches=@(); $diff=& git diff --unified=0 origin/main...HEAD
   $relative=''; $newLine=0
   foreach($line in $diff){
-    if($line.StartsWith('+++ b/')){ $relative=$line.Substring(6); if($relative -match '(^|/)\.env(?:\.|$)' -and (& git diff --name-status origin/main...HEAD -- $relative) -match '^A\s'){$secretMatches += ("{0}:1" -f $relative)}; continue }
+    if($line.StartsWith('+++ b/')){ $relative=$line.Substring(6); if($relative -match '(^|/)\.env(?:\.|$)' -and (& git diff --name-status origin/main...HEAD -- $relative) -match '^A\s'){$secretMatches += [pscustomobject]@{file=$relative;line=1;rule='added-env-file';documentedException=$false}}; continue }
     if($line -match '^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@'){$newLine=[int]$Matches[1];continue}
-    if($line.StartsWith('+') -and -not $line.StartsWith('+++')){ $value=$line.Substring(1); if($value -match '(?i)mongodb(?:\+srv)?://[^\s:@/]+:[^\s@/]+@' -or $value -match '-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----' -or $value -match '(?i)(?:token|secret|api[_-]?key)\s*[:=]\s*["''][A-Za-z0-9_\-/+=]{32,}'){ $secretMatches += ("{0}:{1}" -f $relative,$newLine) }; $newLine++ }
+    if($line.StartsWith('+') -and -not $line.StartsWith('+++')){
+      $value=$line.Substring(1); $rules=@()
+      if($value -match '(?i)mongodb(?:\+srv)?://[^\s:@/]+:[^\s@/]+@'){$rules+='credentialed-mongo-uri'}
+      if($value -match '-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'){$rules+='private-key'}
+      if($value -match '(?i)(?:token|secret|api[_-]?key)\s*[:=]\s*["''][A-Za-z0-9_\-/+=]{32,}'){$rules+='long-token'}
+      if($documentedExceptionFiles -contains $relative -and $value -match '(?i)createHmac\s*\('){$rules+='documented-test-signing-value'}
+      foreach($rule in $rules){$secretMatches += [pscustomobject]@{file=$relative;line=$newLine;rule=$rule;documentedException=($documentedExceptionFiles -contains $relative -and $rule -eq 'documented-test-signing-value')}}
+      $newLine++
+    }
     elseif($line.StartsWith(' ')){$newLine++}
   }
-  $secretMatches | Set-Content -Encoding UTF8 $secretLog
-  Set-Check 'secret-scan' $(if($secretMatches.Count -eq 0){'PASS'}else{'FAIL'}) $(if($secretMatches.Count){"matches=$($secretMatches.Count); see secret-scan.txt (line references only)"}else{'No targeted secret patterns found.'})
+  $secretLines=@(); foreach($match in $secretMatches){$state=if($match.documentedException){'needs review'}else{'FAIL'};$entry="{0}:{1} rule={2} status={3}" -f $match.file,$match.line,$match.rule,$state;$secretLines += $entry;Write-Host $entry}
+  $secretLines | Set-Content -Encoding UTF8 $secretLog
+  $unapprovedMatches=@($secretMatches|Where-Object {-not $_.documentedException})
+  $needsReview=@($secretMatches|Where-Object {$_.documentedException})
+  if($unapprovedMatches.Count){Set-Check 'secret-scan' 'FAIL' "$($unapprovedMatches.Count) unapproved match(es); see secret-scan.txt (file, line, rule only)."}
+  elseif($needsReview.Count -and -not $ConfirmDocumentedTestSigningException){Set-Check 'secret-scan' 'NOT READY' "$($needsReview.Count) documented test-signing match(es) need owner review. Rerun with -ConfirmDocumentedTestSigningException only after review."}
+  elseif($needsReview.Count){Set-Check 'secret-scan' 'PASS' "Owner confirmed $($needsReview.Count) documented test-signing match(es); details remain listed in secret-scan.txt."}
+  else {Set-Check 'secret-scan' 'PASS' 'No targeted secret patterns found.'}
   $ceoOk=($backendOk -and $raw -match 'CEO raw paired Admin and public screenshot pack' -and $raw -match 'CEO dealer complete connected workflow' -and $raw -match 'CEO garage complete connected workflow')
   Set-Check 'ceo-pack-and-walkthrough' $(if($ceoOk){'PASS'}else{'FAIL'}) $(if($ceoOk){'Full-suite CEO browser tests ran at 1366 and 390 px; see qa-evidence/ceo-pack/.'}else{'CEO pack/dealer/garage browser test results were not all found in the backend log.'})
 } catch {
