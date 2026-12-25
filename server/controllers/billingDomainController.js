@@ -11,6 +11,7 @@ import {
   recurringSubscriptionsEnabled,
   canStartRecurringCheckout,
   cancelStripeSubscriptionAtPeriodEnd,
+  cancelAdminSubscriptionRenewal,
   applyStripeSubscriptionState,
   applyStripeInvoiceEvent,
   stripeSubscriptionMissingIdReport,
@@ -504,13 +505,40 @@ export const adminUpdateSubscription = async (req, res) => {
         const { plan, duration = 30, isActive = true } = req.body;
         if (typeof isActive !== "boolean" || !Number.isInteger(Number(duration)) || duration < 1 || duration > 730) return res.status(400).json({ success: false, message: "Choose a valid membership state and duration (1–730 days)." });
         if (!plan && isActive === false) {
-          const user = await User.findByIdAndUpdate(userId, { $set: { "subscription.isActive": false, "subscription.autoRenew": false } }, { new: true }).select("-password");
+          const user = await User.findById(userId).select("+subscription.stripeSubscriptionId");
           if (!user) return res.status(404).json({ success: false, message: "Account unavailable" });
-          return res.status(200).json({ success: true, data: user });
+          try {
+            const result = await cancelAdminSubscriptionRenewal({
+              user,
+              stripe,
+              persist: (record) => record.save({ validateBeforeSave: false }),
+              audit: (details) => createAuditLog(req.user, "settings_changed", details, user, req),
+            });
+            return res.status(200).json({ success: true, data: result.user });
+          } catch (error) {
+            const status = error.code === "STRIPE_SUBSCRIPTION_ID_MISSING" ? 409 : 503;
+            return res.status(status).json({ success: false, code: error.code || "STRIPE_CANCELLATION_FAILED", message: error.message });
+          }
         }
         const dbPlan = await SubscriptionPlan.findOne({ name: plan });
         const p = dbPlan || SUBSCRIPTION_PLANS[plan];
         if (!p) return res.status(400).json({ success: false, message: "Choose an existing listing package." });
+        const existingUser = await User.findById(userId).select("+subscription.stripeSubscriptionId");
+        if (!existingUser) return res.status(404).json({ success: false, message: "Account unavailable" });
+        if (existingUser.subscription?.autoRenew) {
+          try {
+            await cancelAdminSubscriptionRenewal({
+              user: existingUser,
+              stripe,
+              deactivate: false,
+              persist: (record) => record.save({ validateBeforeSave: false }),
+              audit: (details) => createAuditLog(req.user, "settings_changed", details, existingUser, req),
+            });
+          } catch (error) {
+            const status = error.code === "STRIPE_SUBSCRIPTION_ID_MISSING" ? 409 : 503;
+            return res.status(status).json({ success: false, code: error.code || "STRIPE_CANCELLATION_FAILED", message: error.message });
+          }
+        }
         const endDate = new Date();
         endDate.setDate(endDate.getDate() + Number(duration));
         const user = await User.findByIdAndUpdate(userId, { subscription: { plan, startDate: new Date(), endDate, isActive, autoRenew: false } }, { new: true }).select("-password");
