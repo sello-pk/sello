@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { api } from "../../../redux/services/api";
 import AdminLayout from "../../../components/features/admin/AdminLayout";
 import InspectionDealerPicker from "../../admin/InspectionDealerPicker";
+import { getAuctionMembershipState } from "../../../utils/auctionMembershipState.js";
 
 const membershipApi = api.enhanceEndpoints({ addTagTypes: ["AuctionMembership"] }).injectEndpoints({
   endpoints: (builder) => ({
@@ -30,7 +31,8 @@ export default function AuctionMembership() {
   const [checkout, { isLoading: paying }] = membershipApi.useAuctionMembershipCheckoutMutation();
   const [error, setError] = useState("");
   const { member, plans = [], eligible, automaticAccess, checkoutAvailable } = data?.data ?? {};
-  const active = eligible && member?.status === "approved" && Date.parse(member.expiresAt) > Date.now();
+  const membershipState = getAuctionMembershipState({ eligible, member });
+  const active = membershipState.state === "active";
   return <main className="mx-auto max-w-3xl space-y-4 p-5">
     <h1 className="text-2xl font-semibold">Auction Membership</h1>
     <p>Auction Membership and refundable auction deposits are paid separately.</p>
@@ -39,6 +41,7 @@ export default function AuctionMembership() {
     {automaticAccess && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-900">Your active Business Membership includes auction access. You do not need a separate Auction Membership.</p>}
     {data && !automaticAccess && (!eligible || member?.status !== "approved") && <p>Verified dealer auction eligibility and Admin approval are required here. Manage dealer verification and feature access in Admin → Dealer Management.</p>}
     {active && <p>Active through {new Date(member.expiresAt).toLocaleDateString("en-PK")}.</p>}
+    {membershipState.state === "upcoming" && <p role="status">Starts on {new Date(membershipState.startsAt).toLocaleDateString("en-PK")}.</p>}
     {!automaticAccess && eligible && member?.status === "approved" && (!plans.length || !checkoutAvailable) && <p>Membership checkout is currently unavailable.</p>}
     {!automaticAccess && eligible && member?.status === "approved" && plans.map((plan) => <article className="space-y-2 rounded-lg border p-4" key={plan._id}>
       <h2 className="font-semibold">{plan.name} · {plan.durationDays} days</h2>
