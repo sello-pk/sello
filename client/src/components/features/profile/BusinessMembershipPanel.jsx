@@ -1,12 +1,31 @@
 import toast from "react-hot-toast";
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FaCheckCircle } from "react-icons/fa";
 import { businessMembershipApi as api } from "../../../redux/services/businessMembershipApi";
 import { exportToCSV } from "../../../utils/exportUtils";
 import AccordionSummary from "../../common/AccordionSummary";
 import { businessPrice, businessInput, businessButton } from "../../../utils/businessMembershipFormat";
 const formatDate = (value) => new Date(value).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi" });
+
+/** One line of progress, so a dealer always sees where they are and what is next. */
+function MembershipSteps({ business, paidPending }) {
+  const submitted = Boolean(business?.inspectionApplication) && !business.inspectionApplication.requestedDocuments && business.verification !== "rejected";
+  const approved = business?.verification === "approved";
+  const done = [Boolean(business), submitted || approved, approved, Boolean(business?.badge || paidPending), Boolean(business?.badge)];
+  const current = done.findIndex((value) => !value);
+  const help = ["Enter your business name to begin.", "Upload your business documents below.", "SELLO is reviewing your documents. You will get a notification.",
+    "Your documents are approved. Choose a plan and pay.", "Payment received. Your membership is being activated."];
+  return <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+    <ol aria-label="Membership steps" className="grid grid-cols-5 gap-1 text-center text-xs sm:text-sm">
+      {["Business", "Documents", "Approval", "Payment", "Active"].map((label, index) => <li key={label} aria-current={index === current ? "step" : undefined} className="min-w-0">
+        <span aria-hidden className={`mx-auto mb-1 grid size-8 place-items-center rounded-full font-semibold ${done[index] ? "bg-emerald-600 text-white" : index === current ? "bg-primary-500 text-slate-950" : "bg-slate-200 text-slate-600"}`}>{done[index] ? "✓" : index + 1}</span>
+        <span className={index === current ? "font-semibold" : "text-slate-600"}>{label}</span><span className="sr-only">{done[index] ? " done" : ""}</span>
+      </li>)}
+    </ol>
+    <p className="text-sm font-medium">{current === -1 ? "Your membership is active. Auctions and inspections follow your business type." : help[current]}</p>
+  </div>;
+}
 
 function InspectionEvidenceForm({ business }) {
   const navigate = useNavigate();
@@ -216,13 +235,19 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
   const [checkout, { isLoading: paying }] = api.useBusinessCheckoutMutation();
   const [refreshPayment, { isLoading: checkingPayment }] = api.useRefreshBusinessPaymentMutation();
   const [error, setError] = useState("");
+  const [searchParams] = useSearchParams();
   const keys = useRef(new Map());
   const [showAllPlans, setShowAllPlans] = useState(false);
   const business = data?.business;
   const pending = data?.orders.find((order) => ["draft", "awaiting_payment"].includes(order.status));
   const paidPending = data?.orders.some((order) => order.status === "paid" && !order.fulfillment?.status);
+  const checkoutReturn = searchParams.get("checkout");
+  const returnedOrder = data?.orders.find((order) => order._id === searchParams.get("orderId"));
+  const canPay = business?.verification === "approved";
+  const stopped = Boolean(business) && (business.membership !== "enabled" || ["suspended", "revoked"].includes(business.verification));
+  const refundRequested = data?.orders.some((order) => order.status === "paid" && order.membershipRefund?.status);
   const awaitingApproval = business?.verification !== "approved";
-  const paymentStatus = !paidPending || !business ? null : business.membership !== "enabled"
+  const paymentStatus = !paidPending || !business ? null : refundRequested ? "A refund of your payment has been requested. SELLO will confirm when Safepay completes it." : business.membership !== "enabled"
     ? "Payment received. Contact support about your membership status."
     : awaitingApproval ? "Payment received. Admin approval is pending."
       : business.requiresActivationApproval ? "Payment received. Contact support to activate your existing membership application."
@@ -275,17 +300,24 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
       {isLoading && <p role="status">Checking membership…</p>}
       {isError && <button type="button" onClick={() => refetch()} className="underline">Could not load membership. Retry</button>}
       {data && <p className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-sm font-semibold capitalize text-slate-700">{status}</p>}
+      {checkoutReturn === "cancelled" && !business?.badge && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">Payment was cancelled. You were not charged by SELLO, and you can try again below.</p>}
+      {checkoutReturn === "returned" && returnedOrder && <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm">{returnedOrder.fulfillment?.status === "active"
+        ? "Payment successful. Your membership is active." : returnedOrder.status === "paid" ? "Payment successful." : returnedOrder.status === "awaiting_payment"
+          ? "We are confirming your payment with Safepay. This page updates by itself; please do not pay twice." : `Payment ${returnedOrder.status.replaceAll("_", " ")}.`}</p>}
+      {data && !stopped && <MembershipSteps business={business} paidPending={paidPending} />}
       {data && !business && (
         <form className="space-y-3" onSubmit={async (event) => {
           event.preventDefault();
-          const name = new FormData(event.currentTarget).get("name");
-          try { await apply({ kind, name }).unwrap(); setError("");
+          const values = new FormData(event.currentTarget);
+          try { await apply({ kind, name: values.get("name"), providerType: values.get("providerType") || undefined }).unwrap(); setError("");
             toast.success("Application submitted. Business verification is pending Admin review.");
             navigate(kind === "dealer" ? "/dealer/dashboard?tab=membership" : "/business-membership", { replace: true }); }
           catch (failure) { setError(failure?.data?.message || "Could not create the application."); }
         }}>
           <label>Business name<input name="name" maxLength={120} required className={businessInput} /></label>
-          <p className="text-sm text-slate-600">{kind === "dealer" ? "Your account is already a Dealer. Request Business Membership and business verification here." : "Request membership for your garage business."}</p>
+          {kind === "garage" && <label className="block">Business type<select name="providerType" defaultValue="" className={businessInput}>
+            <option value="">Garage or workshop</option><option value="professional">Professional inspection provider</option></select></label>}
+          <p className="text-sm text-slate-600">{kind === "dealer" ? "Your account is already a Dealer. Request Business Membership and business verification here." : "SELLO checks your documents first. After approval you pay for a plan, unless Admin gives you a free membership."}</p>
           <button disabled={applying} className={businessButton}>Request {kind === "garage" ? "Garage" : "Business"} Membership</button>
         </form>
       )}
@@ -296,7 +328,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
           {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
           {paymentStatus && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm">{paymentStatus}</p>}
           {business.planSnapshot && <p>{business.planSnapshot.name} · {business.complimentaryUntil === business.expiresAt
-            ? "Complimentary" : businessPrice(business.planSnapshot.pricePaisas - (business.planSnapshot.discountPaisas ?? 0))}</p>}
+            ? "Free membership" : businessPrice(business.planSnapshot.pricePaisas - (business.planSnapshot.discountPaisas ?? 0))}</p>}
           {pending && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
             <p>Pending payment · {pending.productSnapshot?.name} · {businessPrice(pending.amountPaisas)}</p>
             <p>If you already paid, check payment status before trying again.</p>
@@ -309,7 +341,7 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
               <button type="button" className={businessButton} disabled={checkingPayment || paying || data.checkoutAvailable === false} onClick={() => pay({ _id: pending.product }, pending._id)}>Resume payment</button>}
           </div>}
           {business.startsAt && <p>Started {formatDate(business.startsAt)} · Expires {formatDate(business.expiresAt)}</p>}
-          {business.graceUntil && business.graceUntil !== business.expiresAt && <p>Renewal grace period ends {formatDate(business.graceUntil)}</p>}
+          {business.badge && new Date(business.expiresAt) - Date.now() < 7 * 86400000 && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">Renew before {formatDate(business.expiresAt)}. Auctions and inspections stop on that date.</p>}
           {business.planSnapshot?.benefits?.map((benefit) => <p key={benefit}>{benefit}</p>)}
           <BusinessProfileForm key={business.id} profile={business.profile} />
           {business.kind === "garage" && business.badge && <GarageMediaForm media={business.garageMedia} />}
@@ -319,13 +351,15 @@ export default function BusinessMembershipPanel({ kind = "dealer", onManage }) {
           {!paidPending && business.membership === "enabled" && ["approved", "pending"].includes(business.verification) && (
             <div className="grid gap-4 sm:grid-cols-2">
               <h3 className="text-base font-semibold sm:col-span-2">Membership plans</h3>
+              {!canPay && <p className="text-sm text-slate-600 sm:col-span-2">You can pay after SELLO approves your documents.</p>}
+              {plans.length === 0 && <p className="text-sm text-slate-600 sm:col-span-2">No plans are available right now. Please contact support.</p>}
               {plans.slice(0, showAllPlans ? plans.length : 4).map((plan) => (
                 <article className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:p-5" key={plan._id}>
                   <h3 className="font-semibold">{plan.name} · {plan.durationDays} days</h3>
                   {plan.discountPaisas > 0 && <p>{businessPrice(plan.pricePaisas)} less {businessPrice(plan.discountPaisas)}</p>}
                   <p className="text-2xl font-bold tracking-tight">{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
                   {(plan.benefits || []).map((benefit) => <p key={benefit}>{benefit}</p>)}
-                  <button type="button" className={businessButton + " mt-auto w-full"} disabled={paying || Boolean(pending) || data.checkoutEnabled === false || data.checkoutAvailable === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
+                  <button type="button" className={businessButton + " mt-auto w-full"} disabled={paying || !canPay || Boolean(pending) || data.checkoutEnabled === false || data.checkoutAvailable === false} onClick={() => pay(plan)}> {business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
                 </article>
               ))}
               {plans.length > 4 && <button type="button" aria-expanded={showAllPlans} className="min-h-11 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-50 sm:col-span-2" onClick={() => setShowAllPlans(!showAllPlans)}>

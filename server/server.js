@@ -8,6 +8,8 @@ import mongoose from "mongoose";
 import validateEnvVars from "./utils/envValidator.js";
 import { SERVER_CONFIG, LOG_CONFIG } from "./config/index.js";
 import { expireInspectionPaymentHolds } from "./services/inspectionHoldExpiry.js";
+import { reconcileInspectionPayments } from "./services/inspectionPayment.js";
+import { sendInspectionEmails } from "./services/inspectionNotifications.js";
 import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "./services/businessMembership.js";
 import { reconcileAwaitingBusinessPayments } from "./services/businessPaymentReconciliation.js";
 
@@ -36,9 +38,13 @@ const startBusinessMembershipExpiry = () => {
 
 const startInspectionHoldExpiry = () => {
   if (inspectionHoldExpiryTimer || mongoose.connection.readyState !== 1) return;
-  const run = () => expireInspectionPaymentHolds().catch((error) => {
-    Logger.error("Inspection payment hold expiry failed", error);
-  });
+  // Check Safepay first, so a payment that was made in time is not expired.
+  const run = async () => {
+    for (const job of [reconcileInspectionPayments, expireInspectionPaymentHolds, sendInspectionEmails]) {
+      try { await job(); }
+      catch (error) { Logger.error("Inspection background job failed", { job: job.name, error: error.message }); }
+    }
+  };
   void run();
   inspectionHoldExpiryTimer = setInterval(run, 60_000);
   inspectionHoldExpiryTimer.unref?.();

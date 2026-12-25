@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import React, { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";

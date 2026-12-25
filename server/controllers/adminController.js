@@ -833,6 +833,12 @@ export const verifyDealer = async (req, res) => {
       req,
     );
 
+    if (verified && user.role !== "dealer") {
+      const flags = Object.fromEntries(["auctionBidder", "auctionDealer"]
+        .filter((key) => user.auctionCapabilities?.[key]?.status === "approved")
+        .map((key) => [`auctionCapabilities.${key}.membershipRequired`, true]));
+      if (Object.keys(flags).length) await User.updateOne({ _id: user._id }, { $set: flags });
+    }
     const updated = await User.findById(user._id).select("-password");
     if (verified) await ensureDealerInspectionProvider(updated);
     return res.status(200).json({ success: true, data: updated });
@@ -1013,7 +1019,14 @@ export const reviewAuctionAccessRequest = async (req, res) => {
       bidder: user.auctionCapabilities?.auctionBidder?.status ?? null, dealer: user.auctionCapabilities?.auctionDealer?.status ?? null });
     const before = accessState();
     const reviewedAt = new Date();
+    // Approval makes someone a dealer; it must not hand out paid features. Dealers
+    // who already had unconditional access before this review keep it.
+    const wasDealer = user.role === "dealer";
+    const wasLegacyDealer = wasDealer && user.dealerInfo.verified === true && !user.dealerInfo.membershipEligibilityRequired;
+    const becomesDealer = wasDealer || (action === "approve" && type !== "auctionBidder");
+    const keepsAccess = (key) => wasDealer && user.auctionCapabilities[key].status === "approved" && !user.auctionCapabilities[key].membershipRequired;
     const updateCapability = (key) => {
+      user.auctionCapabilities[key].membershipRequired = action === "approve" && becomesDealer && !keepsAccess(key) ? true : undefined;
       user.auctionCapabilities[key].status =
         action === "approve"
           ? "approved"
@@ -1036,7 +1049,11 @@ export const reviewAuctionAccessRequest = async (req, res) => {
         user.role = "dealer";
         user.dealerInfo.verified = true;
         user.dealerInfo.verifiedAt = reviewedAt;
-        if (type === "dealer") user.dealerInfo.membershipEligibilityRequired = true;
+        if (type === "dealer" || !wasLegacyDealer) user.dealerInfo.membershipEligibilityRequired = true;
+        // A buyer approved earlier for bidding must not carry free access into a dealer account.
+        if (!wasDealer) for (const key of ["auctionBidder", "auctionDealer"]) {
+          if (user.auctionCapabilities[key].status === "approved") user.auctionCapabilities[key].membershipRequired = true;
+        }
       } else if (action === "reject" || action === "revoke") {
         user.dealerInfo.verified = false;
         if (action === "revoke" && user.role === "dealer") {

@@ -2,11 +2,11 @@ import mongoose from "mongoose";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import User from "../models/userModel.js";
 import { AuctionMembership } from "../models/auctionMembershipModel.js";
-import { hasApprovedAuctionBidAccess } from "../utils/auctionAccess.js";
+import { hasLegacyAuctionApproval } from "../utils/auctionAccess.js";
 import { recomputeAuctionMembershipAfterAdjustment } from "./auctionMembershipPolicy.js";
 
 export const isEligibleAuctionMember = (user) => user?.status === "active" &&
-  user.role === "dealer" && user.dealerInfo?.verified === true && hasApprovedAuctionBidAccess(user);
+  user.role === "dealer" && user.dealerInfo?.verified === true && hasLegacyAuctionApproval(user);
 
 export const hasCurrentAuctionMembership = (member, now = new Date()) =>
   member?.status === "approved" && Boolean(member.startsAt && member.expiresAt) && member.startsAt <= now && member.expiresAt > now;

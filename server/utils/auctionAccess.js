@@ -21,6 +21,7 @@ export const normalizeAuctionCapabilities = (user) => {
       reviewedAt: source?.auctionBidder?.reviewedAt || null,
       reviewedBy: source?.auctionBidder?.reviewedBy || null,
       rejectionReason: source?.auctionBidder?.rejectionReason || "",
+      membershipRequired: source?.auctionBidder?.membershipRequired === true,
       documents: Array.isArray(source?.auctionBidder?.documents)
         ? source.auctionBidder.documents
         : [],
@@ -31,6 +32,7 @@ export const normalizeAuctionCapabilities = (user) => {
       reviewedAt: source?.auctionDealer?.reviewedAt || null,
       reviewedBy: source?.auctionDealer?.reviewedBy || null,
       rejectionReason: source?.auctionDealer?.rejectionReason || "",
+      membershipRequired: source?.auctionDealer?.membershipRequired === true,
       documents: Array.isArray(source?.auctionDealer?.documents)
         ? source.auctionDealer.documents
         : [],
@@ -56,6 +58,12 @@ export const hasApprovedAuctionBidAccess = (user) => {
   if (APPROVED_STATES.has(caps.auctionDealer.status)) return true;
 
   return false;
+};
+
+/** Access kept from before Business Membership. New dealer approvals never qualify. */
+export const hasLegacyAuctionApproval = (user, keys = AUCTION_CAPABILITY_KEYS) => {
+  const caps = normalizeAuctionCapabilities(user);
+  return keys.some((key) => APPROVED_STATES.has(caps[key].status) && !caps[key].membershipRequired);
 };
 
 const hasGraceAccess = (user) => {

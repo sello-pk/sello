@@ -8,7 +8,9 @@ Use the four management areas together: Dealer Management for business status an
 2. Search by business name or email and open the dealer record.
 3. Read the submitted business documents. If information is missing, request the additional documents with a reason.
 4. Choose the appropriate verification decision and record the reason.
-5. Confirm the verification chip and next step in the same Dealer Management screen. Verification does not confirm a payment or grant a personal Blue Tick.
+5. After approval, the dealer chooses a PKR plan and pays through Safepay. New payments are blocked until the documents are approved.
+6. The **Requests** tab lists dealer and bidding requests. Approving one confirms the account only; auctions and inspections still need an active Business Membership. Dealers approved before Business Membership keep the access they already had.
+7. Confirm the verification chip and next step in the same Dealer Management screen. Verification does not confirm a payment or grant a personal Blue Tick.
 
 Screenshot: [Dealer verification and access](images/dealer-verification-and-access-1366.png)
 
@@ -25,12 +27,33 @@ Screenshot: [Payments transactions](images/payments-payments-1366.png)
 ## 3. Suspend or release a dealer
 
 1. To suspend the whole account, open **Admin → Users**, search for the dealer, and click the row action labelled **Suspend user**. Confirm with **Suspend** in the confirmation dialog. To reactivate it, use **Activate user**, then **Activate** in the dialog. This flow has no reason field.
-2. To block one service while leaving the account active, open **Admin → Dealer Management → Verification & access**, expand **Feature eligibility and overrides**, click **Revoke auctions** or **Revoke inspections**, and enter the reason in the browser prompt titled **Reason to revoke [service] access**. To restore it, click **Restore auctions** or **Restore inspections** and enter the restore reason.
+2. To block one service while leaving the account active, open **Admin → Dealer Management → Verification & access**, expand **Feature eligibility and overrides**, click **Revoke auctions** or **Revoke inspections**, fill **Reason to revoke [service]**, then click **Save access change**. To restore it, click **Restore auctions** or **Restore inspections** and save the restore reason.
 3. To block a Business Membership tool, expand **Membership tool access**, check the relevant **Block [tool]** box, enter **Reason**, and click **Save tool access**. Leave a box unchecked to restore that tool.
-4. To suspend the membership term itself, open **Admin → Settings → Plans & Memberships → Business memberships**, choose **Membership → suspended** on the business record, fill **Decision reason**, and click **Confirm suspended**. To release that hold, choose **Membership → enabled**, fill **Decision reason**, and click **Confirm enabled**. These membership actions require payment-management permission.
+4. To suspend the membership term itself, open **Admin → Settings → Plans & Memberships → Business memberships**, click **Suspend membership** on the business record, fill **Decision reason**, and click **Confirm suspended**. To release that hold, click **Reactivate membership**, fill **Decision reason**, and click **Confirm enabled**. These membership actions require payment-management permission.
 5. Confirm the account status in Users and the verification, membership and access chips in Dealer Management.
 
 Screenshot: [Dealer detail](images/dealer-detail-1366.png)
+
+### Refund a membership payment that never started
+
+1. Open **Admin → Settings → Plans & Memberships → Business memberships** and find the business.
+2. In the payment box, enter **Refund reason** and click **Refund PKR …**. This is available only for a verified payment that never started a membership.
+3. Click **Check refund status**. The refund is complete only after Safepay confirms it.
+
+### Give a free membership
+
+Every inspection provider needs a Business Membership. Admin decides who pays.
+
+1. Approve the provider's documents.
+2. Open **Settings → Plans & Memberships → Business memberships**, choose the plan length, enter a reason and click **Give free membership**. No payment is needed.
+
+### Inspection pricing, commission and bookings
+
+1. Open **Vehicle Inspections → Pricing & rules**. Set the **SELLO Commission** (percentage or fixed PKR), service categories with minimum and maximum prices and checklists, offers, service charge and vehicle categories.
+2. For one provider's own commission, open **Providers → View details → Edit setup → SELLO Commission**.
+3. The SELLO office takes no bookings until every active service has a price.
+4. In **Bookings**, open a row to move or cancel an appointment, or answer a complaint. **View details** on a provider shows performance.
+5. When a paid booking is cancelled, the customer chooses **Get Full Refund** or **Find New Booking**. Both start a full Safepay refund. If Safepay does not confirm it, use **Manage inspection payment** on the booking.
 
 ## 4. Change a plan price
 

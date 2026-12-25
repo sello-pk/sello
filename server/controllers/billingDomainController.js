@@ -16,7 +16,7 @@ import {
   applyStripeInvoiceEvent,
   stripeSubscriptionMissingIdReport,
 } from "../services/recurringSubscriptionPolicy.js";
-import { legacyPurchaseRequiresVerifiedPayment } from "../services/legacySubscriptionPolicy.js";
+import { legacyPurchaseRequiresVerifiedPayment, legacyUsdSalesEnabled } from "../services/legacySubscriptionPolicy.js";
 
 // Legacy hardcoded plans (fallback)
 export const SUBSCRIPTION_PLANS = {
@@ -74,7 +74,7 @@ export const getSubscriptionPlans = async (req, res) => {
     const showTabEnabled = showTab?.value !== false && showTab?.value !== "false";
 
     if (!isPaymentEnabled) {
-      return res.status(200).json({ success: true, data: {}, paymentSystemEnabled: false, showSubscriptionTab: showTabEnabled,
+      return res.status(200).json({ success: true, data: {}, paymentSystemEnabled: false, showSubscriptionTab: showTabEnabled, salesEnabled: legacyUsdSalesEnabled(),
         recurringSubscriptionsEnabled: recurringSubscriptionsEnabled() });
     }
 
@@ -99,11 +99,11 @@ export const getSubscriptionPlans = async (req, res) => {
           requiresApproval: plan.requiresApproval || false,
         };
       });
-      return res.status(200).json({ success: true, data: plansObject, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled,
+      return res.status(200).json({ success: true, data: plansObject, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled, salesEnabled: legacyUsdSalesEnabled(),
         recurringSubscriptionsEnabled: recurringSubscriptionsEnabled() });
     }
 
-    return res.status(200).json({ success: true, data: SUBSCRIPTION_PLANS, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled,
+    return res.status(200).json({ success: true, data: SUBSCRIPTION_PLANS, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled, salesEnabled: legacyUsdSalesEnabled(),
       recurringSubscriptionsEnabled: recurringSubscriptionsEnabled() });
   } catch (error) {
     Logger.error("Get Subscription Plans Error", error);
@@ -210,6 +210,10 @@ export const createSubscriptionCheckout = async (req, res) => {
     const selectedPlan = dbPlan ? { name: dbPlan.displayName, price: dbPlan.price, duration: dbPlan.duration, features: dbPlan.features } : SUBSCRIPTION_PLANS[plan];
     
     if (!selectedPlan) return res.status(400).json({ success: false, message: "Invalid plan" });
+    if (selectedPlan.price > 0 && !legacyUsdSalesEnabled()) {
+      return res.status(409).json({ success: false, code: "LEGACY_SALES_CLOSED",
+        message: "This older package is no longer sold. Dealers and garages can buy Business Membership in PKR." });
+    }
     if (!stripe) return res.status(503).json({ success: false, message: "Stripe not configured" });
 
     const clientUrl = process.env.PRODUCTION_URL || process.env.CLIENT_URL?.split(",")[0]?.trim() || "http://localhost:5173";

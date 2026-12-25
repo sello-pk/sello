@@ -27,7 +27,7 @@ async function startProductionServer() {
     console.log("🔍 Running pre-startup checks...\n");
 
     // Run the production check
-    await runProductionCheck();
+    if (!(await runProductionCheck())) throw new Error("Fix the critical issues listed above first.");
 
     console.log("\n✅ All checks passed! Starting server...\n");
 

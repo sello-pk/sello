@@ -2,7 +2,7 @@ import { BusinessMembership } from "../models/businessMembershipModel.js";
 import { AuctionMembership } from "../models/auctionMembershipModel.js";
 import { hasActiveBusinessMembership } from "./businessMembershipRules.js";
 import { hasCurrentAuctionMembership, isEligibleAuctionMember } from "./auctionMembership.js";
-import { hasApprovedAuctionBidAccess } from "../utils/auctionAccess.js";
+import { hasLegacyAuctionApproval } from "../utils/auctionAccess.js";
 
 export function getBusinessFeatureEligibility(account, membership, now = new Date()) {
   if (membership?.kind !== "garage") return getDealerFeatureEligibility(account, membership, now);
@@ -19,7 +19,7 @@ export function getBusinessFeatureEligibility(account, membership, now = new Dat
     legacy: dealer.legacy };
 }
 
-export function getDealerFeatureEligibility(dealer, membership, now = new Date(), legacySubscriptions = process.env.INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED !== "true") {
+export function getDealerFeatureEligibility(dealer, membership, now = new Date(), legacySubscriptions = process.env.INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED === "false") {
   const activeDealer = dealer?.role === "dealer" && dealer.status === "active";
   const automatic = Boolean(activeDealer && membership?.kind === "dealer" && hasActiveBusinessMembership(membership, now));
   // Applications with no previous term must not revoke pre-existing access.
@@ -32,7 +32,7 @@ export function getDealerFeatureEligibility(dealer, membership, now = new Date()
   ));
   const legacyAllowed = activeDealer && !legacyStopped;
   const legacy = {
-    auctions: Boolean(legacyAllowed && hasApprovedAuctionBidAccess(dealer)),
+    auctions: Boolean(legacyAllowed && hasLegacyAuctionApproval(dealer)),
     submissions: Boolean(legacyAllowed && dealer.dealerInfo?.verified && !dealer.dealerInfo.membershipEligibilityRequired),
     inspections: Boolean(legacyAllowed && legacySubscriptions && dealer.dealerInfo?.verified && !dealer.dealerInfo.membershipEligibilityRequired &&
       dealer.subscription?.isActive && new Date(dealer.subscription.endDate) > now &&
@@ -57,7 +57,7 @@ export function getDealerFeatureEligibility(dealer, membership, now = new Date()
     automatic, legacy, reasons, blocked: { auctions: Boolean(blocked.auctions), inspections: Boolean(blocked.inspections) },
     auctions: !blocked.auctions && (automatic || legacy.auctions),
     auctionSubmissions: !blocked.auctions && (automatic || legacy.submissions ||
-      (legacyAllowed && dealer.auctionCapabilities?.auctionDealer?.status === "approved")),
+      (legacyAllowed && hasLegacyAuctionApproval(dealer, ["auctionDealer"]))),
     inspections: !blocked.inspections && (automatic || legacy.inspections),
   };
 }

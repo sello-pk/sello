@@ -17,6 +17,7 @@ import {
   useCreateSubscriptionCheckoutMutation,
 } from "../../redux/services/api";
 import toast from "react-hot-toast";
+import { Link } from "react-router-dom";
 import { Spinner } from "../ui/Loading";
 import { format } from "date-fns";
 import ConfirmModal from "../features/admin/ConfirmModal";
@@ -47,6 +48,7 @@ const SubscriptionManagement = () => {
     plansData?.paymentSystemEnabled !== undefined
       ? plansData.paymentSystemEnabled
       : true;
+  const salesEnabled = plansData?.salesEnabled === true;
   const recurringSubscriptionsEnabled = plansData?.recurringSubscriptionsEnabled === true;
   useEffect(() => {
     if (!recurringSubscriptionsEnabled) setAutoRenew(false);
@@ -143,10 +145,14 @@ const SubscriptionManagement = () => {
 
   return (
     <div className="space-y-6">
-      {paymentSystemEnabled === false && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+      {!salesEnabled && <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+        These older packages are no longer sold. {isActive ? "Your current plan stays active until its end date. " : ""}
+        Dealers and garages can use <Link className="font-semibold underline" to="/business-membership">Business Membership</Link>, priced in PKR.
+      </p>}
+      {salesEnabled && paymentSystemEnabled === false && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
         New subscription purchases are temporarily paused. Your current plan and payment history remain available below.
       </p>}
-      {!recurringSubscriptionsEnabled && <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">Recurring renewal is currently unavailable. You can still buy a one-time subscription term.</p>}
+      {salesEnabled && !recurringSubscriptionsEnabled && <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">Recurring renewal is currently unavailable. You can still buy a one-time subscription term.</p>}
       {/* Current Subscription Status */}
       {isActive && (
         <div className="bg-gradient-to-r from-primary-500 to-primary-500 rounded-xl shadow-lg p-6 text-white">
@@ -182,7 +188,7 @@ const SubscriptionManagement = () => {
             </div>
             <div className="text-right">
               <div className="text-3xl font-bold">
-                {planDetails?.price ? `$${planDetails.price}` : "Free"}
+                {planDetails?.price ? `USD ${planDetails.price}` : "Free"}
               </div>
               <div className="text-sm text-primary-100">per month</div>
             </div>
@@ -212,7 +218,7 @@ const SubscriptionManagement = () => {
       />
 
       {/* Subscription Plans */}
-      <div>
+      {salesEnabled && <div>
         <h2 className="text-2xl font-bold text-gray-900 mb-4">
           {isActive ? "Upgrade Your Plan" : "Choose a Subscription Plan"}
         </h2>
@@ -258,7 +264,7 @@ const SubscriptionManagement = () => {
                   </h3>
                   <div className="mt-2">
                     <span className="text-3xl font-bold text-gray-900">
-                      ${plan.price}
+                      USD {plan.price}
                     </span>
                     <span className="text-gray-600">/month</span>
                   </div>
@@ -314,7 +320,7 @@ const SubscriptionManagement = () => {
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* Payment History - Only show if enabled */}
       {subscriptionPayments.length > 0 && (
@@ -334,7 +340,7 @@ const SubscriptionManagement = () => {
                       <FiCreditCard className="text-primary-500" size={20} />
                       <div>
                         <p className="font-semibold text-gray-900">
-                          ${payment.amount} - {payment.purpose}
+                          {payment.currency || "USD"} {payment.amount} - {payment.purpose}
                         </p>
                         <p className="text-sm text-gray-500">
                           {format(new Date(payment.createdAt), "MMM dd, yyyy")}
@@ -360,7 +366,7 @@ const SubscriptionManagement = () => {
                 <p className="text-sm text-gray-600">
                   Total Spent:{" "}
                   <span className="font-bold text-gray-900">
-                    ${paymentHistory.totalSpent}
+                    USD {paymentHistory.totalSpent}
                   </span>
                 </p>
               </div>
@@ -395,7 +401,7 @@ const SubscriptionManagement = () => {
                 <div className="flex justify-between items-center">
                   <span className="text-gray-600">Monthly Price</span>
                   <span className="text-2xl font-bold text-gray-900">
-                    ${subscriptionPlans[selectedPlan]?.price}
+                    USD {subscriptionPlans[selectedPlan]?.price}
                   </span>
                 </div>
               </div>
@@ -458,7 +464,7 @@ const SubscriptionManagement = () => {
                   ) : (
                     <>
                       <FiCreditCard size={16} />
-                      Subscribe - ${subscriptionPlans[selectedPlan]?.price}
+                      Subscribe - USD {subscriptionPlans[selectedPlan]?.price}
                     </>
                   )}
                 </button>

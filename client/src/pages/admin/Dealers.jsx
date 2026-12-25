@@ -39,10 +39,21 @@ const getDocType = (url) => {
   return "other";
 };
 
+const readable = (value) => String(value || "not_requested").replaceAll("_", " ");
+
+/** Approve exactly what this person asked for, never more. */
+const requestedType = (request, filter) => {
+  const bidder = request.auctionCapabilities?.auctionBidder?.status === "pending";
+  const dealer = request.auctionCapabilities?.auctionDealer?.status === "pending";
+  if (filter === "dealer") return dealer ? "auctionDealer" : "dealer";
+  return bidder && dealer ? "both" : dealer ? "auctionDealer" : bidder ? "auctionBidder" : "dealer";
+};
+
 const Dealers = () => {
   const navigate = useNavigate();
   const [parameters, setParameters] = useSearchParams();
   const verificationTab = parameters.get("tab") === "verification";
+  const requestsTab = parameters.get("tab") === "requests";
   const owner = parameters.get("owner") || "";
   const { data: currentUser } = useGetMeQuery(undefined, { skip: !localStorage.getItem("token") });
   const canViewDealers = hasRolePermission(currentUser, "viewDealers");
@@ -84,6 +95,7 @@ const Dealers = () => {
   const auctionAccessRequests = Array.isArray(auctionAccessRaw)
     ? auctionAccessRaw
     : [];
+  const [rejecting, setRejecting] = useState(null);
   const [reviewAuctionAccessRequest, { isLoading: reviewingRequest }] =
     useReviewAuctionAccessRequestMutation();
 
@@ -134,15 +146,17 @@ const Dealers = () => {
     setShowDetailsModal(true);
   };
 
-  const handleReviewRequest = async (userId, type, action) => {
+  const handleReviewRequest = async (request, action, rejectionReason = "") => {
     try {
       await reviewAuctionAccessRequest({
-        userId,
-        type,
+        userId: request._id,
+        type: action === "reject" && requestStatusFilter !== "pending" && requestTypeFilter === "all" ? "both"
+          : ["all", "dealer"].includes(requestTypeFilter) ? requestedType(request, requestTypeFilter) : requestTypeFilter,
         action,
-        rejectionReason: action === "reject" ? "Not eligible based on submitted documents" : "",
+        rejectionReason,
       }).unwrap();
-      toast.success(`Request ${action}d successfully`);
+      toast.success(action === "approve" ? "Request approved" : "Request rejected");
+      setRejecting(null);
       refetchRequests();
       refetch();
     } catch (error) {
@@ -201,9 +215,12 @@ const Dealers = () => {
         </div>
 
         <nav aria-label="Business management" className="mb-5 flex flex-wrap gap-2">
-          <button type="button" className="min-h-11 rounded-lg border px-4 py-2" aria-current={!verificationTab ? "page" : undefined} onClick={() => setParameters({})}>Accounts</button>
-          <button type="button" className="min-h-11 rounded-lg border px-4 py-2" aria-current={verificationTab ? "page" : undefined} onClick={() => setParameters({ tab: "verification" })}>Verification & access</button>
-          <Link className="min-h-11 rounded-lg border px-4 py-2" to="/admin/settings?tab=memberships">Plans & Memberships</Link>
+          {[["accounts", "Accounts"], ["verification", "Verification & access"], ["requests", "Requests"]].map(([id, label]) => {
+            const active = id === (verificationTab ? "verification" : requestsTab ? "requests" : "accounts");
+            return <button key={id} type="button" aria-current={active ? "page" : undefined} onClick={() => setParameters(id === "accounts" ? {} : { tab: id })}
+              className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold ${active ? "border-[#050B20] bg-[#050B20] text-white" : "border-slate-300 bg-white text-slate-700"}`}>{label}</button>;
+          })}
+          <Link className="inline-flex min-h-11 items-center px-2 text-sm underline" to="/admin/settings?tab=memberships">Plans are in Settings →</Link>
         </nav>
         <aside aria-label="Business management glossary" className="mb-5 grid gap-2 rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 xl:grid-cols-4">
           <p><strong>Verification:</strong> confirms the business documents and identity.</p>
@@ -212,42 +229,11 @@ const Dealers = () => {
           <p><strong>Access:</strong> which platform services the account can use.</p>
         </aside>
         {!canViewDealers && <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">Dealer Management needs the <strong>viewDealers</strong> permission to show business records. Approval controls remain unavailable until records can be read.</p>}
-        {verificationTab ? <BusinessMembershipAdmin key={owner} embedded area="verification" owner={owner} /> : <>
-        <div className="mb-4 flex flex-wrap gap-3 text-sm">
-          <label>Business type <select className="rounded-lg border p-2" value={businessKind} onChange={event => { setBusinessKind(event.target.value); setPage(1); }}><option value="">Dealers & garages</option><option value="dealer">Dealers</option><option value="garage">Garages</option></select></label>
-          <label>Account status <select className="rounded-lg border p-2" value={accountStatus} onChange={event => { setAccountStatus(event.target.value); setPage(1); }}><option value="">All account statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="inactive">Inactive</option></select></label>
-        </div>
-        {/* All businesses Label and Search */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 min-w-0">
-          <div className="p-4 min-w-0">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between min-w-0">
-              <h3 className="text-base font-semibold text-gray-900 dark:text-white shrink-0">
-                All businesses
-              </h3>
-              <div className="w-full sm:flex-1 sm:max-w-md sm:ml-4 min-w-0">
-                <div className="relative">
-                  <FiSearch
-                    className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
-                    size={18}
-                  />
-                  <input
-                    type="text"
-                    placeholder="Search by name or email..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    className="w-full min-w-0 box-border pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Table */}
+        {verificationTab ? <BusinessMembershipAdmin key={owner} embedded area="verification" owner={owner} /> : requestsTab ? <>
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 min-w-0 max-w-full">
           <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center sm:justify-between min-w-0">
             <h3 className="text-base font-semibold text-gray-900 dark:text-white">
-              Auction Access Review Queue
+              Dealer and auction requests
             </h3>
             <div className="flex flex-col gap-1 sm:items-end min-w-0">
               <div className="flex gap-2 flex-wrap justify-end">
@@ -273,8 +259,7 @@ const Dealers = () => {
               </select>
               </div>
               <p className="text-xs text-gray-500 dark:text-gray-400 text-right max-w-xs">
-                Filters apply to this queue only. The dealer directory below lists
-                all dealers (use search).
+                Approving a dealer confirms their account. Paid features still need an active Business Membership.
               </p>
             </div>
           </div>
@@ -288,7 +273,7 @@ const Dealers = () => {
                 {auctionAccessRequests.map((req) => (
                   <div
                     key={req._id}
-                    className="border border-gray-200 dark:border-gray-700 rounded-lg p-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 min-w-0"
+                    className="border border-gray-200 dark:border-gray-700 rounded-lg p-3 flex flex-col lg:flex-row lg:flex-wrap lg:items-center lg:justify-between gap-3 min-w-0"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-medium text-gray-900 dark:text-white truncate">
@@ -298,10 +283,8 @@ const Dealers = () => {
                         </span>
                       </p>
                       <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                        Bidder:{" "}
-                        {req.auctionCapabilities?.auctionBidder?.status} | Dealer
-                        cap:{" "}
-                        {req.auctionCapabilities?.auctionDealer?.status} | Profile:{" "}
+                        Bidding: {readable(req.auctionCapabilities?.auctionBidder?.status)} · Dealer
+                        request: {readable(req.auctionCapabilities?.auctionDealer?.status)} · Account:{" "}
                         {req.dealerInfo?.verified ? "Verified" : "Not verified"}
                       </p>
                       {(req.auctionCapabilities?.auctionBidder?.documents?.length > 0 ||
@@ -337,13 +320,7 @@ const Dealers = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          handleReviewRequest(
-                            req._id,
-                            requestTypeFilter === "all" ? "both" : requestTypeFilter,
-                            "approve",
-                          )
-                        }
+                        onClick={() => handleReviewRequest(req, "approve")}
                         disabled={reviewingRequest}
                         className="px-3 py-1.5 text-xs rounded bg-green-600 text-white disabled:opacity-50"
                       >
@@ -351,23 +328,58 @@ const Dealers = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          handleReviewRequest(
-                            req._id,
-                            requestTypeFilter === "all" ? "both" : requestTypeFilter,
-                            "reject",
-                          )
-                        }
+                        onClick={() => setRejecting({ id: req._id, reason: "" })}
                         disabled={reviewingRequest}
                         className="px-3 py-1.5 text-xs rounded bg-red-600 text-white disabled:opacity-50"
                       >
                         Reject
                       </button>
                     </div>
+                    {rejecting?.id === req._id && <form className="flex w-full flex-wrap items-end gap-2" onSubmit={(event) => {
+                      event.preventDefault();
+                      handleReviewRequest(req, "reject", rejecting.reason.trim());
+                    }}>
+                      <label className="min-w-0 flex-1 text-xs">Reason shown to the applicant
+                        <input required autoFocus maxLength={500} pattern=".*\S.*" value={rejecting.reason} onChange={(event) => setRejecting({ ...rejecting, reason: event.target.value })}
+                          className="mt-1 block w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900" /></label>
+                      <button disabled={reviewingRequest} className="rounded bg-red-600 px-3 py-2 text-xs text-white disabled:opacity-50">Confirm rejection</button>
+                      <button type="button" className="rounded border border-gray-300 px-3 py-2 text-xs" onClick={() => setRejecting(null)}>Cancel</button>
+                    </form>}
                   </div>
                 ))}
               </div>
             )}
+          </div>
+        </div>
+
+        </> : <>
+        <div className="mb-4 flex flex-wrap gap-3 text-sm">
+          <label>Business type <select className="rounded-lg border p-2" value={businessKind} onChange={event => { setBusinessKind(event.target.value); setPage(1); }}><option value="">Dealers & garages</option><option value="dealer">Dealers</option><option value="garage">Garages</option></select></label>
+          <label>Account status <select className="rounded-lg border p-2" value={accountStatus} onChange={event => { setAccountStatus(event.target.value); setPage(1); }}><option value="">All account statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="inactive">Inactive</option></select></label>
+        </div>
+        {/* All businesses Label and Search */}
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 min-w-0">
+          <div className="p-4 min-w-0">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between min-w-0">
+              <h3 className="text-base font-semibold text-gray-900 dark:text-white shrink-0">
+                All businesses
+              </h3>
+              <div className="w-full sm:flex-1 sm:max-w-md sm:ml-4 min-w-0">
+                <div className="relative">
+                  <FiSearch
+                    className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
+                    size={18}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Search by name or email..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="w-full min-w-0 box-border pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -481,7 +493,7 @@ const Dealers = () => {
                           {dealer.businessMembership && <p className="text-xs leading-4 text-gray-600 dark:text-gray-300 capitalize">{dealer.membershipState || dealer.businessMembership.membership}{dealer.businessMembership.expiresAt && ` · Ends ${new Date(dealer.businessMembership.expiresAt).toLocaleDateString()}`}</p>}
                           <div className="flex flex-wrap gap-2">
                             <Link className="inline-flex min-h-8 items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50" to={`/admin/settings?tab=memberships&view=members&owner=${dealer._id}`}>Business membership</Link>
-                            <Link className="inline-flex min-h-8 items-center rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600" to={`/admin/subscriptions?owner=${dealer._id}`}>Subscription</Link>
+                            <Link className="inline-flex min-h-8 items-center rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600" to={`/admin/dealers?tab=verification&owner=${dealer._id}`}>Verification</Link>
                             <Link className="inline-flex min-h-8 items-center rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600" to={`/admin/payments?owner=${dealer._id}`}>Payments</Link>
                           </div>
                           {dealer.subscription?.isActive && <p className="text-xs leading-4 text-slate-500 dark:text-gray-400 break-words">Legacy listing package: {dealer.subscription.plan}</p>}
@@ -634,7 +646,7 @@ const Dealers = () => {
                 </button>
               </div>
               <div className="p-6">
-                <nav className="mb-4 flex flex-wrap gap-3 text-sm underline" aria-label="Related business records"><Link onClick={handleCloseModal} to={`/admin/dealers?tab=verification&owner=${selectedDealer}`}>Verification & access</Link><Link to={`/admin/settings?tab=memberships&view=members&owner=${selectedDealer}`}>Business membership</Link><Link to={`/admin/subscriptions?owner=${selectedDealer}`}>Subscription</Link><Link to={`/admin/payments?owner=${selectedDealer}`}>Payments</Link></nav>
+                <nav className="mb-4 flex flex-wrap gap-3 text-sm underline" aria-label="Related business records"><Link onClick={handleCloseModal} to={`/admin/dealers?tab=verification&owner=${selectedDealer}`}>Verification & access</Link><Link to={`/admin/settings?tab=memberships&view=members&owner=${selectedDealer}`}>Business membership</Link><Link to={`/admin/payments?owner=${selectedDealer}`}>Payments</Link></nav>
                 {detailsLoading ? (
                   <div className="flex justify-center py-8">
                     <Spinner fullScreen={false} />

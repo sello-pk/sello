@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { useState } from "react";
 import { FiDownload, FiFileText } from "react-icons/fi";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
+import { prepareInspectionPhoto } from "./inspectionPhoto";
 import selloLogo from "../../../assets/images/logo.png";
 import AccordionSummary from "../../common/AccordionSummary";
 
@@ -18,11 +19,15 @@ const sections = {
   remarks: "Inspector observations and remarks",
   overall: "Overall condition",
 };
+const ratedSections = ["mechanical", "body", "tyres", "electrical", "interior"];
+const ratings = { good: "Good", fair: "Fair", poor: "Poor" };
+const ratingStyles = { good: "bg-emerald-100 text-emerald-900", fair: "bg-amber-100 text-amber-900", poor: "bg-rose-100 text-rose-900" };
 const checks = {
   biometricVerification: "Biometric Verification",
   smartCardAvailable: "Smart Card Available",
   tokenTaxPaid: "Token Tax Paid",
 };
+const checklistResults = { ok: "OK", attention: "Needs attention", not_checked: "Not checked" };
 const disclaimer = "Inspection findings are not official government verification, vehicle ownership verification, or ownership-transfer approval.";
 const reportDate = (value) => new Date(value).toLocaleDateString("en-PK", { timeZone: "Asia/Karachi", dateStyle: "medium" });
 const checkValue = (value) => value === true ? "Yes" : value === false ? "No" : "Not recorded";
@@ -55,8 +60,12 @@ export function InspectionReportPreview({ report, headingLevel = "h3" }) {
       </section>
       <section aria-label="Inspection findings" className="divide-y border-y">
         {Object.entries(sections).filter(([key]) => key !== "overall" && report[key]).map(([key, label]) =>
-          <div className="py-4" key={key}><h4 className="font-semibold">{label}</h4><p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{report[key]}</p></div>)}
+          <div className="py-4" key={key}><h4 className="flex flex-wrap items-center gap-2 font-semibold">{label}{ratings[report.ratings?.[key]] && <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ratingStyles[report.ratings[key]]}`}>{ratings[report.ratings[key]]}</span>}</h4><p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{report[key]}</p></div>)}
       </section>
+      {report.checklist?.length > 0 && <section><h4 className="mb-2 font-semibold">Inspection checklist</h4>
+        <dl className="divide-y rounded-lg border px-4">{report.checklist.map(({ item, result }) => <div key={item} className="flex items-center justify-between gap-2 py-3">
+          <dt className="min-w-0 break-words">{item}</dt><dd className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${result === "ok" ? "bg-emerald-100 text-emerald-900" : result === "attention" ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700"}`}>{checklistResults[result]}</dd>
+        </div>)}</dl></section>}
       <section><h4 className="mb-2 font-semibold">Inspection photographs</h4>
         {report.photos?.length ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{report.photos.map((photo, index) =>
           <figure key={index}><img src={`data:${photo.contentType};base64,${photo.base64}`} alt={`Inspection photograph ${index + 1}`}
@@ -158,8 +167,13 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       for (const [key, label] of Object.entries(sections)) {
         if (!report[key]) continue;
         if (y > 255) { pdf.addPage(); y = page(); }
-        write(label, 13, true);
+        write(ratings[report.ratings?.[key]] ? `${label} - ${ratings[report.ratings[key]]}` : label, 13, true);
         write(report[key]);
+      }
+      if (report.checklist?.length) {
+        if (y > 255) { pdf.addPage(); y = page(); }
+        write("Inspection checklist", 13, true);
+        for (const { item, result } of report.checklist) write(`${item}: ${checklistResults[result]}`);
       }
       if (y > 248) { pdf.addPage(); y = page(); }
       write("Vehicle documentation", 13, true);
@@ -239,13 +253,14 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
   </div>;
 }
 
-export function InspectionReportForm({ id, template }) {
+export function InspectionReportForm({ id, template, checklist = [] }) {
   const navigate = useNavigate();
   const { data: user } = useGetMeQuery();
   const [complete, { isLoading }] = inspectionApi.useCompleteInspectionReportMutation();
   const { data: draft, isError } = inspectionApi.useInspectionReportDraftQuery(id);
   const [saveDraft, { isLoading: savingDraft }] = inspectionApi.useSaveInspectionReportDraftMutation();
-  const draftFields = ["inspector", ...Object.keys(sections), ...Object.keys(checks)];
+  const [preparing, setPreparing] = useState(false);
+  const draftFields = ["inspector", ...Object.keys(sections), ...Object.keys(checks), ...ratedSections.map((key) => `${key}Rating`)];
   return (
     <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950">
       <AccordionSummary>Complete inspection report</AccordionSummary>
@@ -257,16 +272,33 @@ export function InspectionReportForm({ id, template }) {
         const data = new FormData(event.currentTarget);
         const documentation = Object.fromEntries(Object.keys(checks).map((key) => [key, data.get(key) === "yes"]));
         const report = Object.fromEntries(["inspector", ...Object.keys(sections)].map((key) => [key, data.get(key)]));
+        const sectionRatings = Object.fromEntries(ratedSections.map((key) => [key, data.get(`${key}Rating`)]));
+        const photos = data.getAll("photos").filter((file) => file.size);
+        if (photos.length > 5) return toast.error("Choose up to five photos.");
         const body = new FormData();
-        body.set("report", JSON.stringify({ ...report, documentation }));
-        for (const file of data.getAll("photos")) if (file.size) body.append("photos", file);
+        body.set("report", JSON.stringify({ ...report, documentation, ratings: sectionRatings, checklist: checklist.map((_, index) => data.get(`checklist-${index}`)) }));
+        setPreparing(true);
+        try { for (const file of photos) body.append("photos", await prepareInspectionPhoto(file)); }
+        catch (error) { return toast.error(error.message || "A photo could not be prepared. Choose a JPG or PNG photo."); }
+        finally { setPreparing(false); }
         try { await complete({ id, body }).unwrap(); toast.success("Inspection completed. Report ready.");
           navigate(user?.role === "admin" ? "/admin/inspection-marketplace?status=completed" : user?.role === "dealer" ? "/dealer/dashboard?tab=inspections" : "/business-membership", { replace: true }); }
         catch (error) { toast.error(error?.data?.message || "Could not complete the inspection."); }
       }}>
         <label className="block text-sm font-medium">Inspector name<input name="inspector" defaultValue={draft.inspector} required maxLength={120} className={inspectionInput + " mt-1.5"} /></label>
-        {Object.entries(sections).map(([key, label]) => <label className="block text-sm font-medium" key={key}>{label}<textarea name={key} defaultValue={draft[key]} required maxLength={2000} className={inspectionInput + " mt-1.5"} /></label>)}
-        <label className="block text-sm font-medium">Inspection photos (up to five JPG or PNG files, 2 MB each)
+        {checklist.length > 0 && <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3"><legend className="px-1 font-semibold">Inspection checklist</legend>
+          {checklist.map((item, index) => <label key={item} className="grid items-center gap-1.5 text-sm font-medium sm:grid-cols-[minmax(0,1fr)_12rem]"><span className="min-w-0 break-words">{item}</span>
+            <select name={`checklist-${index}`} required defaultValue={draft.checklist?.[index] || ""} className={inspectionInput}><option value="">Select</option>
+              {Object.entries(checklistResults).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}
+        </fieldset>}
+        {Object.entries(sections).map(([key, label]) => <div className="space-y-2 rounded-lg border border-slate-200 p-3" key={key}>
+          {ratedSections.includes(key) && <fieldset><legend className="text-sm font-medium">{label} rating</legend>
+            <div className="mt-1 flex flex-wrap gap-4">{Object.entries(ratings).map(([value, text]) => <label key={value} className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="radio" name={`${key}Rating`} value={value} required defaultChecked={draft[`${key}Rating`] === value} className="size-5" />{text}</label>)}</div>
+          </fieldset>}
+          <label className="block text-sm font-medium">{label}<textarea name={key} defaultValue={draft[key]} required maxLength={2000} className={inspectionInput + " mt-1.5"} /></label>
+        </div>)}
+        <label className="block text-sm font-medium">Inspection photos (up to five JPG or PNG files; large photos are resized for you)
           <input className={inspectionInput + " mt-1.5"} name="photos" type="file" accept="image/jpeg,image/png" required={template?.requirePhotos} multiple />
         </label>
         <fieldset className="grid gap-3 sm:grid-cols-3">
@@ -275,10 +307,10 @@ export function InspectionReportForm({ id, template }) {
             <select name={key} required defaultValue={draft[key] || ""} className={inspectionInput + " mt-1.5"}><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select>
           </label>)}
         </fieldset>
-        <button type="submit" disabled={isLoading} className={inspectionPrimary}>Submit report</button>
+        <button type="submit" disabled={isLoading || preparing} className={inspectionPrimary}>{preparing ? "Preparing photos…" : isLoading ? "Submitting…" : "Submit report"}</button>
         <button type="button" className={inspectionSecondary + " ml-2"} disabled={savingDraft} onClick={async (event) => {
           const values = new FormData(event.currentTarget.form);
-          const input = Object.fromEntries(draftFields.map(key => [key, values.get(key)]));
+          const input = { ...Object.fromEntries(draftFields.map(key => [key, values.get(key)])), checklist: checklist.map((_, index) => values.get(`checklist-${index}`)) };
           try { await saveDraft({ id, draft: input }).unwrap(); toast.success("Text and documentation draft saved. Attach photos when submitting."); }
           catch (error) { toast.error(error?.data?.message || "Could not save the report draft."); }
         }}>Save draft</button>

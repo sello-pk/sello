@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../../redux/services/api";
 import AdminLayout from "../../../components/features/admin/AdminLayout";
 import InspectionDealerPicker from "../../admin/InspectionDealerPicker";
@@ -39,7 +40,7 @@ export default function AuctionMembership() {
     {isLoading && <p>Loading membership…</p>}
     {isError && <button className={button} onClick={refetch}>Retry loading membership</button>}
     {automaticAccess && <p role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-green-900">Your active Business Membership includes auction access. You do not need a separate Auction Membership.</p>}
-    {data && !automaticAccess && (!eligible || member?.status !== "approved") && <p>Verified dealer auction eligibility and Admin approval are required here. Manage dealer verification and feature access in Admin → Dealer Management.</p>}
+    {data && !automaticAccess && (!eligible || member?.status !== "approved") && <p>Auctions are included in Business Membership. <Link className="font-semibold underline" to="/business-membership">Open Business Membership</Link> to submit your documents and choose a plan.</p>}
     {active && <p>Active through {new Date(member.expiresAt).toLocaleDateString("en-PK")}.</p>}
     {membershipState.state === "upcoming" && <p role="status">Starts on {new Date(membershipState.startsAt).toLocaleDateString("en-PK")}.</p>}
     {!automaticAccess && eligible && member?.status === "approved" && (!plans.length || !checkoutAvailable) && <p>Membership checkout is currently unavailable.</p>}

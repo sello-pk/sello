@@ -52,11 +52,10 @@ export function SubscriptionPlansSettings() {
   const [cancelMember] = useAdminCancelSubscriptionMutation();
   const perform = async action => { setMessage(""); try { await action(); setMessage("Changes saved."); } catch (error) { setMessage(error?.data?.message || "Could not save changes."); } };
   return <section className="space-y-5 rounded-xl border bg-white p-4 dark:bg-slate-900">
-    <h2 className="text-xl font-semibold">Listing packages</h2>
-    <p className="text-sm text-slate-600 dark:text-slate-300">Legacy listing allowances and boost credits. Prices retain their existing USD currency. Business Membership is managed separately in this same catalogue.</p>
+    <h2 className="text-xl font-semibold">Old listing packages</h2>
+    <p className="text-sm text-slate-600 dark:text-slate-300">For existing holders only. These packages were priced in USD and are closed to new buyers. Sell Business plans in PKR instead.</p>
     {isLoading && <p role="status">Loading packages…</p>}
     {isError && <button type="button" onClick={refetch}>Retry loading packages</button>}
-    <button type="button" className="rounded-lg bg-[#050B20] px-4 py-3 text-white" onClick={() => setDraft({ name: "", displayName: "", price: 0, duration: 30, features: [], maxListings: -1, boostCredits: 0, isActive: true, visible: true, allowedRoles: ["all"] })}>Add listing package</button>
     {draft && <form key={draft._id || "new"} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-2" onSubmit={event => {
       event.preventDefault(); const fields = new FormData(event.currentTarget);
       const body = { ...draft, name: fields.get("name"), displayName: fields.get("displayName"), description: fields.get("description"), features: fields.get("features").split("\n").filter(Boolean),
@@ -134,7 +133,7 @@ function UnifiedTransactions() {
     <div className="overflow-x-auto rounded-lg border bg-white dark:bg-slate-900"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{["Account", "Purpose", "Amount", "Payment", "Fulfillment", "Reference", "Date", "Related record"].map(label => <th key={label} className="p-3">{label}</th>)}</tr></thead><tbody>
       {data?.rows.map(row => <tr key={`${row.source}:${row.recordId}`} className="border-t"><td className="p-3">{row.account?.name || "Account unavailable"}<span className="block text-xs">{row.account?.email}</span></td><td className="p-3">{row.type.replaceAll("_", " ")}<span className="block text-xs">{row.productName}</span></td>
         <td className="p-3">{row.amountMinor == null ? "Not recorded" : `${row.currency} ${(row.amountMinor / 100).toLocaleString("en-PK", { minimumFractionDigits: 2 })}`}</td><td className="p-3">{row.status}{row.source === "legacy_subscription" && <span className="block text-xs">Historical legacy record</span>}</td><td className="p-3">{row.fulfillmentStatus || (row.type === "business_membership" && row.status === "paid" ? "Awaiting activation" : "—")}</td><td className="max-w-52 break-all p-3">{row.reference || row.recordId}</td><td className="p-3">{formatDate(row.createdAt)}</td>
-        <td className="p-3">{row.owner && <div className="grid gap-2"><Link className="underline" to={`/admin/users/${row.owner}`}>Account</Link>{row.type === "business_membership" && <><Link className="underline" to={`/admin/dealers?tab=verification&owner=${row.owner}`}>Business</Link><Link className="underline" to={`/admin/settings?tab=memberships&view=members&owner=${row.owner}`}>Membership</Link></>}{row.type === "legacy_subscription" && <Link className="underline" to={`/admin/subscriptions?owner=${row.owner}`}>Listing subscription</Link>}</div>}{row.type === "inspection_booking" && <Link className="underline" to={`/admin/payments?booking=${row.target}`}>Review inspection payment</Link>}</td></tr>)}
+        <td className="p-3">{row.owner && <div className="grid gap-2"><Link className="underline" to={`/admin/users/${row.owner}`}>Account</Link>{row.type === "business_membership" && <><Link className="underline" to={`/admin/dealers?tab=verification&owner=${row.owner}`}>Business</Link><Link className="underline" to={`/admin/settings?tab=memberships&view=members&owner=${row.owner}`}>Membership</Link></>}{row.type === "legacy_subscription" && <Link className="underline" to={`/admin/settings?tab=memberships&view=listing&owner=${row.owner}`}>Old listing package</Link>}</div>}{row.type === "inspection_booking" && <Link className="underline" to={`/admin/payments?booking=${row.target}`}>Review inspection payment</Link>}</td></tr>)}
     </tbody></table>{data?.rows.length === 0 && <p className="p-5">No matching transactions.</p>}</div>
     {data && <div className="flex items-center gap-3"><button type="button" disabled={filters.page === 1 || isFetching} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous transactions</button><span>Page {filters.page} of {data.pagination.pages} · {data.pagination.total} records</span><button type="button" disabled={filters.page >= data.pagination.pages || isFetching} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next transactions</button></div>}
     {data && <details className="rounded-lg border p-4"><summary className="cursor-pointer font-semibold">Membership checkout controls</summary><p className="my-3 text-sm">Gateway configuration: {data.checkoutAvailable ? "Available" : "Unavailable"}. Credentials remain on the server.</p><label className="flex gap-2"><input type="checkbox" checked={data.businessCheckoutEnabled} disabled={saving} onChange={async event => { try { await saveSettings({ enabled: event.target.checked }).unwrap(); await refetch(); setMessage("Checkout permission saved."); } catch (error) { setMessage(error?.data?.message || "Could not save checkout settings."); } }} />Allow new Business Membership Safepay checkouts</label><Link className="mt-3 block underline" to="/admin/settings?tab=general">Platform payment visibility and settings</Link></details>}
@@ -230,12 +229,12 @@ const txnTypeLabels = {
 };
 
 const mainTabs = [
+  { id: "payments", label: "All transactions", icon: FiCreditCard },
   { id: "wallets", label: "Wallets", icon: FiDollarSign },
   { id: "deposits", label: "Deposits", icon: FiArrowDown },
   { id: "refunds", label: "Refunds", icon: FiArrowUp },
   { id: "settings", label: "Platform Settings", icon: FiSettings },
   { id: "audit", label: "Audit Log", icon: FiFileText },
-  { id: "payments", label: "All transactions", icon: FiCreditCard },
   { id: "provider-withdrawals", label: "Provider withdrawals", icon: FiArrowUp },
   { id: "featured", label: "Featured Packages", icon: FiSettings },
   { id: "featured-orders", label: "Featured Orders", icon: FiFileText },
@@ -340,8 +339,8 @@ const Payments = () => {
     <AdminLayout>
       <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
         <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Payment & Wallet Management</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage wallets, deposits, refunds, and platform settings</p>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Payments</h2>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">All money in one place: memberships, inspections, auctions, wallets and refunds</p>
         </div>
 
         {/* Main Tabs */}
@@ -364,7 +363,6 @@ const Payments = () => {
         {activeTab === "payments" && <div className="my-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
           <Link className="underline" to="/admin/settings?tab=memberships&view=members">Manage Business Membership</Link>
           <Link className="underline" to="/admin/settings?tab=memberships&view=auction">Manage legacy auction access</Link>
-          <Link className="underline" to="/admin/subscriptions">Manage subscriptions</Link>
         </div>}
         {activeTab === "wallets" && (
           <div className="space-y-4">

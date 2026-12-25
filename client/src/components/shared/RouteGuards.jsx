@@ -173,7 +173,7 @@ const AdminRoute = () => {
  */
 const AuctionCapabilityRoute = () => {
   const authed = isAuthenticated();
-  const { data: user, isLoading: userLoading, isError: userError } = useGetMeQuery(
+  const { data: user, isLoading: userLoading, isFetching: userFetching, isError: userError, error: userFailure, refetch: refetchUser } = useGetMeQuery(
     undefined,
     { skip: !authed },
   );
@@ -198,6 +198,10 @@ const AuctionCapabilityRoute = () => {
         </div>
       </div>
     );
+  }
+
+  if (userError && ![401, 403].includes(userFailure?.status)) {
+    return <AccountLoadError error={userFailure} isFetching={userFetching} retry={refetchUser} />;
   }
 
   if (userError || !user) {
@@ -238,7 +242,7 @@ const AuctionCapabilityRoute = () => {
  */
 const DealerRoute = () => {
   const authed = isAuthenticated();
-  const { data: user, isLoading, isError } = useGetMeQuery(undefined, { skip: !authed });
+  const { data: user, isLoading, isFetching, isError, error, refetch } = useGetMeQuery(undefined, { skip: !authed });
 
   if (!authed) {
     return <Navigate to="/login" replace />;
@@ -253,6 +257,10 @@ const DealerRoute = () => {
         </div>
       </div>
     );
+  }
+
+  if (isError && ![401, 403].includes(error?.status)) {
+    return <AccountLoadError error={error} isFetching={isFetching} retry={refetch} />;
   }
 
   if (isError || !user) {

@@ -20,7 +20,7 @@ export const eligibleInspectionOwnerIds = async (now, kind, owner, session = nul
     requiresActivationApproval: { $ne: true },
     startsAt: { $lte: now }, expiresAt: { $gt: now },
   }).distinct("owner").session(session);
-  const useLegacyDealers = process.env.INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED !== "true" && kind !== "garage";
+  const useLegacyDealers = process.env.INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED === "false" && kind !== "garage";
   if (!useLegacyDealers) {
     const owners = await membershipQuery;
     return User.find({ _id: { $in: owners }, status: "active", "dealerFeatureBlocks.inspections": { $ne: true } }).distinct("_id").session(session);

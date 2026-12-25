@@ -238,7 +238,7 @@ test("completed Safepay membership payments recover without a webhook on guarded
           const adminPage = await adminContext.newPage(); adminPage.setDefaultTimeout(20000); await adminPage.goto(origin + "/admin/business-membership");
           await adminPage.getByRole("heading", { name: "Paid orders awaiting activation", exact: true }).waitFor();
           const card = adminPage.locator("article").filter({ has: adminPage.getByRole("heading", { name: `${f.business.name} · dealer`, exact: true }) });
-          await card.getByRole("button", { name: "Verification → approved", exact: true }).click(); await card.getByLabel("Decision reason").fill("Local payment reconciliation verification");
+          await card.getByRole("button", { name: "Approve", exact: true }).click(); await card.getByLabel("Decision reason").fill("Local payment reconciliation verification");
           const verified = adminPage.waitForResponse(response => response.url().endsWith(`/business-membership/${f.business._id}`) && response.request().method() === "PATCH" && response.status() === 200);
           await card.getByRole("button", { name: "Confirm approved", exact: true }).click(); await verified;
           await adminPage.getByRole("combobox", { name: "Verification status", exact: true }).selectOption("all");

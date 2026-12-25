@@ -28,14 +28,14 @@ export const hasInspectionCapacity = (rows, start, end, capacity) => {
   return points.every(([, change]) => (occupied += change) < capacity);
 };
 
-export const listInspectionSlots = (provider, service, bookings, now = new Date()) => {
+export const listInspectionSlots = (provider, service, bookings, now = new Date(), limit = Infinity) => {
   const firstDay = Math.floor((+now + pakistanOffset) / day) * day;
   const slots = [];
-  for (let offset = 0; offset < 14 && slots.length < 40; offset++) {
+  for (let offset = 0; offset < 14 && slots.length < limit; offset++) {
     const localDay = firstDay + offset * day;
     const hours = provider.hours.find(({ weekday }) => weekday === new Date(localDay).getUTCDay());
     if (!hours) continue;
-    for (let time = hours.opens; time < hours.closes && slots.length < 40; time += provider.slotMinutes) {
+    for (let time = hours.opens; time < hours.closes && slots.length < limit; time += provider.slotMinutes) {
       const start = new Date(localDay + time * minute - pakistanOffset);
       if (start <= now) continue;
       const window = inspectionWindow(provider, service, start);
@@ -45,16 +45,6 @@ export const listInspectionSlots = (provider, service, bookings, now = new Date(
     }
   }
   return slots;
-};
-
-export const inspectionPrice = (provider, service, mode) => {
-  const total = provider.kind === "okara_office" && mode === "onsite" ? 0 : service.pricePaisas;
-  const commission = total ? (provider.commissionFixedPaisas ??
-    Math.round(total * provider.commissionBasisPoints / 10000)) : 0;
-  const taxes = total ? Math.round(total * provider.taxBasisPoints / 10000) : 0;
-  if (!Number.isSafeInteger(total) || total < 0 || (provider.kind !== "okara_office" && total === 0) ||
-      commission + taxes > total) throw new Error("Invalid inspection pricing configuration.");
-  return { totalPaisas: total, commissionPaisas: commission, taxPaisas: taxes, providerPayablePaisas: total - commission - taxes };
 };
 
 export const inspectionHoldExpiryOutcome = (booking, paymentStatus, now = new Date()) => {

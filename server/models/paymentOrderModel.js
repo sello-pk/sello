@@ -51,6 +51,12 @@ const paymentOrderSchema = new mongoose.Schema(
       reference: String,
       reason: String,
     },
+    membershipRefund: {
+      requestedAt: Date,
+      requestedBy: { type: ObjectId, ref: "User" },
+      reason: String,
+      status: { type: String, enum: ["pending", "needs_review", "completed"] },
+    },
     inspectionRefund: {
       requestedAt: Date,
       requestedBy: { type: ObjectId, ref: "User" },

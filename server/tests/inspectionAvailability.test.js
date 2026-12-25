@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canConfirmInspectionPaymentHold, hasInspectionCapacity, inspectionHoldExpiryOutcome, inspectionPrice, inspectionWindow, listInspectionSlots } from "../services/inspectionAvailability.js";
+import { canConfirmInspectionPaymentHold, hasInspectionCapacity, inspectionHoldExpiryOutcome, inspectionWindow, listInspectionSlots } from "../services/inspectionAvailability.js";
+import { inspectionPrice } from "../services/inspectionSettings.js";
 
 const provider = { kind: "dealer", hours: [{ weekday: 5, opens: 540, closes: 1020 }],
   slotMinutes: 15, bufferMinutes: 15, blockedDates: [], capacity: 1,
@@ -21,12 +22,12 @@ test("capacity measures simultaneous occupancy and honors the end of an appointm
   assert.equal(+listInspectionSlots(provider, service, rows, at("08:00"))[0].startsAt, +at("11:30"));
 });
 
-test("partner commission and taxes are included, and onsite SELLO Okara stays free", () => {
-  assert.deepEqual(inspectionPrice(provider, service, "onsite"), {
-    totalPaisas: 500000, commissionPaisas: 50000, taxPaisas: 25000, providerPayablePaisas: 425000,
-  });
-  assert.equal(inspectionPrice({ ...provider, kind: "okara_office" }, service, "onsite").totalPaisas, 0);
-  assert.throws(() => inspectionPrice({ ...provider, commissionFixedPaisas: 500000 }, service, "onsite"));
+test("partner commission and taxes are included, and no location is free by default", () => {
+  const price = inspectionPrice(provider, service);
+  assert.deepEqual([price.totalPaisas, price.commissionPaisas, price.taxPaisas, price.providerPayablePaisas], [500000, 50000, 25000, 425000]);
+  assert.equal(inspectionPrice({ ...provider, kind: "okara_office" }, service).totalPaisas, 500000);
+  assert.throws(() => inspectionPrice({ ...provider, kind: "okara_office" }, { ...service, pricePaisas: 0 }));
+  assert.equal(inspectionPrice({ ...provider, commissionFixedPaisas: 900000 }, service).providerPayablePaisas, 0);
 });
 
 test("expired holds release unpaid orders idempotently and late paid orders require rescheduling", () => {

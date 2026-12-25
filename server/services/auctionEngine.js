@@ -20,6 +20,7 @@ import Notification from "../models/notificationModel.js";
 import { evaluateAuctionBidAccess } from "../utils/auctionAccess.js";
 import { passesAuctionMembershipGate } from "./auctionMembership.js";
 import { loadDealerFeatureEligibility } from "./dealerFeatureEligibility.js";
+import { getHeldAmountForBid, releaseBidHold } from "./auctionHolds.js";
 import Logger from "../utils/logger.js";
 
 const { MIN_BID_INCREMENT, ANTI_SNIPE_WINDOW_SECONDS, ANTI_SNIPE_EXTENSION_SECONDS, ESCROW_PAYMENT_DEADLINE_HOURS } = AUCTION_CONFIG;
@@ -57,39 +58,6 @@ export async function getAuctionSettings() {
 export function invalidateAuctionSettingsCache() {
   settingsCache = null;
   settingsCacheAt = 0;
-}
-
-async function getHeldAmountForBid(bidId, fallbackWallet = null, maxAmount = 0) {
-  if (!bidId) return 0;
-
-  const holdAgg = await WalletTransaction.aggregate([
-    {
-      $match: {
-        reference: bidId,
-        referenceModel: "Bid",
-        type: "bid_hold",
-        status: "completed",
-      },
-    },
-    {
-      $group: {
-        _id: null,
-        totalHeld: { $sum: { $abs: "$amount" } },
-      },
-    },
-  ]);
-
-  const ledgerHeld = Number(holdAgg[0]?.totalHeld || 0);
-  if (ledgerHeld > 0) {
-    return Math.min(ledgerHeld, Number(maxAmount || 0));
-  }
-
-  const walletHeld = Number(fallbackWallet?.totalBidHeld || 0);
-  if (walletHeld > 0) {
-    return Math.min(walletHeld, Number(maxAmount || 0));
-  }
-
-  return 0;
 }
 
 /**
@@ -252,23 +220,7 @@ export async function applyProxyBids(auctionCarId, currentAmount, excludeUserId,
 
     // Refund previous winning bidder
     const prevWin = await Bid.findOne({ auctionCar: auctionCarId, isWinning: true });
-    if (prevWin && prevWin.bidder && logWalletTxn) {
-      const prevW = await Wallet.findOne({ user: prevWin.bidder });
-      if (prevW) {
-        prevW.balance += prevWin.amount;
-        prevW.totalBidHeld = Math.max(0, prevW.totalBidHeld - prevWin.amount);
-        prevW.lastTransactionAt = new Date();
-        await prevW.save();
-        await logWalletTxn({
-          user: prevWin.bidder,
-          type: "bid_refund",
-          amount: prevWin.amount,
-          reference: prevWin._id,
-          referenceModel: "Bid",
-          description: "Outbid refund (proxy)",
-        });
-      }
-    }
+    if (logWalletTxn) await releaseBidHold(prevWin, { logWalletTxn, description: "Outbid refund (proxy)" });
 
     await Bid.updateMany({ auctionCar: auctionCarId, isWinning: true }, { isWinning: false });
 
@@ -342,11 +294,7 @@ export async function finalizeAuctionCar(auctionCar, topBid, deps) {
   await auctionCar.save();
 
   const winnerWallet = await Wallet.findOne({ user: topBid.bidder });
-  const walletDeduction = await getHeldAmountForBid(
-    topBid._id,
-    winnerWallet,
-    topBid.amount,
-  );
+  const walletDeduction = Math.min(topBid.amount, await getHeldAmountForBid(topBid._id));
   const amountDue = Math.max(0, topBid.amount - walletDeduction);
   const escrow = await createEscrowForWinner(
     auctionCar._id,
@@ -357,12 +305,12 @@ export async function finalizeAuctionCar(auctionCar, topBid, deps) {
   );
 
   if (winnerWallet && logWalletTxn) {
-    winnerWallet.totalBidHeld = Math.max(0, winnerWallet.totalBidHeld - topBid.amount);
+    winnerWallet.totalBidHeld = Math.max(0, winnerWallet.totalBidHeld - walletDeduction);
     await winnerWallet.save();
-    await logWalletTxn({
+    if (walletDeduction > 0) await logWalletTxn({
       user: topBid.bidder,
       type: "escrow_payment",
-      amount: -topBid.amount,
+      amount: -walletDeduction,
       reference: escrow._id,
       referenceModel: "Escrow",
       description: "Winning bid moved to escrow",
@@ -712,25 +660,7 @@ export async function refundUnsoldBidders(auctionCar, topBid, deps) {
   auctionCar.status = "unsold";
   await auctionCar.save();
 
-  if (!topBid || !topBid.bidder) return;
-  const refundWallet = await Wallet.findOne({ user: topBid.bidder });
-  if (!refundWallet) return;
-
-  refundWallet.balance += topBid.amount;
-  refundWallet.totalBidHeld = Math.max(0, refundWallet.totalBidHeld - topBid.amount);
-  refundWallet.lastTransactionAt = new Date();
-  await refundWallet.save();
-
-  if (logWalletTxn) {
-    await logWalletTxn({
-      user: topBid.bidder,
-      type: "bid_refund",
-      amount: topBid.amount,
-      reference: topBid._id,
-      referenceModel: "Bid",
-      description: "Bid refund – car unsold (reserve not met)",
-    });
-  }
+  if (logWalletTxn) await releaseBidHold(topBid, { logWalletTxn, description: "Bid refund – car unsold (reserve not met)" });
 }
 
 /**

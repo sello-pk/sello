@@ -12,10 +12,11 @@ import User from "../models/userModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import Settings from "../models/settingsModel.js";
 import { BusinessCustomer, BusinessMembership, BusinessMembershipPlan as Plan } from "../models/businessMembershipModel.js";
-import { businessVerificationTransitions, canReceiveComplimentaryDealerMembership, hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
-import { fulfillBusinessMembership, pendingBusinessFulfillment } from "../services/businessMembership.js";
+import { businessVerificationTransitions, canReceiveComplimentaryMembership, hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
+import { fulfillBusinessMembership, pendingBusinessFulfillment, revokeRefundedBusinessMembership } from "../services/businessMembership.js";
 import { getBusinessFeatureEligibility, getDealerFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
-import { getSafepayConfig } from "../services/safepayCheckout.js";
+import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
+import { fetchOrderTracker, safepayAdjustmentStates } from "../services/featuredSafepayStatus.js";
 import { hostedMembershipCheckout } from "../services/membershipCheckout.js";
 import { reconcileBusinessPayment, reconcileAwaitingBusinessPayments } from "../services/businessPaymentReconciliation.js";
 import { calculateResaleValue } from "../controllers/valuationController.js";
@@ -29,6 +30,10 @@ import { addPlanMemberCounts } from "../services/businessMembershipPlanSummary.j
 
 const router = express.Router();
 const adminRead = [auth, authorize("admin"), hasPermission(BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.read)];
+const adminList = [auth, authorize("admin"), hasAnyPermission(
+  BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.read,
+  BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.managePayments,
+)];
 const adminDecision = [auth, authorize("admin"), hasPermission(BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.decide)];
 const adminPayments = [auth, authorize("admin"), hasPermission(BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.managePayments)];
 const adminCombinedDecision = [auth, authorize("admin"), hasAnyPermission(
@@ -69,6 +74,7 @@ const memberView = (record) => ({
   complimentaryUntil: record.complimentaryGrant?.expiresAt,
   disabledTools: record.disabledTools || [],
   verificationReason: record.history?.findLast(({ action }) => action === `verification_${record.verification}`)?.reason,
+  providerType: record.providerType,
   profile: record.profile, garageMedia: record.kind === "garage" ? record.garageMedia : undefined,
   inspectionApplication: record.inspectionApplication?.submittedAt ? {
     path: record.inspectionApplication.path,
@@ -152,7 +158,7 @@ router.get("/business-membership/me", auth, handle(async (req, res) => {
     record = await BusinessMembership.findById(record._id);
   }
   const orders = record ? await PaymentOrder.find({ ...paymentQuery, target: record._id, buyer: req.user._id })
-    .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment createdAt")
+    .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment membershipRefund.status createdAt")
     .sort({ createdAt: -1 }).limit(30).lean() : [];
   const eligibility = record?.kind === "garage" ? getBusinessFeatureEligibility(req.user, record)
     : req.user.role === "dealer" ? await loadDealerFeatureEligibility(req.user) : undefined;
@@ -227,7 +233,7 @@ router.put("/business-membership/garage-media", auth, garageUploadLimit, (req, r
 }));
 
 router.post("/business-membership/application", auth, limiter, handle(async (req, res) => {
-  const { kind, name } = req.body ?? {};
+  const { kind, name, providerType } = req.body ?? {};
   if (!["dealer", "garage"].includes(kind) || typeof name !== "string" || !name.trim() || name.length > 120) fail(400, "Enter a business name and type.");
   if ((kind === "dealer" && req.user.role !== "dealer") ||
       (kind === "garage" && !["dealer", "individual"].includes(req.user.role))) fail(403, "This account cannot apply for that business type.");
@@ -235,7 +241,7 @@ router.post("/business-membership/application", auth, limiter, handle(async (req
   // New paid applications can fulfill after business verification. Preserve
   // explicit holds on existing records; resubmission must not clear an Admin hold.
   const record = await BusinessMembership.findOneAndUpdate({ owner: req.user._id }, {
-    $setOnInsert: { owner: req.user._id, kind, name,
+    $setOnInsert: { owner: req.user._id, kind, name, ...(kind === "garage" && providerType === "professional" && { providerType }),
       history: [{ action: "application", actor: req.user._id, at: new Date() }] },
   }, { upsert: true, new: true, runValidators: true });
   if (record.kind !== kind) fail(409, "This account already has a different business type.");
@@ -327,6 +333,11 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
   }
   const business = await BusinessMembership.findOne({ owner: req.user._id, membership: "enabled" });
   if (!business || ["rejected", "revoked", "suspended"].includes(business.verification)) fail(409, "Your business is not eligible to purchase a membership.");
+  // Documents first, money second: a business Admin may still reject is never charged.
+  // A payment already sent to Safepay is still settled by the refresh and retry jobs.
+  if (!orderId && business.verification !== "approved") {
+    fail(409, "Your business documents must be approved before payment. If you already paid, use Check payment status.");
+  }
   await PaymentOrder.init();
   const match = { ...paymentQuery, buyer: req.user._id, target: business._id };
   const lookup = { ...match, idempotencyKey: key };
@@ -367,7 +378,7 @@ router.get("/admin/business-membership/pending-count", ...adminRead, handle(asyn
   send(res, { pendingCount: await BusinessMembership.countDocuments({ verification: "pending" }) });
 }));
 
-router.get("/admin/business-membership", ...adminRead, handle(async (req, res) => {
+router.get("/admin/business-membership", ...adminList, handle(async (req, res) => {
   const { kind, membership, planId } = req.query;
   const verification = req.query.verification ?? "pending";
   const filter = {};
@@ -388,7 +399,7 @@ router.get("/admin/business-membership", ...adminRead, handle(async (req, res) =
   const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
   const [plans, records, total, pendingFulfillmentCount, pendingFulfillmentOrders, pendingCount] = await Promise.all([
     Plan.find().sort("-createdAt").lean(),
-    BusinessMembership.find(filter).populate("owner", "name email role status isEmailVerified dealerInfo.verified dealerInfo.membershipEligibilityRequired auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks")
+    BusinessMembership.find(filter).populate("owner", "name email role status isEmailVerified dealerInfo.verified dealerInfo.membershipEligibilityRequired auctionCapabilities.auctionBidder.status auctionCapabilities.auctionBidder.membershipRequired auctionCapabilities.auctionDealer.status auctionCapabilities.auctionDealer.membershipRequired subscription dealerFeatureBlocks")
       .sort("-updatedAt").skip((page - 1) * 25).limit(25),
     BusinessMembership.countDocuments(filter),
     PaymentOrder.countDocuments(pendingBusinessFulfillment),
@@ -398,7 +409,7 @@ router.get("/admin/business-membership", ...adminRead, handle(async (req, res) =
     BusinessMembership.countDocuments({ verification: "pending" }),
   ]);
   const orders = await PaymentOrder.find({ ...paymentQuery, target: { $in: records.map((record) => record._id) } })
-    .select("target amountPaisas currency status productSnapshot payment.verifiedAt fulfillment createdAt +safepayTracker")
+    .select("target amountPaisas currency status productSnapshot payment.verifiedAt fulfillment membershipRefund createdAt +safepayTracker")
     .sort("-createdAt").limit(500).lean();
   const summaries = await PaymentOrder.aggregate([
     { $match: { type: "business_membership", target: { $in: records.map(record => record._id) } } },
@@ -416,10 +427,12 @@ router.get("/admin/business-membership", ...adminRead, handle(async (req, res) =
   ]);
   const canManagePaymentDetails = await userHasPermission(req.user, BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.managePayments);
   const displayedPlans = addPlanMemberCounts(plans, planCounts).map((plan) => ({
+    ...plan,
     ...(canManagePaymentDetails ? {} : { pricePaisas: undefined, discountPaisas: undefined }),
   }));
   const byBusiness = new Map(summaries.map(row => [String(row._id), row]));
-  send(res, { plans: displayedPlans, total, pendingCount, pendingFulfillmentCount,
+  send(res, { plans: displayedPlans, total,
+    pendingCount, pendingFulfillmentCount,
     pendingFulfillmentOrders: canManagePaymentDetails ? pendingFulfillmentOrders : [],
     checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled(), records: records.map((record) => ({
     ...memberView(record), owner: record.owner, history: record.history,
@@ -428,9 +441,9 @@ router.get("/admin/business-membership", ...adminRead, handle(async (req, res) =
       ? byBusiness.get(record.id)?.latest
       : (byBusiness.get(record.id)?.latest ? { status: byBusiness.get(record.id).latest.status } : undefined),
     eligibility: getBusinessFeatureEligibility(record.owner, record),
-    canGrantComplimentary: record.kind === "dealer" && record.verification === "approved" &&
+    canGrantComplimentary: record.verification === "approved" &&
       record.membership === "enabled" && !hasActiveBusinessMembership(record) &&
-      canReceiveComplimentaryDealerMembership(record.owner),
+      canReceiveComplimentaryMembership(record.owner),
     orders: canManagePaymentDetails ? orders.filter((order) => order.target.equals(record._id)) : [],
   })) });
 }));
@@ -440,7 +453,7 @@ router.get("/admin/business-membership/legacy-eligibility", ...adminRead, handle
     { "auctionCapabilities.auctionBidder.status": "approved" },
     { "auctionCapabilities.auctionDealer.status": "approved" },
     { "dealerInfo.verified": true },
-  ] }).select("name email role status dealerInfo.verified dealerInfo.membershipEligibilityRequired auctionCapabilities.auctionBidder.status auctionCapabilities.auctionDealer.status subscription dealerFeatureBlocks").sort("_id").lean();
+  ] }).select("name email role status dealerInfo.verified dealerInfo.membershipEligibilityRequired auctionCapabilities.auctionBidder.status auctionCapabilities.auctionBidder.membershipRequired auctionCapabilities.auctionDealer.status auctionCapabilities.auctionDealer.membershipRequired subscription dealerFeatureBlocks").sort("_id").lean();
   const memberships = await BusinessMembership.find({ owner: { $in: dealers.map(({ _id }) => _id) } }).lean();
   const byOwner = new Map(memberships.map((membership) => [String(membership.owner), membership]));
   const rows = dealers.flatMap((dealer) => {
@@ -506,6 +519,53 @@ router.delete("/admin/business-membership/plans/:id", ...adminPayments, handle(a
   send(res, { id: plan.id });
 }));
 
+const refundOrder = async (id) => {
+  if (!idValid(id)) fail(404, "Payment order unavailable.");
+  const order = await PaymentOrder.findOne({ ...paymentQuery, _id: id }).select("+safepayTracker");
+  if (!order) fail(404, "Payment order unavailable.");
+  return order;
+};
+// Only a paid order that never started a membership term can be refunded here.
+// An active term must be refunded in Safepay; its webhook then suspends access.
+router.post("/admin/business-membership/orders/:id/refund", ...adminPayments, handle(async (req, res) => {
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!reason || reason.length > 500) fail(400, "Enter a refund reason.");
+  const order = await refundOrder(req.params.id);
+  if (order.status !== "paid" || order.fulfillment?.status || order.adjustment?.state) fail(409, "Only a verified payment that has not started a membership can be refunded here.");
+  if (order.membershipRefund?.status === "pending") fail(409, "A refund is already in progress. Check its status.");
+  const config = getSafepayConfig();
+  if (!order.safepayTracker || !config || config.environment !== order.safepayEnvironment) fail(409, "Refund this payment from the Safepay dashboard.");
+  const tracker = await fetchOrderTracker(order).catch(() => fail(502, "Could not verify the original Safepay payment."));
+  if (tracker?.state !== "TRACKER_ENDED") fail(409, "Safepay does not report an unrefunded captured payment. Check the refund status.");
+  const claim = await PaymentOrder.updateOne({
+    _id: order._id, status: "paid", "fulfillment.status": { $exists: false }, "adjustment.state": { $exists: false },
+    "membershipRefund.status": { $in: [null, "needs_review"] },
+  }, { $set: { membershipRefund: { requestedAt: new Date(), requestedBy: req.user._id, reason, status: "pending" } } });
+  if (!claim.modifiedCount) fail(409, "This payment changed. Reload and try again.");
+  try {
+    await createSafepayCheckout(config).requestFullRefund(order);
+  } catch {
+    await PaymentOrder.updateOne({ _id: order._id, "membershipRefund.status": "pending" }, { $set: { "membershipRefund.status": "needs_review" } });
+    fail(502, "The refund result is uncertain. Check the refund status before trying again.");
+  }
+  await createAuditLog(req.user, "settings_changed", { operation: "business_membership_refund_requested", order: order.id, amountPaisas: order.amountPaisas, reason }, null, req);
+  send(res, { status: "pending" }, 202);
+}));
+
+router.post("/admin/business-membership/orders/:id/refund-status", ...adminPayments, handle(async (req, res) => {
+  const order = await refundOrder(req.params.id);
+  if (order.status === "refunded") return send(res, { status: "refunded" });
+  if (!["paid", "disputed"].includes(order.status)) fail(409, "This payment cannot be refunded.");
+  const tracker = await fetchOrderTracker(order).catch(() => fail(502, "Safepay status is currently unavailable."));
+  const state = safepayAdjustmentStates[tracker?.state];
+  if (!state) fail(409, "Safepay has not reported this refund yet. Try again later.");
+  if (order.adjustment?.state !== state) {
+    await revokeRefundedBusinessMembership(order._id, state, tracker.token);
+    await createAuditLog(req.user, "settings_changed", { operation: "business_membership_payment_reconciled", order: order.id, state }, null, req);
+  }
+  send(res, { status: (await PaymentOrder.findById(order._id).select("status")).status });
+}));
+
 router.post("/admin/business-membership/:id/complimentary-grant", ...adminPayments, handle(async (req, res) => {
   const { planId, reason } = req.body ?? {};
   if (!idValid(req.params.id) || !idValid(planId) ||
@@ -515,16 +575,16 @@ router.post("/admin/business-membership/:id/complimentary-grant", ...adminPaymen
   let before;
   const record = await mongoose.connection.transaction(async (session) => {
     const business = await BusinessMembership.findOne({
-      _id: req.params.id, kind: "dealer", verification: "approved", membership: "enabled",
+      _id: req.params.id, verification: "approved", membership: "enabled",
     }).session(session);
-    if (!business) fail(409, "An approved, enabled dealer membership is required.");
-    const owner = await User.findById(business.owner).select("email role status isEmailVerified").session(session);
-    if (!canReceiveComplimentaryDealerMembership(owner)) {
-      fail(403, "This dealer is not authorized for a complimentary membership.");
+    if (!business) fail(409, "An approved, enabled business is required.");
+    const owner = await User.findById(business.owner).select("email role status").session(session);
+    if (!canReceiveComplimentaryMembership(owner)) {
+      fail(409, "The provider needs an active account.");
     }
     before = membershipAudit(business);
     const now = new Date();
-    if (business.expiresAt > now) fail(409, "This dealer already has a current membership term.");
+    if (business.expiresAt > now) fail(409, "This provider already has a current membership term.");
     if (await PaymentOrder.exists({ ...paymentQuery, buyer: business.owner, target: business._id, checkoutReserved: true }).session(session)) {
       fail(409, "Resolve the existing membership payment before granting a complimentary term.");
     }

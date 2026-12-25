@@ -80,6 +80,7 @@ const ReadMoreButton = ({ expanded, onClick, controls }) => (
 
 const ImageInfoCard = ({
   id,
+  icon: Icon,
   image,
   imageAlt,
   title,
