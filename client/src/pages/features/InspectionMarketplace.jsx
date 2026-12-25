@@ -25,6 +25,7 @@ import { capitalize } from "../../utils/formatters";
 import { inspectionDistanceKm, pakistanCityPoints } from "../../utils/inspectionDistance";
 import InspectionLocationMap, { InspectionProvidersMap } from "../../components/features/CarInspection/InspectionLocationMap";
 import SEO from "../../components/common/SEO";
+import FaqAccordion from "../../components/common/FaqAccordion";
 
 const draftKey = "inspection-booking";
 const bookingSteps = [
@@ -86,6 +87,12 @@ const howItWorks = [
   ["Tell us your vehicle and city", "It takes less than a minute."],
   ["Choose an inspector on the map", "Compare distance, price and free times near you."],
   ["Book, pay and get your report", "Pay online with Safepay. If the inspector cancels, you can get a full refund."],
+];
+const inspectionFaqs = [
+  { q: "What does the inspector check?", a: "The mechanical parts, body, tyres, electrical system and interior. The report describes the vehicle on that day. It does not promise that the vehicle will not have a fault later." },
+  { q: "Do I have to take the vehicle somewhere?", a: "You can take it to the inspector. Some inspectors also come to your address if you are in their area." },
+  { q: "When is my booking confirmed?", a: "After your payment is received. The inspector then accepts the booking. If they decline, you can get a full refund or book another inspector." },
+  { q: "Does the report prove ownership?", a: "No. It is only about the vehicle’s condition. It is not a government verification, transfer, fitness or emissions record." },
 ];
 const visitStatus = {
   held: "Payment needed",
@@ -302,6 +309,7 @@ const InspectionMarketplace = () => {
   const [sort, setSort] = useState("");
   const [compared, setCompared] = useState([]);
   const [availableOnly, setAvailableOnly] = useState(false);
+  const [openFaq, setOpenFaq] = useState(0);
   const [showFilters, setShowFilters] = useState(false);
   const [showFar, setShowFar] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -1218,15 +1226,9 @@ const InspectionMarketplace = () => {
               <div className="mt-2 space-y-4">{oldVisits.map(renderVisit)}</div></details>}
           </section>
         )}
-        {bookingStep === 0 && <section aria-labelledby="inspection-information" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-7">
-          <h2 id="inspection-information" className="mb-2 text-xl font-bold">Common questions</h2>
-          {[
-            ["What does the inspector check?", "The mechanical parts, body, tyres, electrical system and interior. The report describes the vehicle on that day. It does not promise that the vehicle will not have a fault later."],
-            ["Do I have to take the vehicle somewhere?", "You can take it to the inspector. Some inspectors also come to your address if you are in their area."],
-            ["When is my booking confirmed?", "After your payment is received. The inspector then accepts the booking. If they decline, you can get a full refund or book another inspector."],
-            ["Does the report prove ownership?", "No. It is only about the vehicle’s condition. It is not a government verification, transfer, fitness or emissions record."],
-          ].map(([question, answer]) => <details key={question} className="border-t border-slate-200 first-of-type:border-t-0">
-            <summary className="min-h-11 cursor-pointer py-3 font-semibold">{question}</summary><p className="pb-4 text-sm leading-6 text-slate-700">{answer}</p></details>)}
+        {bookingStep === 0 && <section aria-labelledby="inspection-information" className="pb-4 pt-6 sm:pt-10">
+          <h2 id="inspection-information" className="mb-6 text-2xl font-bold tracking-tight text-slate-900 sm:mb-8 sm:text-3xl">Frequently Asked Questions</h2>
+          <FaqAccordion items={inspectionFaqs} openIndex={openFaq} onToggle={(index) => setOpenFaq((current) => current === index ? null : index)} />
         </section>}
       </div>
     </main>
