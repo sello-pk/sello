@@ -1,5 +1,33 @@
 # Integrated Admin: dealer review, plans and payments
 
+## Follow-up patch — current checkout
+
+This section describes the current follow-up changes in this checkout. The older verification counts below are historical results from the earlier integration pass; they are not fresh results for this patch. Database-backed, owner-run QA, production and real payment checks are **NOT RUN** here.
+
+Pure unit tests added for RBAC, Admin summaries, plan counts, Stripe state, legacy subscriptions and Auction Membership were run: **20 passed, 0 failed, 0 skipped**. Server syntax checks passed. Targeted lint on the changed client files has 0 current diagnostics; the focused comparison for `SubscriptionManagement.jsx`, `Payments.jsx`, and `BusinessMembershipPanel.jsx` found 1 baseline diagnostic, 0 current diagnostics, and 0 new diagnostics. The full backend suite, owner verification script, database checks, client build and browser walkthrough were not run for this follow-up.
+
+### CEO summary
+
+Dealer staff now get dealer-specific read and decision controls in Dealer Management, while plan pricing, payment records and paid activation release remain with finance permissions. The page summarizes verification, membership, payment and access with one next step, and Settings shows each business plan’s benefits and current member count. Recurring Stripe subscriptions remain off by default until the server explicitly enables them; old recurring records without a Stripe reference are reported for manual review.
+
+### Added behavior-change register
+
+| Change | Behavior | Coverage / limits |
+| --- | --- | --- |
+| Dealer verification RBAC | `viewDealers` reads verification; `approveDealers` decides verification and feature access; `managePayments` retains plan, price, membership term, payment and activation-release actions. Scoped Admin roles no longer inherit full access merely because `role=admin`. | Pure role/permission matrix tests; DB route suite NOT RUN |
+| Recurring checkout switch | `ENABLE_RECURRING_SUBSCRIPTIONS` defaults to `false`; client hides the recurring option and the server rejects a recurring checkout while disabled. One-time paid checkout remains subject to the existing payment master switch and verified fulfillment. | Pure policy and mocked Stripe tests; live Stripe and database tests NOT RUN |
+| Stripe subscription lifecycle | Checkout completion persists the optional Stripe subscription ID. Cancellation schedules `cancel_at_period_end`; old records with no ID receive a clear instruction to cancel in Stripe. Subscription and invoice events update renewal/payment state idempotently. | Pure state tests and mock Stripe call assertion; webhook integration NOT RUN |
+| Missing Stripe references | Payments → Subscription Management shows a read-only list of auto-renewing records without a stored Stripe ID. It never displays a stored Stripe ID. | Pure report projection test; database report NOT RUN |
+| Dealer clarity | Dealer list and detail show status chips and a next step from one tested pure summary. Settings shows configured plan grants and counts currently active members. | Pure summary/count tests; browser screenshots were not regenerated |
+| Legacy paid purchase | `/billing/purchase` and `/subscriptions/purchase` continue to return 409 `PAYMENT_VERIFICATION_REQUIRED` for paid plans; free plan behavior is unchanged. | Existing integration test is historical; database suite NOT RUN in this follow-up |
+| Shared payment switch | New paid checkout remains blocked by the existing platform payment switch across products; recurring opt-in does not bypass it. | Existing integration coverage is historical; database suite NOT RUN here |
+| Business approval | Document approval also updates dealer registration verification. It grants no Blue Tick/badge and does not mark payment received. | Existing integration coverage is historical; database suite NOT RUN here |
+| Garage access | Garage membership allows inspection use only and does not grant auctions. | Existing pure/integration coverage is historical; database suite NOT RUN here |
+| Payments aggregation | Unified ledger uses MongoDB `$unionWith`; supported server versions must be MongoDB 4.4 or newer. | No version matrix was run in this follow-up |
+| Old Admin URLs | `/admin/business-membership` redirects to `/admin/dealers?tab=verification`, and `/admin/auction-membership` redirects to `/admin/settings?tab=memberships&view=auction`. | Route code inspected; browser redirect check NOT RUN here |
+
+Admin task guide: [docs/admin-guide.md](../../docs/admin-guide.md). Current release notes and rollback steps are in [admin-management-integration.md](admin-management-integration.md).
+
 Draft for review and staging only. No push, PR creation, deployment, production connection, or production data change was performed in this pass.
 
 ## Branch and scope

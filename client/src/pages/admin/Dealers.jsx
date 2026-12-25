@@ -18,6 +18,8 @@ import {
 } from "../../utils/notifications";
 import { Spinner } from "../../components/ui/Loading";
 import toast from "react-hot-toast";
+import { useGetMeQuery } from "../../redux/services/api";
+import { hasRolePermission } from "../../utils/roleAccess";
 
 import {
   FiSearch,
@@ -42,6 +44,9 @@ const Dealers = () => {
   const [parameters, setParameters] = useSearchParams();
   const verificationTab = parameters.get("tab") === "verification";
   const owner = parameters.get("owner") || "";
+  const { data: currentUser } = useGetMeQuery(undefined, { skip: !localStorage.getItem("token") });
+  const canViewDealers = hasRolePermission(currentUser, "viewDealers");
+  const canApproveDealers = hasRolePermission(currentUser, "approveDealers");
   const [businessKind, setBusinessKind] = useState("");
   const [accountStatus, setAccountStatus] = useState("");
   const [page, setPage] = useState(1);
@@ -55,7 +60,7 @@ const Dealers = () => {
     limit: 20,
     search,
     kind: businessKind, status: accountStatus,
-  }, { refetchOnMountOrArgChange: true, refetchOnFocus: true });
+  }, { refetchOnMountOrArgChange: true, refetchOnFocus: true, skip: !canViewDealers });
   const [verifyDealer] = useVerifyDealerMutation();
   const [deleteUser] = useDeleteUserMutation();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -65,6 +70,7 @@ const Dealers = () => {
     useGetUserByIdQuery(selectedDealer, { skip: !selectedDealer });
 
   const dealers = Array.isArray(data) ? data : data?.dealers || [];
+  const selectedDealerSummary = dealers.find((dealer) => String(dealer._id) === String(selectedDealer))?.dealerManagementSummary;
   const pagination =
     !Array.isArray(data) && data?.pagination
       ? data.pagination
@@ -199,6 +205,13 @@ const Dealers = () => {
           <button type="button" className="min-h-11 rounded-lg border px-4 py-2" aria-current={verificationTab ? "page" : undefined} onClick={() => setParameters({ tab: "verification" })}>Verification & access</button>
           <Link className="min-h-11 rounded-lg border px-4 py-2" to="/admin/settings?tab=memberships">Plans & Memberships</Link>
         </nav>
+        <aside aria-label="Business management glossary" className="mb-5 grid gap-2 rounded-xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-700 dark:bg-slate-900 sm:grid-cols-2 xl:grid-cols-4">
+          <p><strong>Verification:</strong> confirms the business documents and identity.</p>
+          <p><strong>Membership:</strong> the paid or complimentary business plan term.</p>
+          <p><strong>Payment:</strong> the recorded transaction and its verification state.</p>
+          <p><strong>Access:</strong> which platform services the account can use.</p>
+        </aside>
+        {!canViewDealers && <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">Dealer Management needs the <strong>viewDealers</strong> permission to show business records. Approval controls remain unavailable until records can be read.</p>}
         {verificationTab ? <BusinessMembershipAdmin key={owner} embedded area="verification" owner={owner} /> : <>
         <div className="mb-4 flex flex-wrap gap-3 text-sm">
           <label>Business type <select className="rounded-lg border p-2" value={businessKind} onChange={event => { setBusinessKind(event.target.value); setPage(1); }}><option value="">Dealers & garages</option><option value="dealer">Dealers</option><option value="garage">Garages</option></select></label>
@@ -378,6 +391,7 @@ const Dealers = () => {
                   <col className="w-[150px]" />
                   <col className="w-[230px]" />
                   <col className="w-[130px]" />
+                  <col className="w-[240px]" />
                   <col className="w-[140px]" />
                   <col className="w-[80px]" />
                   <col className="w-[160px]" />
@@ -399,6 +413,7 @@ const Dealers = () => {
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Status
                     </th>
+                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Next step</th>
                     <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Listings Limit
                     </th>
@@ -472,7 +487,12 @@ const Dealers = () => {
                           {dealer.subscription?.isActive && <p className="text-xs leading-4 text-slate-500 dark:text-gray-400 break-words">Legacy listing package: {dealer.subscription.plan}</p>}
                         </div>
                       </td>
-                      <td className="px-4 py-4">{getStatusBadge(dealer)}</td>
+                      <td className="px-4 py-4">
+                        <div className="flex max-w-56 flex-wrap gap-1.5 text-xs">
+                          {[dealer.dealerManagementSummary?.verification, dealer.dealerManagementSummary?.membership, dealer.dealerManagementSummary?.payment, dealer.dealerManagementSummary?.access].filter(Boolean).map((item) => <span key={`${item.state}:${item.label}`} title={item.state} className={`rounded-full border px-2 py-1 ${item.tone === "success" ? "border-green-200 bg-green-50 text-green-800" : item.tone === "warning" ? "border-amber-200 bg-amber-50 text-amber-900" : item.tone === "danger" ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-slate-50 text-slate-700"}`}>{item.label}</span>)}
+                        </div>
+                      </td>
+                      <td className="px-4 py-4 text-xs leading-5">{dealer.dealerManagementSummary?.nextStep || "Review business status."}</td>
                       <td className="px-4 py-4">
                         <div className="flex flex-col">
                           <span className="text-sm font-medium text-gray-900 dark:text-white">
@@ -493,7 +513,7 @@ const Dealers = () => {
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-3">
-                          <button
+                          {canApproveDealers && <button
                             onClick={() =>
                               handleVerify(
                                 dealer._id,
@@ -521,7 +541,7 @@ const Dealers = () => {
                             ) : (
                               <FiCheckCircle size={18} aria-hidden="true" />
                             )}
-                          </button>
+                          </button>}
                           <button
                             onClick={() => handleViewDetails(dealer._id)}
                             className="text-blue-600 hover:text-blue-700 transition-colors"
@@ -621,6 +641,10 @@ const Dealers = () => {
                   </div>
                 ) : dealerDetails ? (
                   <div className="space-y-6">
+                    {selectedDealerSummary && <aside className="rounded-xl border border-slate-200 p-4 dark:border-slate-700" aria-label="Business status summary">
+                      <div className="flex flex-wrap gap-2 text-xs">{[selectedDealerSummary.verification, selectedDealerSummary.membership, selectedDealerSummary.payment, selectedDealerSummary.access].map((item) => <span key={`${item.state}:${item.label}`} className="rounded-full border px-2 py-1">{item.label}</span>)}</div>
+                      <p className="mt-3 text-sm"><strong>Next step:</strong> {selectedDealerSummary.nextStep}</p>
+                    </aside>}
                     {/* Basic Information */}
                     <div>
                       <h4 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">

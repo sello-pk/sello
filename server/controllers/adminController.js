@@ -2,6 +2,7 @@ import { ensureDealerInspectionProvider } from "../services/dealerInspectionProv
 import { BusinessMembership } from "../models/businessMembershipModel.js";
 import { getBusinessFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { getDealerOnboarding } from "../services/dealerOnboarding.js";
+import { getDealerManagementSummary } from "../services/dealerManagementSummary.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import mongoose from "mongoose";
 import Car from "../models/carModel.js";
@@ -712,7 +713,9 @@ export const getAllDealers = async (req, res) => {
     // Deduplicate state combinations instead of loading every historical order.
     const orderStates = await PaymentOrder.aggregate([
       { $match: { buyer: { $in: ids }, type: "business_membership" } },
-      { $group: { _id: "$buyer", orders: { $addToSet: { status: "$status", fulfillment: { status: "$fulfillment.status" } } } } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $group: { _id: "$buyer", latest: { $first: { status: "$status", fulfillmentStatus: "$fulfillment.status" } },
+        orders: { $addToSet: { status: "$status", fulfillment: { status: "$fulfillment.status" } } } } },
     ]);
     const ordersByOwner = new Map(orderStates.map(row => [String(row._id), row.orders]));
     const countMap = new Map();
@@ -726,15 +729,36 @@ export const getAllDealers = async (req, res) => {
       });
     }
 
-    const enriched = dealers.map((d) => ({
-      ...d,
-      businessMembership: byOwner.get(String(d._id)) || null,
-      featureEligibility: getBusinessFeatureEligibility(d, byOwner.get(String(d._id))),
-      membershipState: getDealerOnboarding({ business: byOwner.get(String(d._id)),
-        eligibility: getBusinessFeatureEligibility(d, byOwner.get(String(d._id))), orders: ordersByOwner.get(String(d._id)) || [] }).membership,
-      listingsCount: countMap.get(String(d._id)) || 0,
-      salesCount: typeof d.salesCount === "number" ? d.salesCount : 0,
-    }));
+    const enriched = dealers.map((d) => {
+      const business = byOwner.get(String(d._id)) || null;
+      const paymentSummary = orderStates.find((row) => String(row._id) === String(d._id))?.latest;
+      const eligibility = getBusinessFeatureEligibility(d, business);
+      const onboarding = getDealerOnboarding({ business, eligibility, orders: ordersByOwner.get(String(d._id)) || [] });
+      return {
+        ...d,
+        businessMembership: business,
+        featureEligibility: eligibility,
+        membershipState: onboarding.membership,
+        paymentSummary,
+        dealerManagementSummary: getDealerManagementSummary({
+          kind: business?.kind || "dealer",
+          accountStatus: d.status,
+          verification: business?.verification || "not_started",
+          membership: onboarding.membership,
+          payment: paymentSummary?.status || "none",
+          requiresActivationApproval: Boolean(business?.requiresActivationApproval),
+          access: {
+            auctions: Boolean(eligibility?.auctions),
+            inspections: Boolean(eligibility?.inspections),
+            auctionsBlocked: Boolean(eligibility?.blocked?.auctions),
+            inspectionsBlocked: Boolean(eligibility?.blocked?.inspections),
+            requestedDocuments: Boolean(business?.inspectionApplication?.requestedDocuments),
+          },
+        }),
+        listingsCount: countMap.get(String(d._id)) || 0,
+        salesCount: typeof d.salesCount === "number" ? d.salesCount : 0,
+      };
+    });
 
     return res.status(200).json({
       success: true,

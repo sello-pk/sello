@@ -1,5 +1,37 @@
 # Integrated Admin management
 
+## Current follow-up patch
+
+The task-based operator walkthrough is [docs/admin-guide.md](../../docs/admin-guide.md). This follow-up keeps recurring renewals disabled by default (`ENABLE_RECURRING_SUBSCRIPTIONS=false`) until Stripe configuration and staging lifecycle checks are complete. The Admin missing-reference list is informational; an older subscription with no saved Stripe subscription ID must be cancelled in Stripe by its owner.
+
+The database-backed owner verification script is `scripts/qa/run-final-verification.ps1`. In this session it is **NOT RUN** because the session cannot reach Docker or the test database. Only pure unit tests and syntax/lint checks are to be reported as run; do not infer an end-to-end pass from historical results later in this runbook.
+
+Follow-up checks actually run: 19 pure unit tests passed, 0 failed and 0 skipped; changed server modules passed `node --check`; targeted lint for the three requested client files had 0 diagnostics versus 1 baseline warning and 0 new diagnostics. Full backend, database, build, browser, live Stripe, production and owner-script checks are **NOT RUN**.
+
+### Current behavior-change register
+
+- Paid legacy `/billing/purchase` and `/subscriptions/purchase` requests still return 409 `PAYMENT_VERIFICATION_REQUIRED`; no paid plan becomes free.
+- The shared payment master switch still blocks new paid checkout across products. `ENABLE_RECURRING_SUBSCRIPTIONS` is an additional opt-in gate and defaults off.
+- A single business document approval also sets dealer registration verification. It does not add an identity Blue Tick or mark a payment received.
+- Garage membership enables inspection access only; garage membership does not enable auction access.
+- Unified Payments uses `$unionWith` and requires MongoDB 4.4+.
+- `/admin/business-membership` redirects to Dealer Management verification; `/admin/auction-membership` redirects to Settings → Plans & Memberships.
+- Dealer verification reads and decisions use `viewDealers` and `approveDealers`; plan, price, membership-term, payment and activation-release controls stay behind `managePayments`.
+- Owner cancellation schedules Stripe cancellation at period end when a Stripe subscription ID is present. Missing IDs return an instruction to cancel in Stripe and appear in a read-only Admin review list.
+
+### Deploy order and smoke test
+
+1. Take and verify a restorable database snapshot. Keep the prior API and client artifacts available for rollback.
+2. Deploy the API first. Keep recurring subscriptions disabled by default; verify database compatibility and payment-provider configuration without logging secrets.
+3. Deploy the client after the API is healthy.
+4. In staging, review one dealer application, verify a paid order remains unactivated until its explicit release, confirm a garage has inspection access without auctions, inspect a refund record, and check provider setup and booking.
+5. Confirm a legacy paid purchase returns 409 without changing the subscription or credits. Confirm recurring checkout is hidden and rejected while the flag is false. With a Stripe mock in unit tests only, verify cancellation requests `cancel_at_period_end`; do not make a real Stripe call as part of this QA pass.
+6. Enable recurring subscriptions only after the owner has confirmed Stripe webhook delivery and support handling for older subscriptions with no stored Stripe ID.
+
+### Rollback
+
+Roll back the API and client as a matched pair after taking a fresh snapshot of the current state. Set `ENABLE_RECURRING_SUBSCRIPTIONS=false` first if a lifecycle defect appears, then restore the previous API and client artifacts. Preserve transaction and audit records; do not reverse verified payments or re-run checkout as part of rollback.
+
 ## Canonical screens
 
 | Responsibility | Destination |
