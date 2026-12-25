@@ -10,26 +10,27 @@ Use the four management areas together: Dealer Management for business status an
 4. Choose the appropriate verification decision and record the reason.
 5. Confirm the verification chip and next step in the same Dealer Management screen. Verification does not confirm a payment or grant a personal Blue Tick.
 
-Screenshot: [Dealer verification and access](../qa-evidence/ceo-pack/after/dealer-verification-and-access-1366.png)
+Screenshot: [Dealer verification and access](images/dealer-verification-and-access-1366.png)
 
 ## 2. A dealer paid but is not active
 
 1. Open **Admin → Payments → All transactions** and search by the dealer owner or payment reference.
 2. Check the transaction status and payment verification record. Do not treat a pending or unverified transaction as paid.
 3. If the payment is verified, follow the business link back to Dealer Management and check verification, membership and any activation hold.
-4. If verification is approved and the order is verified, use **Release activation** in Payments. If the dealer still needs verification, finish that review first.
-5. Confirm the dealer’s membership and access chips after the release.
+4. New paid applications activate automatically after verified payment and approved business verification. **Approve paid membership activation** applies only to older records explicitly on hold. Open that business in **Dealer Management → Verification & access**, click the button, fill **Decision reason**, then click **Confirm activation**.
+5. Confirm the dealer’s membership and access chips after the release. Releasing an older hold does not bypass business verification.
 
-Screenshot: [Payments transactions](../qa-evidence/ceo-pack/after/payments-payments-1366.png)
+Screenshot: [Payments transactions](images/payments-payments-1366.png)
 
 ## 3. Suspend or release a dealer
 
-1. Open **Dealer Management**, search for the dealer, and review the verification, membership, payment and access chips.
-2. To stop service access, use the appropriate verification or feature access decision and enter a reason. Use the account status controls for account suspension.
-3. To resume service, resolve the stated next step first, then apply the matching reactivation, verification or access decision.
-4. Confirm the status in the dealer detail and check the related membership and payment records.
+1. To suspend the whole account, open **Admin → Users**, search for the dealer, and click the row action labelled **Suspend user**. Confirm with **Suspend** in the confirmation dialog. To reactivate it, use **Activate user**, then **Activate** in the dialog. This flow has no reason field.
+2. To block one service while leaving the account active, open **Admin → Dealer Management → Verification & access**, expand **Feature eligibility and overrides**, click **Revoke auctions** or **Revoke inspections**, and enter the reason in the browser prompt titled **Reason to revoke [service] access**. To restore it, click **Restore auctions** or **Restore inspections** and enter the restore reason.
+3. To block a Business Membership tool, expand **Membership tool access**, check the relevant **Block [tool]** box, enter **Reason**, and click **Save tool access**. Leave a box unchecked to restore that tool.
+4. To suspend the membership term itself, open **Admin → Settings → Plans & Memberships → Business memberships**, choose **Membership → suspended** on the business record, fill **Decision reason**, and click **Confirm suspended**. To release that hold, choose **Membership → enabled**, fill **Decision reason**, and click **Confirm enabled**. These membership actions require payment-management permission.
+5. Confirm the account status in Users and the verification, membership and access chips in Dealer Management.
 
-Screenshot: [Dealer detail](../qa-evidence/ceo-pack/after/dealer-detail-1366.png)
+Screenshot: [Dealer detail](images/dealer-detail-1366.png)
 
 ## 4. Change a plan price
 
@@ -38,7 +39,7 @@ Screenshot: [Dealer detail](../qa-evidence/ceo-pack/after/dealer-detail-1366.png
 3. Edit the price and any intended discount, then save the plan.
 4. Confirm the new price on the plan card. Existing paid terms retain their recorded snapshot and end date.
 
-Screenshot: [Business plans](../qa-evidence/ceo-pack/after/settings-business-plans-1366.png)
+Screenshot: [Business plans](images/settings-business-plans-1366.png)
 
 ## 5. Review a payment or refund
 
@@ -47,7 +48,7 @@ Screenshot: [Business plans](../qa-evidence/ceo-pack/after/settings-business-pla
 3. For a refund, open the refund record and follow the payment provider’s verified state. Do not create a second charge or infer a refund from a client reference.
 4. Follow the related business or inspection link and confirm the resulting membership or booking state.
 
-Screenshots: [Payments](../qa-evidence/ceo-pack/after/payments-payments-1366.png) · [Refunds](../qa-evidence/ceo-pack/after/payments-refunds-1366.png)
+Screenshots: [Payments](images/payments-payments-1366.png) · [Refunds](images/payments-refunds-1366.png)
 
 ## 6. Add or fix an inspection provider
 
@@ -56,7 +57,18 @@ Screenshots: [Payments](../qa-evidence/ceo-pack/after/payments-payments-1366.png
 3. Complete the provider profile, service area, inspection types, hours and active service settings. A setup profile stays private until it is complete.
 4. Save, verify the provider is visible in the intended service directory, then check a booking and its payment record.
 
-Screenshot: [Vehicle Inspections](../qa-evidence/ceo-pack/after/vehicle-inspections-1366.png)
+Screenshot: [Vehicle Inspections](images/vehicle-inspections-1366.png)
+
+## What each feature needs
+
+| Business and feature | Verification | Membership | Payment | Admin block |
+| --- | --- | --- | --- | --- |
+| Dealer · Auctions | Active dealer account, approved dealer verification, and approved auction bidder capability. | An approved current Business Membership can grant automatic access. Legacy Auction Membership is separately required only when `AUCTION_PAID_MEMBERSHIP_REQUIRED=true` and automatic access does not apply. | The eligibility projection checks an active term, not a payment row directly. A paid term must come from verified checkout; existing eligible legacy/manual access remains supported. | **Revoke auctions** sets the dealer auction feature block; it takes precedence over automatic or legacy access. |
+| Dealer · Vehicle Inspection | Active dealer account and approved business verification for the current Business Membership path. | Current enabled Business Membership grants access. Existing listing subscriptions remain a legacy allow only when `INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED` is not `true`, the dealer is verified, and the old membership-eligibility gate is absent. | The eligibility projection checks current membership/subscription state, not a payment row directly. New paid membership terms require verified payment fulfillment. | **Revoke inspections** blocks service access even when a term or legacy subscription is otherwise eligible. |
+| Garage · Auctions | Garage verification and membership do not grant auctions. If its owner separately qualifies as a dealer, the dealer auction rules above apply to that dealer account. | A garage Business Membership is inspection-only; it is not an auction membership. | No garage membership payment grants auction access. | Garage Management exposes an inspection block; it does not grant or override dealer auction eligibility. |
+| Garage · Vehicle Inspection | Active account and approved garage business verification. | Current enabled garage Business Membership term is required. | A paid term must be verified before fulfillment; feature eligibility reads the resulting current term. | **Revoke inspections** blocks provider access. |
+
+Eligibility source: [`server/services/dealerFeatureEligibility.js`](../server/services/dealerFeatureEligibility.js), with term checks in [`server/services/businessMembershipRules.js`](../server/services/businessMembershipRules.js) and [`server/services/auctionMembership.js`](../server/services/auctionMembership.js). The Admin controls are implemented in `client/src/pages/admin/BusinessMembershipAdmin.jsx`.
 
 ## Status glossary
 
