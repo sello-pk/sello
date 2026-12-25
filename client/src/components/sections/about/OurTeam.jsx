@@ -21,7 +21,7 @@ const OurTeam = () => {
             <div className="w-24 h-0.5 bg-primary-500 rounded-full"></div>
           </div>
           <p className="text-xl text-gray-600 max-w-3xl mx-auto leading-relaxed font-light">
-            The passionate people behind Sello's success
+            The people behind SELLO
           </p>
         </div>
 
@@ -79,7 +79,7 @@ const OurTeam = () => {
 
                 {/* Enhanced Tag */}
                 <div className="text-xs font-semibold text-gray-500 mb-6 uppercase tracking-wider">
-                  Creative at Sello
+                  Team SELLO
                 </div>
               </div>
             </div>

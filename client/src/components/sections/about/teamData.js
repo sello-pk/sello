@@ -14,56 +14,49 @@ export const teamMembers = [
     id: 1,
     name: "Muhammad Adnan Amin",
     position: "Founder & CEO",
-    description:
-      "Leading Sello's vision and growth strategy with over 15 years of experience in automotive industry and digital transformation.",
+    description: "Leads SELLO's vision and growth.",
     image: ceoImage,
   },
   {
     id: 2,
     name: "Mian Muddasar",
     position: "Managing Director",
-    description:
-      "Overseeing daily operations and strategic initiatives to ensure smooth business execution and sustainable growth for organization.",
+    description: "Oversees daily operations and planning.",
     image: managingDirectorImage,
   },
   {
     id: 3,
     name: "Muhammad Awais",
     position: "General Manager",
-    description:
-      "Driving sales growth and building strong client relationships with strategic market analysis and team leadership expertise.",
+    description: "Manages sales and client relationships.",
     image: generalManagerImage,
   },
   {
     id: 4,
     name: "Raza Ali",
     position: "Full Stack Software Developer",
-    description:
-      "Building robust and scalable web applications with modern technologies and innovative solutions to drive digital transformation.",
+    description: "Builds and maintains the SELLO website.",
     image: developerImage,
   },
   {
     id: 5,
     name: "Ibtihaj Shah",
     position: "Social Media Marketer",
-    description:
-      "Creating engaging social media campaigns and building brand communities across multiple platforms to drive audience engagement.",
+    description: "Runs SELLO's social media.",
     image: socialMediaMarketerImage,
   },
   {
     id: 7,
     name: "Aznain Hameed",
     position: "SEO Expert",
-    description:
-      "Optimizing digital presence and search rankings with proven strategies to increase organic traffic and improve online visibility.",
+    description: "Works on SELLO's visibility in search.",
     image: seoExpertImage,
   },
   {
     id: 8,
     name: "Warda Hashmi",
     position: "Content Writer",
-    description:
-      "Creating compelling content and stories that showcase our brand vision and connect with our audience through engaging narratives.",
+    description: "Writes content and guides for SELLO.",
     image: contentWriterImage,
   },
 ];
