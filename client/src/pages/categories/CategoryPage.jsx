@@ -124,7 +124,8 @@ const CategoryPage = () => {
 
   const { data, isLoading, error } = useGetFilteredCarsQuery(queryParams);
 
-  const cars = data?.cars || [];
+  const rawCars = data?.cars;
+  const cars = useMemo(() => rawCars || [], [rawCars]);
   const sortedCars = useMemo(() => sortCars(cars, sortBy), [cars, sortBy]);
   const total = data?.total || 0;
   const pages = data?.pages || 0;
