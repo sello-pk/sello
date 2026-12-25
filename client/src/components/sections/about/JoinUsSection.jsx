@@ -5,6 +5,7 @@ import {
   FiMapPin,
   FiMessageSquare,
   FiMonitor,
+  FiShield,
   FiUsers,
 } from "react-icons/fi";
 
@@ -21,7 +22,7 @@ const JoinUsSection = () => {
   return (
     <div className="w-full bg-gray-50 rounded-tr-[50px] md:rounded-tr-[70px] overflow-hidden relative">
       {/* Content Section */}
-      <div className="bg-white rounded-tl-[50px] py-16 md:py-20">
+      <div className="bg-white rounded-tl-[50px] py-12 md:py-14">
         <div className="max-w-8xl mx-auto w-full px-3 sm:px-4 md:px-6 lg:px-8 flex flex-col justify-between gap-8">
         {/* Header */}
         <div className="text-center mb-8">
@@ -74,10 +75,14 @@ const JoinUsSection = () => {
           ))}
         </div>
 
-        <p className="mx-auto max-w-3xl rounded-xl border border-primary-200 bg-primary-50 p-5 text-center text-sm md:text-base text-gray-700">
-          Sellers are responsible for the details in their listings. Before you
-          pay, see the car, check its documents and consider an inspection.
-        </p>
+        <div className="flex items-start gap-3 rounded-2xl border border-primary-200 bg-primary-50 p-5 md:p-6">
+          <FiShield className="mt-0.5 h-6 w-6 shrink-0 text-primary-500" aria-hidden />
+          <p className="text-sm md:text-base text-gray-700">
+            <strong className="text-gray-900">Buy safely.</strong> Sellers are
+            responsible for the details in their listings. Before you pay, see the
+            car, check its documents and consider an inspection.
+          </p>
+        </div>
         </div>
       </div>
     </div>

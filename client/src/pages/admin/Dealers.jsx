@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { Fragment, useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import BusinessMembershipAdmin from "./BusinessMembershipAdmin";
 import AdminLayout from "../../components/features/admin/AdminLayout";
@@ -40,6 +40,8 @@ const getDocType = (url) => {
 };
 
 const readable = (value) => String(value || "not_requested").replaceAll("_", " ");
+
+const statusNames = { verification: "Documents", membership: "Membership", payment: "Payment", access: "Services" };
 
 /** Approve exactly what this person asked for, never more. */
 const requestedType = (request, filter) => {
@@ -171,16 +173,6 @@ const Dealers = () => {
   const handleCloseModal = () => {
     setShowDetailsModal(false);
     setSelectedDealer(null);
-  };
-
-  const getPlanBadge = (plan) => {
-    const planColors = {
-      free: "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300",
-      basic: "bg-blue-100 text-blue-800",
-      premium: "bg-purple-100 text-purple-800",
-      dealer: "bg-primary-100 text-primary-500",
-    };
-    return planColors[plan] || planColors.free;
   };
 
   const getStatusBadge = (dealer) => {
@@ -396,45 +388,10 @@ const Dealers = () => {
         ) : (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
             <div className="overflow-x-auto admin-table-scroll">
-              <table className="w-full min-w-[1340px] table-fixed">
-                <colgroup>
-                  <col className="w-[200px]" />
-                  <col className="w-[250px]" />
-                  <col className="w-[150px]" />
-                  <col className="w-[230px]" />
-                  <col className="w-[130px]" />
-                  <col className="w-[240px]" />
-                  <col className="w-[140px]" />
-                  <col className="w-[80px]" />
-                  <col className="w-[160px]" />
-                </colgroup>
+              <table className="w-full min-w-[960px]">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Business Name
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Contact
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Location
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Plan
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Status
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Next step</th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Listings Limit
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Sales
-                    </th>
-                    <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
-                      Actions
-                    </th>
+                    {["Business", "Status", "Next step", "Listings", "Sold", "Actions"].map((title) => <th key={title} scope="col" className="px-4 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">{title}</th>)}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
@@ -462,49 +419,32 @@ const Dealers = () => {
                                 dealer.name ||
                                 "N/A"}
                             </p>
-                            <p className="text-xs text-gray-500 dark:text-gray-400">
-                              {dealer.name}
+                            <p className="text-xs text-gray-600 dark:text-gray-400 break-all">{dealer.email || "No email"}</p>
+                            <p className="text-xs text-gray-600 dark:text-gray-400 break-words">
+                              {[dealer.dealerInfo?.businessPhone || dealer.contactNumber, dealer.dealerInfo?.businessAddress || dealer.city].filter(Boolean).join(" · ") || "No phone or address"}
                             </p>
                           </div>
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <div className="min-w-0">
-                          <p className="text-sm leading-5 text-gray-900 dark:text-white break-all">
-                            {dealer.email || "N/A"}
-                          </p>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">
-                            {dealer.dealerInfo?.businessPhone ||
-                              dealer.contactNumber ||
-                              "N/A"}
-                          </p>
+                        <dl className="grid w-60 grid-cols-[5.5rem_1fr] items-center gap-x-2 gap-y-1.5 text-xs">
+                          {["verification", "membership", "payment", "access"].map((key) => [key, dealer.dealerManagementSummary?.[key]]).filter(([, item]) => item).map(([key, item]) => <Fragment key={key}>
+                            <dt className="text-gray-600 dark:text-gray-400">{statusNames[key]}</dt>
+                            <dd><span className={`inline-block rounded-full border px-2 py-0.5 font-medium ${item.tone === "success" ? "border-green-200 bg-green-50 text-green-800" : item.tone === "warning" ? "border-amber-200 bg-amber-50 text-amber-900" : item.tone === "danger" ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-slate-50 text-slate-700"}`}>{item.label}</span></dd>
+                          </Fragment>)}
+                        </dl>
+                        {dealer.businessMembership?.expiresAt && <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">{dealer.businessMembership.planSnapshot?.name || "Business membership"} · Ends {new Date(dealer.businessMembership.expiresAt).toLocaleDateString()}</p>}
+                        {dealer.subscription?.isActive && <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">Old listing package: {dealer.subscription.plan}</p>}
+                      </td>
+                      <td className="px-4 py-4 text-xs leading-5">
+                        <p className="max-w-56">{dealer.dealerManagementSummary?.nextStep || "Review business status."}</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {[["Documents", `/admin/dealers?tab=verification&owner=${dealer._id}`, dealer.dealerManagementSummary?.verification?.state !== "approved"],
+                            ["Membership", `/admin/settings?tab=memberships&view=members&owner=${dealer._id}`, dealer.dealerManagementSummary?.verification?.state === "approved" && dealer.dealerManagementSummary?.membership?.state !== "active"],
+                            ["Payments", `/admin/payments?owner=${dealer._id}`, false]].map(([label, to, main]) =>
+                            <Link key={label} to={to} className={`inline-flex min-h-8 items-center rounded-md border px-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ${main ? "border-[#050B20] bg-[#050B20] text-white" : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"}`}>{label}</Link>)}
                         </div>
                       </td>
-                      <td className="px-4 py-4">
-                        <span className="text-sm text-gray-600 dark:text-gray-300 break-words">
-                          {dealer.dealerInfo?.businessAddress ||
-                            dealer.city ||
-                            "N/A"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex min-w-0 flex-col items-start gap-2">
-                          <span className={`inline-flex w-fit max-w-full rounded-full px-3 py-1 text-xs font-semibold leading-5 ${getPlanBadge(dealer.businessMembership ? "dealer" : "free")}`}>{dealer.businessMembership?.planSnapshot?.name || (dealer.businessMembership ? "Business membership" : "No Business Membership")}</span>
-                          {dealer.businessMembership && <p className="text-xs leading-4 text-gray-600 dark:text-gray-300 capitalize">{dealer.membershipState || dealer.businessMembership.membership}{dealer.businessMembership.expiresAt && ` · Ends ${new Date(dealer.businessMembership.expiresAt).toLocaleDateString()}`}</p>}
-                          <div className="flex flex-wrap gap-2">
-                            <Link className="inline-flex min-h-8 items-center rounded-md border border-blue-200 bg-blue-50 px-2.5 text-xs font-medium text-blue-700 transition-colors hover:border-blue-300 hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-900/50" to={`/admin/settings?tab=memberships&view=members&owner=${dealer._id}`}>Business membership</Link>
-                            <Link className="inline-flex min-h-8 items-center rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600" to={`/admin/dealers?tab=verification&owner=${dealer._id}`}>Verification</Link>
-                            <Link className="inline-flex min-h-8 items-center rounded-md border border-gray-200 bg-white px-2.5 text-xs font-medium text-gray-700 transition-colors hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600" to={`/admin/payments?owner=${dealer._id}`}>Payments</Link>
-                          </div>
-                          {dealer.subscription?.isActive && <p className="text-xs leading-4 text-slate-500 dark:text-gray-400 break-words">Legacy listing package: {dealer.subscription.plan}</p>}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        <div className="flex max-w-56 flex-wrap gap-1.5 text-xs">
-                          {[dealer.dealerManagementSummary?.verification, dealer.dealerManagementSummary?.membership, dealer.dealerManagementSummary?.payment, dealer.dealerManagementSummary?.access].filter(Boolean).map((item) => <span key={`${item.state}:${item.label}`} title={item.state} className={`rounded-full border px-2 py-1 ${item.tone === "success" ? "border-green-200 bg-green-50 text-green-800" : item.tone === "warning" ? "border-amber-200 bg-amber-50 text-amber-900" : item.tone === "danger" ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-slate-50 text-slate-700"}`}>{item.label}</span>)}
-                        </div>
-                      </td>
-                      <td className="px-4 py-4 text-xs leading-5">{dealer.dealerManagementSummary?.nextStep || "Review business status."}</td>
                       <td className="px-4 py-4">
                         <div className="flex flex-col">
                           <span className="text-sm font-medium text-gray-900 dark:text-white">

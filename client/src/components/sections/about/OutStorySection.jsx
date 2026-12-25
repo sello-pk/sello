@@ -34,12 +34,12 @@ const OutStorySection = () => {
   }, []);
 
   return (
-    <div className="py-20 md:py-28 w-full bg-white">
+    <div className="py-14 md:py-16 w-full bg-white">
       <div className="max-w-8xl mx-auto w-full px-3 sm:px-4 md:px-6 lg:px-8">
         {/* Our Story */}
         <div
           ref={storyRef}
-          className={`flex flex-col md:flex-row gap-12 md:gap-16 lg:gap-20 justify-between items-center md:items-start transition-all duration-1000 mb-24 md:mb-32 ${
+          className={`flex flex-col md:flex-row gap-12 md:gap-16 lg:gap-20 justify-between items-center md:items-start transition-all duration-1000 mb-14 md:mb-20 ${
             isVisible.story
               ? "opacity-100 translate-y-0"
               : "opacity-0 translate-y-10"
