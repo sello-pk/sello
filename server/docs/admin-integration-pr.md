@@ -4,7 +4,7 @@
 
 This section describes the current follow-up changes in this checkout. The older verification counts below are historical results from the earlier integration pass; they are not fresh results for this patch. Database-backed, owner-run QA, production and real payment checks are **NOT RUN** here.
 
-Pure unit tests added for RBAC, Admin summaries, plan counts, Stripe state, legacy subscriptions and Auction Membership were run: **20 passed, 0 failed, 0 skipped**. Server syntax checks passed. Targeted lint on the changed client files has 0 current diagnostics; the focused comparison for `SubscriptionManagement.jsx`, `Payments.jsx`, and `BusinessMembershipPanel.jsx` found 1 baseline diagnostic, 0 current diagnostics, and 0 new diagnostics. The full backend suite, owner verification script, database checks, client build and browser walkthrough were not run for this follow-up.
+Pure unit tests for RBAC, Admin summaries, plan counts, Stripe state, legacy subscriptions and Auction Membership were run: **32 passed, 0 failed, 0 skipped**. The relevant server JavaScript syntax checks passed. Targeted lint on the changed client files has 0 current diagnostics; the focused comparison for `SubscriptionManagement.jsx`, `Payments.jsx`, and `BusinessMembershipPanel.jsx` previously found 1 baseline diagnostic, 0 current diagnostics, and 0 new diagnostics. The full backend suite, owner verification script, database checks, client build and browser walkthrough were not run for this follow-up.
 
 ### CEO summary
 
@@ -25,8 +25,14 @@ Dealer staff now get dealer-specific read and decision controls in Dealer Manage
 | Garage access | Garage membership allows inspection use only and does not grant auctions. | Existing pure/integration coverage is historical; database suite NOT RUN here |
 | Payments aggregation | Unified ledger uses MongoDB `$unionWith`; supported server versions must be MongoDB 4.4 or newer. | No version matrix was run in this follow-up |
 | Old Admin URLs | `/admin/business-membership` redirects to `/admin/dealers?tab=verification`, and `/admin/auction-membership` redirects to `/admin/settings?tab=memberships&view=auction`. | Route code inspected; browser redirect check NOT RUN here |
+| Admin legacy-subscription cancellation | Admin cancellation schedules Stripe cancellation at period end when an ID is stored. Missing IDs return an audited manual cancellation instruction; Stripe errors leave local state untouched; repeated calls do not repeat the Stripe request. Replacing an Admin-managed plan also stops existing Stripe renewal first. | Pure tests with mocked Stripe SDK; database route and Stripe webhook checks NOT RUN |
+| Auction Membership refund/dispute | Membership is recomputed from remaining paid, fulfilled, undisputed terms. A remaining term covering now keeps access; the end date becomes the latest remaining valid paid end. | Pure tests cover single, overlapping, sequential, disputed and repeated adjustment cases; transactional DB test NOT RUN |
+| Auction Settings RBAC | `managePayments` is the shared route and UI permission. Roles without it do not see the tab; direct navigation shows a read-only message. | Role/permission matrix tests; browser route behavior NOT RUN |
+| Future Auction Membership term | Client state now checks both start and end dates and shows “Starts on” before the term begins. | Pure client-state tests; browser display NOT RUN |
 
 Admin task guide: [docs/admin-guide.md](../../docs/admin-guide.md). Current release notes and rollback steps are in [admin-management-integration.md](admin-management-integration.md).
+
+Audit details and remaining verification gaps: [docs/admin-subscription-audit.md](../../docs/admin-subscription-audit.md). The guide now embeds six copied screenshots under `docs/admin-guide/images/`; no other `qa-evidence` files are included. A PDF export was not generated because no PDF renderer is available in this session.
 
 Draft for review and staging only. No push, PR creation, deployment, production connection, or production data change was performed in this pass.
 

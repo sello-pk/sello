@@ -128,3 +128,18 @@ Run `scripts/qa/run-final-verification.ps1` from the repository root in Windows 
 In this handoff session, database checks, backend suite, and connected walkthrough are **NOT RUN** because Docker and the local endpoint were inaccessible. Do not treat historical suite or walkthrough PASS records above as fresh results from this pass. The owner-run script must finish with `READY` before the local technical gate is considered passed. Real Safepay, Cloudinary, live Google, and production checks remain NOT VERIFIED.
 
 Retry-After fixture note: the change is present in commit `4dde97b`; its stat includes client authentication files, `server/app.js`, and two test files. It is incorrect to describe that whole commit as test-only.
+
+## Latest follow-up: subscription and auction corrections
+
+This follow-up fixes four audited issues:
+
+1. Admin cancellation now requests Stripe cancellation at period end before local renewal state changes. If no Stripe subscription ID exists, the response tells the Admin that the owner must cancel in Stripe; that attempt is audited. Stripe failures leave local state unchanged. Repeated cancellation is idempotent.
+2. Auction Membership refunds and disputes recompute access from remaining paid, fulfilled, undisputed terms. Another term that covers the current time preserves approval; the membership expiry is set to the latest remaining valid paid term.
+3. Auction Membership in Settings requires `managePayments`, matching the server routes. The tab is hidden for other staff and a direct link gives a read-only explanation. Ordinary roles receive no new payment permission.
+4. Future auction terms display their start date and are not marked active before `startsAt`.
+
+The task guide now includes the six screenshot assets copied into `docs/admin-guide/images/`, exact suspend/release controls, the dealer/garage access requirements and eligibility source references. A PDF was not created because no Markdown/PDF renderer was available.
+
+Pure verification run for this follow-up: **32 tests passed, 0 failed, 0 skipped** across the related Admin, subscription, auction and client-state test files. Relevant JavaScript syntax checks and targeted client lint were run. The full backend suite, local MongoDB checks, Stripe/Safepay calls, browser walkthrough, client build and production checks are **NOT RUN**. Cloudinary, live Google OAuth and production remain **NOT VERIFIED**. The owner must run `scripts/qa/run-final-verification.ps1` before staging approval.
+
+No paid feature became free and no historical charge or paid term was removed. No database-backed behavior was exercised in this session.
