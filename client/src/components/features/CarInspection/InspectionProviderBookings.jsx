@@ -6,7 +6,7 @@ import { inspectionApi } from "../../../redux/services/inspectionApi";
 import { DownloadInspectionReport, InspectionReportForm } from "./InspectionReport";
 import AccordionSummary from "../../common/AccordionSummary";
 import InspectionProviderForm from "../../../pages/admin/InspectionProviderForm";
-import { inspectionProviderTemplate } from "./inspectionProviderDefaults";
+import { inspectionProviderTemplate, inspectionStartingRows } from "./inspectionProviderDefaults";
 
 const paisas = (amount) => Number.isFinite(amount)
   ? `PKR ${(amount / 100).toLocaleString("en-PK")}` : "Not available";
@@ -74,7 +74,7 @@ function DealerInspectionSetup() {
     {setup?.rules?.commission && <p className="text-sm">SELLO commission on new bookings: <strong>{setup.rules.commission.type === "fixed" ? paisas(setup.rules.commission.amountPaisas) : `${setup.rules.commission.basisPoints / 100}%`}</strong></p>}
     {!provider && <p>Add your prices and working hours. Customers can then book you.</p>}
     <button type="button" className={inspectionSecondary} onClick={() => setDraft({
-      ...inspectionProviderTemplate, ...provider, id: provider?._id,
+      ...inspectionProviderTemplate, ...provider, ...inspectionStartingRows(provider), id: provider?._id,
       reportTemplate: { ...inspectionProviderTemplate.reportTemplate, ...provider?.reportTemplate },
     })}>{provider ? "Change my prices and hours" : "Set my prices and hours"}</button>
   </div>;

@@ -128,7 +128,7 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
     try {
       const report = await load({ id, admin }).unwrap();
       const { jsPDF } = await import("jspdf");
-      const pdf = new jsPDF({ format: "a4", unit: "mm" });
+      const pdf = new jsPDF({ format: "a4", unit: "mm", compress: true });
       const page = () => {
         pdf.setFillColor(255, 166, 2);
         pdf.rect(0, 0, 210, 4, "F");
