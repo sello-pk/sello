@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hasCurrentAuctionMembership, isEligibleAuctionMember, passesAuctionMembershipGate } from "../services/auctionMembership.js";
+import { recomputeAuctionMembershipAfterAdjustment } from "../services/auctionMembershipPolicy.js";
 
 test("auction membership requires an approved term that has started and has not expired", () => {
   const now = new Date("2026-12-04T00:00:00Z");
@@ -34,4 +35,52 @@ test("auction term state excludes future start dates as well as expired and susp
   const base = { status: "approved", startsAt: new Date(+now - 1000), expiresAt: new Date(+now + 1000) };
   assert.equal(hasCurrentAuctionMembership(base, now), true);
   assert.equal(hasCurrentAuctionMembership({ ...base, startsAt: new Date(+now + 1000) }, now), false);
+});
+
+const orderTerm = (id, startsAt, expiresAt, status = "paid", adjustment = undefined) => ({
+  _id: id,
+  status,
+  adjustment,
+  fulfillment: { status: "active", activatedAt: startsAt, expiresAt },
+});
+
+test("refunding a single fulfilled auction term suspends access and clears its dates", () => {
+  const now = new Date("2026-12-24T00:00:00Z");
+  const result = recomputeAuctionMembershipAfterAdjustment({}, [
+    orderTerm("one", new Date(+now - 1000), new Date(+now + 1000), "refunded", { state: "refunded" }),
+  ], now);
+  assert.deepEqual(result, { status: "suspended", startsAt: null, expiresAt: null });
+});
+
+test("refunding one overlapping term preserves the other paid term and latest end", () => {
+  const now = new Date("2026-12-24T00:00:00Z");
+  const result = recomputeAuctionMembershipAfterAdjustment({}, [
+    orderTerm("refunded", new Date(+now - 10_000), new Date(+now + 20_000), "refunded", { state: "refunded" }),
+    orderTerm("remaining", new Date(+now - 5_000), new Date(+now + 50_000)),
+  ], now);
+  assert.equal(result.status, "approved");
+  assert.equal(result.expiresAt.getTime(), +now + 50_000);
+});
+
+test("refund of an earlier sequential term keeps a later term when it currently covers access", () => {
+  const now = new Date("2026-12-24T00:00:00Z");
+  const result = recomputeAuctionMembershipAfterAdjustment({}, [
+    orderTerm("earlier", new Date(+now - 30_000), new Date(+now - 10_000), "refunded", { state: "refunded" }),
+    orderTerm("current", new Date(+now - 5_000), new Date(+now + 60_000)),
+  ], now);
+  assert.equal(result.status, "approved");
+  assert.equal(result.startsAt.getTime(), +now - 5_000);
+  assert.equal(result.expiresAt.getTime(), +now + 60_000);
+});
+
+test("disputed terms are excluded and repeated adjustment projections remain stable", () => {
+  const now = new Date("2026-12-24T00:00:00Z");
+  const orders = [
+    orderTerm("disputed", new Date(+now - 10_000), new Date(+now + 20_000), "disputed", { state: "disputed" }),
+    orderTerm("remaining", new Date(+now - 5_000), new Date(+now + 40_000)),
+  ];
+  const first = recomputeAuctionMembershipAfterAdjustment({}, orders, now);
+  const second = recomputeAuctionMembershipAfterAdjustment(first, orders, now);
+  assert.equal(first.status, "approved");
+  assert.deepEqual(second, first);
 });

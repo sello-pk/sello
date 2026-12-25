@@ -3,6 +3,7 @@ import PaymentOrder from "../models/paymentOrderModel.js";
 import User from "../models/userModel.js";
 import { AuctionMembership } from "../models/auctionMembershipModel.js";
 import { hasApprovedAuctionBidAccess } from "../utils/auctionAccess.js";
+import { recomputeAuctionMembershipAfterAdjustment } from "./auctionMembershipPolicy.js";
 
 export const isEligibleAuctionMember = (user) => user?.status === "active" &&
   user.role === "dealer" && user.dealerInfo?.verified === true && hasApprovedAuctionBidAccess(user);
@@ -39,11 +40,23 @@ export const reconcileAuctionMembershipRefund = async (id, state, reference) => 
   if (!order || order.adjustment?.reference === reference) return;
   order.adjustment = { state, reference, recordedAt: new Date() };
   if (state === "refunded" || state === "disputed") {
-    if (order.fulfillment?.status === "active") await AuctionMembership.updateOne({ _id: order.target, owner: order.buyer },
-      { $set: { status: "suspended" } }, { session });
     order.status = state;
     order.fulfillment = { ...order.fulfillment?.toObject?.(), status: "revoked" };
     order.checkoutReserved = undefined;
+    if (order.fulfillment?.activatedAt) {
+      const membership = await AuctionMembership.findOne({ _id: order.target, owner: order.buyer }).session(session);
+      if (membership) {
+        const orders = await PaymentOrder.find({ type: "auction_membership", target: order.target, buyer: order.buyer })
+          .select("status adjustment fulfillment")
+          .session(session)
+          .lean();
+        const adjustedOrders = orders.map((candidate) => String(candidate._id) === String(order._id)
+          ? { ...candidate, status: order.status, adjustment: order.adjustment, fulfillment: order.fulfillment }
+          : candidate);
+        membership.set(recomputeAuctionMembershipAfterAdjustment(membership, adjustedOrders));
+        await membership.save({ session });
+      }
+    }
   }
   await order.save({ session });
 });
