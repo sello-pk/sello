@@ -659,7 +659,7 @@ export const inviteUser = async (req, res) => {
       }
 
       // Inactive/suspended user — reactivate with the requested role
-      existingUser.status = "active";
+      existingUser.status = "active"; existingUser.deletedAt = null;
       existingUser.role = "admin";
       existingUser.adminRole = finalRole;
       existingUser.roleId = resolvedRoleId || null;
@@ -1808,7 +1808,7 @@ export const acceptInvite = async (req, res) => {
       existingUser.permissions = sanitizePermissionsInput(
         invite.permissions || {},
       );
-      existingUser.status = "active";
+      existingUser.status = "active"; existingUser.deletedAt = null;
       existingUser.verified = true;
       existingUser.isEmailVerified = true;
       existingUser.avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(

@@ -452,9 +452,9 @@ const AccountDeletionRequests = () => {
                       <span className="font-medium">Warning</span>
                     </div>
                     <p className="text-sm text-red-700 mt-1">
-                      This action will permanently delete the user account and
-                      all associated data including listings, chats, and other
-                      information. This cannot be undone.
+                      The person can no longer sign in and their ads leave the
+                      website. Listings, auctions, payments and chats are kept
+                      for Admin.
                     </p>
                   </div>
                 )}

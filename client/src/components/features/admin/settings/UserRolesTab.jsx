@@ -1147,7 +1147,7 @@ const UserRolesTab = () => {
         }}
         onConfirm={handleDeleteUserConfirm}
         title="Delete User"
-        message="Are you sure you want to delete this user? This action cannot be undone. All associated data will be permanently deleted."
+        message="This person can no longer sign in. Their past records are kept."
         confirmText="Delete"
         variant="danger"
         isLoading={isDeletingUser}

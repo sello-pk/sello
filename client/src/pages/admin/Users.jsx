@@ -299,6 +299,16 @@ const Users = () => {
                                 >
                                     Activate
                                 </button>
+                                <button
+                                    onClick={() => setStatusFilter("deleted")}
+                                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                                        statusFilter === "deleted" 
+                                            ? "bg-primary-500 text-white" 
+                                            : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
+                                    }`}
+                                >
+                                    Deleted
+                                </button>
                             </div>
 
                             {/* Search */}
@@ -411,7 +421,7 @@ const Users = () => {
                                                 {formatDate(user.createdAt)}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
-                                                <Tooltip content="Delete user">
+                                                {!user.deletedAt && <Tooltip content="Delete user">
                                                     <button
                                                         onClick={() => handleDelete(user._id)}
                                                         className="text-red-600 hover:text-red-800 transition-colors"
@@ -419,10 +429,15 @@ const Users = () => {
                                                     >
                                                         <FiTrash2 size={18} />
                                                     </button>
-                                                </Tooltip>
+                                                </Tooltip>}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
-                                                <Tooltip content={user.status === 'suspended' ? 'Activate user' : 'Suspend user'}>
+                                                {user.deletedAt ? <button
+                                                    onClick={() => handleToggleStatus(user._id, 'suspended')}
+                                                    className="text-sm font-semibold underline"
+                                                >
+                                                    Reopen
+                                                </button> : <Tooltip content={user.status === 'suspended' ? 'Activate user' : 'Suspend user'}>
                                                     <button
                                                         onClick={() => handleToggleStatus(user._id, user.status)}
                                                         className={`transition-colors ${
@@ -438,7 +453,7 @@ const Users = () => {
                                                             <MdCheckCircle size={20} />
                                                         )}
                                                     </button>
-                                                </Tooltip>
+                                                </Tooltip>}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <Tooltip content="Edit user">
@@ -495,7 +510,7 @@ const Users = () => {
                     }}
                     onConfirm={handleDeleteConfirm}
                     title="Delete User"
-                    message="Are you sure you want to delete this user? This action cannot be undone."
+                    message="The person can no longer sign in and their ads leave the website. Listings, auctions, payments and chats are kept for Admin under Deleted."
                     confirmText="Delete"
                     variant="danger"
                     isLoading={isDeleting}

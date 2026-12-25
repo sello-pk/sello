@@ -18,6 +18,7 @@ import {
 } from "../utils/emailTemplates.js";
 import { normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
 import { invalidateCache } from "../middlewares/cacheMiddleware.js";
+import { closeUserAccount } from "../services/accountDeletion.js";
 import { findOpenAuctionLots } from "../services/dealerDashboardSummary.js";
 import { onListingSeoChange } from "../utils/listingSeoNotify.js";
 
@@ -34,7 +35,7 @@ const AdminService = {
     // Basic counts
     const [users, cars, dealers, sold, blogs, requests, revenueData] =
       await Promise.all([
-        User.countDocuments(),
+        User.countDocuments({ deletedAt: null }),
         Car.countDocuments({ isApproved: true, status: "active" }),
         User.countDocuments({ role: "dealer", status: "active" }),
         Car.countDocuments({ status: "sold" }),
@@ -69,7 +70,7 @@ const AdminService = {
     };
 
     const changes = {
-      users: await getGrowth(User, {}),
+      users: await getGrowth(User, { deletedAt: null }),
       dealers: await getGrowth(User, { role: "dealer", status: "active" }),
       cars: await getGrowth(Car, { isApproved: true, status: "active" }),
       blogs: await getGrowth(Blog, { status: "published" }),
@@ -211,19 +212,9 @@ const AdminService = {
   },
 
   updateUser: async (userId, data) => {
-    return await User.findByIdAndUpdate(userId, data, { new: true });
-  },
-
-  deleteUser: async (userId) => {
-    const user = await User.findById(userId);
-    await Car.deleteMany({ postedBy: userId });
-    if (user) {
-      await Invite.updateMany(
-        { email: user.email.toLowerCase() },
-        { status: "cancelled" },
-      );
-    }
-    return await User.findByIdAndDelete(userId);
+    // Making a deleted account active again reopens it. Its old ads stay under Deleted.
+    const update = data.status === "active" ? { ...data, deletedAt: null, deletedBy: null } : data;
+    return await User.findByIdAndUpdate(userId, update, { new: true });
   },
 
   reviewCar: async (carId, isApproved, reason, adminId) => {
@@ -345,7 +336,9 @@ export const getAllUsers = async (req, res) => {
     const parsedLimit = Math.max(parseInt(limit, 10) || 20, 1);
 
     if (role && allowedRoles.includes(role)) query.role = role;
-    if (status) query.status = status;
+    // Deleted accounts have their own filter, so they never mix with working accounts.
+    query.deletedAt = status === "deleted" ? { $ne: null } : null;
+    if (status && status !== "deleted") query.status = status;
     if (search)
       query.$or = [
         { name: new RegExp(escapeRegex(search), "i") },
@@ -437,9 +430,12 @@ export const updateUser = async (req, res) => {
 
 export const deleteUser = async (req, res) => {
   try {
-    await AdminService.deleteUser(req.params.userId);
-    return res.status(200).json({ success: true, message: "Deleted" });
+    const result = await closeUserAccount(req.params.userId, req.user);
+    await createAuditLog(req.user, "sensitive_action", { operation: "account_deleted", user: req.params.userId, ...result }, null, req);
+    await invalidateCache("cache:cars:*").catch(() => {});
+    return res.status(200).json({ success: true, message: "Account deleted. Its records are kept for Admin." });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     Logger.error("deleteUser error", error);
     return res.status(500).json({ success: false, message: "Failed to delete user" });
   }
@@ -691,6 +687,7 @@ export const getAllDealers = async (req, res) => {
     if (req.query.kind === "garage") { delete match.$or; match._id = { $in: garageOwners }; }
     if (req.query.kind === "dealer") { delete match.$or; match.role = "dealer"; match._id = { $nin: garageOwners }; }
     if (["active", "inactive", "suspended", "pending"].includes(req.query.status)) match.status = req.query.status;
+    match.deletedAt = req.query.status === "deleted" ? { $ne: null } : null;
 
     if (search) {
       const esc = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

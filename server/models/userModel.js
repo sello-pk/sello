@@ -108,6 +108,9 @@ const userSchema = new mongoose.Schema(
       enum: ["active", "inactive", "suspended"],
       default: "active",
     },
+    // A deleted account stays on record as inactive. Nothing linked to it is erased.
+    deletedAt: { type: Date, default: null },
+    deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     role: {
       type: String,
       enum: ["individual", "dealer", "admin"],

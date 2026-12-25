@@ -347,7 +347,7 @@ const Dealers = () => {
         </> : <>
         <div className="mb-4 flex flex-wrap gap-3 text-sm">
           <label>Business type <select className="rounded-lg border p-2" value={businessKind} onChange={event => { setBusinessKind(event.target.value); setPage(1); }}><option value="">Dealers & garages</option><option value="dealer">Dealers</option><option value="garage">Garages</option></select></label>
-          <label>Account status <select className="rounded-lg border p-2" value={accountStatus} onChange={event => { setAccountStatus(event.target.value); setPage(1); }}><option value="">All account statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="inactive">Inactive</option></select></label>
+          <label>Account status <select className="rounded-lg border p-2" value={accountStatus} onChange={event => { setAccountStatus(event.target.value); setPage(1); }}><option value="">All account statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="inactive">Inactive</option><option value="deleted">Deleted</option></select></label>
         </div>
         {/* All businesses Label and Search */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 min-w-0">
@@ -563,7 +563,7 @@ const Dealers = () => {
           }}
           onConfirm={handleDeleteConfirm}
           title="Delete Dealer"
-          message="Are you sure you want to delete this dealer? This action cannot be undone and will remove all their listings."
+          message="The dealer can no longer sign in and their ads leave the website. Listings, auctions, payments and chats are kept for Admin under Deleted."
           confirmText="Delete"
           variant="danger"
           isLoading={isDeleting}

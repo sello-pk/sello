@@ -20,6 +20,7 @@ import {
 } from "../utils/helpers.js";
 import mongoose from "mongoose";
 import { AUCTION_REQUEST_TYPES, normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
+import { closeUserAccount } from "../services/accountDeletion.js";
 import { loadAccountFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 /* -------------------------------------------------------------------------- */
@@ -1366,6 +1367,9 @@ export const reviewDeletionRequest = async (req, res) => {
           });
         }
 
+        // Close the account first, so a refused deletion never shows as approved.
+        if (status === "approved") await closeUserAccount(request.user, req.user);
+
         request.status = status;
         request.reviewNotes = reviewNotes || null;
         request.reviewedBy = req.user._id;
@@ -1375,16 +1379,12 @@ export const reviewDeletionRequest = async (req, res) => {
         }
         await request.save();
 
-        if (status === 'approved') {
-          await User.findByIdAndDelete(request.user);
-        }
-
         const populatedRequest = await AccountDeletionRequest.findById(request._id)
           .populate("user", "name email role")
           .populate("reviewedBy", "name email");
 
         return res.status(200).json({ success: true, data: populatedRequest });
-    } catch (error) { return res.status(500).json({ success: false, message: "Failed to review account deletion request." }); }
+    } catch (error) { return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Failed to review account deletion request." }); }
 };
 
 export const getSavedSearch = async (req, res) => {
