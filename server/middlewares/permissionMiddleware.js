@@ -1,9 +1,7 @@
 import Role from "../models/roleModel.js";
 import Logger from "../utils/logger.js";
 import {
-  SYSTEM_FULL_ACCESS_ROLE_NAMES,
-  SYSTEM_ROLE_NAMES,
-  resolveCanonicalRoleName,
+  hasAdminFullAccess,
 } from "../config/rbacPolicy.js";
 
 const PERMISSION_ALIASES = {
@@ -47,9 +45,13 @@ const getUserPermissions = async (user) => {
   return directPermissions;
 };
 
+export const userHasPermission = async (user, permission) => {
+  if (await hasFullAccessRole(user)) return true;
+  return hasResolvedPermission(await getUserPermissions(user), permission);
+};
+
 const hasFullAccessRole = async (user) => {
-  // Application rule: all admin accounts have full access.
-  return Boolean(user && user.role === "admin");
+  return hasAdminFullAccess(user);
 };
 
 /**

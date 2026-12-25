@@ -36,7 +36,6 @@ export const PERMISSION_ROUTE_ACCESS = {
     "featureListings",
   ],
   "/admin/dealers": [
-    "managePayments",
     "viewDealers",
     "approveDealers",
     "editDealers",
@@ -103,7 +102,7 @@ export const PERMISSION_ROUTE_ACCESS = {
   "/admin/payments": ["viewFinancialReports", "managePayments", "manageCommission"],
   "/admin/subscriptions": ["managePayments"],
   "/admin/inspection-marketplace": ["managePlatformSettings"],
-  "/admin/business-membership": ["managePayments"],
+  "/admin/business-membership": ["viewDealers", "approveDealers", "managePayments"],
   "/admin/auction-membership": ["managePayments"],
   "/admin/notifications": [
     "viewNotifications",

@@ -132,6 +132,14 @@ export const isSystemRoleName = (roleName = "") =>
 export const resolveCanonicalRoleName = (roleName = "") =>
   LEGACY_ROLE_NAME_MAP[roleName] || roleName;
 
+export const hasAdminFullAccess = (user) => {
+  if (!user || user.role !== "admin") return false;
+  const roleName = resolveCanonicalRoleName(user.adminRole || "");
+  if (SYSTEM_FULL_ACCESS_ROLE_NAMES.includes(roleName)) return true;
+  const hasScopedRole = Boolean(user.adminRole || user.roleId || Object.keys(user.permissions || {}).length);
+  return !hasScopedRole;
+};
+
 const ownerPermissions = createPermissionMap(PERMISSION_KEYS);
 
 const adminManagerPermissions = createPermissionMap([

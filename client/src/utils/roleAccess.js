@@ -35,6 +35,9 @@ export const isSuperAdmin = (user) => {
   return FULL_ACCESS_ROLE_NAMES.includes(adminRole);
 };
 
+export const hasRolePermission = (user, permission) =>
+  Boolean(user && user.role === "admin" && (isSuperAdmin(user) || user.permissions?.[permission]));
+
 export const getAllowedMenuPaths = (user) => {
   if (!user || user.role !== "admin") return [];
   if (isSuperAdmin(user)) return Object.keys(PERMISSION_ROUTE_ACCESS);

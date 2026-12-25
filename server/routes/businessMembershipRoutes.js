@@ -5,7 +5,8 @@ import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
 import multer from "multer";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
-import { hasPermission } from "../middlewares/permissionMiddleware.js";
+import { hasPermission, hasAnyPermission, userHasPermission } from "../middlewares/permissionMiddleware.js";
+import { BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS, businessMembershipActionCapability } from "../config/businessMembershipAdminAccess.js";
 import { createAuditLog } from "../utils/helpers.js";
 import User from "../models/userModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
@@ -24,9 +25,16 @@ import { getIdentityImageType } from "../services/profileVerificationRules.js";
 import { InspectionProvider } from "../models/inspectionMarketplaceModel.js";
 import { getDealerOnboarding } from "../services/dealerOnboarding.js";
 import { ensureDealerInspectionProvider } from "../services/dealerInspectionProvisioning.js";
+import { addPlanMemberCounts } from "../services/businessMembershipPlanSummary.js";
 
 const router = express.Router();
-const admin = [auth, authorize("admin"), hasPermission("managePayments")];
+const adminRead = [auth, authorize("admin"), hasPermission(BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.read)];
+const adminDecision = [auth, authorize("admin"), hasPermission(BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.decide)];
+const adminPayments = [auth, authorize("admin"), hasPermission(BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.managePayments)];
+const adminCombinedDecision = [auth, authorize("admin"), hasAnyPermission(
+  BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.decide,
+  BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.managePayments,
+)];
 const limiter = rateLimit({ windowMs: 60000, limit: 20 });
 const garageUploadLimit = rateLimit({ windowMs: 60000, limit: 4 });
 const inspectionEvidenceLimit = rateLimit({ windowMs: 60000, limit: 4, keyGenerator: (req) => String(req.user._id) });
@@ -277,7 +285,7 @@ router.put("/business-membership/inspection-evidence", auth, inspectionEvidenceL
   send(res, memberView(business));
 }));
 
-router.get("/admin/business-membership/:id/inspection-evidence/:kind", ...admin, handle(async (req, res) => {
+router.get("/admin/business-membership/:id/inspection-evidence/:kind", ...adminRead, handle(async (req, res) => {
   if (!idValid(req.params.id)) fail(404, "Evidence unavailable.");
   const business = await BusinessMembership.findById(req.params.id).select("+inspectionApplication.evidence");
   const file = business?.inspectionApplication?.evidence?.find(({ kind }) => kind === req.params.kind);
@@ -285,7 +293,7 @@ router.get("/admin/business-membership/:id/inspection-evidence/:kind", ...admin,
   res.set("X-Content-Type-Options", "nosniff").type(file.contentType).send(file.bytes);
 }));
 
-router.post("/admin/business-membership/:id/request-inspection-evidence", ...admin, handle(async (req, res) => {
+router.post("/admin/business-membership/:id/request-inspection-evidence", ...adminDecision, handle(async (req, res) => {
   const reason = req.body?.reason?.trim?.();
   if (!idValid(req.params.id) || !reason || reason.length > 500) fail(400, "Describe the evidence needed.");
   const business = await BusinessMembership.findOne({ _id: req.params.id, verification: "pending", "inspectionApplication.submittedAt": { $exists: true } });
@@ -339,7 +347,7 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
     order = await PaymentOrder.create({
       ...lookup, checkoutReserved: true, product: plan._id,
       amountPaisas: plan.pricePaisas - plan.discountPaisas,
-      productSnapshot: { name: plan.name, period: plan.period, durationDays: plan.durationDays,
+      productSnapshot: { name: plan.name, planId: plan._id, period: plan.period, durationDays: plan.durationDays,
         graceDays: plan.graceDays, pricePaisas: plan.pricePaisas, discountPaisas: plan.discountPaisas, benefits: plan.benefits },
     });
   }
@@ -355,11 +363,11 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
   send(res, { url, amountPaisas: order.amountPaisas });
 }));
 
-router.get("/admin/business-membership/pending-count", ...admin, handle(async (_req, res) => {
+router.get("/admin/business-membership/pending-count", ...adminRead, handle(async (_req, res) => {
   send(res, { pendingCount: await BusinessMembership.countDocuments({ verification: "pending" }) });
 }));
 
-router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
+router.get("/admin/business-membership", ...adminRead, handle(async (req, res) => {
   const { kind, membership, planId } = req.query;
   const verification = req.query.verification ?? "pending";
   const filter = {};
@@ -398,20 +406,36 @@ router.get("/admin/business-membership", ...admin, handle(async (req, res) => {
     { $group: { _id: "$target", latest: { $first: { id: "$_id", status: "$status", amountPaisas: "$amountPaisas", currency: "$currency" } },
       states: { $addToSet: { status: "$status", fulfillment: { status: "$fulfillment.status" } } } } },
   ]);
+  const planCounts = await BusinessMembership.aggregate([
+    { $match: { membership: "enabled", verification: "approved", requiresActivationApproval: { $ne: true },
+      startsAt: { $lte: new Date() }, expiresAt: { $gt: new Date() }, $or: [
+      { "planSnapshot.planId": { $in: plans.map((plan) => plan._id) } },
+      { "planSnapshot.name": { $in: plans.map((plan) => plan.name) } },
+    ] } },
+    { $group: { _id: { $ifNull: ["$planSnapshot.planId", "$planSnapshot.name"] }, memberCount: { $sum: 1 } } },
+  ]);
+  const canManagePaymentDetails = await userHasPermission(req.user, BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.managePayments);
+  const displayedPlans = addPlanMemberCounts(plans, planCounts).map((plan) => ({
+    ...(canManagePaymentDetails ? {} : { pricePaisas: undefined, discountPaisas: undefined }),
+  }));
   const byBusiness = new Map(summaries.map(row => [String(row._id), row]));
-  send(res, { plans, total, pendingCount, pendingFulfillmentCount, pendingFulfillmentOrders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled(), records: records.map((record) => ({
+  send(res, { plans: displayedPlans, total, pendingCount, pendingFulfillmentCount,
+    pendingFulfillmentOrders: canManagePaymentDetails ? pendingFulfillmentOrders : [],
+    checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled(), records: records.map((record) => ({
     ...memberView(record), owner: record.owner, history: record.history,
     membershipState: getDealerOnboarding({ business: record, orders: byBusiness.get(record.id)?.states || [] }).membership,
-    latestPayment: byBusiness.get(record.id)?.latest,
+    latestPayment: canManagePaymentDetails
+      ? byBusiness.get(record.id)?.latest
+      : (byBusiness.get(record.id)?.latest ? { status: byBusiness.get(record.id).latest.status } : undefined),
     eligibility: getBusinessFeatureEligibility(record.owner, record),
     canGrantComplimentary: record.kind === "dealer" && record.verification === "approved" &&
       record.membership === "enabled" && !hasActiveBusinessMembership(record) &&
       canReceiveComplimentaryDealerMembership(record.owner),
-    orders: orders.filter((order) => order.target.equals(record._id)),
+    orders: canManagePaymentDetails ? orders.filter((order) => order.target.equals(record._id)) : [],
   })) });
 }));
 
-router.get("/admin/business-membership/legacy-eligibility", ...admin, handle(async (_req, res) => {
+router.get("/admin/business-membership/legacy-eligibility", ...adminRead, handle(async (_req, res) => {
   const dealers = await User.find({ role: "dealer", status: "active", $or: [
     { "auctionCapabilities.auctionBidder.status": "approved" },
     { "auctionCapabilities.auctionDealer.status": "approved" },
@@ -427,7 +451,7 @@ router.get("/admin/business-membership/legacy-eligibility", ...admin, handle(asy
   send(res, rows);
 }));
 
-router.patch("/admin/business-membership/dealer-access/:owner", ...admin, handle(async (req, res) => {
+router.patch("/admin/business-membership/dealer-access/:owner", ...adminDecision, handle(async (req, res) => {
   const { feature, blocked, reason } = req.body ?? {};
   if (!idValid(req.params.owner) || !["auctions", "inspections"].includes(feature) ||
       typeof blocked !== "boolean" || typeof reason !== "string" || !reason.trim() || reason.length > 500) {
@@ -444,7 +468,7 @@ router.patch("/admin/business-membership/dealer-access/:owner", ...admin, handle
   send(res, garage ? getBusinessFeatureEligibility(dealer, garage) : await loadDealerFeatureEligibility(dealer));
 }));
 
-router.put("/admin/business-membership/payment-settings", ...admin, handle(async (req, res) => {
+router.put("/admin/business-membership/payment-settings", ...adminPayments, handle(async (req, res) => {
   const { enabled } = req.body ?? {};
   if (typeof enabled !== "boolean") fail(400, "Choose whether to allow new Safepay checkouts.");
   const before = { enabled: await checkoutEnabled() };
@@ -455,7 +479,7 @@ router.put("/admin/business-membership/payment-settings", ...admin, handle(async
   send(res, { enabled });
 }));
 
-router.post("/admin/business-membership/plans", ...admin, handle(async (req, res) => {
+router.post("/admin/business-membership/plans", ...adminPayments, handle(async (req, res) => {
   const { id } = req.body ?? {};
   if (id && !idValid(id)) fail(400, "Invalid plan.");
   const plan = id ? await Plan.findOne({ _id: id, archivedAt: { $exists: false } }) : new Plan();
@@ -469,7 +493,7 @@ router.post("/admin/business-membership/plans", ...admin, handle(async (req, res
   send(res, plan, id ? 200 : 201);
 }));
 
-router.delete("/admin/business-membership/plans/:id", ...admin, handle(async (req, res) => {
+router.delete("/admin/business-membership/plans/:id", ...adminPayments, handle(async (req, res) => {
   if (!idValid(req.params.id)) fail(400, "Invalid plan.");
   const archivedAt = new Date();
   const plan = await Plan.findOneAndUpdate({ _id: req.params.id, archivedAt: { $exists: false } }, {
@@ -482,7 +506,7 @@ router.delete("/admin/business-membership/plans/:id", ...admin, handle(async (re
   send(res, { id: plan.id });
 }));
 
-router.post("/admin/business-membership/:id/complimentary-grant", ...admin, handle(async (req, res) => {
+router.post("/admin/business-membership/:id/complimentary-grant", ...adminPayments, handle(async (req, res) => {
   const { planId, reason } = req.body ?? {};
   if (!idValid(req.params.id) || !idValid(planId) ||
       typeof reason !== "string" || !reason.trim() || reason.length > 500) {
@@ -509,7 +533,7 @@ router.post("/admin/business-membership/:id/complimentary-grant", ...admin, hand
     const expiresAt = new Date(+now + plan.durationDays * 86400000);
     business.set({
       startsAt: now, expiresAt, graceUntil: new Date(+expiresAt + plan.graceDays * 86400000), requiresActivationApproval: false,
-      planSnapshot: { name: plan.name, period: plan.period, durationDays: plan.durationDays, graceDays: plan.graceDays, benefits: plan.benefits },
+      planSnapshot: { name: plan.name, period: plan.period, durationDays: plan.durationDays, graceDays: plan.graceDays, benefits: plan.benefits, planId: plan._id },
       complimentaryGrant: { grantedAt: now, grantedBy: req.user._id, expiresAt, plan: plan._id },
     });
     business.history.push({ action: "complimentary_membership_granted", actor: req.user._id, reason: reason.trim(), at: now });
@@ -524,10 +548,13 @@ router.post("/admin/business-membership/:id/complimentary-grant", ...admin, hand
   send(res, memberView(record), 201);
 }));
 
-router.patch("/admin/business-membership/:id", ...admin, handle(async (req, res) => {
+router.patch("/admin/business-membership/:id", ...adminCombinedDecision, handle(async (req, res) => {
   const { verification, membership, disabledTools, approveActivation, reason } = req.body ?? {};
   if (!idValid(req.params.id) || [verification, membership, disabledTools, approveActivation].filter((value) => value != null).length !== 1 ||
       typeof reason !== "string" || !reason.trim() || reason.length > 500) fail(400, "Choose one action and enter a reason.");
+  const capability = businessMembershipActionCapability(req.body);
+  const requiredPermission = BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS[capability];
+  if (!await userHasPermission(req.user, requiredPermission)) fail(403, `Access denied. You need ${requiredPermission}.`);
   const record = await BusinessMembership.findById(req.params.id);
   if (!record) fail(404, "Business unavailable.");
   const before = membershipAudit(record);

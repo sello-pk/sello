@@ -26,7 +26,7 @@ import {
 } from "react-icons/fi";
 import { images } from "../../../assets/assets";
 import { useGetMeQuery, useLogoutMutation } from "../../../redux/services/api";
-import { canAccessMenu } from "../../../utils/roleAccess";
+import { canAccessMenu, hasRolePermission } from "../../../utils/roleAccess";
 import { clearAuthSession } from "../../../utils/tokenManager.js";
 import ErrorBoundary from "../../common/ErrorBoundary";
 import KeyboardShortcuts from "./KeyboardShortcuts";
@@ -45,7 +45,7 @@ const AdminLayout = ({ children }) => {
     data: user,
   } = useGetMeQuery(undefined, { skip: !token });
   const { data: pendingApplications } = businessMembershipApi.useAdminBusinessPendingCountQuery(undefined, {
-    skip: !canAccessMenu(user, "/admin/dealers"), pollingInterval: 15000, refetchOnMountOrArgChange: true,
+    skip: !hasRolePermission(user, "viewDealers"), pollingInterval: 15000, refetchOnMountOrArgChange: true,
   });
   const [logout] = useLogoutMutation();
   const sidebarNavRef = useRef(null);
