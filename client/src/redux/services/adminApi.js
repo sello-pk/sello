@@ -260,6 +260,14 @@ export const adminApi = createApi({
       }),
       invalidatesTags: ["Users"],
     }),
+    eraseUserPersonalData: builder.mutation({
+      query: (userId) => ({
+        url: `/admin/users/${userId}/erase-personal-data`,
+        method: "POST",
+        body: { confirmation: "ERASE" },
+      }),
+      invalidatesTags: ["Users"],
+    }),
     deleteUser: builder.mutation({
       query: (userId) => ({
         url: `/admin/users/${userId}`,
@@ -1485,6 +1493,7 @@ export const {
   useGetUserByIdQuery,
   useUpdateUserMutation,
   useDeleteUserMutation,
+  useEraseUserPersonalDataMutation,
   useGetAllListingsQuery,
   useApproveCarMutation,
   useFeatureCarMutation,

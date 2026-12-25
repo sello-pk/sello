@@ -9,6 +9,7 @@ import {
     useGetUserByIdQuery,
     useUpdateUserMutation,
     useDeleteUserMutation,
+    useEraseUserPersonalDataMutation,
 } from "../../redux/services/adminApi";
 import { Spinner } from "../../components/ui/Loading";
 import { TableSkeleton } from "../../components/ui/Loading";
@@ -71,6 +72,19 @@ const Users = () => {
     const { data, isLoading, isError, error, refetch } = useGetAllUsersQuery(queryParams);
     const [updateUser] = useUpdateUserMutation();
     const [deleteUser] = useDeleteUserMutation();
+    const [eraseUser, { isLoading: isErasing }] = useEraseUserPersonalDataMutation();
+    const [userToErase, setUserToErase] = useState(null);
+    const handleEraseConfirm = async () => {
+        try {
+            await eraseUser(userToErase).unwrap();
+            notifyActionSuccess('removed', 'Personal data');
+            refetch();
+        } catch (error) {
+            notifyActionError('remove', 'personal data', error);
+        } finally {
+            setUserToErase(null);
+        }
+    };
 
     // Enable polling for real-time updates (every 30 seconds)
     usePolling(refetch, 30000, true);
@@ -404,8 +418,9 @@ const Users = () => {
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <div className="text-sm text-gray-600">
-                                                    {user.email}
+                                                    {user.personalDataErasedAt ? "Personal data removed" : user.deletedEmail || user.email}
                                                 </div>
+                                                {user.deletedAt && <div className="text-xs text-gray-600">Deleted {formatDate(user.deletedAt)}</div>}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <span className={`px-3 py-1 inline-flex text-xs font-semibold rounded-full ${
@@ -421,6 +436,12 @@ const Users = () => {
                                                 {formatDate(user.createdAt)}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
+                                                {user.deletedAt && !user.personalDataErasedAt && <button
+                                                    onClick={() => setUserToErase(user._id)}
+                                                    className="text-sm font-semibold text-red-700 underline"
+                                                >
+                                                    Remove personal data
+                                                </button>}
                                                 {!user.deletedAt && <Tooltip content="Delete user">
                                                     <button
                                                         onClick={() => handleDelete(user._id)}
@@ -432,7 +453,7 @@ const Users = () => {
                                                 </Tooltip>}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
-                                                {user.deletedAt ? <button
+                                                {user.personalDataErasedAt ? null : user.deletedAt ? <button
                                                     onClick={() => handleToggleStatus(user._id, 'suspended')}
                                                     className="text-sm font-semibold underline"
                                                 >
@@ -510,10 +531,21 @@ const Users = () => {
                     }}
                     onConfirm={handleDeleteConfirm}
                     title="Delete User"
-                    message="The person can no longer sign in and their ads leave the website. Listings, auctions, payments and chats are kept for Admin under Deleted."
+                    message="The person can no longer sign in and their ads leave the website. Listings, auctions, payments and chats are kept for Admin under Deleted. They can register again with the same email."
                     confirmText="Delete"
                     variant="danger"
                     isLoading={isDeleting}
+                />
+
+                <ConfirmModal
+                    isOpen={Boolean(userToErase)}
+                    onClose={() => { if (!isErasing) setUserToErase(null); }}
+                    onConfirm={handleEraseConfirm}
+                    title="Remove personal data"
+                    message="This removes the name, email, phone, photo, address and identity documents of this deleted account. Payments, auctions, chats and reports stay without the name. This cannot be undone, and the account cannot be reopened."
+                    confirmText="Remove personal data"
+                    variant="danger"
+                    isLoading={isErasing}
                 />
 
                 {/* Edit User Modal */}

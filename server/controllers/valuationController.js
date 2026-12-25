@@ -174,10 +174,7 @@ export const getAllValuationsAdmin = async (req, res) => {
  */
 export const getValuationById = async (req, res) => {
   try {
-    const valuation = await Valuation.findById(req.params.id).populate(
-      "userId",
-      "name email",
-    );
+    const valuation = await Valuation.findById(req.params.id).select("-userId"); // public result: never says who asked
 
     if (!valuation) {
       return res

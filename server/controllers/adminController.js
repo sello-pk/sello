@@ -18,13 +18,16 @@ import {
 } from "../utils/emailTemplates.js";
 import { normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
 import { invalidateCache } from "../middlewares/cacheMiddleware.js";
-import { closeUserAccount } from "../services/accountDeletion.js";
+import { closeUserAccount, erasePersonalData, reopenUserAccount } from "../services/accountDeletion.js";
 import { findOpenAuctionLots } from "../services/dealerDashboardSummary.js";
 import { onListingSeoChange } from "../utils/listingSeoNotify.js";
 
 /* -------------------------------------------------------------------------- */
 /*                                ADMIN SERVICE                               */
 /* -------------------------------------------------------------------------- */
+
+// Admin screens never need sign-in secrets.
+const privateUserFields = "-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry +deletedEmail";
 
 const AdminService = {
   getStats: async () => {
@@ -212,9 +215,7 @@ const AdminService = {
   },
 
   updateUser: async (userId, data) => {
-    // Making a deleted account active again reopens it. Its old ads stay under Deleted.
-    const update = data.status === "active" ? { ...data, deletedAt: null, deletedBy: null } : data;
-    return await User.findByIdAndUpdate(userId, update, { new: true });
+    return await User.findByIdAndUpdate(userId, data, { new: true }).select(privateUserFields);
   },
 
   reviewCar: async (carId, isApproved, reason, adminId) => {
@@ -343,6 +344,7 @@ export const getAllUsers = async (req, res) => {
       query.$or = [
         { name: new RegExp(escapeRegex(search), "i") },
         { email: new RegExp(escapeRegex(search), "i") },
+        { deletedEmail: new RegExp(escapeRegex(search), "i") },
       ];
     if (dateFrom || dateTo) {
       query.createdAt = {};
@@ -362,6 +364,7 @@ export const getAllUsers = async (req, res) => {
     }
 
     const users = await User.find(query)
+      .select(privateUserFields)
       .skip((parsedPage - 1) * parsedLimit)
       .limit(parsedLimit)
       .sort({ createdAt: -1 });
@@ -420,11 +423,31 @@ export const updateUser = async (req, res) => {
       }
     }
 
+    if (targetUser.deletedAt) {
+      if (updateData.status !== "active") return res.status(409).json({ success: false, message: "This account is deleted. Reopen it before changing it." });
+      await reopenUserAccount(targetUser._id);
+      await createAuditLog(req.user, "sensitive_action", { operation: "account_reopened", user: targetUser.id }, null, req);
+    }
+
     const user = await AdminService.updateUser(req.params.userId, updateData);
     return res.status(200).json({ success: true, data: user });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     Logger.error("updateUser error", error);
     return res.status(500).json({ success: false, message: "Failed to update user" });
+  }
+};
+
+export const eraseUserPersonalData = async (req, res) => {
+  try {
+    if (req.body?.confirmation !== "ERASE") return res.status(400).json({ success: false, message: "Type ERASE to confirm." });
+    await erasePersonalData(req.params.userId);
+    await createAuditLog(req.user, "sensitive_action", { operation: "account_personal_data_erased", user: req.params.userId }, null, req);
+    return res.status(200).json({ success: true, message: "Personal data removed" });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    Logger.error("eraseUserPersonalData error", error);
+    return res.status(500).json({ success: false, message: "Failed to remove personal data" });
   }
 };
 
@@ -617,7 +640,7 @@ export const getUserById = async (req, res) => {
     const user = await User.findOne({
       _id: req.params.userId,
       role: { $ne: "admin" },
-    }).select("-password -otp -otpExpiry");
+    }).select(privateUserFields);
     if (!user)
       return res
         .status(404)
@@ -698,6 +721,7 @@ export const getAllDealers = async (req, res) => {
           $or: [
             { name: rx },
             { email: rx },
+            { deletedEmail: rx },
             { "dealerInfo.businessName": rx },
             { _id: { $in: businessOwners } },
           ],
@@ -707,7 +731,7 @@ export const getAllDealers = async (req, res) => {
 
     const [dealers, total] = await Promise.all([
       User.find(match)
-        .select("-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry -paymentHistory")
+        .select("-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry -paymentHistory +deletedEmail")
         .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)

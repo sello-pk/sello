@@ -218,7 +218,7 @@ export default function DealerDashboard({ garage = false }) {
           {tab === "listings" && <DealerListings />}
           {tab === "auctions" && <DealerAuctions user={user} eligibility={eligibility} />}
           {tab === "inspections" && (eligibility?.inspections || summary?.inspections?.bookings > 0) && <InspectionProviderBookings dealerSetup={Boolean(eligibility?.inspections)} />}
-          {tab === "messages" && <SellerChats embedded />}
+          {tab === "messages" && <SellerChats embedded onRead={refetchSummary} />}
           {tab === "analytics" && <DealerAnalytics summary={summary} isError={summaryFailed && !summary} refetch={refetchSummary} business={business} />}
           {tab === "membership" && <div className="space-y-5"><BusinessMembershipPanel kind={kind} /><ListingPackage user={user} /></div>}
           {tab === "settings" && <Settings user={user} refetchUser={refetchUser} business={business} logout={logout} open={open} />}

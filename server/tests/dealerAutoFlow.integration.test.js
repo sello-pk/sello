@@ -18,7 +18,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
   await client.connect(); const db = client.db(); assert.equal(db.databaseName, "sello_test");
   const hello = await db.command({ hello: 1 }); assert.equal(hello.setName, "partner-qa"); assert.equal(hello.isWritablePrimary, true);
   mongoose.connection.setClient(client);
-  Object.assign(process.env, { MONGO_URI: uri, NODE_ENV: "development", SELLO_FEATURED_SANDBOX: "true",
+  Object.assign(process.env, { MONGO_URI: uri, NODE_ENV: "development", SELLO_FEATURED_SANDBOX: "true", INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED: "false",
     ENABLE_EMAIL_NOTIFICATIONS: "false", SAFEPAY_LIVE_ENABLED: "false", SAFEPAY_SANDBOX_ENABLED: "false",
     JWT_SECRET: randomBytes(32).toString("hex"), DEBUG_AUTH: "false" });
   const prefix = randomBytes(6).toString("hex"), marker = `sello_auto_${prefix}`, owned = new Map();

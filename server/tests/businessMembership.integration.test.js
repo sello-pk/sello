@@ -79,7 +79,8 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     SAFEPAY_SANDBOX_INTENT: "CYBERSOURCE",
     SAFEPAY_SANDBOX_RETURN_URL: "http://localhost:5173/profile",
     SAFEPAY_SANDBOX_WEBHOOK_SECRET: secret,
-    FREE_MEMBERSHIP_EMAIL: `free-${runId}@example.test`,
+    // Older dealers who paid for a listing package keep inspections only with this switch.
+    INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED: "false",
   });
   assert.equal(mongoose.connection.name, "sello_test");
   const { app } = await import("../app.js");
@@ -280,11 +281,12 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     if (await Settings.exists({ key: "paymentSystemEnabled" })) { caseTest.skip("Existing setting preserved; refusing to modify seed data."); return; }
     const setting = await Settings.create({ key: "paymentSystemEnabled", value: false, type: "boolean", category: "payment" });
     try {
-      for (const path of ["/business-membership/checkout", "/auction-membership/checkout", `/inspection-marketplace/bookings/${new mongoose.Types.ObjectId()}/checkout`, `/featured/orders/${new mongoose.Types.ObjectId()}/checkout`, "/billing/checkout", "/subscriptions/checkout"]) {
+      for (const path of ["/business-membership/checkout", `/inspection-marketplace/bookings/${new mongoose.Types.ObjectId()}/checkout`, `/featured/orders/${new mongoose.Types.ObjectId()}/checkout`, "/billing/checkout", "/subscriptions/checkout"]) {
         const response = await request(path, users.dealerA, "POST", {});
         assert.equal(response.status, 503); assert.equal((await response.json()).code, "PAYMENTS_DISABLED");
       }
       assert.equal((await request("/business-membership/checkout", null, "POST", {})).status, 401);
+      assert.equal((await request("/auction-membership/checkout", users.dealerA, "POST", {})).status, 410, "Auction Membership is closed to new sales");
       const owner = await User.create({ name: "Master switch fixture", email: `master-${runId}@example.test`, role: "dealer", password: passwordHash, status: "active" });
       const term = await BusinessMembership.create({ owner: owner.id, kind: "dealer", name: "Verified fixture", verification: "approved" });
       const order = await PaymentOrder.create({ buyer: owner.id, type: "business_membership", target: term.id, product: new mongoose.Types.ObjectId(), amountPaisas: 10000,
@@ -423,23 +425,25 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.ok(await AuditLog.exists({ "details.operation": "membership_suspended", "details.business": membership.id }));
   });
 
-  await t.test("K: an Admin can only grant a free term to the authorized email", async () => {
+  await t.test("K: only an Admin with payment permission can grant a free term", async () => {
     const plan = await BusinessMembershipPlan.create({
       name: `Integration plan ${runId}`, period: "monthly", pricePaisas: 100_000, durationDays: 30, active: true,
     });
     const free = await BusinessMembership.create({
       owner: users.free.id, kind: "dealer", name: "Authorized dealer", verification: "approved",
     });
-    const regular = await BusinessMembership.findOne({ owner: users.dealerB.id });
-    await BusinessMembership.updateOne({ _id: regular.id }, { $set: { verification: "approved" } });
+    // Q below needs this dealer approved and still without a term.
+    await BusinessMembership.updateOne({ owner: users.dealerB.id }, { $set: { verification: "approved" } });
+    const secondOwner = await User.create({ name: "Any approved dealer", email: `any-${runId}@example.test`, role: "dealer", password: passwordHash, status: "active" });
+    const regular = await BusinessMembership.create({ owner: secondOwner.id, kind: "dealer", name: "Any approved dealer", verification: "approved" });
     const grant = (record, user) => request(`/admin/business-membership/${record.id}/free-membership`, user,
       "POST", { durationDays: 30, reason: "Integration test" });
     assert.equal((await grant(free, users.free)).status, 403);
-    assert.equal((await grant(regular, users.admin)).status, 403);
+    assert.equal((await grant(regular, users.admin)).status, 201);
     assert.equal((await grant(free, users.admin)).status, 201);
     assert.ok(await AuditLog.exists({ "details.operation": "complimentary_membership_granted", "details.business": free.id }));
     assert.equal(hasActiveBusinessMembership(await BusinessMembership.findById(free.id)), true);
-    assert.equal(hasActiveBusinessMembership(await BusinessMembership.findById(regular.id)), false);
+    assert.equal(hasActiveBusinessMembership(await BusinessMembership.findById(regular.id)), true);
   });
 
   await t.test("H: Admin plan edits change the public price and duration without changing an active term", async () => {
@@ -460,7 +464,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal(data.find((item) => item._id === plan.id).durationDays, 45);
     const after = await BusinessMembership.findById(before.id);
     assert.equal(+after.expiresAt, +before.expiresAt);
-    assert.equal(after.planSnapshot.durationDays, before.planSnapshot.durationDays);
+    assert.deepEqual(after.planSnapshot, before.planSnapshot);
   });
 
   await t.test("M: report submission rejects incomplete findings and invalid stored vehicle data", async () => {
@@ -812,7 +816,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     }
   });
 
-  await t.test("N: free Okara office inspection and paid provider inspection complete through the real status flow", async () => {
+  await t.test("N: paid Okara office inspection and paid provider inspection complete through the real status flow", async () => {
     const inspectionCustomer = await User.create({
       name: "Inspection customer", role: "individual", email: `inspection-customer-${runId}@example.test`,
       password: passwordHash, status: "active", isEmailVerified: true,
@@ -821,7 +825,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const office = await publicFixture(InspectionProvider, {
       kind: "okara_office", status: "approved", name: `SELLO office ${runId}`, city: "Okara",
       address: "SELLO office, Okara", capacity: 2, slotMinutes: 30, bufferMinutes: 0,
-      hours, services: [{ name: "Okara office inspection", pricePaisas: 0, durationMinutes: 45, modes: ["onsite"], active: true }],
+      hours, services: [{ name: "Okara office inspection", pricePaisas: 300_000, durationMinutes: 45, modes: ["onsite"], active: true }],
     });
     const book = async (provider, service, key) => {
       const occupied = await MarketplaceInspectionBooking.find({ provider: provider._id, status: { $in: ["confirmed", "in_progress", "completed"] } }).select("startsAt occupiedUntil").lean();
@@ -842,11 +846,19 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
       documentation: { biometricVerification: true, smartCardAvailable: true, tokenTaxPaid: true },
     };
 
-    const free = await book(office, office.services[0], `free_${runId}`);
+    // The CEO requires a price for Okara too, so both bookings are paid.
+    const pay = async (order, tracker) => {
+      await PaymentOrder.updateOne({ _id: order.id }, { $set: { status: "paid", safepayEnvironment: "sandbox", safepayTracker: tracker } });
+      const payload = JSON.stringify({ type: "payment.succeeded", token: `evt_${tracker}`,
+        data: { tracker, state: "TRACKER_ENDED", amount: order.amountPaisas, currency: order.currency } });
+      return fetch(`${api}/billing/webhook/safepay`, { method: "POST", body: payload,
+        headers: { "Content-Type": "application/json", "X-SFPY-SIGNATURE": createHmac("sha512", secret).update(payload).digest("hex") } });
+    };
+    const free = await book(office, office.services[0], `office_${runId}`);
     assert.equal(free.status, 201);
     const freeBooking = (await free.json()).data;
-    assert.equal(freeBooking.totalPaisas, 0);
-    assert.equal(freeBooking.paymentStatus, undefined);
+    assert.equal(freeBooking.totalPaisas, 300_000);
+    assert.equal((await pay(await PaymentOrder.findById(freeBooking.order), `track_${runId}_office`)).status, 204);
     assert.equal((await request(`/inspection-marketplace/provider/bookings/${freeBooking.id}/progress`, users.admin,
       "PATCH", { status: "in_progress" })).status, 200);
     assert.equal((await request(`/inspection-marketplace/provider/bookings/${freeBooking.id}/report`, users.admin,
@@ -873,12 +885,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal(paidBooking.totalPaisas, 500_000);
     const order = await PaymentOrder.findById(paidBooking.order);
     assert.equal(order.status, "draft");
-    const tracker = `track_${runId}_paid`;
-    await PaymentOrder.updateOne({ _id: order.id }, { $set: { status: "paid", safepayEnvironment: "sandbox", safepayTracker: tracker } });
-    const payload = JSON.stringify({ type: "payment.succeeded", token: `evt_paid_${runId}`,
-      data: { tracker, state: "TRACKER_ENDED", amount: order.amountPaisas, currency: order.currency } });
-    const delivered = await fetch(`${api}/billing/webhook/safepay`, { method: "POST", body: payload,
-      headers: { "Content-Type": "application/json", "X-SFPY-SIGNATURE": createHmac("sha512", secret).update(payload).digest("hex") } });
+    const delivered = await pay(order, `track_${runId}_paid`);
     assert.equal(delivered.status, 204);
     const confirmed = await MarketplaceInspectionBooking.findById(paidBooking.id);
     assert.equal(confirmed.status, "confirmed");
@@ -1077,6 +1084,58 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
       if (before) await settings.replaceOne({ _id: ownedId }, before);
       else await settings.deleteOne({ _id: ownedId, _qaRunPrefix: fixturePrefix });
     }
+  });
+
+  await t.test("R: deleting an account hides it, keeps every record, frees the email, and can be reopened or anonymised", async () => {
+    const email = `closing-${runId}@example.test`;
+    const make = (name, address) => User.create({ name, email: address, role: "dealer", password: passwordHash, status: "active", phone: "+923001234567", dealerInfo: { verified: true, businessName: "Closing Motors" } });
+    const owner = await make("Closing dealer", email);
+    const term = await BusinessMembership.create({ owner: owner.id, kind: "dealer", name: "Closing Motors", verification: "approved", startsAt: new Date(), expiresAt: new Date(Date.now() + day), profile: { contact: "+923001234567" } });
+    const car = await Car.create({ postedBy: owner.id, make: "Toyota", model: "Corolla", year: 2020, condition: "Used", price: 100, city: "Okara", contactNumber: "+923001234567", geoLocation: { type: "Point", coordinates: [73, 30] } });
+    const auction = await Auction.create({ title: `Closing ${runId}`, status: "scheduled", startTime: new Date(Date.now() + day), endTime: new Date(Date.now() + 2 * day), createdBy: users.admin.id });
+    const lot = await AuctionCar.create({ auction: auction.id, car: car.id, startingBid: 5, status: "approved", submittedBy: owner.id });
+    const order = await PaymentOrder.create({ buyer: owner.id, type: "business_membership", target: term.id, product: new mongoose.Types.ObjectId(), amountPaisas: 10000, status: "paid",
+      productSnapshot: { durationDays: 1, graceDays: 0 }, fulfillment: { status: "active" }, idempotencyKey: `closing_${runId}` });
+    const url = `/admin/users/${owner.id}`;
+    const login = async () => (await request("/auth/login", null, "POST", { email, password })).status;
+    assert.equal(await login(), 200);
+    const blocked = await request(url, users.admin, "DELETE");
+    assert.equal(blocked.status, 409); assert.match((await blocked.json()).message, /open auction/);
+    await AuctionCar.updateOne({ _id: lot.id }, { $set: { status: "unsold" } });
+    await Wallet.create({ user: owner.id, balance: 10 });
+    assert.equal((await request(url, users.admin, "DELETE")).status, 409, "Held money blocks deletion");
+    await Wallet.updateOne({ user: owner.id }, { $set: { balance: 0 } });
+    assert.equal((await request(url, users.dealerA, "DELETE")).status, 403);
+    assert.equal((await request(url, users.admin, "DELETE")).status, 200);
+    for (const [Model, id] of [[Car, car.id], [AuctionCar, lot.id], [PaymentOrder, order.id], [BusinessMembership, term.id], [User, owner.id]]) assert.ok(await Model.findById(id), `${Model.modelName} is kept`);
+    assert.equal((await Car.findById(car.id)).status, "deleted");
+    assert.equal((await request(`/cars/${car.id}`)).status, 404);
+    assert.equal(await login(), 401);
+    assert.equal((await request("/business-membership/me", owner)).status, 403, "An existing session stops");
+    const successor = await make("New person", email);
+    assert.equal((await request(url, users.admin, "PUT", { status: "active" })).status, 409, "The email now belongs to a newer account");
+    await User.deleteOne({ _id: successor.id });
+    assert.equal((await request(url, users.admin, "PUT", { status: "active" })).status, 200);
+    assert.equal(await login(), 200); assert.equal((await Car.findById(car.id)).status, "deleted", "Old ads are not republished");
+    assert.equal((await request(url, users.admin, "DELETE")).status, 200);
+    assert.equal((await request(`${url}/erase-personal-data`, users.admin, "POST", { confirmation: "ERASE" })).status, 200);
+    const erased = await User.findById(owner.id).select("+deletedEmail").lean();
+    assert.equal(JSON.stringify([erased, await BusinessMembership.findById(term.id).lean(), await Car.findById(car.id).lean()]).match(/closing-|3001234567|Closing dealer/), null);
+    assert.ok(await PaymentOrder.findById(order.id)); assert.equal((await request(url, users.admin, "PUT", { status: "active" })).status, 409);
+  });
+
+  await t.test("S: dealer totals come from all records and the dealer migration stays locked", async () => {
+    const owner = await User.create({ name: "Totals dealer", email: `totals-${runId}@example.test`, role: "dealer", password: passwordHash, status: "active" });
+    const base = { postedBy: owner.id, make: "Kia", model: "Rio", year: 2021, condition: "Used", price: 10, city: "Okara", contactNumber: "+923001234567", geoLocation: { type: "Point", coordinates: [73, 30] }, views: 2 };
+    await Car.create([...Array.from({ length: 30 }, () => base), { ...base, status: "sold", isSold: true }, { ...base, status: "deleted" }]);
+    const summary = (await (await request("/business-membership/dashboard", owner)).json()).data;
+    assert.deepEqual([summary.listings.total, summary.listings.active, summary.listings.sold, summary.views], [31, 30, 1, 62]);
+    assert.equal((await (await request("/business-membership/dashboard/listings", owner)).json()).data.length, 31);
+    const migration = "/admin/business-membership/dealer-migration";
+    const list = await request(migration, users.admin);
+    assert.equal(list.status, 200); assert.equal((await list.json()).data.unlocked, false);
+    assert.equal((await request(migration, users.admin, "POST", { owners: [owner.id], confirmation: "CEO APPROVED" })).status, 423);
+    assert.equal(await BusinessMembership.countDocuments({ owner: owner.id }), 0);
   });
 
   await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {

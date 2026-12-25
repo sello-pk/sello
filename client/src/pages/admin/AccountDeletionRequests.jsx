@@ -179,7 +179,7 @@ const AccountDeletionRequests = () => {
             <div className="font-medium text-gray-900">
               {request.user?.name}
             </div>
-            <div className="text-sm text-gray-500">{request.user?.email}</div>
+            <div className="text-sm text-gray-500">{request.user?.deletedEmail || request.user?.email}</div>
             <div className="text-xs text-gray-400 capitalize">
               {request.user?.role}
             </div>
@@ -437,7 +437,7 @@ const AccountDeletionRequests = () => {
                   <div className="bg-gray-50 p-3 rounded-lg">
                     <p className="font-medium">{requestToReview.user?.name}</p>
                     <p className="text-sm text-gray-600">
-                      {requestToReview.user?.email}
+                      {requestToReview.user?.deletedEmail || requestToReview.user?.email}
                     </p>
                     <p className="text-sm text-gray-500">
                       Role: {requestToReview.user?.role}
@@ -511,7 +511,7 @@ const AccountDeletionRequests = () => {
                       </p>
                       <p className="text-sm">
                         <span className="font-medium">Email:</span>{" "}
-                        {selectedRequest.user?.email}
+                        {selectedRequest.user?.deletedEmail || selectedRequest.user?.email}
                       </p>
                       <p className="text-sm">
                         <span className="font-medium">Role:</span>{" "}

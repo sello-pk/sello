@@ -109,6 +109,9 @@ const userSchema = new mongoose.Schema(
       default: "active",
     },
     // A deleted account stays on record as inactive. Nothing linked to it is erased.
+    // Its email moves to deletedEmail, so the person can register again. Only Admin screens read it.
+    deletedEmail: { type: String, default: null, select: false },
+    personalDataErasedAt: { type: Date, default: null },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     role: {

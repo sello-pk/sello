@@ -24,7 +24,7 @@ import { useSocket } from "../../contexts/SocketContext";
 // One shared empty list: a new [] on every render would re-run the messages effect forever
 const EMPTY_LIST = [];
 
-const SellerChats = ({ embedded = false }) => {
+const SellerChats = ({ embedded = false, onRead }) => {
   const navigate = useNavigate();
   const [selectedChat, setSelectedChat] = useState(null);
   const [message, setMessage] = useState("");
@@ -65,6 +65,15 @@ const SellerChats = ({ embedded = false }) => {
       shouldAutoScrollRef.current = true;
     }
   }, [messagesData]); // Re-run when messagesData changes (for proper sync)
+
+  // Opening a chat marks it read on the server, so refresh the unread numbers straight away.
+  const onReadRef = useRef(onRead);
+  onReadRef.current = onRead;
+  useEffect(() => {
+    if (!selectedChat || messagesData === EMPTY_LIST) return;
+    refetchChatsRef.current();
+    onReadRef.current?.();
+  }, [messagesData, selectedChat]);
 
   // Store RTK Query functions in refs to prevent infinite re-renders
   const refetchMessagesRef = useRef(refetchMessages);
