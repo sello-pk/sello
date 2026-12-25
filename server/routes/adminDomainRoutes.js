@@ -4,7 +4,7 @@ import { hasPermission, hasAnyPermission } from "../middlewares/permissionMiddle
 
 // Controllers
 import {
-  getDashboardStats, getAllUsers, getUserById, updateUser, deleteUser, eraseUserPersonalData, approveCar, deleteCar, getAllCars, featureCar, getAllDealers, verifyUser, verifyDealer, getListingHistory, getAuditLogsController, getAnalyticsSummary, trackAnalyticsEvent, getAuctionAccessRequests, reviewAuctionAccessRequest
+  getDashboardStats, getAllUsers, getUserById, updateUser, deleteUser, eraseUserPersonalData, getAccountFileCleanup, runAccountFileCleanup, allowUserSignup, approveCar, deleteCar, getAllCars, featureCar, getAllDealers, verifyUser, verifyDealer, getListingHistory, getAuditLogsController, getAnalyticsSummary, trackAnalyticsEvent, getAuctionAccessRequests, reviewAuctionAccessRequest
 } from "../controllers/adminController.js";
 import {
   getAllRoles, getRoleById, createRole, updateRole, deleteRole, inviteUser, getAllInvites, updateInvite, deleteInvite, resendInvite, cancelInvite, getPermissionMatrix, getInviteByToken, acceptInvite, assignUserRole, fixCustomRoles
@@ -40,6 +40,9 @@ router.get(
   getDashboardStats,
 );
 router.get("/admin/users", hasAnyPermission("manageUsers", "viewUserProfiles"), getAllUsers);
+router.get("/admin/account-file-cleanup", hasPermission("manageUsers"), getAccountFileCleanup);
+router.post("/admin/account-file-cleanup", hasPermission("manageUsers"), runAccountFileCleanup);
+router.post("/admin/users/:userId/allow-registration", hasPermission("manageUsers"), allowUserSignup);
 router.get("/admin/users/:userId", hasAnyPermission("manageUsers", "viewUserProfiles"), getUserById);
 router.put("/admin/users/:userId", hasPermission("manageUsers"), updateUser);
 router.delete("/admin/users/:userId", hasPermission("manageUsers"), deleteUser);

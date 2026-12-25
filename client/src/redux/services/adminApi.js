@@ -268,6 +268,19 @@ export const adminApi = createApi({
       }),
       invalidatesTags: ["Users"],
     }),
+    getAccountFileCleanup: builder.query({
+      query: () => "/admin/account-file-cleanup",
+      providesTags: ["Users"],
+      transformResponse: (response) => response?.data || response,
+    }),
+    runAccountFileCleanup: builder.mutation({
+      query: () => ({ url: "/admin/account-file-cleanup", method: "POST" }),
+      invalidatesTags: ["Users"],
+    }),
+    allowUserRegistration: builder.mutation({
+      query: (userId) => ({ url: `/admin/users/${userId}/allow-registration`, method: "POST" }),
+      invalidatesTags: ["Users"],
+    }),
     deleteUser: builder.mutation({
       query: (userId) => ({
         url: `/admin/users/${userId}`,
@@ -1494,6 +1507,9 @@ export const {
   useUpdateUserMutation,
   useDeleteUserMutation,
   useEraseUserPersonalDataMutation,
+  useGetAccountFileCleanupQuery,
+  useRunAccountFileCleanupMutation,
+  useAllowUserRegistrationMutation,
   useGetAllListingsQuery,
   useApproveCarMutation,
   useFeatureCarMutation,

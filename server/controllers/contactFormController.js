@@ -4,6 +4,7 @@ import User from '../models/userModel.js';
 import mongoose from 'mongoose';
 import Logger from '../utils/logger.js';
 import bcrypt from 'bcrypt';
+import { assertSignupAllowed } from '../services/accountDeletion.js';
 
 /**
  * Submit Contact Form
@@ -193,6 +194,7 @@ export const convertToChat = async (req, res) => {
         // Find or create user by email
         let user = await User.findOne({ email: contactForm.email });
         if (!user) {
+            await assertSignupAllowed({ email: contactForm.email });
             try {
                 // Generate a secure temporary password (minimum 6 characters required)
                 const tempPassword = `Temp${Date.now()}${Math.random().toString(36).slice(2)}`;
@@ -290,7 +292,7 @@ export const convertToChat = async (req, res) => {
         }
         
         Logger.error("Convert to Chat Error", error);
-        return res.status(500).json({
+        return res.status(error.status || 500).json({
             success: false,
             message: errorMessage,
             error: process.env.NODE_ENV === 'development' ? error.message : undefined

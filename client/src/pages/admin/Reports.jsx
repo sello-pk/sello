@@ -5,7 +5,7 @@ import { Spinner } from "../../components/ui/Loading";
 import { FiDownload, FiZap, FiEye, FiTrendingUp } from "react-icons/fi";
 import { HiCurrencyRupee } from "react-icons/hi";
 import jsPDF from "jspdf";
-import "jspdf-autotable";
+import { autoTable } from "jspdf-autotable";
 
 const Reports = () => {
     const { data, isLoading } = useGetAnalyticsQuery({ period: 30 });
@@ -68,7 +68,7 @@ const Reports = () => {
                 car.isSold ? 'Sold' : 'Active'
             ]);
 
-            doc.autoTable({
+            autoTable(doc, {
                 startY: yPosition,
                 head: [['Rank', 'Car', 'Brand', 'Price', 'Views', 'Status']],
                 body: tableData,

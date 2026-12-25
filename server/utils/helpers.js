@@ -240,6 +240,19 @@ export const uploadRawToCloudinary = (fileBuffer, options = {}) => {
   });
 };
 
+/** Finds the stored file behind one of our own Cloudinary links. Any other link gives null. */
+export const cloudinaryAsset = (url) => {
+  const match = /^https:\/\/res\.cloudinary\.com\/([^/]+)\/(image|raw|video)\/upload\/(?:.+\/)?v\d+\/([^?#]+)$/.exec(String(url || ""));
+  if (!match || match[1] !== process.env.CLOUDINARY_CLOUD_NAME) return null;
+  const path = decodeURIComponent(match[3]);
+  return { type: match[2], id: match[2] === "raw" ? path : path.replace(/\.[^./]+$/, "") };
+};
+
+export const deleteCloudinaryFile = async ({ id, type }) => {
+  const { result } = await cloudinary.uploader.destroy(id, { resource_type: type, invalidate: true });
+  if (!["ok", "not found"].includes(result)) throw new Error(`Cloudinary answered: ${result || "nothing"}`);
+};
+
 /**
  * Upload one buffer with retries (502/503/timeout).
  */
@@ -380,7 +393,8 @@ export const generateOtp = () =>
   Math.floor(100000 + Math.random() * 900000).toString();
 
 export const sendVerificationCode = async (phone, code) => {
-  Logger.info(`OTP for ${phone}: ${code}`);
+  // A real code must never reach production logs.
+  if (process.env.NODE_ENV !== "production") Logger.info(`OTP for ${phone}: ${code}`);
   return { success: true };
 };
 

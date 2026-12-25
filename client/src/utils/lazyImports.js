@@ -85,8 +85,6 @@ export const lazyLoadLeaflet = () =>
   import("leaflet").then((module) => module.default);
 export const lazyLoadPDF = () =>
   import("jspdf").then((module) => module.default);
-export const lazyLoadXLSX = () =>
-  import("xlsx").then((module) => module.default);
 export const lazyLoadRecharts = () =>
   import("recharts").then((module) => module.default);
 export const lazyLoadGoogleMaps = () =>
@@ -98,7 +96,6 @@ export default {
   lazyLoadGSAP,
   lazyLoadLeaflet,
   lazyLoadPDF,
-  lazyLoadXLSX,
   lazyLoadRecharts,
   lazyLoadGoogleMaps,
 };

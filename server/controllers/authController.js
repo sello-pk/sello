@@ -19,6 +19,7 @@ import {
 } from "../utils/helpers.js";
 import { getPasswordResetTemplate, getWelcomeTemplate } from "../utils/emailTemplates.js";
 import client from "../config/googleClient.js";
+import { assertSignupAllowed } from "../services/accountDeletion.js";
 import { AUCTION_REQUEST_TYPES } from "../utils/auctionAccess.js";
 
 const ACCESS_COOKIE_MAX_AGE_MS = 30 * 60 * 1000;
@@ -138,6 +139,7 @@ const AuthService = {
 
         const existing = await User.findOne({ email: normalizedEmail });
         if (existing) throw new Error("User already exists");
+        await assertSignupAllowed({ email: normalizedEmail, phone: businessPhone || mobileNumber });
 
         const avatarFile = req.file || (req.files && req.files.avatar && req.files.avatar[0]);
         if (!avatarFile) throw new Error("Avatar is required");
@@ -294,7 +296,7 @@ export const register = async (req, res) => {
                 message: message || "Please check the dealer details and try again.",
             });
         }
-        const status = error.message === "User already exists" ? 409 : 400;
+        const status = error.status || (error.message === "User already exists" ? 409 : 400);
         return res.status(status).json({ success: false, message: error.message });
     }
 };
@@ -564,6 +566,7 @@ export const googleLogin = async (req, res) => {
             return res.status(403).json({ success: false, message: "Use an existing SELLO account for this login check." });
         }
         if (!user) {
+            await assertSignupAllowed({ email });
             const name = typeof profile.name === "string" ? profile.name.trim().slice(0, 50) : "";
             const fallback = email.split("@")[0].slice(0, 50);
             const avatar = typeof profile.picture === "string" && profile.picture.startsWith("https://") ? profile.picture : undefined;
@@ -591,6 +594,7 @@ export const googleLogin = async (req, res) => {
             token: accessToken, accessToken,
         } });
     } catch (error) {
+        if (error.status === 403) return res.status(403).json({ success: false, message: error.message });
         Logger.error("Google sign-in account or session error", { name: error.name, code: error.code });
         return res.status(503).json({ success: false, message: "SELLO could not start your session. Please try again shortly." });
     }

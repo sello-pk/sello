@@ -112,6 +112,10 @@ const userSchema = new mongoose.Schema(
     // Its email moves to deletedEmail, so the person can register again. Only Admin screens read it.
     deletedEmail: { type: String, default: null, select: false },
     personalDataErasedAt: { type: Date, default: null },
+    // Set when a suspended account is deleted, so the same person cannot simply register again.
+    statusBeforeDeletion: { type: String, default: undefined },
+    signupBlocked: { type: Boolean, default: undefined },
+    signupBlockKeys: { type: [String], default: undefined, select: false },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     role: {
@@ -327,6 +331,7 @@ const userSchema = new mongoose.Schema(
 // Indexes for faster queries
 // Note: email already has an index from unique: true
 userSchema.index({ status: 1 });
+userSchema.index({ signupBlockKeys: 1 }, { sparse: true });
 userSchema.index({ role: 1 });
 userSchema.index({ roleId: 1 }); // Index for role-based user count queries
 userSchema.index({ role: 1, status: 1 }); // Compound index for common admin queries

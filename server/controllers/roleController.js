@@ -1717,9 +1717,7 @@ export const getInviteByToken = async (req, res) => {
       },
     });
   } catch (error) {
-    Logger.error("Get Invite By Token Error", error, {
-      token: req.params.token,
-    });
+    Logger.error("Get Invite By Token Error", error);
     return res.status(500).json({
       success: false,
       message: "Server error. Please try again later.",
@@ -1925,7 +1923,7 @@ export const acceptInvite = async (req, res) => {
       },
     });
   } catch (error) {
-    Logger.error("Accept Invite Error", error, { token: req.params.token });
+    Logger.error("Accept Invite Error", error);
 
     // Handle duplicate email error
     if (error.code === 11000) {
