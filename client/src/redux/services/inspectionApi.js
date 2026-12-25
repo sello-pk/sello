@@ -44,6 +44,35 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/cancel`, method: "PATCH" }),
       invalidatesTags: ["InspectionBookings"],
     }),
+    reportInspectionNotDelivered: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/not-delivered`, method: "PATCH" }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    resolveInspectionCancellation: builder.mutation({
+      query: ({ id, choice }) => ({ url: `/inspection-marketplace/bookings/${id}/resolution`, method: "POST", body: { choice } }),
+      transformResponse: (response) => response.data,
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    sendInspectionComplaint: builder.mutation({
+      query: ({ id, message }) => ({ url: `/inspection-marketplace/bookings/${id}/complaint`, method: "POST", body: { message } }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    cancelInspectionAsProvider: builder.mutation({
+      query: ({ id, reason }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/cancel`, method: "PATCH", body: { reason } }),
+      invalidatesTags: ["InspectionBookings", "InspectionWallet"],
+    }),
+    inspectionSettings: builder.query({
+      query: () => "/admin/inspection-marketplace/settings",
+      transformResponse: (response) => response.data,
+    }),
+    saveInspectionSettings: builder.mutation({
+      query: (body) => ({ url: "/admin/inspection-marketplace/settings", method: "PUT", body }),
+      invalidatesTags: ["InspectionProviders"],
+    }),
+    manageInspectionBooking: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/admin/inspection-marketplace/bookings/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["InspectionProviders", "InspectionBookings"],
+    }),
     rescheduleInspectionVisit: builder.mutation({
       query: ({ id, start }) => ({ url: `/inspection-marketplace/bookings/${id}/reschedule`, method: "PATCH", body: { start } }),
       invalidatesTags: ["InspectionBookings"],

@@ -1356,6 +1356,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await uiReport.getByLabel("Inspector name", { exact: true }).fill("Browser inspector");
         for (const field of await uiReport.locator("textarea").all()) await field.fill("Inspected in browser");
         for (const field of await uiReport.locator("select").all()) await field.selectOption("yes");
+        for (const rating of await uiReport.getByRole("radio", { name: "Good", exact: true }).all()) await rating.check();
         const submitted = page.waitForResponse((response) => response.request().method() === "PUT" && /\/report$/.test(response.url()));
         await uiReport.getByRole("button", { name: "Submit report", exact: true }).click();
         assert.equal((await submitted).status(), 200);

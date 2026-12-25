@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
 import useAuctionClock from "../../../hooks/useAuctionClock";
 import React, { useState } from "react";

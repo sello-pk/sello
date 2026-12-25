@@ -1,110 +1,126 @@
-import { useEffect, useRef, useState } from "react";
-import { Circle, CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
-import { FiMapPin, FiNavigation, FiStar } from "react-icons/fi";
-import { inspectionDistanceKm as distanceKm } from "../../../utils/inspectionDistance";
-import { inspectionInput, inspectionPrimary, inspectionSecondary } from "./inspectionStyles";
+import { useEffect, useMemo, useState } from "react";
+import { Circle, CircleMarker, MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
+import { FiNavigation } from "react-icons/fi";
+import { inspectionSecondary } from "./inspectionStyles";
 import "leaflet/dist/leaflet.css";
 
 const pakistan = [30.3753, 69.3451];
 const coords = ({ latitude, longitude } = {}) =>
   Number.isFinite(latitude) && Number.isFinite(longitude) ? [latitude, longitude] : null;
-const money = (paisas) => `PKR ${(paisas / 100).toLocaleString("en-PK")}`;
+const zoomButtons = "isolate overflow-hidden rounded-2xl border border-slate-200 [&_.leaflet-control-zoom_a]:!h-11 [&_.leaflet-control-zoom_a]:!w-11 [&_.leaflet-control-zoom_a]:!leading-[44px]";
+const tiles = <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />;
 
-function MapInteraction({ center, target, radius, onPick }) {
+// The pin is built from DOM nodes, so a business name or logo address is never read as HTML.
+const logoPin = ({ name, avatar }, selected, dimmed, shift) => {
+  const size = selected ? 60 : 46;
+  const pin = document.createElement("div");
+  pin.style.cssText = `position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:#fff;border:3px solid ${selected ? "#FFA602" : "#050B20"};box-shadow:0 4px 12px rgba(5,11,32,.35);${dimmed && !selected ? "opacity:.6;" : ""}`;
+  const face = document.createElement("div");
+  face.style.cssText = `width:100%;height:100%;border-radius:9999px;overflow:hidden;display:grid;place-items:center;font:700 ${size / 3}px sans-serif;color:#050B20;background:#FFF6E5`;
+  face.textContent = (name || "?").trim().charAt(0).toUpperCase();
+  if (avatar) {
+    const logo = new Image();
+    logo.alt = "";
+    logo.style.cssText = "width:100%;height:100%;object-fit:cover;max-width:none";
+    logo.onload = () => face.replaceChildren(logo);
+    logo.src = avatar;
+  }
+  const point = document.createElement("div");
+  point.style.cssText = `position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);border:7px solid transparent;border-bottom:0;border-top-color:${selected ? "#FFA602" : "#050B20"}`;
+  pin.append(face, point);
+  return L.divIcon({ html: pin, className: "", iconSize: [size, size], iconAnchor: [size / 2 - shift, size + 8] });
+};
+
+function ProviderPin({ item, selected, dimmed, shift, onSelect }) {
+  const { name, avatar } = item;
+  const icon = useMemo(() => logoPin({ name, avatar }, selected, dimmed, shift), [name, avatar, selected, dimmed, shift]);
+  return <Marker position={coords(item)} icon={icon} title={name} alt={name} zIndexOffset={selected ? 1000 : 0}
+    eventHandlers={{ click: () => onSelect(item.id) }} />;
+}
+
+function KeepInView({ points, focus }) {
   const map = useMap();
-  useMapEvents({ click: ({ latlng }) => onPick([latlng.lat, latlng.lng]) });
+  const area = JSON.stringify(points);
+  const target = focus ? focus.join(",") : "";
   useEffect(() => {
-    if (center && target) map.fitBounds([center, target], { padding: [28, 28], maxZoom: 14, animate: false });
-    else if (center) map.setView(center, radius === 5 ? 12 : radius === 10 ? 11 : 10, { animate: false });
-    else if (target) map.setView(target, 13, { animate: false });
-  }, [center, map, radius, target]);
+    const all = JSON.parse(area);
+    if (all.length > 1) map.fitBounds(all, { padding: [56, 56], maxZoom: 14, animate: false });
+    else if (all.length) map.setView(all[0], 12, { animate: false });
+  }, [area, map]);
+  useEffect(() => {
+    if (target) map.panInside(target.split(",").map(Number), { padding: [70, 70] });
+  }, [target, map]);
   return null;
 }
 
-export default function InspectionLocationMap({ providers, provider, origin, onOrigin, chooseProvider, location, mode, totalPaisas }) {
-  const [radius, setRadius] = useState(10);
-  const [focused, setFocused] = useState("");
+/** Nearby inspectors as logo pins. The list on the page and the pins share one selection. */
+export function InspectionProvidersMap({ providers, origin, children, selectedId, onSelect, isBusy, className = "" }) {
+  const mapped = providers.filter(coords);
+  const selected = mapped.find((item) => item.id === selectedId);
+  const seen = {};
+  return <div className={`${zoomButtons} ${className}`} role="region" aria-label="Map of inspectors near you">
+    <MapContainer center={origin || pakistan} zoom={origin ? 12 : 5} scrollWheelZoom={false} className="h-full w-full">
+      {tiles}
+      <KeepInView points={[...(origin ? [origin] : []), ...mapped.map(coords)]} focus={coords(selected)} />
+      {origin && <CircleMarker center={origin} radius={9} pathOptions={{ color: "#fff", weight: 3, fillColor: "#2563EB", fillOpacity: 1 }}>
+        <Tooltip>Your location</Tooltip></CircleMarker>}
+      {mapped.map((item) => {
+        const place = coords(item).map((value) => value.toFixed(4)).join();
+        const shift = (seen[place] = (seen[place] ?? -1) + 1) * 40;
+        return <ProviderPin key={item.id} item={item} selected={item.id === selectedId} dimmed={isBusy(item)} shift={shift} onSelect={onSelect} />;
+      })}
+    </MapContainer>
+    {children}
+  </div>;
+}
+
+function PickPlace({ origin, target, onPick }) {
+  const map = useMap();
+  useMapEvents({ click: ({ latlng }) => onPick([latlng.lat, latlng.lng]) });
+  const points = JSON.stringify([origin, target].filter(Boolean));
+  useEffect(() => {
+    const all = JSON.parse(points);
+    if (all.length > 1) map.fitBounds(all, { padding: [28, 28], maxZoom: 14, animate: false });
+    else if (all.length) map.setView(all[0], 11, { animate: false });
+  }, [points, map]);
+  return null;
+}
+
+/** The customer marks the address for a home visit. */
+export default function InspectionLocationMap({ provider, origin, onOrigin }) {
   const [error, setError] = useState("");
   const [locating, setLocating] = useState(false);
-  const cards = useRef(new Map());
-  const available = providers.filter((item) => item.id === provider?.id || item.services.some((service) => service.nextAppointment));
-  const nearby = available.filter((item) => item.id === provider?.id ||
-    (coords(item) && (!origin || distanceKm(origin, coords(item)) <= radius)));
-  const selected = nearby.find((item) => item.id === focused) || provider || nearby[0];
-  const selectedPoint = coords(selected);
-  const stableTarget = selectedPoint ? selectedPoint.join(",") : "";
-  const [target, setTarget] = useState(null);
-  useEffect(() => { setTarget(stableTarget ? stableTarget.split(",").map(Number) : null); }, [stableTarget]);
-  const distance = distanceKm(origin, selectedPoint);
+  const target = coords(provider);
   const useGps = () => {
     setError("");
-    if (!navigator.geolocation) return setError("Location is unavailable. You can place a pin on the map.");
+    if (!navigator.geolocation) return setError("Location is not available. Tap the map instead.");
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(({ coords }) => {
-      onOrigin([coords.latitude, coords.longitude]);
+    navigator.geolocation.getCurrentPosition(({ coords: place }) => {
+      onOrigin([place.latitude, place.longitude]);
       setLocating(false);
     }, () => {
       setLocating(false);
-      setError("Could not get your current location. Tap the map to set your pin.");
+      setError("We could not get your location. Tap the map instead.");
     }, { timeout: 10000 });
   };
-  return <section aria-label="Inspection provider map" className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
+  return <section aria-label="Map" className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div><h3 className="font-semibold">{provider ? "Inspection location" : "Nearby inspection providers"}</h3><p className="text-sm text-slate-600">{location}</p></div>
+      <h3 className="font-semibold">Where is the vehicle?</h3>
       <button type="button" onClick={useGps} disabled={locating} className={inspectionSecondary}>
-        <FiNavigation aria-hidden /> {locating ? "Finding location…" : "Use my current location"}
+        <FiNavigation aria-hidden /> {locating ? "Finding you…" : "Use my location"}
       </button>
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    <p className="text-sm text-slate-600">Tap the map to set or move your location pin. For a home visit, place it at the visit address.</p>
-    <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-      <div className="min-w-0 space-y-2">
-        <label className="flex items-center gap-3 text-sm font-medium">Search radius
-          <select className={inspectionInput + " max-w-24"} value={radius} onChange={(event) => setRadius(Number(event.target.value))}>
-            {[5, 10, 25].map((value) => <option key={value} value={value}>{value} km</option>)}
-          </select>
-        </label>
-        <div className="isolate overflow-hidden rounded-xl border [&_.leaflet-control-zoom_a]:!h-11 [&_.leaflet-control-zoom_a]:!w-11 [&_.leaflet-control-zoom_a]:!leading-[44px] [&_.leaflet-control-zoom_a]:focus-visible:outline-2 [&_.leaflet-control-zoom_a]:focus-visible:outline-primary-500">
-          <MapContainer center={origin || target || pakistan} zoom={target || origin ? 12 : 5} scrollWheelZoom={false} className="h-64 w-full sm:h-80">
-            <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />
-            <MapInteraction center={origin} target={target} radius={radius} onPick={onOrigin} />
-            {origin && <><Circle center={origin} radius={radius * 1000} pathOptions={{ color: "#FFA602", fillOpacity: 0.09 }} interactive={false} />
-              <CircleMarker center={origin} radius={7} pathOptions={{ color: "#fff", fillColor: "#050B20", fillOpacity: 1 }}><Tooltip>Your location</Tooltip></CircleMarker></>}
-            {origin && target && <Polyline positions={[origin, target]} pathOptions={{ color: "#1e293b", dashArray: "6 6" }} interactive={false} />}
-            {nearby.filter((item) => coords(item)).map((item) => <CircleMarker key={item.id} center={coords(item)} radius={selected?.id === item.id ? 10 : 7}
-              pathOptions={{ color: "#fff", fillColor: selected?.id === item.id ? "#FFA602" : "#050B20", fillOpacity: 1 }}
-              eventHandlers={{ click: (event) => {
-                event.originalEvent.stopPropagation();
-                setFocused(item.id);
-                cards.current.get(item.id)?.scrollIntoView({ block: "nearest" });
-              } }}><Tooltip>{item.name}</Tooltip></CircleMarker>)}
-          </MapContainer>
-        </div>
-        {selected && !selectedPoint && <p className="text-xs text-slate-600">This provider has no map coordinates. Use its listed address.</p>}
-      </div>
-      <div className="min-w-0 space-y-3">
-        {selected ? <div className="space-y-2 rounded-xl bg-slate-50 p-3 text-sm">
-          <div className="flex items-center gap-2">
-            {selected.avatar ? <img src={selected.avatar} alt="" className="size-10 shrink-0 rounded-lg object-cover" /> : <FiMapPin className="shrink-0" aria-hidden />}
-            <div className="min-w-0"><p className="break-words font-semibold">{selected.name}</p>
-              {selected.sellerReviewCount > 0 && Number.isFinite(selected.sellerRating) && <p className="flex items-center gap-1 text-xs"><FiStar className="text-primary-500" aria-hidden /> {selected.sellerRating.toFixed(1)} · {selected.sellerReviewCount} seller reviews</p>}
-            </div>
-          </div>
-          <p className="break-words">{[selected.address, selected.city].filter(Boolean).join(", ")}</p>
-          {distance != null && <p><strong>{distance.toFixed(1)} km</strong> straight-line distance</p>}
-          {origin && target && <p className="text-xs text-slate-600">{mode === "mobile" ? "Provider → Visit address pin" : "Your pin → Inspection center"} · straight-line preview</p>}
-          {selected.id === provider?.id && totalPaisas != null && <p className="font-semibold">Total · {money(totalPaisas)}</p>}
-          {selected.id !== provider?.id && <p className="text-xs text-slate-600">Contact details are shared after the provider accepts your booking.</p>}
-          {selected.id !== provider?.id && <button type="button" className={inspectionPrimary} onClick={() => chooseProvider(selected)}>Book with this provider</button>}
-        </div> : <p className="text-sm text-slate-600">No mapped providers with available appointments in this area.</p>}
-        <ul className="max-h-48 space-y-2 overflow-y-auto">
-          {nearby.map((item) => <li key={item.id} ref={(element) => { if (element) cards.current.set(item.id, element); else cards.current.delete(item.id); }}>
-            <button type="button" aria-pressed={selected.id === item.id} onClick={() => setFocused(item.id)} className={`min-h-11 w-full break-words rounded-lg border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-primary-500 ${selected.id === item.id ? "border-primary-500 bg-primary-50" : "border-slate-200"}`}>
-              <span className="block font-medium">{item.name}</span><span className="text-xs text-slate-600">{item.city}{origin && coords(item) ? ` · ${distanceKm(origin, coords(item)).toFixed(1)} km` : ""}</span>
-            </button>
-          </li>)}
-        </ul>
-      </div>
+    <p className="text-sm text-slate-600">Tap the map at your address. The circle shows where {provider.name} can come.</p>
+    <div className={zoomButtons}>
+      <MapContainer center={origin || target || pakistan} zoom={target || origin ? 11 : 5} scrollWheelZoom={false} className="h-64 w-full sm:h-80">
+        {tiles}
+        <PickPlace origin={origin} target={target} onPick={onOrigin} />
+        {target && provider.mobileRadiusKm > 0 && <Circle center={target} radius={provider.mobileRadiusKm * 1000} pathOptions={{ color: "#FFA602", fillOpacity: 0.09 }} interactive={false} />}
+        {target && <CircleMarker center={target} radius={9} pathOptions={{ color: "#fff", fillColor: "#FFA602", fillOpacity: 1 }} interactive={false} />}
+        {origin && <CircleMarker center={origin} radius={9} pathOptions={{ color: "#fff", weight: 3, fillColor: "#2563EB", fillOpacity: 1 }}><Tooltip>Your address</Tooltip></CircleMarker>}
+      </MapContainer>
     </div>
   </section>;
 }

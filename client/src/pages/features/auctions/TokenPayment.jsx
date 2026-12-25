@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import OfficialContact from "../../../components/common/OfficialContact";
 import React, { useEffect, useMemo, useState } from "react";
 

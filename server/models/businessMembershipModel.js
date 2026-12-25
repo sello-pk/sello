@@ -23,6 +23,8 @@ planSchema.pre("validate", function () {
 const membershipSchema = new mongoose.Schema({
   owner: { type: ObjectId, ref: "User", required: true, unique: true },
   kind: { type: String, enum: ["dealer", "garage"], required: true, immutable: true },
+  // A professional inspector uses the garage workflow under its own label.
+  providerType: { type: String, enum: ["professional"] },
   name: { type: String, trim: true, required: true, maxlength: 120 },
   garageMedia: {
     logo: String,

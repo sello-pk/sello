@@ -63,6 +63,7 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ recipient: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index({ type: 1, createdAt: -1 });
+notificationSchema.index({ "metadata.emailPending": 1 }, { sparse: true });
 
 const Notification = mongoose.model("Notification", notificationSchema);
 

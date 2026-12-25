@@ -51,6 +51,14 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
     }),
     saveBusinessPlan: builder.mutation({ query: (body) => ({ url: "/admin/business-membership/plans", method: "POST", body }), invalidatesTags: ["BusinessMembership"] }),
     archiveBusinessPlan: builder.mutation({ query: (id) => ({ url: `/admin/business-membership/plans/${id}`, method: "DELETE" }), invalidatesTags: ["BusinessMembership"] }),
+    refundBusinessPayment: builder.mutation({
+      query: ({ id, reason }) => ({ url: `/admin/business-membership/orders/${id}/refund`, method: "POST", body: { reason } }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
+    checkBusinessRefund: builder.mutation({
+      query: (id) => ({ url: `/admin/business-membership/orders/${id}/refund-status`, method: "POST" }),
+      transformResponse: unwrap, invalidatesTags: ["BusinessMembership"],
+    }),
     reviewBusinessMembership: builder.mutation({
       query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}`, method: "PATCH", body }),
       invalidatesTags: ["BusinessMembership"],
@@ -71,5 +79,5 @@ const refreshManagement = async (_arg, { dispatch, queryFulfilled }) => {
 };
 businessMembershipApi.enhanceEndpoints({ endpoints: Object.fromEntries([
   "applyBusinessMembership", "submitInspectionEvidence", "requestInspectionEvidence", "updateBusinessProfile",
-  "reviewBusinessMembership", "grantComplimentaryBusinessMembership", "setDealerFeatureBlock", "refreshBusinessPayment",
+  "reviewBusinessMembership", "grantComplimentaryBusinessMembership", "setDealerFeatureBlock", "refreshBusinessPayment", "refundBusinessPayment", "checkBusinessRefund",
 ].map(name => [name, { onQueryStarted: refreshManagement }])) });

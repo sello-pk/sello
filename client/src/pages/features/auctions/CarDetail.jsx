@@ -3,7 +3,7 @@ import useAuctionClock from "../../../hooks/useAuctionClock";
 import SellerContactActions from "../../../components/common/SellerContactActions";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import {
   IoChevronBack as ChevronLeft,

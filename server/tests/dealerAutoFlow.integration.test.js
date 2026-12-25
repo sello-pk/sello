@@ -345,7 +345,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
         await page.reload(); await page.getByText(/Admin requested additional evidence/).waitFor({ state: "attached" });
         await evidenceForm();
         await adminPage.reload();
-        await card.getByRole("button", { name: "Verification → rejected", exact: true }).click();
+        await card.getByRole("button", { name: "Reject", exact: true }).click();
         await card.getByLabel("Decision reason", { exact: true }).fill("Proof requires correction before approval");
         await card.getByRole("button", { name: "Confirm rejected", exact: true }).click();
         await adminPage.getByText("Decision recorded.", { exact: true }).waitFor();

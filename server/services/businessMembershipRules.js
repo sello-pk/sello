@@ -12,11 +12,8 @@ export const hasActiveBusinessMembership = (business, now = new Date()) => Boole
   business.expiresAt && new Date(business.expiresAt) > now,
 );
 
-export const canReceiveComplimentaryDealerMembership = (
-  account,
-  authorizedEmail = process.env.FREE_MEMBERSHIP_EMAIL ?? process.env.COMPLIMENTARY_DEALER_EMAIL,
-) => {
-  const email = authorizedEmail?.trim().toLowerCase();
-  return Boolean(email && account?.role === "dealer" && account.status === "active" &&
-    account.isEmailVerified === true && account.email?.trim().toLowerCase() === email);
-};
+// Admin decides who pays and who is free, for every kind of provider. The business
+// itself must already be approved, so an unverified email does not block a grant.
+export const canReceiveComplimentaryMembership = (account) => Boolean(
+  ["dealer", "individual"].includes(account?.role) && account.status === "active",
+);

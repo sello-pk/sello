@@ -31,6 +31,7 @@ import { requestTimeout } from "./middlewares/requestTimeout.js";
 import { sanitizeInput } from "./middlewares/sanitizeMiddleware.js";
 import { apiLimiter } from "./middlewares/securityMiddleware.js";
 import { safepayWebhook } from "./controllers/safepayWebhookController.js";
+import { stripeWebhook } from "./controllers/billingDomainController.js";
 import { sandboxImageDirectory } from "./services/featuredSandboxImages.js";
 import { INDEXNOW_KEY } from "./utils/indexNow.js";
 
@@ -164,6 +165,8 @@ app.use(requestIdMiddleware);
 app.use(requestTimeout(60000)); // 60s
 app.use(cookieParser());
 app.post("/api/billing/webhook/safepay", express.raw({ type: "application/json", limit: "64kb" }), safepayWebhook);
+// Stripe signs the raw bytes, so handle its webhook before JSON parsing and input sanitizing.
+app.post("/api/billing/webhook/stripe", express.raw({ type: "application/json", limit: "1mb" }), stripeWebhook);
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 

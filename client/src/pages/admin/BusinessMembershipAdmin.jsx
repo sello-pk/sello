@@ -19,30 +19,66 @@ const decisions = {
   rejected: ["pending"], suspended: ["approved", "revoked"], revoked: ["pending"],
 };
 
-function InspectionEvidenceVideo({ businessId }) {
-  const [src, setSrc] = useState("");
+const verificationActions = { approved: "Approve", rejected: "Reject", suspended: "Suspend verification", revoked: "Revoke verification", pending: "Reopen review" };
+const membershipActions = { enabled: "Reactivate membership", suspended: "Suspend membership", cancelled: "Cancel membership" };
+const evidenceLabels = { proof: "Registration or identity proof", video: "Business video", support: "Supporting document" };
+const readable = (value = "") => String(value).replaceAll("_", " ");
+
+/** Private files are fetched with the Admin session and shown here, not downloaded first. */
+function EvidenceFile({ businessId, kind }) {
+  const [file, setFile] = useState(null);
   const [message, setMessage] = useState("");
-  useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => () => { if (file) URL.revokeObjectURL(file.url); }, [file]);
+  const label = evidenceLabels[kind] || kind;
   const load = async () => {
     setMessage("");
+    setLoading(true);
     try {
       const token = getAccessToken();
-      const response = await fetch(`${API_BASE_URL}/admin/business-membership/${businessId}/inspection-evidence/video`, {
+      const response = await fetch(`${API_BASE_URL}/admin/business-membership/${businessId}/inspection-evidence/${kind}`, {
         credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      if (!response.ok) throw new Error("Video unavailable.");
+      if (!response.ok) throw new Error("Evidence unavailable.");
       const blob = await response.blob();
-      setSrc(URL.createObjectURL(blob));
+      setFile({ url: URL.createObjectURL(blob), type: blob.type });
     } catch {
-      setMessage("The private business video could not be loaded.");
-    }
+      setMessage(`${label} could not be loaded. Try again.`);
+    } finally { setLoading(false); }
   };
   return <div className="space-y-2">
-    {!src && <button type="button" className={inspectionSecondary} onClick={load}>Preview private business video</button>}
+    <div className="flex flex-wrap gap-2">
+      {file ? <>
+        <button type="button" className={inspectionSecondary} onClick={() => setFile(null)}>Close {label.toLowerCase()}</button>
+        <a className={inspectionSecondary} href={file.url} download={`business-${kind}.${file.type.split("/")[1]}`}>Download</a>
+      </> : <button type="button" className={inspectionSecondary} disabled={loading} onClick={load}>{loading ? "Opening…" : `View ${label.toLowerCase()}`}</button>}
+    </div>
     {message && <p role="alert">{message}</p>}
-    {src && <video className="max-h-[32rem] w-full rounded-lg bg-black" src={src} controls playsInline preload="metadata">
-      Your browser cannot play this video.
-    </video>}
+    {file?.type.startsWith("image/") && <img className="max-h-[32rem] w-full rounded-lg border bg-slate-50 object-contain" src={file.url} alt={label} />}
+    {file?.type === "application/pdf" && <iframe className="h-[32rem] w-full rounded-lg border" src={file.url} title={label} />}
+    {file?.type.startsWith("video/") && <video className="max-h-[32rem] w-full rounded-lg bg-black" src={file.url} controls playsInline preload="metadata">Your browser cannot play this video.</video>}
+  </div>;
+}
+
+/** Refund for a verified payment that never started a membership, for example after a rejection. */
+function MembershipRefund({ order, process, businessId }) {
+  const [refund, { isLoading: refunding }] = api.useRefundBusinessPaymentMutation();
+  const [check, { isLoading: checking }] = api.useCheckBusinessRefundMutation();
+  const state = order.membershipRefund?.status;
+  if (order.status !== "paid" || order.fulfillment?.status) return null;
+  return <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
+    <p><strong>{businessPrice(order.amountPaisas)} received, membership not started.</strong> {state === "pending" ? "Refund requested. Safepay has not confirmed it yet." :
+      state === "needs_review" ? "The last refund attempt is unconfirmed. Check its status before trying again." : "It starts after approval. If you will not approve this business, refund the payment."}</p>
+    {state && <button type="button" className={inspectionSecondary} disabled={checking}
+      onClick={() => process(() => check(order._id).unwrap(), "Safepay refund status updated.", businessId)}>Check refund status</button>}
+    {state !== "pending" && <form className="space-y-2" onSubmit={(event) => {
+      event.preventDefault();
+      const reason = new FormData(event.currentTarget).get("reason");
+      process(() => refund({ id: order._id, reason }).unwrap(), "Refund requested. Check its status to confirm.", businessId);
+    }}>
+      <label>Refund reason<input name="reason" required maxLength={500} className={businessInput} /></label>
+      <button className={inspectionSecondary} disabled={refunding}>Refund {businessPrice(order.amountPaisas)}</button>
+    </form>}
   </div>;
 }
 
@@ -64,6 +100,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
   const editingPlanId = edit?.id;
   useEffect(() => { if (editing) planEditor.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [editing, editingPlanId]);
   const [decision, setDecision] = useState(null);
+  const [override, setOverride] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const feedbackElement = useRef(null);
   useEffect(() => {
@@ -71,7 +108,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
     feedbackElement.current?.scrollIntoView({ block: "center" });
     feedbackElement.current?.focus({ preventScroll: true });
   }, [feedback]);
-  const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { pollingInterval: 60_000, skip: !canReadVerification });
+  const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { pollingInterval: 60_000, skip: !(canReadVerification || canManagePayments) });
   const { data: legacyDealers, isError: legacyError } = api.useAdminLegacyDealerEligibilityQuery(undefined, { skip: !canReadVerification });
   const [setFeatureBlock, { isLoading: updatingFeature }] = api.useSetDealerFeatureBlockMutation();
   const [save, { isLoading: saving }] = api.useSaveBusinessPlanMutation();
@@ -98,14 +135,18 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
         {canDecideVerification && <>
         {(kind === "garage" ? ["inspections"] : ["auctions", "inspections"]).map((feature) => (
           <button key={feature} type="button" className={businessButton} disabled={updatingFeature}
-            onClick={() => {
-              const blocked = !eligibility.blocked[feature];
-              const reason = window.prompt(`Reason to ${blocked ? "revoke" : "restore"} ${feature} access`);
-              if (reason?.trim()) process(() => setFeatureBlock({ owner, feature, blocked, reason: reason.trim() }).unwrap(), "Dealer access updated.");
-            }}>{eligibility.blocked[feature] ? "Restore" : "Revoke"} {feature}</button>
+            onClick={() => setOverride({ owner, feature, blocked: !eligibility.blocked[feature], reason: "" })}>{eligibility.blocked[feature] ? "Restore" : "Revoke"} {feature}</button>
         ))}
         </>}
       </div>
+      {canDecideVerification && override?.owner === owner && <form className="space-y-2" onSubmit={(event) => {
+        event.preventDefault();
+        process(async () => { await setFeatureBlock({ ...override, reason: override.reason.trim() }).unwrap(); setOverride(null); }, "Dealer access updated.");
+      }}>
+        <label>Reason to {override.blocked ? "revoke" : "restore"} {override.feature}<input required pattern=".*\S.*" maxLength={500} className={businessInput} value={override.reason} onChange={(event) => setOverride({ ...override, reason: event.target.value })} /></label>
+        <div className="flex gap-2"><button className={businessButton} disabled={updatingFeature}>Save access change</button>
+          <button type="button" className={inspectionSecondary} onClick={() => setOverride(null)}>Cancel</button></div>
+      </form>}
       </div>
     </details>
   );
@@ -132,7 +173,8 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
             {featureControls(dealer.eligibility, dealer.id)}
           </article>)}
         </details>}
-        {canManagePayments && data?.pendingFulfillmentCount > 0 && <Link className="block rounded-lg border p-3 text-sm underline" to="/admin/payments?needsActivation=true">{data.pendingFulfillmentCount} paid orders awaiting activation — review in Payments</Link>}
+        {canManagePayments && data?.pendingFulfillmentCount > 0 && <Link className="block rounded-lg border p-3 text-sm underline" to="/admin/payments?needsActivation=true">{data.pendingFulfillmentCount} paid membership payment(s) not started yet — review in Payments</Link>}
+        {section === "plans" && currentUser && !canManagePayments && <p role="status" className={panel + " text-sm"}>Your role can’t manage plans or prices. Ask the Owner for the payment permission (managePayments).</p>}
         {section === "plans" && canManagePayments && <section className={panel + " space-y-4 [&_label]:text-sm [&_label]:font-medium"}>
           <h2 className="text-lg font-semibold">Monthly and yearly plans</h2>
           {data?.checkoutAvailable === false && <p role="alert">Checkout is unavailable. Review payment configuration and the platform payment setting in Payments.</p>}
@@ -149,7 +191,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
             <label>Name<input required className={businessInput} value={edit.name} onChange={(event) => change("name", event.target.value)} /></label>
             <label>Period<select className={businessInput} value={edit.period} onChange={(event) => change("period", event.target.value)}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label>
             {Object.entries({ price: ["Price (PKR)", "0.01", "0.01"], discount: ["Discount (PKR)", "0", "0.01"],
-              durationDays: ["Duration (days)", "1", "1"], graceDays: ["Grace period (days)", "0", "1"] }).map(([key, [label, min, step]]) => (
+              durationDays: ["Duration (days)", "1", "1"], graceDays: ["Renewal reminder days (access still ends on expiry)", "0", "1"] }).map(([key, [label, min, step]]) => (
               <label key={key}>{label}<input type="number" required min={min} step={step} className={businessInput} value={edit[key]} onChange={(event) => change(key, event.target.value)} /></label>
             ))}
             <label>Benefits (one per line)<textarea className={businessInput} value={edit.benefits} onChange={(event) => change("benefits", event.target.value)} /></label>
@@ -157,6 +199,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
             <div className="flex gap-2"><button className={businessButton} disabled={saving}>Save plan</button><button type="button" className={inspectionSecondary} onClick={() => setEdit(null)}>Cancel</button></div>
           </form>}
           <input type="search" aria-label="Find membership plans" placeholder="Find a plan by name" className={businessInput} value={planSearch} onChange={event => setPlanSearch(event.target.value)} />
+          {data?.plans.length === 0 && <p className="text-sm">No plans yet. Add the first plan so businesses can buy a membership.</p>}
           {data?.plans.filter(plan => plan.name.toLowerCase().includes(planSearch.toLowerCase())).map((plan) => (
             <div key={plan._id} className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
               <div className="min-w-0 flex-1 space-y-1 break-words text-sm">
@@ -177,7 +220,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
           ))}
 
         </section>}
-        {section === "applications" && canReadVerification && <section className="min-w-0 space-y-4">
+        {section === "applications" && (canReadVerification || (membershipArea && canManagePayments)) && <section className="min-w-0 space-y-4">
           <h2 className="text-lg font-semibold">Business accounts</h2>
           <form className={panel + " grid grid-cols-2 items-end gap-3 xl:grid-cols-[minmax(10rem,1.6fr)_repeat(4,minmax(0,1fr))_auto]"} onSubmit={(event) => { event.preventDefault(); filter("search", search); }}>
             <label className="grid min-w-0 gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300"><span>Name or email</span><input aria-label="Business name" placeholder="Business name" className={businessInput} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
@@ -206,11 +249,12 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
                 <dl className="flex flex-wrap gap-2 text-xs">
                   {[["Verification", business.verification], ["Membership", business.membershipState || business.membership]].map(([label, value]) =>
                     <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
-                      <dt className="text-slate-500 dark:text-slate-300">{label}</dt><dd className="mt-0.5 font-semibold capitalize">{value}</dd>
+                      <dt className="text-slate-500 dark:text-slate-300">{label}</dt><dd className="mt-0.5 font-semibold capitalize">{readable(value)}</dd>
                     </div>)}
                 </dl>
               </header>
-              {canManagePayments && business.latestPayment && <p>Latest payment: {business.latestPayment.status} · {businessPrice(business.latestPayment.amountPaisas)} · {business.latestPayment.id}</p>}
+              {canManagePayments && business.latestPayment && <p>Latest payment: {readable(business.latestPayment.status)} · {businessPrice(business.latestPayment.amountPaisas)} · {business.latestPayment.id}</p>}
+              {canManagePayments && business.orders.map((order) => <MembershipRefund key={order._id} order={order} process={process} businessId={business.id} />)}
               {membershipArea && business.eligibility && <p>Feature access: Auctions {business.eligibility.auctions ? "available" : "locked"} · Inspections {business.eligibility.inspections ? "available" : "locked"}. Review access in Dealer Management.</p>}
               {!membershipArea && featureControls(business.eligibility, business.owner?._id, business.kind)}
               {business.profile && <p>{[business.profile.city, business.profile.address, business.profile.contact].filter(Boolean).join(" · ")}</p>}
@@ -224,25 +268,10 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
               {!membershipArea && business.inspectionApplication && <details className="group/accordion [&>summary]:min-h-11">
                 <AccordionSummary>Business verification documents</AccordionSummary>
                 <p>{(business.inspectionApplication.path || "Submitted").toUpperCase()} · {business.inspectionApplication.representative}</p>
-                <div className="flex flex-wrap gap-3">
-                  {(business.inspectionApplication.documentKinds || ["proof", ...(business.inspectionApplication.path === "unregistered" ? ["video"] : []), "support"]).map((kind) => (
-                    <button type="button" className={inspectionSecondary} key={kind} onClick={() => process(async () => {
-                      const token = getAccessToken();
-                      const response = await fetch(`${API_BASE_URL}/admin/business-membership/${business.id}/inspection-evidence/${kind}`, {
-                        credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {},
-                      });
-                      if (!response.ok) throw new Error("Evidence unavailable.");
-                      const blob = await response.blob();
-                      const url = URL.createObjectURL(blob);
-                      const link = document.createElement("a");
-                      link.href = url;
-                      link.download = `inspection-${kind}.${blob.type.split("/")[1]}`;
-                      link.click();
-                      setTimeout(() => URL.revokeObjectURL(url), 1000);
-                    }, "Private evidence downloaded.")}>Download {kind}</button>
-                  ))}
+                <div className="my-3 space-y-3">
+                  {(business.inspectionApplication.documentKinds || ["proof", ...(business.inspectionApplication.path === "unregistered" ? ["video"] : []), "support"]).map((kind) =>
+                    <EvidenceFile key={kind} businessId={business.id} kind={kind} />)}
                 </div>
-                {business.inspectionApplication.path === "unregistered" && <InspectionEvidenceVideo businessId={business.id} />}
                 {canDecideVerification && business.verification === "pending" && <form onSubmit={(event) => {
                   event.preventDefault();
                   const reason = new FormData(event.currentTarget).get("reason");
@@ -254,7 +283,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
               </details>}
               <div className="flex flex-wrap gap-3 text-sm underline"><Link to={`/admin/dealers?tab=verification&owner=${business.owner?._id}`}>Open verification & access</Link>{canManagePayments && <><Link to={`/admin/settings?tab=memberships&view=members&owner=${business.owner?._id}`}>Open membership</Link><Link to={`/admin/payments?owner=${business.owner?._id}`}>Open payments</Link></>}</div>
               {business.startsAt && <p>{new Date(business.startsAt).toLocaleDateString()} to {new Date(business.expiresAt).toLocaleDateString()}</p>}
-              {business.complimentaryUntil && <p>Complimentary term through {new Date(business.complimentaryUntil).toLocaleDateString()}</p>}
+              {business.complimentaryUntil && <p>Free membership through {new Date(business.complimentaryUntil).toLocaleDateString()}</p>}
               {!membershipArea && canDecideVerification && <details className="group/accordion [&>summary]:min-h-11">
                 <AccordionSummary>Membership tool access</AccordionSummary>
                 <form key={business.disabledTools.join(",")} className="space-y-2" onSubmit={(event) => {
@@ -275,15 +304,15 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
                 event.preventDefault();
                 const form = new FormData(event.currentTarget);
                 process(() => grantComplimentary({ id: business.id, planId: form.get("planId"), reason: form.get("reason") }).unwrap(),
-                  "Complimentary dealer term granted.");
+                  "Free membership given.");
               }}>
-                <label>Complimentary term plan<select name="planId" required defaultValue="" className={businessInput}>
+                <label>Give a free membership: plan length<select name="planId" required defaultValue="" className={businessInput}>
                   <option value="" disabled>Choose a plan</option>
                   {data.plans.filter((plan) => plan.active && !plan.archivedAt).map((plan) =>
                     <option key={plan._id} value={plan._id}>{plan.name} · {plan.durationDays} days</option>)}
                 </select></label>
-                <label>Grant reason<input name="reason" required maxLength={500} className={businessInput} /></label>
-                <button className={businessButton} disabled={grantingComplimentary}>Grant complimentary term</button>
+                <label>Reason for free membership<input name="reason" required maxLength={500} className={businessInput} /></label>
+                <button className={businessButton} disabled={grantingComplimentary}>Give free membership</button>
               </form>}
               <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
                 {!verificationArea && canManagePayments && business.requiresActivationApproval && business.verification === "approved" && business.membership === "enabled" &&
@@ -291,8 +320,8 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
                   <button type="button" className={inspectionSecondary} onClick={() => setDecision({ id: business.id, approveActivation: true, reason: "" })}>
                     Approve paid membership activation
                   </button>}
-                {canDecideVerification && !membershipArea && (decisions[business.verification] || []).map((value) => <button type="button" className={inspectionSecondary} key={value} onClick={() => setDecision({ id: business.id, verification: value, reason: "" })}>Verification → {value}</button>)}
-                {canManagePayments && !verificationArea && ["enabled", "suspended", "cancelled"].filter((value) => value !== business.membership).map((value) => <button type="button" className={inspectionSecondary} key={value} onClick={() => setDecision({ id: business.id, membership: value, reason: "" })}>Membership → {value}</button>)}
+                {canDecideVerification && !membershipArea && (decisions[business.verification] || []).map((value) => <button type="button" className={inspectionSecondary} key={value} onClick={() => setDecision({ id: business.id, verification: value, reason: "" })}>{verificationActions[value]}</button>)}
+                {canManagePayments && !verificationArea && ["enabled", "suspended", "cancelled"].filter((value) => value !== business.membership).map((value) => <button type="button" className={inspectionSecondary} key={value} onClick={() => setDecision({ id: business.id, membership: value, reason: "" })}>{membershipActions[value]}</button>)}
               </div>
               {(canDecideVerification || canManagePayments) && decision?.id === business.id && <form className="space-y-2" onSubmit={(event) => {
                 event.preventDefault();
@@ -304,8 +333,8 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
               {feedback?.businessId === business.id && <p ref={feedbackElement} tabIndex={-1} role={feedback.type}
                 className="rounded-lg border border-slate-300 bg-slate-50 p-3 dark:border-slate-600 dark:bg-slate-800">{feedback.text}</p>}
               {canManagePayments && <details className="group/accordion [&>summary]:min-h-11"><AccordionSummary>Payments and decision history</AccordionSummary>
-                {business.orders.map((order) => <p className="break-all" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status} · {order.safepayTracker || order._id}</p>)}
-                {business.history.map((entry) => <p key={entry._id}>{entry.action} · {new Date(entry.at).toLocaleString()} · {entry.reason} {entry.actor && `· ${entry.actor}`}</p>)}
+                {business.orders.map((order) => <p className="break-all" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {readable(order.status)} · {order.safepayTracker || order._id}</p>)}
+                {business.history.map((entry) => <p key={entry._id}>{readable(entry.action)} · {new Date(entry.at).toLocaleString()} · {entry.reason} {entry.actor && `· ${entry.actor}`}</p>)}
               </details>}
             </article>
           ))}

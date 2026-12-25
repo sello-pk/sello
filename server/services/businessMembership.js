@@ -7,6 +7,7 @@ import { ensureDealerInspectionProvider } from "./dealerInspectionProvisioning.j
 
 export const pendingBusinessFulfillment = {
   type: "business_membership", status: "paid", "fulfillment.status": { $exists: false },
+  "membershipRefund.requestedAt": { $exists: false },
 };
 
 export const expireBusinessMemberships = (now = new Date(), membershipIds) => BusinessMembership.updateMany({
@@ -88,6 +89,7 @@ export const revokeRefundedBusinessMembership = async (orderId, state, reference
     order.status = state;
     order.fulfillment.status = "revoked";
     order.checkoutReserved = undefined;
+    if (state === "refunded" && order.membershipRefund?.requestedAt) order.membershipRefund.status = "completed";
   }
   await order.save({ session });
 });

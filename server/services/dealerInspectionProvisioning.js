@@ -13,7 +13,7 @@ export function inspectionSetupComplete(provider) {
   if (!provider || provider.setupComplete === false || !provider.name?.trim() || !provider.city?.trim() ||
       !provider.address?.trim() || !provider.hours?.length) return false;
   return Boolean(provider.services?.some(service => service.active && Number.isSafeInteger(service.pricePaisas) &&
-    service.pricePaisas >= (provider.kind === "okara_office" ? 0 : 1) && service.durationMinutes >= 15 && service.modes?.some(mode => mode === "onsite" ||
+    service.pricePaisas >= 1 && service.durationMinutes >= 15 && service.modes?.some(mode => mode === "onsite" ||
       (mode === "mobile" && Number.isFinite(provider.latitude) && Number.isFinite(provider.longitude) && provider.mobileRadiusKm > 0))));
 }
 

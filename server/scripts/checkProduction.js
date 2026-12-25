@@ -10,9 +10,12 @@ import path from "path";
 import { fileURLToPath } from "url";
 import mongoose from "mongoose";
 import nodemailer from "nodemailer";
+import dotenv from "dotenv";
+import { pathToFileURL } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.join(__dirname, "../.env"), quiet: true });
 
 console.log("🔍 SELLO Production Environment Checker");
 console.log("=====================================\n");
@@ -117,7 +120,7 @@ async function checkEmailConfiguration() {
   }
 
   try {
-    const transporter = nodemailer.createTransporter({
+    const transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: parseInt(process.env.SMTP_PORT),
       secure: process.env.SMTP_PORT === "465",
@@ -156,7 +159,8 @@ async function checkEmailConfiguration() {
 function checkFilePermissions() {
   console.log("\n📁 Checking File Permissions...");
 
-  const criticalFiles = [".env", "server.js", "package.json"];
+  // Hosting panels can supply settings without an .env file.
+  const criticalFiles = ["server.js", "package.json"];
 
   const issues = [];
 
@@ -277,23 +281,18 @@ async function runProductionCheck() {
     const duration = Date.now() - startTime;
     console.log(`\n⏱️  Check completed in ${duration}ms`);
 
-    // Exit with appropriate code
-    if (hasCriticalIssues || hasDbIssues || hasFileIssues) {
-      process.exit(1);
-    } else {
-      process.exit(0);
-    }
+    return !(hasCriticalIssues || hasDbIssues || hasFileIssues);
   } catch (error) {
     console.log("\n❌ Unexpected error during check");
     console.log(`   Error: ${error.message}`);
     console.log(`   Stack: ${error.stack}`);
-    process.exit(1);
+    return false;
   }
 }
 
 // Run the check
-if (import.meta.url === `file://${process.argv[1]}`) {
-  runProductionCheck();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exit((await runProductionCheck()) ? 0 : 1);
 }
 
 export { runProductionCheck };

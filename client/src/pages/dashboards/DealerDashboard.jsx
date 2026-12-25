@@ -228,9 +228,9 @@ const DealerDashboard = () => {
   const { data: auctionAnalytics } = useGetMyAuctionAnalyticsQuery();
 
   const auctionStats = {
-    totalAuctions: wonAuctions.length,
+    totalAuctions: auctionAnalytics?.carsSubmitted ?? 0,
     activeAuctions: liveAuction ? 1 : 0,
-    soldAuctions: wonAuctions.length,
+    soldAuctions: auctionAnalytics?.sold ?? 0,
     totalAuctionSales: wonAuctions.reduce(
       (sum, w) => sum + (w.finalPrice || 0),
       0,
@@ -261,15 +261,19 @@ const DealerDashboard = () => {
   // Check if subscription tab should be shown
   // If showSubscriptionTab is explicitly false, hide it
   // Otherwise, show it (default behavior when undefined or true)
-  const showSubscriptionTab =
-    subscriptionPlansData?.showSubscriptionTab !== false;
+  // Business Membership is the one product dealers buy. The older package tab stays
+  // only for dealers who still hold one, or while its sales are switched on.
+  const holdsOldPackage = Boolean(user?.subscription?.isActive && user.subscription.plan !== "free");
+  const showSubscriptionTab = subscriptionPlansData?.showSubscriptionTab !== false &&
+    (subscriptionPlansData?.salesEnabled === true || holdsOldPackage);
+  const packageStatusLoaded = Boolean(subscriptionPlansData && user);
 
   // Redirect if user is on payments tab but it's disabled
   useEffect(() => {
-    if (!showSubscriptionTab && activeTab === "payments") {
+    if (packageStatusLoaded && !showSubscriptionTab && activeTab === "payments") {
       setActiveTab("dashboard", { replace: true });
     }
-  }, [showSubscriptionTab, activeTab, setActiveTab]);
+  }, [packageStatusLoaded, showSubscriptionTab, activeTab, setActiveTab]);
 
   const cars = carsData?.cars || [];
   const totalCars = Number(carsData?.total || 0);
@@ -885,7 +889,7 @@ const DealerDashboard = () => {
               }`}
             >
               <FiCreditCard size={20} />
-              <span>Subscriptions</span>
+              <span>Old listing package</span>
             </button>
           )}
 
@@ -987,7 +991,7 @@ const DealerDashboard = () => {
         <main className="min-w-0">
           {["inspections", "membership"].includes(activeTab) ? <details open={activeTab === "inspections" && !showInspections} className="group/accordion mb-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <AccordionSummary>Dealer account status</AccordionSummary><div className="mt-4"><DealerOnboarding /></div>
-          </details> : <DealerOnboarding />}
+          </details> : activeTab === "dashboard" && <DealerOnboarding />}
           {activeTab === "inspections" && showInspections && <InspectionProviderBookings dealerSetup />}
           {eligibility && ((activeTab === "inspections" && !showInspections) || (activeTab === "auctions" && !showAuctions)) &&
             <p role="status">{eligibility.reasons.join(" ")} <button type="button" className="underline" onClick={() => setActiveTab("membership")}>Manage membership</button></p>}
@@ -1273,7 +1277,7 @@ const DealerDashboard = () => {
                     </span>
                   </div>
                   <p className="text-sm text-primary-500 font-medium">
-                    Total Auctions
+                    Cars Submitted
                   </p>
                   <p className="text-xs text-primary-500 mt-1">
                     All time listings
@@ -1914,8 +1918,8 @@ const DealerDashboard = () => {
           {activeTab === "payments" && showSubscriptionTab && (
             <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
               <header className="mb-5">
-                <h2 className="text-xl font-semibold text-slate-950">Subscription Management</h2>
-                <p className="mt-1 text-sm text-slate-600">Manage your listing subscription, renewal, and payment history here. Business Membership is managed separately in its own tab.</p>
+                <h2 className="text-xl font-semibold text-slate-950">Old listing package</h2>
+                <p className="mt-1 text-sm text-slate-600">Your older listing package and its payment history. Auctions and inspections come with Business Membership.</p>
               </header>
               <SubscriptionManagement />
             </section>

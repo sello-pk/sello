@@ -29,15 +29,15 @@ export default function BusinessMembership({ garage = false }) {
   if (isLoading || !user) return <p className="p-5" role="status">Loading business account…</p>;
   const kind = garage ? "garage" : data?.business?.kind || (user.role === "dealer" ? "dealer" : "garage");
   if (garage && data?.business && data.business.kind !== "garage") return <Link to="/dealer/dashboard" className="block p-5 underline">Open your Dealer dashboard</Link>;
+  const bookable = garage && data?.business?.kind === "garage" && data?.eligibility?.inspections;
   return (
     <main className="mx-auto max-w-5xl space-y-5 px-4 py-8">
       <h1 className="text-3xl font-bold">{garage ? "Garage Dashboard" : "Business Membership"}</h1>
       {garage && <nav aria-label="Garage tools" className="flex gap-4"><Link to="/my-listings" className="underline">Inventory</Link><Link to="/my-chats" className="underline">Customer inquiries</Link></nav>}
+      {bookable && <InspectionProviderBookings dealerSetup />}
       <BusinessMembershipPanel kind={kind} />
       {!garage && kind === "garage" && <Link className="inline-block rounded-lg border px-4 py-3 font-semibold" to="/garage/dashboard">Open Garage Dashboard</Link>}
-      {garage && data?.business?.kind === "garage" && (data?.eligibility?.inspections
-        ? <InspectionProviderBookings dealerSetup />
-        : <p role="status">Inspection services require an active membership and approved business verification. Review your membership above.</p>)}
+      {garage && data?.business?.kind === "garage" && !bookable && <p role="status">To take inspection bookings, finish the membership steps above.</p>}
     </main>
   );
 }

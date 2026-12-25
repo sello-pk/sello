@@ -155,8 +155,8 @@ export async function localSeed({ uri, environment = process.env.NODE_ENV, unsee
         status: "approved", capacity: 10, slotMinutes: 30, bufferMinutes: 0, mobileRadiusKm: 50,
         hours: Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 540, closes: 1020 })) };
       const office = await put(InspectionProvider, "provider:office", { ...schedule, name: "[Local] Okara office", kind: "okara_office",
-        services: [{ _id: seedId("service:office"), name: "Free Okara office inspection", pricePaisas: 0,
-          description: "Free onsite vehicle condition check at the local Okara office.", durationMinutes: 30, modes: ["onsite"], active: true }] });
+        services: [{ _id: seedId("service:office"), name: "Okara office inspection", pricePaisas: 300000,
+          description: "Onsite vehicle condition check at the local Okara office.", durationMinutes: 30, modes: ["onsite"], active: true }] });
       await put(InspectionProvider, "provider:dealer", { ...schedule, name: "[Local] Dealer A inspections", kind: "dealer", owner: accounts["dealer-a"]._id, services: services.slice(0, 4) });
       await put(InspectionProvider, "provider:garage", { ...schedule, name: "[Local] Inspector service centre", kind: "garage", owner: accounts.inspector._id,
         services: [...services.slice(4), { _id: seedId("service:legacy"), name: "Legacy condition check", pricePaisas: 180000, durationMinutes: 30, modes: ["onsite"], active: true }] });

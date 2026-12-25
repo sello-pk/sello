@@ -33,17 +33,10 @@ All use the local-only password above. If `FREE_MEMBERSHIP_EMAIL` is set in the 
 
 Open `/admin/business-membership` as Admin, `/dealer/dashboard` as a dealer, `/garage/dashboard` as the inspector, or `/car-inspection` as the customer. Choose providers beginning **[Local]**; existing unmarked data is deliberately retained. The sample office bookings are managed from Admin; the garage account manages its own provider. Reruns preserve fixture edits/passwords. Unseed/reseed to reset them or change the authorized free-email account.
 
-Creates Pakistan/provinces/cities, nine makes and 34 models, years 1995 through the current year, vehicle types/Car fields, three paid membership plans, free Okara plus seven paid described services and one legacy service, three providers with daily recurring schedules covering the next 14 days, four listings, two live auctions and one ended auction, one existing bid, local funded bidder wallets, and three sample inspections. Active local membership terms are labelled fixtures, not gateway payment evidence. No gateway, tunnel, email, SMS or upload is called.
+Creates Pakistan/provinces/cities, nine makes and 34 models, years 1995 through the current year, vehicle types/Car fields, three paid membership plans, a priced Okara office service plus seven paid described services and one legacy service, three providers with daily recurring schedules covering the next 14 days, four listings, two live auctions and one ended auction, one existing bid, local funded bidder wallets, and three sample inspections. Active local membership terms are labelled fixtures, not gateway payment evidence. No gateway, tunnel, email, SMS or upload is called.
 
 The inspection, listing, auction and estimator forms read the shared `/api/categories` catalogue through `useCarCategories`. Missing active make/model/year documents cause the empty dropdowns; no production UI hardcoding or schema migration is needed.
 
-## Verification
-
-With the API on 4000 and sandbox frontend on 5173, run `node scripts/checkLocalSeed.mjs` from `server` with the explicit Docker `SELLO_TEST_URI` above. This verification command **resets marked fixtures**, proves unseed isolation/idempotency, temporarily removes only marked catalogue records to capture the original empty state, reseeds, and tests the browser at 1366/390. It does not start/stop services or touch a tunnel/payment checkout. Browser-created demo bookings are marked for later cleanup. Normal navigation cancellations are recorded as expected; console and HTTP errors still fail verification.
-
-Current local Google configuration rejects both `http://localhost:5173` and `http://127.0.0.1:5173` with `GSI_LOGGER: The given origin is not allowed for the given client ID`. Password login works, but the zero-browser-errors acceptance check remains FAIL until those intended origins are authorized for the configured Google OAuth client (or Google is explicitly left unconfigured for local password-only testing). This seed does not edit OAuth settings, environment files, production code or the running services to hide the error.
-
-Full results, counts and screenshot paths: [local-seed-verification.md](local-seed-verification.md).
 # Official contact setting and public data
 
 The local seeder also creates the optional Admin setting `officialContactPhone` with the explicitly fake value `+92 300 0000000`. It carries `_localSeedSource`, is removed by the existing scoped unseed command, and never overwrites an unmarked Admin setting. Public contact settings accept this marked fixture only from `sello_test` outside production.

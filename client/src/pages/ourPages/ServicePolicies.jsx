@@ -34,7 +34,7 @@ export function RefundPolicy() {
   return (
     <PolicyPage title="Returns & Refunds" path="/refund-policy">
       <PolicySection title="Inspection bookings">
-        <p>Use My Inspections to cancel or reschedule an eligible booking. The cancellation and rescheduling deadline depends on the provider and appointment. An eligible cancellation of a paid booking, or a provider declining a paid booking, is sent to Sello for refund review.</p>
+        <p>Use My Inspections to cancel or reschedule an eligible booking. The cancellation and rescheduling deadline depends on the provider and appointment. Whenever a confirmed paid booking is cancelled by you, the provider or Sello, or the provider does not deliver the inspection, you can choose a full refund or a new booking. Both return 100% of what you paid. Sello covers any payment gateway charges, and there is no cancellation fee. A new booking is paid separately.</p>
         <p>When a verified payment arrives after an appointment hold expires, use My Inspections to select another available slot or request a refund. For an open checkout, you can resume payment or let the hold expire.</p>
       </PolicySection>
       <PolicySection title="Membership and paid features">

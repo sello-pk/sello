@@ -2,7 +2,7 @@ import { corePageSeo } from "../../../utils/corePageSeo.js";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
-import { AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   IoSearch as Search,
   IoGridOutline as Grid3X3,

@@ -11,6 +11,7 @@ const service = new mongoose.Schema({
   name: { type: String, required: true, trim: true, maxlength: 100 },
   description: { type: String, trim: true, maxlength: 500 },
   pricePaisas: integer(0, 100000000),
+  category: { type: String, trim: true, maxlength: 64 },
   durationMinutes: integer(15, 480),
   modes: [{ type: String, enum: ["onsite", "mobile"] }],
   active: { type: Boolean, default: true },
@@ -30,16 +31,19 @@ const providerSchema = new mongoose.Schema({
   address: { type: String, required: true, trim: true, maxlength: 250 },
   latitude: { type: Number, min: -90, max: 90 },
   longitude: { type: Number, min: -180, max: 180 },
-  mobileRadiusKm: { type: Number, min: 1, max: 100, validate: Number.isFinite },
+  mobileRadiusKm: { type: Number, min: 1, max: 100, validate: (value) => value == null || Number.isFinite(value) },
   capacity: integer(1, 20, 1),
   slotMinutes: integer(5, 120, 15),
   bufferMinutes: integer(0, 120, 15),
   holdMinutes: integer(5, 60, 15),
   cancellationHours: integer(0, 168, 24),
+  // Absent on older providers: see inspectionCommission.
+  commissionMode: { type: String, enum: ["default", "percent", "fixed"] },
   commissionBasisPoints: integer(0, 10000, 0),
-  commissionFixedPaisas: { type: Number, min: 0, max: 100000000, validate: Number.isSafeInteger },
+  commissionFixedPaisas: { type: Number, min: 0, max: 100000000, validate: (value) => value == null || Number.isSafeInteger(value) },
   taxBasisPoints: integer(0, 10000, 0),
   scheduleVersion: { type: Number, default: 0 },
+  vehicleCategories: { type: [String], default: undefined },
   hours: [hours],
   blockedDates: [String],
   reportTemplate: {
@@ -57,6 +61,7 @@ const bookingSchema = new mongoose.Schema({
   serviceName: String,
   mode: { type: String, enum: ["onsite", "mobile"], required: true },
   vehicle: {
+    category: String,
     listing: { type: ObjectId, ref: "Car" },
     make: String, model: String, variant: String, year: Number, mileage: Number, registration: String, vin: String,
   },
@@ -78,6 +83,15 @@ const bookingSchema = new mongoose.Schema({
   cancellationHours: Number,
   status: { type: String, enum: ["held", "expired", "confirmed", "in_progress", "completed", "cancelled", "needs_reschedule"], required: true },
   totalPaisas: Number,
+  listPaisas: Number,
+  pricePaisas: Number,
+  serviceChargePaisas: Number,
+  offerName: String,
+  commissionRate: {
+    type: { type: String, enum: ["percent", "fixed"] },
+    basisPoints: Number,
+    amountPaisas: Number,
+  },
   commissionPaisas: Number,
   taxPaisas: Number,
   providerPayablePaisas: Number,
@@ -96,7 +110,21 @@ const bookingSchema = new mongoose.Schema({
   cancellation: {
     at: Date,
     refundRequired: Boolean,
+    by: { type: String, enum: ["customer", "provider", "admin", "no_show"] },
+    reason: { type: String, maxlength: 500 },
+    choice: { type: String, enum: ["refund", "rebook"] },
+    chosenAt: Date,
+    replacement: { type: ObjectId, ref: "MarketplaceInspectionBooking" },
   },
+  replaces: { type: ObjectId, ref: "MarketplaceInspectionBooking" },
+  complaints: [{
+    message: { type: String, required: true, maxlength: 1000 },
+    at: Date,
+    response: { type: String, maxlength: 1000 },
+    resolvedAt: Date,
+    resolvedBy: { type: ObjectId, ref: "User" },
+  }],
+  checklist: { type: [String], default: undefined },
   reportDraft: { type: mongoose.Schema.Types.Mixed, select: false },
   report: {
     template: { instructions: String, requirePhotos: Boolean },
@@ -109,7 +137,10 @@ const bookingSchema = new mongoose.Schema({
     electrical: String,
     interior: String,
     remarks: String,
+    ratings: Object.fromEntries(["mechanical", "body", "tyres", "electrical", "interior"]
+      .map((section) => [section, { type: String, enum: ["good", "fair", "poor"] }])),
     overall: String,
+    checklist: { type: [{ _id: false, item: String, result: { type: String, enum: ["ok", "attention", "not_checked"] } }], default: undefined },
     photos: [{ type: ObjectId, ref: "InspectionReportPhoto" }],
     documentation: {
       biometricVerification: Boolean,
@@ -130,6 +161,7 @@ const bookingSchema = new mongoose.Schema({
 bookingSchema.index({ customer: 1, idempotencyKey: 1 }, { unique: true });
 bookingSchema.index({ "settlement.reference": 1 }, { unique: true, sparse: true });
 bookingSchema.index({ "reportShare.token": 1 }, { unique: true, sparse: true });
+bookingSchema.index({ status: 1, "cancellation.choice": 1 });
 bookingSchema.index({ provider: 1, startsAt: 1, occupiedUntil: 1, status: 1 });
 
 export const InspectionProvider = mongoose.model("InspectionProvider", providerSchema);

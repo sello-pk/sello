@@ -20,6 +20,8 @@ const capabilityStateSchema = new mongoose.Schema(
     reviewedAt: { type: Date, default: null },
     reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     rejectionReason: { type: String, default: "" },
+    // A new dealer approval needs an active Business Membership; older approvals have no flag.
+    membershipRequired: { type: Boolean, default: undefined },
     documents: { type: [capabilityDocSchema], default: [] },
   },
   { _id: false }

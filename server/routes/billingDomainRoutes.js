@@ -89,7 +89,7 @@ router.get("/billing/admin/transactions", auth, authorize("admin"), hasAnyPermis
     const [result] = await PaymentOrder.aggregate(pipeline).allowDiskUse(true).option({ maxTimeMS: 15000 });
     const total = result.count[0]?.total || 0;
     const [pendingActivationCount, paymentSetting] = await Promise.all([
-      PaymentOrder.countDocuments({ type: "business_membership", status: "paid", "fulfillment.status": { $exists: false } }),
+      PaymentOrder.countDocuments({ type: "business_membership", status: "paid", "fulfillment.status": { $exists: false }, "membershipRefund.requestedAt": { $exists: false } }),
       Settings.findOne({ key: "businessMembershipSafepayEnabled" }).lean(),
     ]);
     res.set("Cache-Control", "no-store").json({ success: true, data: { rows: result.rows,
