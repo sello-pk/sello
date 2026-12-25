@@ -50,7 +50,7 @@ const popularColors = [
 
 const ExteriorColor = ({ onChange, value }) => {
   const [selectedColor, setSelectedColor] = useState(value || "");
-  const [hexInput, setHexInput] = useState(value ? value.replace("#", "") : "");
+  const [, setHexInput] = useState(value ? value.replace("#", "") : "");
   const [colorNameInput, setColorNameInput] = useState("");
   const [showModal, setShowModal] = useState(false);
   const [tempColor, setTempColor] = useState(value || "#000000");

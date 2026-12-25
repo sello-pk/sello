@@ -83,12 +83,12 @@ const SPEC_CONFIG = {
  */
 const FilterSpecs = ({ specType, vehicleType = "Car", value, onChange }) => {
   const config = SPEC_CONFIG[specType];
-  if (!config) return null;
-
   const specsTypes = useMemo(
-    () => (config.getSpecs ? config.getSpecs(vehicleType) : []),
-    [specType, vehicleType]
+    () => (config?.getSpecs ? config.getSpecs(vehicleType) : []),
+    [config, vehicleType]
   );
+
+  if (!config) return null;
 
   const handleSelect = (nextValue) => {
     if (onChange) {

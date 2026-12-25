@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useSocket } from "../../contexts/SocketContext";
 import {
   FaBell,
@@ -61,7 +61,7 @@ const NotificationBell = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
-  const location = useLocation();
+  
   const { socket } = useSocket();
 
   const { data: notificationsData, refetch } = useGetUserNotificationsQuery(

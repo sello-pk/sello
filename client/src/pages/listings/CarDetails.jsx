@@ -213,7 +213,7 @@ const CarDetails = () => {
         const model = car.model || "";
         const year = car.year || "";
         const city = car.city || "";
-        const variant = car.variant && car.variant !== "N/A" ? car.variant : "";
+        
         const condition = car.condition || "";
         const parts = [make, model, year].filter(Boolean);
         if (condition) parts.push(condition);

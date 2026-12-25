@@ -4,7 +4,7 @@ import { useGetAuditLogsQuery } from "../../redux/services/adminApi";
 import { TableSkeleton } from "../../components/ui/Loading";
 import Pagination from "../../components/features/admin/Pagination";
 import FilterPanel from "../../components/features/admin/FilterPanel";
-import toast from "react-hot-toast";
+import "react-hot-toast";
 import { FiSearch, FiClock, FiUser, FiActivity, FiInfo } from "react-icons/fi";
 
 const ActivityLog = () => {
@@ -25,7 +25,7 @@ const ActivityLog = () => {
         ...(advancedFilters.dateRange?.end && { dateTo: advancedFilters.dateRange.end })
     };
 
-    const { data, isLoading, refetch } = useGetAuditLogsQuery(queryParams);
+    const { data, isLoading } = useGetAuditLogsQuery(queryParams);
 
     const logs = data?.logs || [];
     const pagination = data?.pagination || {};

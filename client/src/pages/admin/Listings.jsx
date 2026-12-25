@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
-import { usePolling } from "../../hooks/usePolling";
+
 import {
   useGetAllListingsQuery,
   useApproveCarMutation,
@@ -25,7 +25,7 @@ import {
   notifyError,
 } from "../../utils/notifications";
 import { formatPrice } from "../../utils";
-import toast from "react-hot-toast";
+import "react-hot-toast";
 import {
   FiSearch,
   FiEdit2,

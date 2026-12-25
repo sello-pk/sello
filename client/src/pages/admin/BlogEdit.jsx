@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useGetAllBlogsQuery, useUpdateBlogMutation, useGetAllCategoriesQuery } from "../../redux/services/adminApi";
+import {  useUpdateBlogMutation, useGetAllCategoriesQuery } from "../../redux/services/adminApi";
 import { useGetBlogByIdQuery } from "../../redux/services/api";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { Spinner } from "../../components/ui/Loading";

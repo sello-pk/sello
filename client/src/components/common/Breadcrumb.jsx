@@ -17,7 +17,7 @@ const Breadcrumb = ({ items = [], hideHome = false }) => {
     const breadcrumbs = [{ label: "Home", path: "/" }];
 
     let currentPath = "";
-    paths.forEach((path, index) => {
+    paths.forEach((path) => {
       currentPath += `/${path}`;
       const label = path
         .split("-")

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import Select, { components } from "react-select";
+import Select from "react-select";
 import { useCarCategories } from "../../hooks/useCarCategories";
 import { useGetFilteredCarsQuery } from "../../redux/services/api";
 import toast from "react-hot-toast";
@@ -150,7 +150,7 @@ const HeroFilter = () => {
         make: filters.make,
         model: filters.model,
         city: filters.city,
-      }).filter(([_, v]) => v),
+      }).filter(([, v]) => v),
     );
 
     setQueryParams(payload);

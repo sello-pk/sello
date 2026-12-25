@@ -1,5 +1,5 @@
 import { ADSENSE_CLIENT } from "./adSlots";
-import { hasCookieConsent } from "./consent";
+
 
 const SCRIPT_ID = "sello-adsbygoogle";
 

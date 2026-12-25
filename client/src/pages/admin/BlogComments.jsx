@@ -37,7 +37,7 @@ const BlogComments = () => {
       await updateStatus({ commentId, status: newStatus }).unwrap();
       toast.success(`Comment marked as ${newStatus}`);
       refetch();
-    } catch (error) {
+  } catch {
       toast.error("Failed to update status");
     }
   };
@@ -53,7 +53,7 @@ const BlogComments = () => {
       await deleteComment(commentToDelete).unwrap();
       toast.success("Comment deleted successfully");
       refetch();
-    } catch (error) {
+  } catch {
       toast.error("Failed to delete comment");
     } finally {
       setShowDeleteModal(false);

@@ -13,7 +13,7 @@ import { SupportChatProvider } from "./contexts/SupportChatContext.jsx";
 import { SocketProvider } from "./contexts/SocketContext.jsx";
 import ErrorBoundary from "./components/common/ErrorBoundary.jsx";
 import AppRoot from "./AppRoot.jsx";
-import { logger } from "./utils/logger.js";
+
 import { tryReloadOnceForStaleChunk } from "./utils/lazyImports.js";
 import heroLcpDesktop from "./assets/images/hero.webp";
 import heroLcpMobile from "./assets/images/heroMobile.webp";

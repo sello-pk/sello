@@ -9,7 +9,6 @@ import { hasCookieConsent } from "../components/ads/consent.js";
 export const META_PIXEL_ID = "1687648445884627";
 
 let pixelLoadScheduled = false;
-let pixelScriptLoading = false;
 
 /** Queue calls until fbevents.js is loaded (same pattern as Meta's snippet). */
 function ensureFbqStub() {
@@ -54,17 +53,14 @@ export function loadFacebookPixel() {
   }
 
   window.fbq.__selloScriptRequested = true;
-  pixelScriptLoading = true;
 
   const script = document.createElement("script");
   script.async = true;
   script.src = "https://connect.facebook.net/en_US/fbevents.js";
   script.onerror = () => {
-    pixelScriptLoading = false;
     window.fbq.__selloScriptRequested = false;
   };
   script.onload = () => {
-    pixelScriptLoading = false;
     try {
       if (window.fbq.__selloStub) {
         window.fbq.__selloStub = false;

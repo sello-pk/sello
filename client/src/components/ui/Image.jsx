@@ -57,7 +57,9 @@ const Image = ({
       setIsLoading(false);
       try {
         onErrorRef.current?.();
-      } catch {}
+      } catch {
+        // Ignore failures from optional consumer callbacks.
+      }
     };
     img.src = optimizedSrc;
   }, [src, lazy, optimizeCloudinary]);

@@ -21,9 +21,9 @@ const ChatMonitoring = () => {
     const [searchQuery, setSearchQuery] = useState("");
     const navigate = useNavigate();
 
-    const { data: chatsData, isLoading: chatsLoading } = useGetAllChatsQuery({});
+    const { data: chatsData } = useGetAllChatsQuery({});
     const { data: stats } = useGetChatStatisticsQuery();
-    const { data: supportChatsData, isLoading: supportChatsLoading } = useGetAllSupportChatsQuery({}, {
+    const { data: supportChatsData } = useGetAllSupportChatsQuery({}, {
         pollingInterval: 5000,
     });
 

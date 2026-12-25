@@ -68,8 +68,8 @@ const selectStyles = {
 };
 
 // Trends Tool Component
-function TrendsTool({ savedValuations, currentResult, currentFormData }) {
-  const { makes, models, years, getModelsByMake } = useCarCategories("Car");
+function TrendsTool({ savedValuations, currentFormData }) {
+  const { makes, years, getModelsByMake } = useCarCategories("Car");
   const [make, setMake] = useState("");
   const [model, setModel] = useState("");
   const [year, setYear] = useState("");
@@ -551,8 +551,6 @@ function TrendsTool({ savedValuations, currentResult, currentFormData }) {
 function ResaleTool() {
   const {
     makes,
-    models,
-    years: availableYears,
     getModelsByMake,
     isLoading,
   } = useCarCategories("Car");

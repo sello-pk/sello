@@ -199,43 +199,10 @@ const Categories = () => {
   }, [categories]);
 
   // Get states filtered by country
-  const getStatesByCountry = useMemo(() => {
-    const map = {};
-    states.forEach((state) => {
-      const countryId =
-        typeof state.parentCategory === "object"
-          ? state.parentCategory._id
-          : state.parentCategory;
-      if (countryId) {
-        if (!map[countryId]) {
-          map[countryId] = [];
-        }
-        map[countryId].push(state);
-      }
-    });
-    return map;
-  }, [states]);
+  
 
   // Get cities filtered by state
-  const getCitiesByState = useMemo(() => {
-    const map = {};
-    const cities = categories.filter(
-      (cat) => cat.subType === "city" && cat.isActive,
-    );
-    cities.forEach((city) => {
-      const stateId =
-        typeof city.parentCategory === "object"
-          ? city.parentCategory._id
-          : city.parentCategory;
-      if (stateId) {
-        if (!map[stateId]) {
-          map[stateId] = [];
-        }
-        map[stateId].push(city);
-      }
-    });
-    return map;
-  }, [categories]);
+  
 
   const handleImageChange = (e) => {
     const file = e.target.files[0];

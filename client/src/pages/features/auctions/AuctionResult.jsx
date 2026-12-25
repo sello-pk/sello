@@ -1,6 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { motion } from "framer-motion";
+
 import {
   IoTrophyOutline as Trophy,
   IoCarSportOutline as Car,

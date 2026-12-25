@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+
 import toast from "react-hot-toast";
 import {
   IoHeartOutline as Heart,
@@ -57,7 +57,7 @@ export default function Watchlist() {
       await removeItem(auctionCarId).unwrap();
       toast.success("Removed from watchlist");
       refetch();
-    } catch (err) {
+    } catch {
       toast.error("Failed to remove");
     }
   };

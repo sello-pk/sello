@@ -1,10 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { ADSENSE_CLIENT, AD_SLOTS } from "./adSlots";
-import {
-  hasCookieConsent,
-  subscribeCookieConsent,
-} from "./consent";
 import { loadAdSenseScript } from "./loadAdSenseScript";
 import {
   isPrivatePath,
@@ -48,11 +44,7 @@ const AdSenseSlot = ({
     getAdsBlocked,
     () => false,
   );
-  const consentOk = useSyncExternalStore(
-    subscribeCookieConsent,
-    hasCookieConsent,
-    () => false,
-  );
+  
   const routeAllowsAds =
     !isPrivatePath(location.pathname) &&
     !isInternalSearch(location.pathname, location.search) &&

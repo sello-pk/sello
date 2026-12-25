@@ -108,7 +108,7 @@ const InviteUserModal = ({ isOpen, onClose, onInviteSuccess, roles }) => {
             toast.success("Invite URL copied to clipboard!", {
               duration: 3000,
             });
-          } catch (err) {
+          } catch {
             // Failed to copy to clipboard
           }
 

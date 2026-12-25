@@ -48,7 +48,7 @@ const Valuations = () => {
       await deleteValuation(valuationToDelete).unwrap();
       toast.success("Valuation deleted successfully");
       refetch();
-    } catch (error) {
+    } catch {
       toast.error("Failed to delete valuation");
     } finally {
       setShowDeleteModal(false);

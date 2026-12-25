@@ -13,8 +13,6 @@ const ActionDropdown = ({
   onView,
   onCopy,
   item,
-  itemName = "item",
-  deleteConfirmMessage = "Are you sure you want to delete this item? This action cannot be undone.",
   showDeleteConfirm = true,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -229,7 +227,7 @@ const ActionDropdown = ({
         >
           {actionList.map((action, index) => {
             const Icon = action.icon;
-            const isLast = index === actionList.length - 1;
+            
             const isDelete = action.label === "Delete";
             
             return (

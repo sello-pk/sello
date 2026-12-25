@@ -90,7 +90,7 @@ const ImagesUpload = ({ onImagesChange }) => {
       processedFiles = await compressImageFiles(validFiles);
       toast.dismiss();
       toast.success(`Optimized ${processedFiles.length} image(s) successfully!`);
-    } catch (err) {
+    } catch {
       toast.dismiss();
       toast.error('Image optimization failed. Proceeding with original files.');
       processedFiles = validFiles;

@@ -10,7 +10,7 @@ import LocationButton from "../../utils/filter/LocationButton";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useCarCategories } from "../../../hooks/useCarCategories";
 import { isFieldVisible } from "../../../utils/vehicleFieldConfig";
-import { fixImageUrl } from "../../../utils/imageUtils";
+
 import { buildListingsSearchUrl } from "../../../utils/urlBuilders";
 
 // Helper function to get dynamic labels based on vehicle type
@@ -74,7 +74,6 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
   const {
     makes,
     models,
-    years,
     countries,
     states,
     cities,

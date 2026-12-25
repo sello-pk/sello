@@ -37,7 +37,7 @@ const WhatsAppChatWidget = () => {
   const [priority, setPriority] = useState("medium");
   const [messages, setMessages] = useState([]);
   const [typingUsers, setTypingUsers] = useState([]);
-  const [isTyping, setIsTyping] = useState(false);
+  const [, setIsTyping] = useState(false);
   const [socketConnected, setSocketConnected] = useState(false);
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -104,11 +104,11 @@ const WhatsAppChatWidget = () => {
       }
     });
 
-    newSocket.on("disconnect", (reason) => {
+    newSocket.on("disconnect", () => {
       setSocketConnected(false);
     });
 
-    newSocket.on("joined-chat", (chatId) => {});
+    newSocket.on("joined-chat", () => {});
 
     newSocket.on("new-message", (data) => {
       const messageChatId = data.chatId || data.chat?._id;
@@ -374,7 +374,7 @@ const WhatsAppChatWidget = () => {
       }).unwrap();
       refetchMessages();
       refetchChats();
-    } catch (error) {
+    } catch {
       toast.error("Failed to upload file");
     }
   };

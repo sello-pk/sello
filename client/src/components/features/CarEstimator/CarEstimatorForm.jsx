@@ -112,7 +112,7 @@ export default function CarEstimatorForm({ onEstimate }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const vehicleType = "Car";
-  const { makes, models, years, cities, getModelsByMake } =
+  const { makes, years, cities, getModelsByMake } =
     useCarCategories(vehicleType);
   const [createValuation, { isLoading: isAnalyzing }] =
     useCreateValuationMutation();

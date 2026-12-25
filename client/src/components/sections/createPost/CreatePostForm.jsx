@@ -37,21 +37,7 @@ const normalizeContactInput = (raw) =>
     .replace(/[\s-]/g, "")
     .trim();
 
-const parseRangeLikeNumber = (value) => {
-  if (value === null || value === undefined || value === "") return "";
-  if (typeof value === "number" && Number.isFinite(value)) return value;
 
-  const normalized = String(value).replace(/,/g, "").trim();
-  const matches = normalized.match(/\d+(\.\d+)?/g);
-  if (!matches || matches.length === 0) return "";
-
-  const numbers = matches.map(Number).filter((n) => Number.isFinite(n));
-  if (numbers.length === 0) return "";
-  if (numbers.length >= 2 && normalized.includes("-")) {
-    return Math.round((numbers[0] + numbers[1]) / 2);
-  }
-  return numbers[0];
-};
 
 const CreatePostForm = ({ initialPrefill = null }) => {
   const navigate = useNavigate();

@@ -140,11 +140,11 @@ const SupportChat = () => {
             }
         });
 
-        newSocket.on('disconnect', (reason) => {
+        newSocket.on('disconnect', () => {
             setSocketConnected(false);
         });
 
-        newSocket.on('joined-chat', (chatId) => {
+        newSocket.on('joined-chat', () => {
         });
 
         newSocket.on('new-message', (data) => {
@@ -369,7 +369,7 @@ const SupportChat = () => {
                 refetchChats();
             }
         } catch (error) {
-            if (process.env.NODE_ENV === 'development') {
+            if (import.meta.env.DEV) {
                 console.error('Send message error:', error);
             }
             toast.error(error?.data?.message || error?.message || "Failed to send message");
@@ -394,7 +394,7 @@ const SupportChat = () => {
             }).unwrap();
             refetchMessages();
             refetchChats();
-        } catch (error) {
+        } catch {
             toast.error("Failed to upload file");
         }
     };
@@ -427,7 +427,7 @@ const SupportChat = () => {
             } else {
                 toast.error(data.message || "Failed to delete message");
             }
-        } catch (error) {
+        } catch {
             toast.error("Failed to delete message");
         }
     };
@@ -686,8 +686,8 @@ const SupportChat = () => {
                                         .filter(msg => !msg.isDeleted)
                                         .map((msg) => {
                                             // Normalize IDs for comparison
-                                            const msgSenderId = msg.sender?._id?.toString() || msg.sender?.toString();
-                                            const currentAdminId = adminId?.toString();
+                                            
+                                            
                                             
                                                                                                                                     // Robust ID comparison for alignment
                                             const getMsgSenderId = (m) => {
@@ -801,7 +801,7 @@ const SupportChat = () => {
                                                                                 } else {
                                                                                     toast.error(data.message || "Failed to update message");
                                                                                 }
-                                                                            } catch (error) {
+                                                                            } catch {
                                                                                 toast.error("Failed to update message");
                                                                             }
                                                                         }}

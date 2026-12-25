@@ -6,9 +6,9 @@ import {
 } from "../../../redux/services/api";
 import toast from "react-hot-toast";
 
-const AccountDeletionRequest = ({ user }) => {
+const AccountDeletionRequest = () => {
   const [showModal, setShowModal] = useState(false);
-  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [, setShowConfirmModal] = useState(false);
   const [reason, setReason] = useState("");
   const [additionalComments, setAdditionalComments] = useState("");
   const [createDeletionRequest, { isLoading }] =
@@ -56,9 +56,7 @@ const AccountDeletionRequest = ({ user }) => {
     setAdditionalComments("");
   };
 
-  const handleConfirmRequest = () => {
-    setShowConfirmModal(true);
-  };
+  
 
   const reasons = [
     { value: "no_longer_needed", label: "No longer need the service" },

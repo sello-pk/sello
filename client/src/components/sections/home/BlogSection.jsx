@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback } from "react";
+import React, {  useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useGetBlogsQuery } from "../../../redux/services/api";
 import { MdArrowRightAlt } from "react-icons/md";

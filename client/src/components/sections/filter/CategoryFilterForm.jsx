@@ -30,7 +30,7 @@ const toPluralVehicleName = (vehicleType = "") => {
 const CategoryFilterForm = ({ vehicleType, onFilter, compact = false }) => {
   const [availableModels, setAvailableModels] = useState([]);
   const [availableStates, setAvailableStates] = useState([]);
-  const [availableCities, setAvailableCities] = useState([]);
+  const [, setAvailableCities] = useState([]);
 
   const [filters, setFilters] = useState({
     search: "",

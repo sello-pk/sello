@@ -1,5 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useMemo, useCallback } from "react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { usePolling } from "../../hooks/usePolling";
 import {
@@ -17,7 +16,6 @@ import ConfirmModal from "../../components/features/admin/ConfirmModal";
 import {
   notifyActionSuccess,
   notifyActionError,
-  notifyError,
 } from "../../utils/notifications";
 import {
   FiSearch,
@@ -30,10 +28,10 @@ import {
   FiAlertTriangle,
 } from "react-icons/fi";
 import { MdDeleteForever, MdCheckCircle, MdCancel } from "react-icons/md";
-import toast from "react-hot-toast";
+import "react-hot-toast";
 
 const AccountDeletionRequests = () => {
-  const navigate = useNavigate();
+  
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -59,7 +57,7 @@ const AccountDeletionRequests = () => {
   const { data, isLoading, refetch } =
     useGetAllDeletionRequestsQuery(queryParams);
   const [reviewDeletionRequest] = useReviewDeletionRequestMutation();
-  const { data: statsData, isLoading: statsLoading } =
+  const { data: statsData } =
     useGetDeletionRequestStatsQuery();
 
   // Enable polling for real-time updates (every 30 seconds)

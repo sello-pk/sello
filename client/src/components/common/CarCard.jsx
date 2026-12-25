@@ -63,7 +63,6 @@ const CarCard = ({
   car,
   variant = "grid",
   actions,
-  showWhatsApp = false,
   whatsappNumber,
   showContactButtons = true,
   showSaveButton = true,
@@ -97,7 +96,7 @@ const CarCard = ({
   const displayFuel = car?.fuelType ?? "—";
   const displayTransmission = car?.transmission ?? "—";
   const displayTag = car?.isSold ? "sold" : isAuction ? "auction" : car?.featured ? "featured" : "for_sale";
-  const displayRef = car?._id?.slice(-6)?.toUpperCase() || "";
+  
   const isSaved = id ? savedCars.includes(id) : false;
 
   const handleBookmark = async (e) => {

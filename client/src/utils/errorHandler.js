@@ -69,9 +69,7 @@ export const handleApiError = (error, options = {}) => {
   const {
     onError,
     showNotification = true,
-    defaultMessage = "An error occurred. Please try again.",
-    endpoint,
-    ...metadata
+    defaultMessage = "An error occurred. Please try again."
   } = options;
 
   const errorMessage = getErrorMessage(error) || defaultMessage;

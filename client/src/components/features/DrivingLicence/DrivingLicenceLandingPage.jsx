@@ -82,7 +82,6 @@ const ImageInfoCard = ({
   id,
   image,
   imageAlt,
-  icon: Icon,
   title,
   summary,
   points,

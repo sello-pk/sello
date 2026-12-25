@@ -66,9 +66,7 @@ const GenericVehicleCategoryPage = () => {
     }
   }, [config, navigate]);
 
-  if (!config) return null;
-
-  const vehicleType = config.label;
+  const vehicleType = config?.label;
 
   const queryParams = {
     page,
@@ -77,17 +75,18 @@ const GenericVehicleCategoryPage = () => {
     ...filters,
   };
 
-  const { data, isLoading, error } = useGetFilteredCarsQuery(queryParams);
+  const { data, isLoading, error } = useGetFilteredCarsQuery(queryParams, { skip: !config });
 
   const cars = data?.cars || [];
   const sortedCars = useMemo(() => sortCars(cars, sortBy), [cars, sortBy]);
   const total = data?.total || 0;
   const pages = data?.pages || 0;
 
+  if (!config) return null;
+
   const handleFilterChange = (newFilters) => {
     setFilters(newFilters || {});
     setPage(1);
-    setShowMobileFilters(false);
     const newParams = new URLSearchParams();
     if (newFilters) {
       Object.entries(newFilters).forEach(([key, value]) => {

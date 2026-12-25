@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
-import { motion, AnimatePresence } from "framer-motion";
+import {  AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import {
   IoAddOutline as Plus,
@@ -30,7 +30,6 @@ import { GiGavel as Gavel } from "react-icons/gi";
 import {
   useGetAuctionDashboardQuery,
   useAdminCreateAuctionMutation,
-  useAdminUpdateAuctionMutation,
   useAdminGoLiveMutation,
   useAdminEndAuctionMutation,
   useAdminCancelAuctionMutation,
@@ -119,7 +118,7 @@ export default function AuctionManagement() {
 
   const [newAuction, setNewAuction] = useState({ title: "", description: "", startTime: "", endTime: "", location: "Okara Auction Yard, Punjab" });
 
-  const { data: dashboard, isLoading: dashLoading, refetch: refetchDash } = useGetAuctionDashboardQuery();
+  const { data: dashboard, refetch: refetchDash } = useGetAuctionDashboardQuery();
   const { data: auctionsResponse, refetch: refetchAuctions } = useGetAuctionsQuery({
     limit: 100,
     ...(auctionStatusFilter !== "all" ? { status: auctionStatusFilter } : {}),

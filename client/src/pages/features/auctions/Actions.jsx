@@ -154,32 +154,7 @@ export default function AuctionsActions() {
     { value: formatPublicCount(publicStats?.verifiedDealers), label: "Verified dealers", icon: Shield },
   ].filter(item => item.value !== null);
 
-  const howItWorks = [
-    {
-      step: "01",
-      title: "Register",
-      desc: "Request bidder/dealer approval and set up token or wallet",
-      icon: Users,
-    },
-    {
-      step: "02",
-      title: "Browse",
-      desc: "Explore cars in current or upcoming auctions",
-      icon: Car,
-    },
-    {
-      step: "03",
-      title: "Bid",
-      desc: "Place bids online or visit Okara yard",
-      icon: Gavel,
-    },
-    {
-      step: "04",
-      title: "Win & Collect",
-      desc: "Pay within 48hrs & pickup from Okara",
-      icon: CheckCircle,
-    },
-  ];
+  
 
   return (
     <>

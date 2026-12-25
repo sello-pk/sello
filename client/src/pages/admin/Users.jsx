@@ -42,7 +42,7 @@ const Users = () => {
     const [advancedFilters, setAdvancedFilters] = useState({});
     
     // If userId is in URL, fetch that user
-    const { data: userDetail, isLoading: userDetailLoading } = useGetUserByIdQuery(
+    const { data: userDetail } = useGetUserByIdQuery(
         userId,
         { skip: !userId }
     );
@@ -553,7 +553,7 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
     };
 
     // Get role badge color
-    const getRoleBadgeColor = useCallback((role) => {
+    const getRoleBadgeColor = (role) => {
         switch (role) {
             case 'admin':
                 return 'bg-yellow-500 text-white'; // Primary color
@@ -564,10 +564,10 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
             default:
                 return 'bg-gray-500 text-white';
         }
-    }, []);
+    };
 
     // Get status badge color
-    const getStatusBadgeColor = useCallback((status) => {
+    const getStatusBadgeColor = (status) => {
         switch (status) {
             case 'active':
                 return 'bg-green-500 text-white';
@@ -578,7 +578,7 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
             default:
                 return 'bg-gray-500 text-white';
         }
-    }, []);
+    };
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">

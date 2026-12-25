@@ -51,7 +51,7 @@ class ErrorBoundaryClass extends React.Component {
             errorBoundary: true,
           },
         });
-      } catch (sentryError) {
+      } catch {
         // Sentry failed, continue without it
       }
     }

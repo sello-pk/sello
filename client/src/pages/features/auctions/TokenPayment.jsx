@@ -1,6 +1,6 @@
 import OfficialContact from "../../../components/common/OfficialContact";
 import React, { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+
 import { useNavigate, Link } from "react-router-dom";
 import toast from "react-hot-toast";
 import Logger from "@/utils/logger";

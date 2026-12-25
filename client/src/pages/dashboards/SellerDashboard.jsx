@@ -172,7 +172,7 @@ const SellerDashboard = () => {
       clearAuthSession();
       toast.success("Logged out successfully");
       navigate("/login");
-    } catch (error) {
+    } catch {
       clearAuthSession();
       toast.error("Logout failed");
       navigate("/login");

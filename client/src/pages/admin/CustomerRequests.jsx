@@ -89,7 +89,7 @@ const CustomerRequests = () => {
     skip: requestType === "requests", // Skip if only showing customer requests
   });
 
-  const [updateRequest, { isLoading: isUpdating }] =
+  const [updateRequest] =
     useUpdateCustomerRequestMutation();
   const [deleteRequest, { isLoading: isDeleting }] =
     useDeleteCustomerRequestMutation();
@@ -189,31 +189,9 @@ const CustomerRequests = () => {
     }
   };
 
-  const handlePriorityChange = async (requestId, newPriority) => {
-    try {
-      await updateRequest({
-        requestId,
-        priority: newPriority,
-      }).unwrap();
-      toast.success("Request priority updated successfully");
-      refetchRequests();
-    } catch (error) {
-      toast.error(error?.data?.message || "Failed to update priority");
-    }
-  };
+  
 
-  const handleAssign = async (requestId, assignedTo) => {
-    try {
-      await updateRequest({
-        requestId,
-        assignedTo,
-      }).unwrap();
-      toast.success("Request assigned successfully");
-      refetchRequests();
-    } catch (error) {
-      toast.error(error?.data?.message || "Failed to assign request");
-    }
-  };
+  
 
   const handleDelete = (requestId) => {
     setRequestToDelete(requestId);

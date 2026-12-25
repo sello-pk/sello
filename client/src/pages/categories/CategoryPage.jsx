@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from "react";
 import { useParams, useSearchParams, Navigate } from "react-router-dom";
 import { useGetFilteredCarsQuery } from "../../redux/services/api";
-import { useVehicleCategories } from "../../hooks/useVehicleCategories";
 import CarCard from "../../components/common/CarCard";
 import FilterForm from "../../components/sections/filter/FilterForm";
 import LatestBlogsSection from "../../components/features/blog/LatestBlogsSection";
@@ -69,7 +68,7 @@ const categoryBackgrounds = {
 const CategoryPage = () => {
   const { slug } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { getCategoryBySlug } = useVehicleCategories();
+  
   const [page, setPage] = useState(parseInt(searchParams.get("page")) || 1);
   const [sortBy, setSortBy] = useState("newest");
   const [viewMode, setViewMode] = useState("grid");

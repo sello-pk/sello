@@ -2,7 +2,7 @@ import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay
 import useAuctionClock from "../../../hooks/useAuctionClock";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+
 import {
   IoCalendarOutline as Calendar,
   IoTimeOutline as Clock,

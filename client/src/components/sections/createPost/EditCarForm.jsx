@@ -142,7 +142,7 @@ const EditCarForm = () => {
     isLoading: categoriesLoading,
   } = useCarCategories(isAuction ? "Car" : formData.vehicleType);
 
-  const [selectedMake, setSelectedMake] = useState("");
+  const [, setSelectedMake] = useState("");
   const [availableModels, setAvailableModels] = useState([]);
   const [availableYears, setAvailableYears] = useState([]);
 

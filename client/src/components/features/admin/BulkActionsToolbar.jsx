@@ -7,7 +7,6 @@ import { FiCheck, FiX, FiTrash2, FiMoreVertical } from 'react-icons/fi';
  */
 const BulkActionsToolbar = ({
     selectedCount = 0,
-    onSelectAll,
     onDeselectAll,
     onBulkAction,
     actions = [],
