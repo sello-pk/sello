@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import Select from "react-select";
+import Select, { components } from "react-select";
 import { useCarCategories } from "../../hooks/useCarCategories";
 import { useGetFilteredCarsQuery } from "../../redux/services/api";
 import toast from "react-hot-toast";
@@ -8,6 +8,8 @@ import { capitalize } from "../../utils/formatters";
 import { buildListingsSearchUrl } from "../../utils/urlBuilders";
 import { FiSearch } from "react-icons/fi";
 import { VscChevronDown } from "react-icons/vsc";
+
+const SelectDropdownIndicator = components.DropdownIndicator;
 
 const HeroFilter = () => {
   const navigate = useNavigate();
@@ -32,9 +34,9 @@ const HeroFilter = () => {
 
   const DropdownIndicator = useCallback(
     (props) => (
-      <components.DropdownIndicator {...props}>
+      <SelectDropdownIndicator {...props}>
         <VscChevronDown className="text-gray-400 text-base" />
-      </components.DropdownIndicator>
+      </SelectDropdownIndicator>
     ),
     [],
   );
