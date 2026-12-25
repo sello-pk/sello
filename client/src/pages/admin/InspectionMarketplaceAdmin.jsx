@@ -9,7 +9,7 @@ import InspectionProviderBookings from "../../components/features/CarInspection/
 import InspectionProviderForm from "./InspectionProviderForm";
 import InspectionProviderGaps from "./InspectionProviderGaps";
 import InspectionSettings from "./InspectionSettings";
-import { inspectionProviderTemplate as template } from "../../components/features/CarInspection/inspectionProviderDefaults";
+import { inspectionProviderTemplate as template, inspectionStartingRows } from "../../components/features/CarInspection/inspectionProviderDefaults";
 import { inspectionPrimary, inspectionSecondary, inspectionInput, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 
@@ -207,7 +207,7 @@ export default function InspectionMarketplaceAdmin() {
     if (!provider) return setDraft(template);
     const { _id, createdAt: _created, updatedAt: _updated, __v, scheduleVersion: _scheduleVersion, ...fields } = provider;
     fields.reportTemplate = { instructions: "", requirePhotos: false, ...fields.reportTemplate };
-    setDraft({ ...template, ...fields, id: _id });
+    setDraft({ ...template, ...fields, ...inspectionStartingRows(fields), id: _id });
   };
   const saveProvider = async (event) => {
     event.preventDefault();

@@ -38,6 +38,32 @@ iframe {
   font-style: normal;
 }
 
+/* Fold-out sections use the SELLO chevron, never the browser's black triangle */
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker,
+summary::marker {
+  display: none;
+  content: "";
+}
+summary:not(.list-none)::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 0.45em;
+  margin-left: 0.6em;
+  vertical-align: 0.2em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+details[open] > summary:not(.list-none)::after {
+  vertical-align: 0;
+  transform: rotate(225deg);
+}
+
 /* Generic hide scrollbar helper */
 .hideScrollbar::-webkit-scrollbar,
 .scrollbar-hide::-webkit-scrollbar {

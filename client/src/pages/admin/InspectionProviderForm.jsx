@@ -67,7 +67,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
       {!office && !selfService && <p className="text-sm text-slate-500">Eligible dealers receive a provider profile automatically. This form is an optional Admin override.</p>}
       <details open={!office} className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950"><AccordionSummary>Business location on the map: tap the map to place your pin {office ? "(optional)" : "(required)"}</AccordionSummary>
         <div className="mt-2"><Suspense fallback={<p role="status">Loading map…</p>}>
-          <InspectionPinPicker latitude={draft.latitude} longitude={draft.longitude} onPick={(latitude, longitude) => update({ ...draft, latitude, longitude })} />
+          <InspectionPinPicker latitude={draft.latitude} longitude={draft.longitude} city={draft.city} onPick={(latitude, longitude) => update({ ...draft, latitude, longitude })} />
         </Suspense></div>
         <div className={selfService && Number.isFinite(draft.latitude) && Number.isFinite(draft.longitude) ? "hidden" : grid + " mt-2"}>{[["latitude", -90, 90], ["longitude", -180, 180]].map(([key, min, max]) =>
           <Field key={key} label={key === "latitude" ? "Latitude" : "Longitude"} type="number" min={min} max={max} step="any" required={!office}
@@ -109,7 +109,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
           <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={service.active} onChange={(event) => setRow("services", index, { active: event.target.checked })} /> Customers can book this</label>
         </div>
       </div>)}
-      <button type="button" className={secondary} onClick={() => patch("services", [...draft.services, { name: "", durationMinutes: 60, pricePaisas: "", active: true, modes: ["onsite"] }])}>Add another inspection</button>
+      <button type="button" className={secondary} onClick={() => patch("services", [...draft.services, { name: "", durationMinutes: 60, pricePaisas: "", active: true, modes: ["onsite"] }])}>{draft.services.length ? "Add another inspection" : "Add your first inspection"}</button>
     </fieldset>
     {!office && !selfService && <fieldset className={group}>
       <legend className="px-1 font-semibold">SELLO Commission</legend>

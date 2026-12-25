@@ -421,7 +421,7 @@ const Dealers = () => {
                             </p>
                             <p className="text-xs text-gray-600 dark:text-gray-400 break-all">{dealer.email || "No email"}</p>
                             <p className="text-xs text-gray-600 dark:text-gray-400 break-words">
-                              {[dealer.dealerInfo?.businessPhone || dealer.contactNumber, dealer.dealerInfo?.businessAddress || dealer.city].filter(Boolean).join(" · ") || "No phone or address"}
+                              {[dealer.businessMembership?.profile?.contact || dealer.dealerInfo?.businessPhone || dealer.contactNumber, dealer.businessMembership?.profile?.address || dealer.dealerInfo?.businessAddress, dealer.businessMembership?.profile?.city || dealer.city].filter(Boolean).join(" · ") || "No phone or address"}
                             </p>
                           </div>
                         </div>

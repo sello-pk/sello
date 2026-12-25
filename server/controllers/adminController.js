@@ -708,7 +708,7 @@ export const getAllDealers = async (req, res) => {
 
     const ids = dealers.map((d) => d._id);
     const businesses = await BusinessMembership.find({ owner: { $in: ids } })
-      .select("owner kind name verification membership startsAt expiresAt requiresActivationApproval inspectionApplication.requestedDocuments planSnapshot.name").lean();
+      .select("owner kind name verification membership startsAt expiresAt requiresActivationApproval inspectionApplication.requestedDocuments planSnapshot.name profile.contact profile.address profile.city").lean();
     const byOwner = new Map(businesses.map(business => [String(business.owner), business]));
     // Deduplicate state combinations instead of loading every historical order.
     const orderStates = await PaymentOrder.aggregate([
