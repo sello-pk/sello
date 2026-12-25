@@ -130,14 +130,12 @@ promotionSchema.methods.calculateDiscount = function (amount) {
 };
 
 // Pre-save middleware to update status based on dates
-promotionSchema.pre('save', function (next) {
+promotionSchema.pre('save', function () {
     const now = new Date();
 
     if (this.endDate < now && this.status !== 'expired') {
         this.status = 'expired';
     }
-
-    next();
 });
 
 const Promotion = mongoose.model("Promotion", promotionSchema);
