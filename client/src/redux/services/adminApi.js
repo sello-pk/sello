@@ -1031,6 +1031,11 @@ export const adminApi = createApi({
       providesTags: ["Subscriptions"],
       transformResponse: (response) => response?.data || response,
     }),
+    getRecurringSubscriptionsMissingStripeId: builder.query({
+      query: () => "/billing/admin/subscriptions/recurring-missing-stripe-id",
+      transformResponse: (response) => response?.data || response,
+      providesTags: ["Subscriptions"],
+    }),
     adminUpdateSubscription: builder.mutation({
       onQueryStarted: refreshBusinessViews,
       query: ({ userId, ...data }) => ({
@@ -1566,6 +1571,7 @@ export const {
   useAcceptInviteMutation,
   useGetAllPaymentsQuery,
   useGetAllSubscriptionsQuery,
+  useGetRecurringSubscriptionsMissingStripeIdQuery,
   useAdminUpdateSubscriptionMutation,
   useAdminCancelSubscriptionMutation,
   useGetAllSubscriptionPlansQuery,

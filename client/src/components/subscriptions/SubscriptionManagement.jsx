@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   FiCheck,
   FiX,
@@ -47,6 +47,10 @@ const SubscriptionManagement = () => {
     plansData?.paymentSystemEnabled !== undefined
       ? plansData.paymentSystemEnabled
       : true;
+  const recurringSubscriptionsEnabled = plansData?.recurringSubscriptionsEnabled === true;
+  useEffect(() => {
+    if (!recurringSubscriptionsEnabled) setAutoRenew(false);
+  }, [recurringSubscriptionsEnabled]);
   const subscriptionPlans = plans;
   const currentSubscription = mySubscription?.subscription;
   const subscriptionPayments = (paymentHistory?.payments || []).filter(
@@ -68,7 +72,7 @@ const SubscriptionManagement = () => {
       // Create checkout session (Stripe or JazzCash, depending on server config)
       const checkout = await createSubscriptionCheckout({
         plan: selectedPlan,
-        autoRenew: autoRenew,
+        autoRenew: recurringSubscriptionsEnabled && autoRenew,
       }).unwrap();
 
       // If payment is not required (e.g. free plan activated directly)
@@ -142,6 +146,7 @@ const SubscriptionManagement = () => {
       {paymentSystemEnabled === false && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
         New subscription purchases are temporarily paused. Your current plan and payment history remain available below.
       </p>}
+      {!recurringSubscriptionsEnabled && <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">Recurring renewal is currently unavailable. You can still buy a one-time subscription term.</p>}
       {/* Current Subscription Status */}
       {isActive && (
         <div className="bg-gradient-to-r from-primary-500 to-primary-500 rounded-xl shadow-lg p-6 text-white">
@@ -409,7 +414,7 @@ const SubscriptionManagement = () => {
                 </p>
               </div>
 
-              <div className="bg-yellow-50 rounded-lg p-4 border border-yellow-200">
+              {recurringSubscriptionsEnabled && <div className="bg-yellow-50 rounded-lg p-4 border border-yellow-200">
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input
                     type="checkbox"
@@ -426,7 +431,7 @@ const SubscriptionManagement = () => {
                     </div>
                   </div>
                 </label>
-              </div>
+              </div>}
 
               <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">
                 <button

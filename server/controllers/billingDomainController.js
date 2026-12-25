@@ -7,6 +7,15 @@ import Settings from "../models/settingsModel.js";
 import { Logger, sendEmail, createAuditLog } from "../utils/helpers.js";
 import { EMAIL_CONFIG } from "../config/index.js";
 import mongoose from "mongoose";
+import {
+  recurringSubscriptionsEnabled,
+  canStartRecurringCheckout,
+  cancelStripeSubscriptionAtPeriodEnd,
+  applyStripeSubscriptionState,
+  applyStripeInvoiceEvent,
+  stripeSubscriptionMissingIdReport,
+} from "../services/recurringSubscriptionPolicy.js";
+import { legacyPurchaseRequiresVerifiedPayment } from "../services/legacySubscriptionPolicy.js";
 
 // Legacy hardcoded plans (fallback)
 export const SUBSCRIPTION_PLANS = {
@@ -64,7 +73,8 @@ export const getSubscriptionPlans = async (req, res) => {
     const showTabEnabled = showTab?.value !== false && showTab?.value !== "false";
 
     if (!isPaymentEnabled) {
-      return res.status(200).json({ success: true, data: {}, paymentSystemEnabled: false, showSubscriptionTab: showTabEnabled });
+      return res.status(200).json({ success: true, data: {}, paymentSystemEnabled: false, showSubscriptionTab: showTabEnabled,
+        recurringSubscriptionsEnabled: recurringSubscriptionsEnabled() });
     }
 
     const dbPlans = await SubscriptionPlan.find({ isActive: true, visible: { $ne: false } }).sort({ order: 1 });
@@ -88,10 +98,12 @@ export const getSubscriptionPlans = async (req, res) => {
           requiresApproval: plan.requiresApproval || false,
         };
       });
-      return res.status(200).json({ success: true, data: plansObject, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled });
+      return res.status(200).json({ success: true, data: plansObject, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled,
+        recurringSubscriptionsEnabled: recurringSubscriptionsEnabled() });
     }
 
-    return res.status(200).json({ success: true, data: SUBSCRIPTION_PLANS, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled });
+    return res.status(200).json({ success: true, data: SUBSCRIPTION_PLANS, paymentSystemEnabled: true, showSubscriptionTab: showTabEnabled,
+      recurringSubscriptionsEnabled: recurringSubscriptionsEnabled() });
   } catch (error) {
     Logger.error("Get Subscription Plans Error", error);
     return res.status(500).json({ success: false, message: "Server error" });
@@ -126,7 +138,7 @@ export const purchaseSubscription = async (req, res) => {
       if (!Number.isFinite(selectedPlan.price) || selectedPlan.price < 0) {
         return res.status(400).json({ success: false, message: "Invalid plan price" });
       }
-      if (selectedPlan.price > 0) {
+      if (legacyPurchaseRequiresVerifiedPayment(selectedPlan)) {
         return res.status(409).json({ success: false, code: "PAYMENT_VERIFICATION_REQUIRED",
           message: "Paid subscriptions require verified checkout. Continue through the payment checkout." });
       }
@@ -157,9 +169,12 @@ export const cancelSubscription = async (req, res) => {
     if (!user) return res.status(404).json({ success: false, message: "Account not found" });
     if (!user.subscription.isActive) return res.status(400).json({ success: false, message: "No active subscription" });
     if (user.subscription.autoRenew) {
-      if (!stripe) return res.status(503).json({ success: false, message: "Subscription billing is unavailable. Please contact support." });
-      if (!user.subscription.stripeSubscriptionId) return res.status(409).json({ success: false, message: "This recurring subscription is missing its billing reference. Please contact support so renewal can be stopped safely." });
-      await stripe.subscriptions.update(user.subscription.stripeSubscriptionId, { cancel_at_period_end: true });
+      try {
+        await cancelStripeSubscriptionAtPeriodEnd(stripe, user.subscription.stripeSubscriptionId);
+      } catch (error) {
+        const status = error.code === "STRIPE_SUBSCRIPTION_ID_MISSING" ? 409 : 503;
+        return res.status(status).json({ success: false, message: error.message });
+      }
     }
     user.subscription.autoRenew = false;
     await user.save({ validateBeforeSave: false });
@@ -184,7 +199,12 @@ export const getPaymentHistory = async (req, res) => {
 
 export const createSubscriptionCheckout = async (req, res) => {
   try {
-    const { plan, autoRenew = true } = req.body;
+    const { plan, autoRenew = false } = req.body;
+    const recurringEnabled = recurringSubscriptionsEnabled();
+    if (typeof autoRenew !== "boolean") return res.status(400).json({ success: false, message: "Choose a valid recurring option." });
+    if (!canStartRecurringCheckout({ enabled: recurringEnabled, autoRenew })) {
+      return res.status(409).json({ success: false, message: "Recurring checkout is currently disabled. Choose a one-time subscription payment." });
+    }
     const dbPlan = await SubscriptionPlan.findOne({ name: plan, isActive: true });
     const selectedPlan = dbPlan ? { name: dbPlan.displayName, price: dbPlan.price, duration: dbPlan.duration, features: dbPlan.features } : SUBSCRIPTION_PLANS[plan];
     
@@ -234,35 +254,32 @@ export const stripeWebhook = async (req, res) => {
       const { userId, plan } = session.metadata;
       const user = await User.findById(userId);
       if (user) {
+        const stripeSubscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
         if (!user.paymentHistory.some((payment) => payment.transactionId === session.id)) {
           const dbPlan = await SubscriptionPlan.findOne({ name: plan });
           const p = dbPlan || SUBSCRIPTION_PLANS[plan];
           const endDate = new Date();
           endDate.setDate(endDate.getDate() + (p.duration || 30));
           user.subscription = { plan, startDate: new Date(), endDate, isActive: true, autoRenew: session.metadata.autoRenew === "true",
-            stripeSubscriptionId: session.metadata.autoRenew === "true"
-              ? (typeof session.subscription === "string" ? session.subscription : session.subscription?.id)
-              : null };
+            stripeSubscriptionId: session.metadata.autoRenew === "true" ? stripeSubscriptionId : null };
           user.paymentHistory.push({ amount: p.price, currency: "USD", paymentMethod: "stripe", transactionId: session.id, purpose: "subscription", status: "completed", createdAt: new Date() });
-          user.totalSpent += (p.price || 0);
+          user.totalSpent = (user.totalSpent || 0) + (p.price || 0);
+        } else if (session.metadata.autoRenew === "true" && stripeSubscriptionId && !user.subscription.stripeSubscriptionId) {
+          user.subscription.stripeSubscriptionId = stripeSubscriptionId;
+          user.subscription.autoRenew = true;
         }
         await user.save();
       }
     }
-  } else if (event.type === "invoice.paid") {
+  } else if (["invoice.paid", "invoice.payment_succeeded", "invoice.payment_failed", "invoice.payment_action_required"].includes(event.type)) {
     const invoice = event.data.object;
     const rawSubscriptionId = invoice.subscription || invoice.parent?.subscription_details?.subscription;
     const subscriptionId = typeof rawSubscriptionId === "string" ? rawSubscriptionId : rawSubscriptionId?.id;
-    if (subscriptionId && invoice.billing_reason !== "subscription_create") {
+    const outcome = ["invoice.paid", "invoice.payment_succeeded"].includes(event.type) ? "paid" : "failed";
+    if (subscriptionId && (outcome !== "paid" || invoice.billing_reason !== "subscription_create")) {
       const user = await User.findOne({ "subscription.stripeSubscriptionId": subscriptionId }).select("+subscription.stripeSubscriptionId");
-      const transactionId = invoice.id;
-      if (user && transactionId && !user.paymentHistory.some((payment) => payment.transactionId === transactionId)) {
-        const periodEnd = invoice.lines?.data?.map((line) => line.period?.end).find(Boolean);
-        if (periodEnd) user.subscription.endDate = new Date(periodEnd * 1000);
-        user.subscription.isActive = true;
-        user.paymentHistory.push({ amount: (invoice.amount_paid || 0) / 100, currency: String(invoice.currency || "usd").toUpperCase(),
-          paymentMethod: "stripe", transactionId, purpose: "subscription", status: "completed", createdAt: new Date() });
-        user.totalSpent += (invoice.amount_paid || 0) / 100;
+      if (user && applyStripeInvoiceEvent(user, invoice, outcome)) {
+        user.totalSpent = user.totalSpent || 0;
         await user.save();
       }
     }
@@ -270,13 +287,26 @@ export const stripeWebhook = async (req, res) => {
     const subscription = event.data.object;
     const user = await User.findOne({ "subscription.stripeSubscriptionId": subscription.id }).select("+subscription.stripeSubscriptionId");
     if (user) {
-      user.subscription.autoRenew = event.type !== "customer.subscription.deleted" && !subscription.cancel_at_period_end;
-      if (event.type === "customer.subscription.deleted" || subscription.status === "canceled") user.subscription.isActive = false;
-      if (subscription.current_period_end) user.subscription.endDate = new Date(subscription.current_period_end * 1000);
+      applyStripeSubscriptionState(user, subscription, event.type);
       await user.save();
     }
   }
   res.json({ received: true });
+};
+
+export const getRecurringSubscriptionsMissingStripeId = async (_req, res) => {
+  try {
+    const users = await User.find({ "subscription.autoRenew": true, $or: [
+      { "subscription.stripeSubscriptionId": { $exists: false } },
+      { "subscription.stripeSubscriptionId": null },
+      { "subscription.stripeSubscriptionId": "" },
+    ] }).select("name email subscription.plan subscription.endDate +subscription.stripeSubscriptionId")
+      .sort({ _id: 1 }).limit(500).lean();
+    const rows = stripeSubscriptionMissingIdReport(users);
+    return res.status(200).json({ success: true, data: { rows, total: rows.length } });
+  } catch {
+    return res.status(500).json({ success: false, message: "Could not load recurring subscriptions needing Stripe review." });
+  }
 };
 
 export const verifyPaymentSession = async (req, res) => {

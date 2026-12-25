@@ -7,6 +7,7 @@ import AdminLayout from "../../components/features/admin/AdminLayout";
 import {
   adminApi,
   useGetAllSubscriptionsQuery,
+  useGetRecurringSubscriptionsMissingStripeIdQuery,
   useAdminUpdateSubscriptionMutation,
   useAdminCancelSubscriptionMutation,
   useGetAllSubscriptionPlansQuery,
@@ -45,6 +46,7 @@ export function SubscriptionPlansSettings() {
   const [message, setMessage] = useState("");
   const [page, setPage] = useState(1);
   const { data: rawMembers } = useGetAllSubscriptionsQuery({ page, limit: 25, ...(parameters.get("owner") && { owner: parameters.get("owner") }) });
+  const { data: missingStripeReport, isLoading: missingStripeLoading, isError: missingStripeError } = useGetRecurringSubscriptionsMissingStripeIdQuery();
   const members = Array.isArray(rawMembers) ? rawMembers : rawMembers?.subscriptions || [];
   const [changeMember] = useAdminUpdateSubscriptionMutation();
   const [cancelMember] = useAdminCancelSubscriptionMutation();
@@ -85,6 +87,14 @@ export function SubscriptionPlansSettings() {
         <Link className="underline" to={`/admin/dealers?tab=verification&owner=${member._id}`}>Business verification</Link>
       </form></details>)}
       <div className="mt-3 flex items-center gap-3"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous subscriptions</button><span>Page {page}</span><button type="button" disabled={members.length < 25} onClick={() => setPage(page + 1)}>Next subscriptions</button></div>
+    </details>
+    <details className="rounded-xl border border-amber-200 p-4">
+      <summary className="cursor-pointer font-semibold">Recurring subscriptions needing Stripe review ({missingStripeReport?.total ?? "…"})</summary>
+      <p className="my-2 text-sm text-slate-600">Read-only report. These legacy renewals are marked auto-renewing but have no stored Stripe subscription reference. Ask each owner to cancel in Stripe and verify the renewal state before changing the account.</p>
+      {missingStripeLoading && <p role="status">Loading report…</p>}
+      {missingStripeError && <p role="alert">Could not load the Stripe reference report.</p>}
+      {missingStripeReport?.rows?.length === 0 && <p>No subscriptions need Stripe reference review.</p>}
+      {missingStripeReport?.rows?.map((row) => <p className="border-t py-2 text-sm" key={row.id}>{row.name} · {row.email} · {row.plan} · Auto-renew is on</p>)}
     </details>
     {message && <p role="status">{message}</p>}
   </section>;

@@ -241,7 +241,7 @@ router.delete("/billing/subscription-plans/:planId", auth, authorize("admin"), h
 router.patch("/billing/subscription-plans/:planId/toggle", auth, authorize("admin"), hasAnyPermission("managePlatformSettings", "manageCommission"), toggleSubscriptionPlanStatus);
 
 // Admin Payment & Subscription Management
-import { getAllPayments, getAllSubscriptions, adminUpdateSubscription } from "../controllers/billingDomainController.js";
+import { getAllPayments, getAllSubscriptions, adminUpdateSubscription, getRecurringSubscriptionsMissingStripeId } from "../controllers/billingDomainController.js";
 router.get(
   "/billing/admin/payments",
   auth,
@@ -255,6 +255,13 @@ router.get(
   authorize("admin"),
   hasAnyPermission("viewFinancialReports", "managePayments"),
   getAllSubscriptions,
+);
+router.get(
+  "/billing/admin/subscriptions/recurring-missing-stripe-id",
+  auth,
+  authorize("admin"),
+  hasAnyPermission("viewFinancialReports", "managePayments"),
+  getRecurringSubscriptionsMissingStripeId,
 );
 router.put(
   "/billing/admin/subscriptions/:userId",

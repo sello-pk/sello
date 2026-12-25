@@ -1568,6 +1568,7 @@ export const api = createApi({
             response?.paymentSystemEnabled !== undefined
               ? response.paymentSystemEnabled
               : true,
+          recurringSubscriptionsEnabled: response?.recurringSubscriptionsEnabled === true,
         };
       },
     }),
