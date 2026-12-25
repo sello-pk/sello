@@ -261,8 +261,8 @@ router.put("/business-membership/inspection-evidence", auth, inspectionEvidenceL
       fields.some(([value, max]) => typeof value !== "string" || !value.trim() || value.trim().length > max)) {
     fail(400, "Fill in the verification path, representative, city, address, and contact.");
   }
-  if (!req.files?.proof?.length || (path === "unregistered" && !req.files?.video?.length)) {
-    fail(400, "Attach your registration or identity proof, and a business video for the unregistered path.");
+  if (!req.files?.proof?.length || (path === "unregistered" && (!req.files?.video?.length || !req.files?.support?.length))) {
+    fail(400, "Attach your registration proof. An unregistered business needs an identity document, a business video and a legal document.");
   }
   const evidence = Object.entries(req.files).map(([kind, [file]]) => {
     const bytes = file.buffer;

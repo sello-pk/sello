@@ -57,7 +57,7 @@ function InspectionEvidenceForm({ business }) {
       <label>Business contact<input name="contact" className={businessInput} required maxLength={40} defaultValue={business.profile?.contact} /></label>
       <label>{path === "unregistered" ? "Owner CNIC or identity document" : "Registration proof"}<input name="proof" type="file" className={businessInput} required accept=".pdf,.jpg,.jpeg,.png" /></label>
       {path === "unregistered" && <label>Video of the business<input name="video" type="file" className={businessInput} required accept="video/mp4" /></label>}
-      <label>Supporting document, if available<input name="support" type="file" className={businessInput} accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <label>{path === "unregistered" ? "Legal document, such as a rent agreement, property paper or trade licence" : "Supporting document (optional)"}<input name="support" type="file" className={businessInput} required={path === "unregistered"} accept=".pdf,.jpg,.jpeg,.png" /></label>
       <p className="text-sm text-slate-500 sm:col-span-2">Evidence is private. Each file may be up to 6 MB, with 10 MB total.</p>
       <button disabled={isLoading} className={businessButton}>Submit evidence</button>
       {message && <p role="status">{message}</p>}

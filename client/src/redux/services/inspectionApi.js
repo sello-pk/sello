@@ -141,7 +141,8 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
     }),
     createInspectionShareLink: builder.mutation({
       query: (input) => ({ url: `/inspection-marketplace/bookings/${typeof input === "string" ? input : input.id}/share`, method: "POST",
-        body: { includeIdentifiers: typeof input === "object" && input.includeIdentifiers === true } }),
+        body: { includeIdentifiers: typeof input === "object" && input.includeIdentifiers === true,
+          includePhotos: typeof input === "object" && input.includePhotos === true } }),
       transformResponse: (response) => response.data,
     }),
     revokeInspectionShareLink: builder.mutation({

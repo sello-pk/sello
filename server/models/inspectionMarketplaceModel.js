@@ -150,6 +150,7 @@ const bookingSchema = new mongoose.Schema({
   },
   reportShare: {
     includeIdentifiers: { type: Boolean, default: false },
+    includePhotos: { type: Boolean, default: false },
     token: { type: String, trim: true },
     createdAt: Date,
     expiresAt: Date,

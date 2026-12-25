@@ -3,10 +3,10 @@ import { teamMembers } from "./teamData";
 
 const OurTeam = () => {
   return (
-    <div className="py-16 lg:py-28">
+    <div className="py-12 lg:py-14">
       <div className="max-w-8xl mx-auto w-full px-3 sm:px-4 md:px-6 lg:px-8">
         {/* Header */}
-        <div className="text-center mb-16">
+        <div className="text-center mb-10">
           <div className="inline-block mb-6">
             <span className="text-primary-600 font-semibold text-xs uppercase tracking-widest px-6 py-3 bg-primary-50 rounded-full border border-primary-100">
               Meet The Team

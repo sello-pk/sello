@@ -21,7 +21,7 @@ const decisions = {
 
 const verificationActions = { approved: "Approve", rejected: "Reject", suspended: "Suspend verification", revoked: "Revoke verification", pending: "Reopen review" };
 const membershipActions = { enabled: "Reactivate membership", suspended: "Suspend membership", cancelled: "Cancel membership" };
-const evidenceLabels = { proof: "Registration or identity proof", video: "Business video", support: "Supporting document" };
+const evidenceLabels = { proof: "Registration or identity proof", video: "Business video", support: "Legal or supporting document" };
 const readable = (value = "") => String(value).replaceAll("_", " ");
 
 /** Private files are fetched with the Admin session and shown here, not downloaded first. */
