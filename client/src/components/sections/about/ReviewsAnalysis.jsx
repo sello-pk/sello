@@ -4,11 +4,13 @@ import { usePublicStats, formatPublicCount } from "../../../redux/services/publi
 const ReviewsAnalysis = () => {
   const data = usePublicStats();
   const stats = [
-    { label: "Registered users", value: formatPublicCount(data?.registeredUsers), sub: "Active marketplace accounts" },
     { label: "Active listings", value: formatPublicCount(data?.activeListings), sub: "Published on SELLO" },
-    { label: "Cars sold", value: formatPublicCount(data?.carsSold), sub: "Listings marked sold" },
-    { label: "Verified dealers", value: formatPublicCount(data?.verifiedDealers), sub: "Approved business verification" },
+    { label: "Registered users", value: formatPublicCount(data?.registeredUsers), sub: "Accounts on SELLO" },
+    { label: "Marked sold", value: formatPublicCount(data?.carsSold), sub: "Listings marked sold" },
+    { label: "Verified dealers", value: formatPublicCount(data?.verifiedDealers), sub: "Approved by SELLO" },
+    { label: "Cities", value: formatPublicCount(data?.listingCities), sub: "With active listings" },
   ].filter(item => item.value !== null);
+  if (!stats.length) return null;
   return (
     <div className="bg-gray-50 relative overflow-hidden">
       <div className="relative bg-white py-16 md:py-20 w-full rounded-tl-[60px] md:rounded-tl-[80px] shadow-lg">
@@ -16,11 +18,11 @@ const ReviewsAnalysis = () => {
           <div className="text-center mb-12 md:mb-16">
             <div className="inline-block mb-4">
               <span className="text-primary-500 font-bold text-xs md:text-sm uppercase tracking-widest px-4 py-2 bg-primary-100 rounded-full">
-                Review Insights
+                Live Figures
               </span>
             </div>
             <h2 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-gray-900 mb-4">
-              Trusted by Car Buyers & Sellers
+              SELLO in Numbers
             </h2>
             <div className="flex items-center justify-center gap-3 mb-6">
               <div className="w-24 h-1.5 bg-gradient-to-r from-primary-500 to-primary-500 rounded-full"></div>
@@ -28,11 +30,11 @@ const ReviewsAnalysis = () => {
               <div className="w-24 h-1.5 bg-gradient-to-r from-primary-500 to-primary-500 rounded-full"></div>
             </div>
             <p className="text-lg md:text-xl text-gray-600 max-w-3xl mx-auto">
-              A live snapshot of published listings and active accounts on SELLO.
+              These figures update automatically from the marketplace.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 md:gap-6">
             {stats.map((item, index) => (
               <div
                 key={index}

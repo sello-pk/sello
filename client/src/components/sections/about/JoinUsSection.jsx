@@ -1,46 +1,21 @@
 import React from "react";
 import {
-  FiShield,
   FiCheckCircle,
-  FiZap,
+  FiClipboard,
+  FiMapPin,
+  FiMessageSquare,
   FiMonitor,
-  FiLock,
+  FiUsers,
 } from "react-icons/fi";
-import { FaCar } from "react-icons/fa";
 
 const JoinUsSection = () => {
   const features = [
-    {
-      title: "Trusted Platform",
-      icon: FiShield,
-      description: "A trustworthy platform for car purchase and sale.",
-    },
-    {
-      title: "Verified Listings & Fair Prices",
-      icon: FaCar,
-      description: "All cars are listed out with open and honest pricing.",
-    },
-    {
-      title: "Buy & Sell Cars Online",
-      icon: FiCheckCircle,
-      description: "Manage your car purchase and sales process online easily",
-    },
-    {
-      title: "Fast Selling for Dealers & Individuals",
-      icon: FiZap,
-      description:
-        "Sell your car fast whether you are a dealer or private seller.",
-    },
-    {
-      title: " Easy-to-Use Platform",
-      icon: FiMonitor,
-      description: "Easy navigation and smart tools for a seamless experience.",
-    },
-    {
-      title: " Secure & Transparent Process",
-      icon: FiLock,
-      description: "Your safety and trust is what we live for.",
-    },
+    { title: "Made for Pakistan", icon: FiMapPin, description: "Local cities, rupee prices and local guides." },
+    { title: "For Private Sellers and Dealers", icon: FiUsers, description: "Both can list vehicles on SELLO." },
+    { title: "Direct Contact", icon: FiMessageSquare, description: "Speak to the seller before you decide." },
+    { title: "Dealer Verification", icon: FiCheckCircle, description: "Dealers approved by SELLO are marked as verified." },
+    { title: "Inspection Option", icon: FiClipboard, description: "Book an independent check where a provider is available." },
+    { title: "Useful Tools", icon: FiMonitor, description: "Compare, estimate and plan in one place." },
   ];
 
   return (
@@ -52,16 +27,12 @@ const JoinUsSection = () => {
         <div className="text-center mb-8">
           <div className="inline-block mb-4">
             <span className="text-primary-500 font-bold text-xs md:text-sm uppercase tracking-widest px-4 py-2 bg-primary-50 rounded-full">
-              Why Choose Us
+              Why SELLO
             </span>
           </div>
           <h2 className="text-4xl md:text-5xl lg:text-6xl font-extrabold text-gray-900 mb-4">
-            Why Choose Sello?
+            Why Use SELLO?
           </h2>
-          <p className="my-2 text-gray-600">
-            Sello is to make the process of buying and selling cars easy, safe,
-            and reliable for all in Pakistan.
-          </p>
           <div className="flex items-center justify-center gap-3">
             <div className="w-24 h-1.5 bg-primary-200 rounded-full"></div>
             <div className="w-3 h-3 bg-primary-500 rounded-full"></div>
@@ -70,7 +41,7 @@ const JoinUsSection = () => {
         </div>
 
         {/* Features Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 max-full mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 w-full mx-auto">
           {features.map((feature, index) => (
             <div
               key={index}
@@ -95,12 +66,6 @@ const JoinUsSection = () => {
                 <p className="text-sm md:text-base text-gray-600 leading-relaxed">
                   {feature.description}
                 </p>
-
-                {/* Checkmark */}
-                <div className="mt-4 flex items-center text-primary-500 font-semibold">
-                  <FiCheckCircle className="w-5 h-5 mr-2" />
-                  <span className="text-sm">Verified</span>
-                </div>
               </div>
 
               {/* Decorative Corner */}
@@ -108,6 +73,11 @@ const JoinUsSection = () => {
             </div>
           ))}
         </div>
+
+        <p className="mx-auto max-w-3xl rounded-xl border border-primary-200 bg-primary-50 p-5 text-center text-sm md:text-base text-gray-700">
+          Sellers are responsible for the details in their listings. Before you
+          pay, see the car, check its documents and consider an inspection.
+        </p>
         </div>
       </div>
     </div>

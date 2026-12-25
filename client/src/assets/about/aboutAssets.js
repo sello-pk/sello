@@ -2,15 +2,24 @@ import ourStoryImg from "./ourStoryImg.webp";
 import selloGroupImg from "./selloGroupImg.webp";
 
 export const ourStoryData = {
-  title: "Your Trusted Car Marketplace in Pakistan",
+  title: "A Car Marketplace Built for Pakistan",
   img: ourStoryImg,
-  description:
-    "Sello is the go to site for buyers and sellers in Pakistan which we have made easy to use for those looking to buy or sell a car in Pakistan with confidence. We feature daily use cars to SUV’s, luxury and imported vehicles and we provide you with verified listings and smart filters to help you find your perfect match by price, city, and condition.We also enable dealers and individual sellers to connect with serious buyers faster which is without middlemen or hidden complications.",
+  paragraphs: [
+    "SELLO is operated by Sello Automotive (Private) Limited, with its head office in Okara, Punjab. We bring car listings, auctions, inspection booking and practical car tools together on one website.",
+    "Prices are shown in Pakistani rupees, and our guides cover vehicle checks and driving licences across Pakistan.",
+  ],
 };
 
-export const selloGroupData = {
-  title: "Sello Group",
+export const servicesData = {
+  title: "What You Can Do on SELLO",
   img: selloGroupImg,
-  description:
-    "Sello Group is fueled by a passion to help people find the right car. In 2024 we grew by adding Autovia to the group and at the same time we formed the Carwow Group which in turn strengthened our position in the global auto space.Our company has a large portfolio of automotive brands which reach into millions of audiences that are in the market to buy a car or looking for cars for sale in Pakistan we also have the largest motoring YouTube channel which breaks the one billion mark in annual views and 1.2 million magazine that we put out each year along with over 100 million website visits a year.",
+  items: [
+    { title: "Buy and sell", to: "/listings", text: "Browse listings or post your own vehicle." },
+    { title: "Compare cars", to: "/car-compare", text: "View vehicles side by side." },
+    { title: "Estimate a price", to: "/car-estimator", text: "Get a guide price before you buy or sell." },
+    { title: "Join auctions", to: "/auctions", text: "View and bid on vehicles in SELLO auctions." },
+    { title: "Book an inspection", to: "/car-inspection", text: "Choose an inspection provider and time, where available." },
+    { title: "Check a vehicle", to: "/vehicle-verification", text: "Find the official registration-check portal for your province or territory." },
+    { title: "Plan your costs", to: "/car-loan-calculator", text: "Use our loan and insurance calculators and fuel price pages." },
+  ],
 };

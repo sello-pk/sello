@@ -1,15 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  ourStoryData,
-  selloGroupData,
-} from "../../../assets/about/aboutAssets";
-import { FiUsers, FiTrendingUp } from "react-icons/fi";
-import { FaCar, FaGlobe } from "react-icons/fa";
-import { HiNewspaper } from "react-icons/hi";
-import { usePublicStats, formatPublicCount } from "../../../redux/services/publicSiteApi";
+import { Link } from "react-router-dom";
+import { FiCheckCircle } from "react-icons/fi";
+import { ourStoryData, servicesData } from "../../../assets/about/aboutAssets";
 
 const OutStorySection = () => {
-  const live = usePublicStats();
   const [isVisible, setIsVisible] = useState({ story: false, group: false });
   const storyRef = useRef(null);
   const groupRef = useRef(null);
@@ -39,17 +33,6 @@ const OutStorySection = () => {
     };
   }, []);
 
-  const stats = [
-    { value: formatPublicCount(live?.registeredUsers), label: "Registered users", icon: FiUsers },
-    { value: formatPublicCount(live?.activeListings), label: "Active listings", icon: FiTrendingUp },
-    { value: formatPublicCount(live?.carsSold), label: "Cars sold", icon: FaCar },
-  ].filter(item => item.value !== null);
-  const groupStats = [
-    { value: formatPublicCount(live?.verifiedDealers), label: "Verified dealers", icon: FiUsers },
-    { value: formatPublicCount(live?.publishedReviews), label: "Published reviews", icon: HiNewspaper },
-    { value: formatPublicCount(live?.listingCities), label: "Cities with listings", icon: FaGlobe },
-  ].filter(item => item.value !== null);
-
   return (
     <div className="py-20 md:py-28 w-full bg-white">
       <div className="max-w-8xl mx-auto w-full px-3 sm:px-4 md:px-6 lg:px-8">
@@ -66,7 +49,7 @@ const OutStorySection = () => {
         <div className="w-full md:w-1/2 space-y-6">
           <div className="inline-block mb-3">
             <span className="text-primary-500 font-bold text-xs md:text-sm uppercase tracking-widest px-4 py-2 bg-primary-500/10 rounded-full">
-              Our Journey
+              Our Story
             </span>
           </div>
           <h2 className="text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight text-gray-900">
@@ -76,30 +59,11 @@ const OutStorySection = () => {
             <div className="w-24 h-1.5 bg-primary-500 rounded-full"></div>
             <div className="w-3 h-3 bg-primary-500 rounded-full"></div>
           </div>
-          <p className="text-base md:text-lg lg:text-xl mt-8 leading-relaxed text-gray-700 font-medium">
-            {ourStoryData.description}
-          </p>
-          <div className="grid grid-cols-3 gap-4 md:gap-6 mt-10">
-            {stats.map((stat, index) => (
-              <div
-                key={index}
-                className="group relative bg-white rounded-2xl p-4 md:p-6 shadow-lg hover:shadow-2xl transition-all duration-300 border border-gray-100 hover:border-primary-300 hover:-translate-y-1"
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-primary-500/5 to-transparent rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                <div className="relative">
-                  <div className="text-primary-500 mb-2">
-                    <stat.icon className="w-8 h-8 md:w-10 md:h-10" />
-                  </div>
-                  <div className="text-2xl md:text-3xl font-extrabold text-primary-500 mb-1">
-                    {stat.value}
-                  </div>
-                  <div className="text-xs md:text-sm font-semibold text-gray-600 uppercase tracking-wide">
-                    {stat.label}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+          {ourStoryData.paragraphs.map((text) => (
+            <p key={text} className="text-base md:text-lg leading-relaxed text-gray-700">
+              {text}
+            </p>
+          ))}
         </div>
 
         {/* Image */}
@@ -112,7 +76,7 @@ const OutStorySection = () => {
         </div>
         </div>
 
-        {/* Sello Group */}
+        {/* Services */}
         <div
           ref={groupRef}
           className={`flex flex-col md:flex-row-reverse gap-12 md:gap-16 lg:gap-20 justify-between items-center md:items-start transition-all duration-1000 ${
@@ -125,48 +89,37 @@ const OutStorySection = () => {
         <div className="w-full md:w-1/2 space-y-6">
           <div className="inline-block mb-3">
             <span className="text-primary-500 font-bold text-xs md:text-sm uppercase tracking-widest px-4 py-2 bg-primary-500/10 rounded-full">
-              Our Group
+              Our Services
             </span>
           </div>
           <h2 className="text-4xl md:text-5xl lg:text-6xl font-extrabold leading-tight text-gray-900">
-            {selloGroupData.title}
+            {servicesData.title}
           </h2>
           <div className="flex items-center gap-3">
             <div className="w-24 h-1.5 bg-primary-500 rounded-full"></div>
             <div className="w-3 h-3 bg-primary-500 rounded-full"></div>
           </div>
-          <p className="text-base md:text-lg lg:text-xl mt-8 leading-relaxed text-gray-700 font-medium">
-            {selloGroupData.description}
-          </p>
-          <div className="grid grid-cols-3 gap-4 md:gap-6 mt-10">
-            {groupStats.map((stat, index) => (
-              <div
-                key={index}
-                className="group relative bg-white rounded-2xl p-4 md:p-6 shadow-lg hover:shadow-2xl transition-all duration-300 border border-gray-100 hover:border-primary-300 hover:-translate-y-1"
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-primary-500/5 to-transparent rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                <div className="relative">
-                  <div className="text-primary-500 mb-2">
-                    <stat.icon className="w-8 h-8 md:w-10 md:h-10" />
-                  </div>
-                  <div className="text-2xl md:text-3xl font-extrabold text-primary-500 mb-1">
-                    {stat.value}
-                  </div>
-                  <div className="text-xs md:text-sm font-semibold text-gray-600 uppercase tracking-wide">
-                    {stat.label}
-                  </div>
-                </div>
-              </div>
+          <ul className="space-y-4">
+            {servicesData.items.map((item) => (
+              <li key={item.title} className="flex gap-3">
+                <FiCheckCircle className="mt-1 h-5 w-5 shrink-0 text-primary-500" aria-hidden />
+                <p className="text-base md:text-lg leading-relaxed text-gray-700">
+                  <Link to={item.to} className="font-bold text-gray-900 hover:text-primary-500 hover:underline">
+                    {item.title}
+                  </Link>
+                  : {item.text}
+                </p>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
 
         {/* Image */}
         <div className="w-full md:w-[40%] shadow-sm shadow-gray-300 border-2 overflow-hidden border-primary-500 rounded-xl ">
           <img
-            src={selloGroupData.img}
+            src={servicesData.img}
             className="h-full w-full object-cover"
-            alt="Our Story"
+            alt="Browsing cars on a phone"
           />
         </div>
         </div>

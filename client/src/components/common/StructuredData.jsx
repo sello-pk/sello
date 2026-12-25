@@ -685,7 +685,7 @@ export const HomePageSchema = () => {
           "@type": ["AutomotiveBusiness", "AutoDealer"],
           "@id": `${baseUrl}/#organization`,
           name: "Sello.pk",
-          legalName: "Sello Group",
+          legalName: "Sello Automotive (Private) Limited",
           url: baseUrl,
           logo: {
             "@type": "ImageObject",
@@ -1736,7 +1736,7 @@ export const AboutPageSchema = () => {
           "@type": "AutomotiveBusiness",
           "@id": orgId,
           name: "Sello.pk",
-          legalName: "Sello Group",
+          legalName: "Sello Automotive (Private) Limited",
           url: baseUrl,
           logo: {
             "@type": "ImageObject",
@@ -1744,8 +1744,7 @@ export const AboutPageSchema = () => {
             caption: "Sello.pk Logo",
           },
           description:
-            "Sello.pk is Pakistan's digital automotive marketplace providing verified car listings, AI price estimation, vehicle registration verification, and live online auctions.",
-          foundingDate: "2024",
+            "SELLO is an online car marketplace made for Pakistan, with car listings, auctions, inspection booking, price estimates and vehicle-check guides.",
           areaServed: {
             "@type": "Country",
             name: "Pakistan",
@@ -1780,7 +1779,7 @@ export const AboutPageSchema = () => {
                 "@type": "Offer",
                 itemOffered: {
                   "@type": "Service",
-                  name: "Verified Used Car Marketplace",
+                  name: "Car Marketplace",
                   url: `${baseUrl}/listings`,
                 },
               },
@@ -1796,7 +1795,7 @@ export const AboutPageSchema = () => {
                 "@type": "Offer",
                 itemOffered: {
                   "@type": "Service",
-                  name: "Online Vehicle Verification (MTMIS)",
+                  name: "Vehicle Verification Guides",
                   url: `${baseUrl}/vehicle-verification`,
                 },
               },
@@ -1804,7 +1803,7 @@ export const AboutPageSchema = () => {
                 "@type": "Offer",
                 itemOffered: {
                   "@type": "Service",
-                  name: "Live Vehicle Auctions",
+                  name: "Vehicle Auctions",
                   url: `${baseUrl}/auctions`,
                 },
               },
@@ -1835,7 +1834,7 @@ export const AboutPageSchema = () => {
           url: pageUrl,
           name: "About Us | Buy & Sell Cars Online in Pakistan – Sello.pk",
           description:
-            "Sello.pk is a secure and transparent platform to buy and sell cars in Pakistan. Discover our mission, values, and commitment to trusted car trading.",
+            "SELLO is an online car marketplace made for Pakistan. Browse or post car listings, compare vehicles, estimate prices and use local car guides.",
           isPartOf: { "@id": `${baseUrl}/#website` },
           breadcrumb: { "@id": `${pageUrl}/#breadcrumb` },
           mainEntity: { "@id": orgId },

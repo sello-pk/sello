@@ -12,7 +12,7 @@ export const corePageSeo = {
   about: {
     title: "About Us | Buy & Sell Cars Online in Pakistan – Sello.pk",
     description:
-      "Sello.pk is a secure and transparent platform to buy and sell cars in Pakistan. Discover our mission, values, and commitment to trusted car trading.",
+      "SELLO is an online car marketplace made for Pakistan. Browse or post car listings, compare vehicles, estimate prices and use local car guides.",
     canonical: "https://sello.pk/about",
   },
   contact: {
