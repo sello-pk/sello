@@ -14,6 +14,7 @@ export const BUSINESS_MEMBERSHIP_ADMIN_ROUTES = Object.freeze({
   decide: Object.freeze([
     "POST /admin/business-membership/:id/request-inspection-evidence",
     "PATCH /admin/business-membership/dealer-access/:owner",
+    "PATCH /admin/business-membership/:id/auction-partner",
     "PATCH /admin/business-membership/:id (verification, membership, disabledTools)",
   ]),
   managePayments: Object.freeze([
@@ -23,7 +24,8 @@ export const BUSINESS_MEMBERSHIP_ADMIN_ROUTES = Object.freeze({
     "GET /admin/business-membership",
     "POST /admin/business-membership/orders/:id/refund",
     "POST /admin/business-membership/orders/:id/refund-status",
-    "POST /admin/business-membership/:id/complimentary-grant",
+    "POST /admin/business-membership/:id/free-membership",
+    "POST /admin/business-membership/dealer-migration",
     "PATCH /admin/business-membership/:id (approveActivation)",
   ]),
 });

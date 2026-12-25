@@ -4,7 +4,7 @@ import { hasPermission, hasAnyPermission } from "../middlewares/permissionMiddle
 
 // Controllers
 import {
-  getDashboardStats, getAllUsers, getUserById, updateUser, deleteUser, approveCar, deleteCar, getAllCars, featureCar, getAllDealers, verifyUser, verifyDealer, getListingHistory, getAuditLogsController, getAnalyticsSummary, trackAnalyticsEvent, getAuctionAccessRequests, reviewAuctionAccessRequest
+  getDashboardStats, getAllUsers, getUserById, updateUser, deleteUser, eraseUserPersonalData, approveCar, deleteCar, getAllCars, featureCar, getAllDealers, verifyUser, verifyDealer, getListingHistory, getAuditLogsController, getAnalyticsSummary, trackAnalyticsEvent, getAuctionAccessRequests, reviewAuctionAccessRequest
 } from "../controllers/adminController.js";
 import {
   getAllRoles, getRoleById, createRole, updateRole, deleteRole, inviteUser, getAllInvites, updateInvite, deleteInvite, resendInvite, cancelInvite, getPermissionMatrix, getInviteByToken, acceptInvite, assignUserRole, fixCustomRoles
@@ -43,6 +43,7 @@ router.get("/admin/users", hasAnyPermission("manageUsers", "viewUserProfiles"), 
 router.get("/admin/users/:userId", hasAnyPermission("manageUsers", "viewUserProfiles"), getUserById);
 router.put("/admin/users/:userId", hasPermission("manageUsers"), updateUser);
 router.delete("/admin/users/:userId", hasPermission("manageUsers"), deleteUser);
+router.post("/admin/users/:userId/erase-personal-data", hasPermission("manageUsers"), eraseUserPersonalData);
 router.put("/admin/users/:userId/verify", hasPermission("manageUsers"), verifyUser);
 router.get("/admin/listings", hasPermission("viewListings"), getAllCars);
 router.get(

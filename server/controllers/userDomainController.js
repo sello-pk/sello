@@ -20,7 +20,8 @@ import {
 } from "../utils/helpers.js";
 import mongoose from "mongoose";
 import { AUCTION_REQUEST_TYPES, normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
-import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
+import { closeUserAccount } from "../services/accountDeletion.js";
+import { loadAccountFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 /* -------------------------------------------------------------------------- */
 /*                               PROFILE SECTION                              */
@@ -609,7 +610,7 @@ export const getMyAuctionAccessStatus = async (req, res) => {
       data: {
         role: user.role,
         dealerVerified: !!user?.dealerInfo?.verified,
-        dealerFeatureEligibility: user.role === "dealer" ? await loadDealerFeatureEligibility(user) : undefined,
+        dealerFeatureEligibility: await loadAccountFeatureEligibility(user) || undefined,
         auctionCapabilities: normalizeAuctionCapabilities(user),
       },
     });
@@ -871,7 +872,7 @@ export const getAllDeletionRequests = async (req, res) => {
         }
 
         const requests = await AccountDeletionRequest.find(query)
-          .populate("user", "name email role")
+          .populate("user", "name email role +deletedEmail")
           .populate("reviewedBy", "name email")
           .sort({ createdAt: -1 });
 
@@ -881,6 +882,7 @@ export const getAllDeletionRequests = async (req, res) => {
               const haystack = [
                 request?.user?.name,
                 request?.user?.email,
+                request?.user?.deletedEmail,
                 request?.user?.role,
                 request?.reason,
                 request?.additionalComments,
@@ -1366,6 +1368,9 @@ export const reviewDeletionRequest = async (req, res) => {
           });
         }
 
+        // Close the account first, so a refused deletion never shows as approved.
+        if (status === "approved") await closeUserAccount(request.user, req.user);
+
         request.status = status;
         request.reviewNotes = reviewNotes || null;
         request.reviewedBy = req.user._id;
@@ -1375,34 +1380,38 @@ export const reviewDeletionRequest = async (req, res) => {
         }
         await request.save();
 
-        if (status === 'approved') {
-          await User.findByIdAndDelete(request.user);
-        }
-
         const populatedRequest = await AccountDeletionRequest.findById(request._id)
-          .populate("user", "name email role")
+          .populate("user", "name email role +deletedEmail")
           .populate("reviewedBy", "name email");
 
         return res.status(200).json({ success: true, data: populatedRequest });
-    } catch (error) { return res.status(500).json({ success: false, message: "Failed to review account deletion request." }); }
+    } catch (error) { return res.status(error.status || 500).json({ success: false, message: error.status ? error.message : "Failed to review account deletion request." }); }
+};
+
+// A saved search belongs to one person. Another account's search is never read or changed.
+const ownSearch = (req) => SavedSearch.findOne({ _id: req.params.searchId, user: req.user._id });
+const updateOwnSearch = (req) => {
+    const { name, searchCriteria, emailAlerts, alertFrequency, isActive } = req.body ?? {};
+    const changes = Object.fromEntries(Object.entries({ name, searchCriteria, emailAlerts, alertFrequency, isActive }).filter(([, value]) => value !== undefined));
+    return SavedSearch.findOneAndUpdate({ _id: req.params.searchId, user: req.user._id }, { $set: changes }, { new: true });
 };
 
 export const getSavedSearch = async (req, res) => {
-    try { return res.status(200).json({ success: true, data: await SavedSearch.findById(req.params.searchId) }); } catch (error) {
+    try { return res.status(200).json({ success: true, data: await ownSearch(req) }); } catch (error) {
         Logger.error("getSavedSearch error", error);
         return res.status(500).json({ success: false, message: "Failed to fetch saved search" });
     }
 };
 
 export const updateSavedSearch = async (req, res) => {
-    try { return res.status(200).json({ success: true, data: await SavedSearch.findByIdAndUpdate(req.params.searchId, req.body, { new: true }) }); } catch (error) {
+    try { return res.status(200).json({ success: true, data: await updateOwnSearch(req) }); } catch (error) {
         Logger.error("updateSavedSearch error", error);
         return res.status(500).json({ success: false, message: "Failed to update saved search" });
     }
 };
 
 export const deleteSavedSearch = async (req, res) => {
-    try { await SavedSearch.findByIdAndUpdate(req.params.searchId, { isActive: false }); return res.status(200).json({ success: true }); } catch (error) {
+    try { await SavedSearch.updateOne({ _id: req.params.searchId, user: req.user._id }, { $set: { isActive: false } }); return res.status(200).json({ success: true }); } catch (error) {
         Logger.error("deleteSavedSearch error", error);
         return res.status(500).json({ success: false, message: "Failed to delete saved search" });
     }
@@ -1410,7 +1419,8 @@ export const deleteSavedSearch = async (req, res) => {
 
 export const executeSavedSearch = async (req, res) => {
     try {
-        const search = await SavedSearch.findById(req.params.searchId);
+        const search = await ownSearch(req);
+        if (!search) return res.status(404).json({ success: false, message: "Saved search not found" });
         const { filter } = buildCarQuery(search.searchCriteria);
         const cars = await Car.find(filter).limit(20).lean();
         return res.status(200).json({ success: true, data: { cars } });

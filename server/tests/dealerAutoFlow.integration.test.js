@@ -18,7 +18,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
   await client.connect(); const db = client.db(); assert.equal(db.databaseName, "sello_test");
   const hello = await db.command({ hello: 1 }); assert.equal(hello.setName, "partner-qa"); assert.equal(hello.isWritablePrimary, true);
   mongoose.connection.setClient(client);
-  Object.assign(process.env, { MONGO_URI: uri, NODE_ENV: "development", SELLO_FEATURED_SANDBOX: "true",
+  Object.assign(process.env, { MONGO_URI: uri, NODE_ENV: "development", SELLO_FEATURED_SANDBOX: "true", INSPECTION_BUSINESS_MEMBERSHIP_REQUIRED: "false",
     ENABLE_EMAIL_NOTIFICATIONS: "false", SAFEPAY_LIVE_ENABLED: "false", SAFEPAY_SANDBOX_ENABLED: "false",
     JWT_SECRET: randomBytes(32).toString("hex"), DEBUG_AUTH: "false" });
   const prefix = randomBytes(6).toString("hex"), marker = `sello_auto_${prefix}`, owned = new Map();
@@ -183,7 +183,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     const freeMember = await insert("businessmemberships", { owner: free._id, kind: "dealer", name: "Authorized workshop", verification: "approved", membership: "enabled" });
     const plan = await insert("businessmembershipplans", { name: "Local paid plan", period: "monthly", durationDays: 30, graceDays: 0, pricePaisas: 150000, discountPaisas: 0, active: true });
     process.env.FREE_MEMBERSHIP_EMAIL = free.email;
-    const grant = await request(`/admin/business-membership/${freeMember._id}/complimentary-grant`, users.admin, "POST", { planId: plan.id, reason: "Authorized local test" });
+    const grant = await request(`/admin/business-membership/${freeMember._id}/free-membership`, users.admin, "POST", { durationDays: 30, reason: "Authorized local test" });
     assert.equal(grant.status, 201, await grant.text());
     assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: free._id }), 1);
     assert.equal((await db.collection("users").findOne({ _id: free._id })).dealerInfo?.verified, undefined);

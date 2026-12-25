@@ -55,7 +55,7 @@ test("paid messaging distinguishes verification, legacy holds, recovery, and Adm
   assert.equal(project({ ...active, requiresActivationApproval: true }, { orders }).membershipLabel, "Existing activation hold");
   assert.equal(project({ ...active, verification: "pending", startsAt: undefined, expiresAt: undefined }, { orders }).membershipLabel, "Pending business verification");
   assert.equal(project({ ...active, startsAt: undefined, expiresAt: undefined }, { orders }).paymentMessage, "Payment received. Membership activation is in progress.");
-  assert.equal(project({ ...active, requiresActivationApproval: true }, { orders }).paymentMessage, "Payment received. Contact support to activate your existing membership application.");
+  assert.equal(project({ ...active, requiresActivationApproval: true }, { orders }).paymentMessage, "Payment received. Your membership is being activated.");
   assert.equal(project({ ...active, verification: "pending" }, { orders }).paymentMessage, "Payment received. Admin approval is pending.");
   for (const membership of ["suspended", "cancelled"]) assert.equal(project({ ...active, membership }, { orders }).paymentMessage, "Payment received. Contact support about your membership status.");
 });

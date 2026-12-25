@@ -51,7 +51,6 @@ const InspectionMarketplace = lazyImport(() => import("../pages/features/Inspect
 const SharedInspectionReport = lazyImport(() => import("../pages/features/SharedInspectionReport.jsx"));
 const InspectionMarketplaceAdmin = lazyImport(() => import("../pages/admin/InspectionMarketplaceAdmin.jsx"));
 const BusinessMembership = lazyImport(() => import("../pages/features/BusinessMembership.jsx"));
-const AuctionMembership = lazyImport(() => import("../pages/features/auctions/AuctionMembership.jsx"));
 const PublicBusinessMembership = lazyImport(async () => ({ default: (await import("../pages/features/BusinessMembership.jsx")).PublicBusinessMembership }));
 
 const CarLoanCalculator = lazyImport(() => import("../pages/CarLoanCalculator.jsx"));
@@ -292,8 +291,8 @@ const AppRouter = () => {
           <Route path="/my-listings" element={<UserListingPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/business-membership" element={<BusinessMembership />} />
-          <Route path="/auction-membership" element={<AuctionMembership />} />
-          <Route path="/garage/dashboard" element={<BusinessMembership garage />} />
+          <Route path="/auction-membership" element={<Navigate replace to="/business-membership" />} />
+          <Route path="/garage/dashboard" element={<DealerDashboard garage />} />
           <Route path="/saved-cars" element={<SavedCars />} />
           <Route path="/my-chats" element={<MyChats />} />
           <Route path="/seller/chats" element={<SellerChats />} />

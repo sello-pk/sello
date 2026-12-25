@@ -24,7 +24,7 @@ import { useSocket } from "../../contexts/SocketContext";
 // One shared empty list: a new [] on every render would re-run the messages effect forever
 const EMPTY_LIST = [];
 
-const SellerChats = () => {
+const SellerChats = ({ embedded = false, onRead }) => {
   const navigate = useNavigate();
   const [selectedChat, setSelectedChat] = useState(null);
   const [message, setMessage] = useState("");
@@ -65,6 +65,15 @@ const SellerChats = () => {
       shouldAutoScrollRef.current = true;
     }
   }, [messagesData]); // Re-run when messagesData changes (for proper sync)
+
+  // Opening a chat marks it read on the server, so refresh the unread numbers straight away.
+  const onReadRef = useRef(onRead);
+  onReadRef.current = onRead;
+  useEffect(() => {
+    if (!selectedChat || messagesData === EMPTY_LIST) return;
+    refetchChatsRef.current();
+    onReadRef.current?.();
+  }, [messagesData, selectedChat]);
 
   // Store RTK Query functions in refs to prevent infinite re-renders
   const refetchMessagesRef = useRef(refetchMessages);
@@ -234,10 +243,9 @@ const SellerChats = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        {/* Header */}
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className={embedded ? "" : "min-h-screen bg-gray-50"}>
+      <div className={embedded ? "" : "max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6"}>
+        {!embedded && <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3 sm:gap-4">
             <button
               type="button"
@@ -262,7 +270,7 @@ const SellerChats = () => {
               <span className="text-sm">Connected</span>
             </div>
           )}
-        </div>
+        </div>}
 
         <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
           <div className="flex min-h-[min(520px,85dvh)] flex-col md:h-[calc(100vh-11rem)] md:max-h-[900px]">

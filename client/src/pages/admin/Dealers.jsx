@@ -347,7 +347,7 @@ const Dealers = () => {
         </> : <>
         <div className="mb-4 flex flex-wrap gap-3 text-sm">
           <label>Business type <select className="rounded-lg border p-2" value={businessKind} onChange={event => { setBusinessKind(event.target.value); setPage(1); }}><option value="">Dealers & garages</option><option value="dealer">Dealers</option><option value="garage">Garages</option></select></label>
-          <label>Account status <select className="rounded-lg border p-2" value={accountStatus} onChange={event => { setAccountStatus(event.target.value); setPage(1); }}><option value="">All account statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="inactive">Inactive</option></select></label>
+          <label>Account status <select className="rounded-lg border p-2" value={accountStatus} onChange={event => { setAccountStatus(event.target.value); setPage(1); }}><option value="">All account statuses</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="inactive">Inactive</option><option value="deleted">Deleted</option></select></label>
         </div>
         {/* All businesses Label and Search */}
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6 min-w-0">
@@ -419,7 +419,7 @@ const Dealers = () => {
                                 dealer.name ||
                                 "N/A"}
                             </p>
-                            <p className="text-xs text-gray-600 dark:text-gray-400 break-all">{dealer.email || "No email"}</p>
+                            <p className="text-xs text-gray-600 dark:text-gray-400 break-all">{dealer.deletedEmail || dealer.email || "No email"}</p>
                             <p className="text-xs text-gray-600 dark:text-gray-400 break-words">
                               {[dealer.businessMembership?.profile?.contact || dealer.dealerInfo?.businessPhone || dealer.contactNumber, dealer.businessMembership?.profile?.address || dealer.dealerInfo?.businessAddress, dealer.businessMembership?.profile?.city || dealer.city].filter(Boolean).join(" · ") || "No phone or address"}
                             </p>
@@ -510,14 +510,14 @@ const Dealers = () => {
                           >
                             <FiEdit2 size={18} aria-hidden="true" />
                           </button>
-                          <button
+                          {!dealer.deletedAt && <button
                             onClick={() => handleDelete(dealer._id)}
                             className="text-red-600 hover:text-red-700 transition-colors"
                             title="Delete"
                             aria-label={`Delete dealer ${dealer.businessMembership?.name || dealer.dealerInfo?.businessName || dealer.name}`}
                           >
                             <FiTrash2 size={18} aria-hidden="true" />
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>
@@ -563,7 +563,7 @@ const Dealers = () => {
           }}
           onConfirm={handleDeleteConfirm}
           title="Delete Dealer"
-          message="Are you sure you want to delete this dealer? This action cannot be undone and will remove all their listings."
+          message="The dealer can no longer sign in and their ads leave the website. Listings, auctions, payments and chats are kept for Admin under Deleted."
           confirmText="Delete"
           variant="danger"
           isLoading={isDeleting}
@@ -624,7 +624,7 @@ const Dealers = () => {
                             Email
                           </p>
                           <p className="font-medium dark:text-white">
-                            {dealerDetails.email || "N/A"}
+                            {dealerDetails.deletedEmail || dealerDetails.email || "N/A"}
                           </p>
                         </div>
                         <div>

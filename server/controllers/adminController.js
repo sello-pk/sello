@@ -17,11 +17,17 @@ import {
   getCarRejectedTemplate,
 } from "../utils/emailTemplates.js";
 import { normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
+import { invalidateCache } from "../middlewares/cacheMiddleware.js";
+import { closeUserAccount, erasePersonalData, reopenUserAccount } from "../services/accountDeletion.js";
+import { findOpenAuctionLots } from "../services/dealerDashboardSummary.js";
 import { onListingSeoChange } from "../utils/listingSeoNotify.js";
 
 /* -------------------------------------------------------------------------- */
 /*                                ADMIN SERVICE                               */
 /* -------------------------------------------------------------------------- */
+
+// Admin screens never need sign-in secrets.
+const privateUserFields = "-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry +deletedEmail";
 
 const AdminService = {
   getStats: async () => {
@@ -32,7 +38,7 @@ const AdminService = {
     // Basic counts
     const [users, cars, dealers, sold, blogs, requests, revenueData] =
       await Promise.all([
-        User.countDocuments(),
+        User.countDocuments({ deletedAt: null }),
         Car.countDocuments({ isApproved: true, status: "active" }),
         User.countDocuments({ role: "dealer", status: "active" }),
         Car.countDocuments({ status: "sold" }),
@@ -67,7 +73,7 @@ const AdminService = {
     };
 
     const changes = {
-      users: await getGrowth(User, {}),
+      users: await getGrowth(User, { deletedAt: null }),
       dealers: await getGrowth(User, { role: "dealer", status: "active" }),
       cars: await getGrowth(Car, { isApproved: true, status: "active" }),
       blogs: await getGrowth(Blog, { status: "published" }),
@@ -209,19 +215,7 @@ const AdminService = {
   },
 
   updateUser: async (userId, data) => {
-    return await User.findByIdAndUpdate(userId, data, { new: true });
-  },
-
-  deleteUser: async (userId) => {
-    const user = await User.findById(userId);
-    await Car.deleteMany({ postedBy: userId });
-    if (user) {
-      await Invite.updateMany(
-        { email: user.email.toLowerCase() },
-        { status: "cancelled" },
-      );
-    }
-    return await User.findByIdAndDelete(userId);
+    return await User.findByIdAndUpdate(userId, data, { new: true }).select(privateUserFields);
   },
 
   reviewCar: async (carId, isApproved, reason, adminId) => {
@@ -343,11 +337,14 @@ export const getAllUsers = async (req, res) => {
     const parsedLimit = Math.max(parseInt(limit, 10) || 20, 1);
 
     if (role && allowedRoles.includes(role)) query.role = role;
-    if (status) query.status = status;
+    // Deleted accounts have their own filter, so they never mix with working accounts.
+    query.deletedAt = status === "deleted" ? { $ne: null } : null;
+    if (status && status !== "deleted") query.status = status;
     if (search)
       query.$or = [
         { name: new RegExp(escapeRegex(search), "i") },
         { email: new RegExp(escapeRegex(search), "i") },
+        { deletedEmail: new RegExp(escapeRegex(search), "i") },
       ];
     if (dateFrom || dateTo) {
       query.createdAt = {};
@@ -367,6 +364,7 @@ export const getAllUsers = async (req, res) => {
     }
 
     const users = await User.find(query)
+      .select(privateUserFields)
       .skip((parsedPage - 1) * parsedLimit)
       .limit(parsedLimit)
       .sort({ createdAt: -1 });
@@ -425,19 +423,42 @@ export const updateUser = async (req, res) => {
       }
     }
 
+    if (targetUser.deletedAt) {
+      if (updateData.status !== "active") return res.status(409).json({ success: false, message: "This account is deleted. Reopen it before changing it." });
+      await reopenUserAccount(targetUser._id);
+      await createAuditLog(req.user, "sensitive_action", { operation: "account_reopened", user: targetUser.id }, null, req);
+    }
+
     const user = await AdminService.updateUser(req.params.userId, updateData);
     return res.status(200).json({ success: true, data: user });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     Logger.error("updateUser error", error);
     return res.status(500).json({ success: false, message: "Failed to update user" });
   }
 };
 
+export const eraseUserPersonalData = async (req, res) => {
+  try {
+    if (req.body?.confirmation !== "ERASE") return res.status(400).json({ success: false, message: "Type ERASE to confirm." });
+    await erasePersonalData(req.params.userId);
+    await createAuditLog(req.user, "sensitive_action", { operation: "account_personal_data_erased", user: req.params.userId }, null, req);
+    return res.status(200).json({ success: true, message: "Personal data removed" });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    Logger.error("eraseUserPersonalData error", error);
+    return res.status(500).json({ success: false, message: "Failed to remove personal data" });
+  }
+};
+
 export const deleteUser = async (req, res) => {
   try {
-    await AdminService.deleteUser(req.params.userId);
-    return res.status(200).json({ success: true, message: "Deleted" });
+    const result = await closeUserAccount(req.params.userId, req.user);
+    await createAuditLog(req.user, "sensitive_action", { operation: "account_deleted", user: req.params.userId, ...result }, null, req);
+    await invalidateCache("cache:cars:*").catch(() => {});
+    return res.status(200).json({ success: true, message: "Account deleted. Its records are kept for Admin." });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     Logger.error("deleteUser error", error);
     return res.status(500).json({ success: false, message: "Failed to delete user" });
   }
@@ -481,6 +502,8 @@ export const getAllCars = async (req, res) => {
         query.isApproved = true;
       } else if (status === "rejected") {
         query.isApproved = false;
+      } else if (status === "deleted") {
+        query.status = "deleted";
       } else if (status === "sold") {
         query.status = "sold";
       }
@@ -617,7 +640,7 @@ export const getUserById = async (req, res) => {
     const user = await User.findOne({
       _id: req.params.userId,
       role: { $ne: "admin" },
-    }).select("-password -otp -otpExpiry");
+    }).select(privateUserFields);
     if (!user)
       return res
         .status(404)
@@ -632,8 +655,16 @@ export const getUserById = async (req, res) => {
 export const deleteCar = async (req, res) => {
   try {
     const existing = await Car.findById(req.params.carId).lean();
-    await Car.findByIdAndDelete(req.params.carId);
-    if (existing) onListingSeoChange(existing, { removed: true });
+    if (!existing) return res.status(404).json({ success: false, message: "Car not found" });
+    if ((await findOpenAuctionLots([existing._id])).length) {
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction. Withdraw it from the auction first." });
+    }
+    // Removed from the website but kept on record with its chats, payments and auction history.
+    if (existing.status !== "deleted") {
+      await Car.updateOne({ _id: existing._id }, { $set: { status: "deleted", deletedAt: new Date(), deletedBy: req.user._id } });
+    }
+    for (const key of [`cache:cars:${existing._id}`, "cache:cars:list:*"]) await invalidateCache(key).catch(() => {});
+    onListingSeoChange(existing, { removed: true });
     return res.status(200).json({ success: true, message: "Car deleted" });
   } catch (error) {
     Logger.error("deleteCar error", error);
@@ -679,6 +710,7 @@ export const getAllDealers = async (req, res) => {
     if (req.query.kind === "garage") { delete match.$or; match._id = { $in: garageOwners }; }
     if (req.query.kind === "dealer") { delete match.$or; match.role = "dealer"; match._id = { $nin: garageOwners }; }
     if (["active", "inactive", "suspended", "pending"].includes(req.query.status)) match.status = req.query.status;
+    match.deletedAt = req.query.status === "deleted" ? { $ne: null } : null;
 
     if (search) {
       const esc = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -689,6 +721,7 @@ export const getAllDealers = async (req, res) => {
           $or: [
             { name: rx },
             { email: rx },
+            { deletedEmail: rx },
             { "dealerInfo.businessName": rx },
             { _id: { $in: businessOwners } },
           ],
@@ -698,7 +731,7 @@ export const getAllDealers = async (req, res) => {
 
     const [dealers, total] = await Promise.all([
       User.find(match)
-        .select("-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry -paymentHistory")
+        .select("-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry -paymentHistory +deletedEmail")
         .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)

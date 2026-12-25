@@ -30,7 +30,7 @@ import {
   LISTING_MAX_TOTAL_BYTES,
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../constants/listingUpload.js";
-import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
+import { loadAccountFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { AUCTION_CONFIG } from "../config/auctionConfig.js";
 import {
   validateBid as engineValidateBid,
@@ -106,7 +106,8 @@ const sanitizeBidsForPublic = (bids = []) => {
 const hasAuctionDealerSubmissionAccess = async (user) => {
   if (!user) return false;
   if (user.role === "admin") return true;
-  if (user.role === "dealer") return (await loadDealerFeatureEligibility(user)).auctionSubmissions;
+  const eligibility = await loadAccountFeatureEligibility(user);
+  if (eligibility) return eligibility.auctionSubmissions;
   const dealerCapability = user?.auctionCapabilities?.auctionDealer?.status;
   return dealerCapability === "approved";
 };
@@ -1457,9 +1458,9 @@ export const getBidsForCar = async (req, res) => {
 
 export const submitTokenPayment = async (req, res) => {
   try {
-    if (req.user?.role === "dealer") {
-      const eligibility = await loadDealerFeatureEligibility(req.user);
-      if (!eligibility.auctions) return res.status(403).json({ success: false, message: eligibility.reasons.join(" ") });
+    const eligibility = await loadAccountFeatureEligibility(req.user);
+    if (eligibility && !eligibility.auctions) {
+      return res.status(403).json({ success: false, message: eligibility.reasons.join(" ") });
     }
     const paymentMethod = String(req.body?.paymentMethod || "").trim().toLowerCase();
     const transactionId = String(req.body?.transactionId || "").trim();
@@ -1732,6 +1733,21 @@ export const getMyWonAuctions = async (req, res) => {
     res
       .status(500)
       .json({ success: false, message: "Failed to fetch won auctions" });
+  }
+};
+
+export const getMyAuctionSubmissions = async (req, res) => {
+  try {
+    const lots = await AuctionCar.find({ submittedBy: req.user._id })
+      .select("car auction status startingBid currentBid bidCount reservePrice buyNowPrice finalPrice soldAt createdAt")
+      .populate("car", "make model year images status")
+      .populate("auction", "title status startTime endTime")
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({ success: true, data: lots });
+  } catch (error) {
+    Logger.error("getMyAuctionSubmissions error", error);
+    res.status(500).json({ success: false, message: "Failed to fetch your auction submissions" });
   }
 };
 

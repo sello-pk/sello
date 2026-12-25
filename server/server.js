@@ -99,6 +99,8 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
           "./scripts/subscriptionExpirationJob.js"
         );
         await runSubscriptionExpiration(); // Actually execute the function
+        const { eraseExpiredPersonalData } = await import("./services/accountDeletion.js");
+        await eraseExpiredPersonalData();
         const { sendBusinessMembershipNotices } = await import("./services/businessMembershipNotifications.js");
         await sendBusinessMembershipNotices();
         Logger.info("Subscription expiration job completed");

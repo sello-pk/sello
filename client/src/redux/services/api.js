@@ -1007,6 +1007,8 @@ export const api = createApi({
         if (params?.limit) {
           queryParams.append("limit", params.limit);
         }
+        if (params?.search) queryParams.append("search", params.search);
+        if (params?.sort) queryParams.append("sort", params.sort);
         const queryString = queryParams.toString();
         return `/cars/my/listings${queryString ? `?${queryString}` : ""}`;
       },
@@ -1144,6 +1146,11 @@ export const api = createApi({
         method: "PUT",
         body: { isSold, actualSalePrice },
       }),
+      invalidatesTags: ["Cars", "User"],
+    }),
+    // The owner's delete keeps the record for Admin
+    deleteMyCar: builder.mutation({
+      query: (carId) => ({ url: `/cars/${carId}`, method: "DELETE" }),
       invalidatesTags: ["Cars", "User"],
     }),
     // Relist sold/expired car
@@ -1790,6 +1797,11 @@ export const api = createApi({
       providesTags: ["Auction"],
       transformResponse: (response) => response?.data || response,
     }),
+    getMyAuctionSubmissions: builder.query({
+      query: () => "/auctions/my/submissions",
+      providesTags: ["Auction", "Cars"],
+      transformResponse: (response) => response?.data || [],
+    }),
     getMyWonAuctions: builder.query({
       query: () => "/auctions/my/won",
       providesTags: ["Auction"],
@@ -2168,6 +2180,7 @@ export const {
   useDeleteCarChatMessageMutation,
   useMarkCarAsSoldMutation,
   useRelistCarMutation,
+  useDeleteMyCarMutation,
   useEditCarMutation,
   useGetUserNotificationsQuery,
   useMarkNotificationAsReadMutation,
@@ -2236,6 +2249,7 @@ export const {
   useGetMyAuctionWatchlistQuery,
   useGetMyBidsQuery,
   useGetMyWonAuctionsQuery,
+  useGetMyAuctionSubmissionsQuery,
   useGetMyEscrowsQuery,
   useGetEscrowByIdQuery,
   usePayEscrowMutation,

@@ -1,7 +1,5 @@
-import { requirePaymentsEnabled, platformPaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import express from "express";
 import mongoose from "mongoose";
-import rateLimit from "express-rate-limit";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
 import { hasPermission } from "../middlewares/permissionMiddleware.js";
 import { AUCTION_MEMBERSHIP_ADMIN_PERMISSION } from "../config/auctionMembershipAdminAccess.js";
@@ -9,14 +7,10 @@ import { AuctionMembership, AuctionMembershipPlan as Plan } from "../models/auct
 import PaymentOrder from "../models/paymentOrderModel.js";
 import User from "../models/userModel.js";
 import { fulfillAuctionMembership, isEligibleAuctionMember } from "../services/auctionMembership.js";
-import { getSafepayConfig } from "../services/safepayCheckout.js";
-import { hostedMembershipCheckout } from "../services/membershipCheckout.js";
-import { reconcilePendingFeaturedCheckout } from "../services/featuredSafepayStatus.js";
 import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission(AUCTION_MEMBERSHIP_ADMIN_PERMISSION)];
-const limit = rateLimit({ windowMs: 60000, limit: 20 });
 const validId = mongoose.isObjectIdOrHexString;
 const handle = (action) => (req, res, next) => {
   res.set("Cache-Control", "no-store");
@@ -31,45 +25,15 @@ const account = (id) => User.findById(id).select("role status dealerInfo.verifie
 const payment = { type: "auction_membership" };
 
 router.get("/auction-membership", auth, handle(async (req, res) => {
-  const [user, member, plans] = await Promise.all([account(req.user._id), AuctionMembership.findOne({ owner: req.user._id }), Plan.find({ active: true }).sort("durationDays")]);
+  const [user, member] = await Promise.all([account(req.user._id), AuctionMembership.findOne({ owner: req.user._id })]);
   const eligibility = user?.role === "dealer" ? await loadDealerFeatureEligibility(user) : null;
   const automaticAccess = Boolean(eligibility?.automatic && eligibility.auctions);
-  res.json({ data: { member, plans, eligible: isEligibleAuctionMember(user), automaticAccess,
-    checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled() } });
+  res.json({ data: { member, plans: [], eligible: isEligibleAuctionMember(user), automaticAccess, checkoutAvailable: false } });
 }));
 
-router.post("/auction-membership/checkout", auth, requirePaymentsEnabled, limit, handle(async (req, res) => {
-  const config = getSafepayConfig();
-  if (!config?.webhookSecret) fail(503, "Auction Membership checkout is unavailable.");
-  const { planId } = req.body ?? {};
-  const key = req.get("Idempotency-Key");
-  if (!validId(planId) || !key || key.length > 128) fail(400, "Choose a plan and supply a checkout key.");
-  const member = await AuctionMembership.findOne({ owner: req.user._id, status: "approved" });
-  if (!member || !isEligibleAuctionMember(await account(req.user._id))) fail(403, "Approved auction and membership eligibility is required.");
-  await PaymentOrder.init();
-  const match = { ...payment, buyer: req.user._id, target: member._id };
-  let order = await PaymentOrder.findOne({ ...match, idempotencyKey: key }).select("+safepayTracker");
-  if (!order) {
-    order = await PaymentOrder.findOne({ ...match, checkoutReserved: true }).select("+safepayTracker");
-    if (order?.status === "awaiting_payment") order = await reconcilePendingFeaturedCheckout(order);
-    if (["expired", "cancelled"].includes(order?.status)) order = null;
-  }
-  if (!order || order.status === "draft") {
-    const plan = await Plan.findOne({ _id: planId, active: true });
-    if (!plan) {
-      if (order?.product.equals(planId)) await PaymentOrder.updateOne({ _id: order._id, status: "draft", checkoutClaimedAt: { $exists: false } },
-        { $set: { status: "cancelled" }, $unset: { checkoutReserved: 1 } });
-      fail(409, "The selected plan is unavailable.");
-    }
-    if (!order) order = await PaymentOrder.create({
-      ...match, idempotencyKey: key, checkoutReserved: true, product: plan._id,
-      amountPaisas: plan.pricePaisas - plan.discountPaisas,
-      productSnapshot: { name: plan.name, durationDays: plan.durationDays, pricePaisas: plan.pricePaisas, discountPaisas: plan.discountPaisas },
-    });
-  }
-  if (!order.product.equals(planId) || !["draft", "awaiting_payment"].includes(order.status)) fail(409, "Checkout is unavailable for this plan or order.");
-  const url = await hostedMembershipCheckout(order, config, "/auction-membership");
-  res.json({ data: { url, amountPaisas: order.amountPaisas } });
+// Auctions are part of Business Membership. Earlier Auction Memberships keep running until they end.
+router.post("/auction-membership/checkout", auth, handle(async () => {
+  fail(410, "Auction Membership is no longer sold separately. Auctions are included in Business Membership.");
 }));
 
 router.get("/admin/auction-membership", ...admin, handle(async (_req, res) => {
@@ -82,6 +46,7 @@ router.post("/admin/auction-membership/plans", ...admin, handle(async (req, res)
   const { id, name, pricePaisas, discountPaisas, durationDays, active } = req.body ?? {};
   if ((id && !validId(id)) || typeof name !== "string" || typeof active !== "boolean" ||
     ![pricePaisas, discountPaisas, durationDays].every(Number.isSafeInteger)) fail(400, "Enter valid plan details.");
+  if (!id || active) fail(410, "Auction Membership plans are closed to new sales. Use the Business Membership plan.");
   const plan = id ? await Plan.findById(id) : new Plan();
   if (!plan) fail(404, "Plan not found.");
   plan.set({ name, pricePaisas, discountPaisas, durationDays, active });

@@ -225,7 +225,7 @@ const AuctionCapabilityRoute = () => {
     auctionAccess?.auctionCapabilities?.auctionBidder?.status || "not_requested";
   const dealerStatus =
     auctionAccess?.auctionCapabilities?.auctionDealer?.status || "not_requested";
-  const hasAccess = user.role === "dealer"
+  const hasAccess = auctionAccess?.dealerFeatureEligibility
     ? Boolean(auctionAccess?.dealerFeatureEligibility?.auctions || auctionAccess?.dealerFeatureEligibility?.auctionSubmissions)
     : bidderStatus === "approved" || dealerStatus === "approved";
 

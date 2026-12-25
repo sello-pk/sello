@@ -29,7 +29,7 @@ export default function AuctionBidBlock({ auctionCarId, className = "" }) {
   const hasVerifiedToken = tokenData?.hasVerifiedToken || false;
   const bidderStatus = auctionAccess?.auctionCapabilities?.auctionBidder?.status || "not_requested";
   const dealerStatus = auctionAccess?.auctionCapabilities?.auctionDealer?.status || "not_requested";
-  const hasAuctionAccess = auctionAccess?.role === "dealer"
+  const hasAuctionAccess = auctionAccess?.dealerFeatureEligibility
     ? Boolean(auctionAccess.dealerFeatureEligibility?.auctions)
     : bidderStatus === "approved" || dealerStatus === "approved";
 

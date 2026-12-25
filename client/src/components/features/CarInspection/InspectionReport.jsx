@@ -284,7 +284,7 @@ export function InspectionReportForm({ id, template, checklist = [] }) {
         catch (error) { return toast.error(error.message || "A photo could not be prepared. Choose a JPG or PNG photo."); }
         finally { setPreparing(false); }
         try { await complete({ id, body }).unwrap(); toast.success("Inspection completed. Report ready.");
-          navigate(user?.role === "admin" ? "/admin/inspection-marketplace?status=completed" : user?.role === "dealer" ? "/dealer/dashboard?tab=inspections" : "/business-membership", { replace: true }); }
+          navigate(user?.role === "admin" ? "/admin/inspection-marketplace?status=completed" : user?.role === "dealer" ? "/dealer/dashboard?tab=inspections" : "/garage/dashboard?tab=inspections", { replace: true }); }
         catch (error) { toast.error(error?.data?.message || "Could not complete the inspection."); }
       }}>
         <label className="block text-sm font-medium">Inspector name<input name="inspector" defaultValue={draft.inspector} required maxLength={120} className={inspectionInput + " mt-1.5"} /></label>

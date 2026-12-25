@@ -6,6 +6,7 @@ export function getDealerOnboarding({ business, eligibility, provider, orders = 
   const paidPending = orders.some(order => order.status === "paid" && order.fulfillment?.status !== "active");
   // Display the paid term independently of verification. The shared eligibility
   // result below still locks features immediately if verification is revoked.
+  const free = Boolean(business?.complimentaryGrant?.expiresAt && business.expiresAt && +new Date(business.complimentaryGrant.expiresAt) === +new Date(business.expiresAt));
   const currentTerm = business?.startsAt && business?.expiresAt && new Date(business.startsAt) <= now && new Date(business.expiresAt) > now;
   let membership = "none";
   if (business?.membership === "suspended") membership = "suspended";
@@ -30,10 +31,11 @@ export function getDealerOnboarding({ business, eligibility, provider, orders = 
   return { verification, membership, inspectionSetup: setup, next,
     membershipLabel: membership !== "pending_approval" ? undefined : verification !== "approved"
       ? "Pending business verification" : business.requiresActivationApproval ? "Existing activation hold" : "Activation in progress",
+    freeMembership: membership === "active" && free, noExpiry: membership === "active" && Boolean(business.noExpiry),
     paymentMessage: !paidPending ? undefined : business?.membership !== "enabled"
       ? "Payment received. Contact support about your membership status."
       : business?.verification !== "approved" ? "Payment received. Admin approval is pending."
-        : business.requiresActivationApproval ? "Payment received. Contact support to activate your existing membership application."
+        : business.requiresActivationApproval ? "Payment received. Your membership is being activated."
           : "Payment received. Membership activation is in progress.",
     features: Object.fromEntries(["auctions", "inspections"].map(key => [key, {
       state: eligibility?.[key] ? "active" : !stop && ["pending", "more_information_needed"].includes(verification) ? "pending" : "locked",

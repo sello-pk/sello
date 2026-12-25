@@ -136,8 +136,8 @@ const AccountDeletionRequest = () => {
           <div className="border-l-4 border-red-500 pl-4">
             <p className="text-sm text-gray-600 mb-2">Delete Your Account</p>
             <p className="text-xs text-gray-500 mb-3">
-              Permanently delete your account and all associated data. This
-              action cannot be undone.
+              Close your account. You can no longer sign in and your ads leave
+              the website.
             </p>
             <button
               onClick={handleOpenModal}
@@ -168,8 +168,8 @@ const AccountDeletionRequest = () => {
                 Request Account Deletion
               </h3>
               <p className="text-gray-600 text-center text-sm">
-                This action will submit a request to permanently delete your
-                account. An admin will review your request before proceeding.
+                This sends a request to close your account. An admin will review
+                it first.
               </p>
             </div>
 
@@ -220,10 +220,10 @@ const AccountDeletionRequest = () => {
                     <p className="font-medium mb-1">Important:</p>
                     <ul className="list-disc list-inside space-y-1 text-xs">
                       <li>Your request will be reviewed by an admin</li>
-                      <li>Once approved, this action cannot be undone</li>
+                      <li>Your ads will be removed from the website</li>
                       <li>
-                        All your data, listings, and activity will be
-                        permanently deleted
+                        SELLO keeps past listing, auction, payment and chat
+                        records
                       </li>
                       <li>
                         You will lose access to your account immediately after

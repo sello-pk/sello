@@ -24,9 +24,9 @@ test("next-step priority reflects account hold, verification, payment, activatio
   assert.match(getDealerManagementSummary({ verification: "revoked" }).nextStep, /verification hold/);
   assert.match(getDealerManagementSummary({ verification: "approved", payment: "awaiting_payment" }).nextStep, /Payments/);
   assert.match(getDealerManagementSummary({ verification: "approved", payment: "failed" }).nextStep, /Resolve the payment issue/);
-  assert.match(getDealerManagementSummary({ verification: "approved", payment: "paid", requiresActivationApproval: true }).nextStep, /activation hold/);
-  assert.match(getDealerManagementSummary({ verification: "approved", membership: "none" }).nextStep, /Choose a membership/);
-  assert.match(getDealerManagementSummary({ verification: "approved", membership: "expired" }).nextStep, /Renew/);
+  assert.match(getDealerManagementSummary({ verification: "approved", payment: "paid", requiresActivationApproval: true }).nextStep, /documents are approved/);
+  assert.match(getDealerManagementSummary({ verification: "approved", membership: "none" }).nextStep, /buy the membership/);
+  assert.match(getDealerManagementSummary({ verification: "approved", membership: "expired" }).nextStep, /renew/);
   assert.match(getDealerManagementSummary({ verification: "approved", membership: "cancelled" }).nextStep, /Review the membership state/);
   assert.match(getDealerManagementSummary({ verification: "approved", membership: "active", access: { auctionsBlocked: true } }).nextStep, /feature access override/);
   assert.match(getDealerManagementSummary({ verification: "approved", membership: "active", access: { inspections: true } }).nextStep, /service eligibility and access/);
