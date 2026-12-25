@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
 import { hasPermission } from "../middlewares/permissionMiddleware.js";
+import { AUCTION_MEMBERSHIP_ADMIN_PERMISSION } from "../config/auctionMembershipAdminAccess.js";
 import { AuctionMembership, AuctionMembershipPlan as Plan } from "../models/auctionMembershipModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import User from "../models/userModel.js";
@@ -14,7 +15,7 @@ import { reconcilePendingFeaturedCheckout } from "../services/featuredSafepaySta
 import { loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 const router = express.Router();
-const admin = [auth, authorize("admin"), hasPermission("managePayments")];
+const admin = [auth, authorize("admin"), hasPermission(AUCTION_MEMBERSHIP_ADMIN_PERMISSION)];
 const limit = rateLimit({ windowMs: 60000, limit: 20 });
 const validId = mongoose.isObjectIdOrHexString;
 const handle = (action) => (req, res, next) => {

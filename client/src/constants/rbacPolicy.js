@@ -1,4 +1,5 @@
 export const FULL_ACCESS_ROLE_NAMES = ["Owner", "Super Admin"];
+export const AUCTION_MEMBERSHIP_ADMIN_PERMISSION = "managePayments";
 export const SYSTEM_ROLE_NAMES = [
   "Owner",
   "Admin Manager",
@@ -103,7 +104,7 @@ export const PERMISSION_ROUTE_ACCESS = {
   "/admin/subscriptions": ["managePayments"],
   "/admin/inspection-marketplace": ["managePlatformSettings"],
   "/admin/business-membership": ["viewDealers", "approveDealers", "managePayments"],
-  "/admin/auction-membership": ["managePayments"],
+  "/admin/auction-membership": [AUCTION_MEMBERSHIP_ADMIN_PERMISSION],
   "/admin/notifications": [
     "viewNotifications",
     "createNotifications",

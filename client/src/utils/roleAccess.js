@@ -2,7 +2,7 @@ import {
   FULL_ACCESS_ROLE_NAMES,
   LEGACY_PATH_ALIASES,
   PERMISSION_ROUTE_ACCESS,
-} from "../constants/rbacPolicy";
+} from "../constants/rbacPolicy.js";
 
 const LEGACY_ROLE_NAME_MAP = {
   "Marketing Team": "Marketing Manager",

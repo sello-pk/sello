@@ -6,12 +6,16 @@ import FeaturedPackagesSection from "../../components/features/admin/FeaturedPac
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import GeneralSettingsTab from "../../components/features/admin/settings/GeneralSettingsTab";
 import UserRolesTab from "../../components/features/admin/settings/UserRolesTab";
+import { useGetMeQuery } from "../../redux/services/api";
+import { auctionMembershipSettingsView } from "../../utils/auctionMembershipAdminAccess";
 
 const Settings = () => {
   const [parameters, setParameters] = useSearchParams();
   const activeTab = parameters.get("tab") || "general";
   const view = parameters.get("view") || "business-plans";
   const owner = parameters.get("owner") || "";
+  const { data: currentUser } = useGetMeQuery(undefined, { skip: !localStorage.getItem("token") });
+  const auctionAccess = auctionMembershipSettingsView(currentUser);
   const setActiveTab = tab => setParameters({ tab });
   if (activeTab === "memberships" && view === "listing") {
     return <Navigate replace to={`/admin/subscriptions${owner ? `?owner=${encodeURIComponent(owner)}` : ""}`} />;
@@ -72,13 +76,15 @@ const Settings = () => {
               </div>
             </details>
             <nav aria-label="Plan categories" className="flex flex-wrap gap-2">
-              {[["business-plans", "Business plans"], ["members", "Business memberships"], ["auction", "Legacy auction access"], ["featured", "Featured packages"]].map(([key, label]) =>
+              {[["business-plans", "Business plans"], ["members", "Business memberships"], ...(auctionAccess.showTab ? [["auction", "Legacy auction access"]] : []), ["featured", "Featured packages"]].map(([key, label]) =>
                 <button key={key} type="button" aria-current={view === key ? "page" : undefined} className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${view === key ? "bg-[#050B20] text-white" : "bg-white dark:bg-slate-900"}`}
                   onClick={() => setParameters({ tab: "memberships", view: key })}>{label}</button>)}
             </nav>
             {view === "business-plans" && <BusinessMembershipAdmin embedded area="plans" />}
             {view === "members" && <BusinessMembershipAdmin key={owner} embedded area="memberships" owner={owner} />}
-            {view === "auction" && <AuctionMembershipAdmin embedded />}
+            {view === "auction" && (auctionAccess.showTab
+              ? <AuctionMembershipAdmin embedded />
+              : <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">Auction Membership administration is read-only for this role. Ask an Admin with managePayments permission to manage plans or member access.</p>)}
             {view === "featured" && <FeaturedPackagesSection />}
           </div> : activeTab === "roles" ? <UserRolesTab /> : <GeneralSettingsTab />}
         </div>
