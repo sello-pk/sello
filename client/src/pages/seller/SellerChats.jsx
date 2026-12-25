@@ -21,6 +21,9 @@ import { Spinner } from "../../components/ui/Loading";
 import toast from "react-hot-toast";
 import { useSocket } from "../../contexts/SocketContext";
 
+// One shared empty list: a new [] on every render would re-run the messages effect forever
+const EMPTY_LIST = [];
+
 const SellerChats = () => {
   const navigate = useNavigate();
   const [selectedChat, setSelectedChat] = useState(null);
@@ -36,14 +39,14 @@ const SellerChats = () => {
   const token = localStorage.getItem("token");
   const { data: currentUser } = useGetMeQuery(undefined, { skip: !token });
   const {
-    data: chats = [],
+    data: chats = EMPTY_LIST,
     isLoading: chatsLoading,
     refetch: refetchChats,
   } = useGetSellerBuyerChatsQuery(undefined, {
     // Disable polling - rely on socket.io for real-time updates
   });
   const {
-    data: messagesData = [],
+    data: messagesData = EMPTY_LIST,
     isLoading: messagesLoading,
     refetch: refetchMessages,
   } = useGetCarChatMessagesQuery(selectedChat, {

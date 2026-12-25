@@ -316,10 +316,20 @@ export default function TokenPayment() {
                     const Icon = iconByMethod[method.id] || Card;
                     const active = selectedMethod === method.id;
                     return (
-                      <button
+                      <div
                         key={method.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={active}
                         onClick={() => setSelectedMethod(method.id)}
-                        className={`w-full min-w-0 rounded-xl border p-3 text-left transition ${active ? "border-primary bg-primary/5" : "border-slate-200 bg-white hover:bg-slate-50"}`}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedMethod(method.id);
+                          }
+                        }}
+                        className={`w-full min-w-0 cursor-pointer rounded-xl border p-3 text-left transition ${active ? "border-primary bg-primary/5" : "border-slate-200 bg-white hover:bg-slate-50"}`}
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
@@ -343,7 +353,7 @@ export default function TokenPayment() {
                           </div>
                           {active && <CheckCircle className="w-5 h-5 text-primary" />}
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                   </div>

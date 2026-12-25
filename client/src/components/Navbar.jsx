@@ -4,7 +4,6 @@ import React, {
   useRef,
   useEffect,
   useCallback,
-  useMemo,
 } from "react";
 import { images, menuLinks } from "../assets/assets";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -286,13 +285,6 @@ const Navbar = () => {
     });
   };
 
-  const avatarFallback = useMemo(() => {
-    if (!user) return images.avatarIcon;
-    if (user.avatar && !avatarLoadFailed) return user.avatar;
-    const name = user.name || user.email || "User";
-    return `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}`;
-  }, [avatarLoadFailed, user]);
-
   // Use the listings header style site-wide for visual consistency.
   const isListingsTheme = true;
   return (
@@ -309,7 +301,7 @@ const Navbar = () => {
         }`}
       >
         <div className={`max-w-8xl mx-auto flex w-full min-w-0 items-center justify-between px-3 transition-[height] duration-200 ease-out motion-reduce:transition-none sm:px-4 md:px-6 xl:px-8 ${compactHeader ? "h-[50px] md:h-14" : "h-14 sm:h-[60px] md:h-16 lg:h-[68px]"}`}>
-          <div className="flex items-center min-w-0 gap-4 xl:gap-6">
+          <div className="flex shrink-0 items-center gap-4 xl:gap-6">
             {/* Logo */}
             <Link to="/" className="cursor-pointer flex-shrink-0">
               <img
@@ -324,9 +316,9 @@ const Navbar = () => {
           </div>
 
           {/* Desktop Links (Centered) */}
-          <div className="hidden lg:flex flex-1 items-center justify-center px-2 xl:px-4">
+          <div className="hidden lg:flex min-w-0 flex-1 items-center justify-center px-2 xl:px-4">
             <div
-              className={`flex items-center gap-1 xl:gap-4 text-sm xl:text-base ${
+              className={`flex items-center gap-1 text-sm xl:gap-2 2xl:gap-4 2xl:text-base ${
                 isListingsTheme ? "text-gray-600" : "text-white"
               }`}
             >
@@ -557,7 +549,7 @@ const Navbar = () => {
               aria-label="Sell your car — create a listing"
             >
               <FaCirclePlus className="text-sm sm:text-base" />
-              <span className="hidden md:inline">Sell Your Car</span>
+              <span className={`hidden md:inline ${user ? "lg:hidden xl:inline" : ""}`}>Sell Your Car</span>
             </button>
 
             {isLoading && token ? (
@@ -581,9 +573,9 @@ const Navbar = () => {
                 {user?.role === "dealer" && (
                   <Link
                     to="/dealer/dashboard"
-                    className="hidden md:block text-xs px-2.5 py-1 bg-primary-500 rounded-md hover:opacity-90 text-white transition-colors"
+                    className="hidden md:block whitespace-nowrap text-xs px-2.5 py-1 bg-primary-500 rounded-md hover:opacity-90 text-white transition-colors"
                   >
-                    Dealer Dashboard
+                    <span className="lg:hidden xl:inline">Dealer </span>Dashboard
                   </Link>
                 )}
                 {/* Notification Bell */}
@@ -594,18 +586,20 @@ const Navbar = () => {
                 <button type="button"
                   aria-label={`Account: ${user.email}`}
                   onClick={() => navigate("/profile")}
-                  className="cursor-pointer w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full overflow-hidden border-2 border-white/80 shadow-sm flex-shrink-0"
+                  className="relative grid cursor-pointer place-items-center w-8 h-8 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full overflow-hidden border border-gray-200 bg-primary-50 text-sm font-bold text-gray-900 shadow-sm flex-shrink-0"
                   title={`Signed in as ${user.email}`}
                 >
-                  <img
-                    src={avatarFallback}
-                    alt="User Avatar"
+                  {/* The initial shows while the picture loads, or when it cannot load. */}
+                  <span aria-hidden="true">{(user.name || user.email || "U").trim().charAt(0).toUpperCase()}</span>
+                  {user.avatar && !avatarLoadFailed && <img
+                    src={user.avatar}
+                    alt=""
                     width={44}
                     height={44}
                     decoding="async"
-                    className="w-full h-full object-cover"
+                    className="absolute inset-0 w-full h-full object-cover"
                     onError={() => setAvatarLoadFailed(true)}
-                  />
+                  />}
                 </button>
                 <div role="status" className="pointer-events-none absolute right-0 top-full z-50 mt-2 hidden w-64 max-w-[calc(100vw-5rem)] rounded-xl border border-slate-200 bg-white p-3 text-left text-sm leading-snug text-slate-900 shadow-lg sm:w-72 group-hover/account:block group-focus-within/account:block">
                   <span className="block text-xs font-medium text-slate-500">Signed in as</span>{" "}
