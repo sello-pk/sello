@@ -41,7 +41,7 @@ export const fulfillBusinessMembership = async (id) => mongoose.connection.trans
     $unset: { checkoutReserved: 1, fulfillmentRetryAfter: 1 },
   }, { session });
   if (!claim.modifiedCount) return;
-  business.set({ startsAt, expiresAt, graceUntil, planSnapshot: order.productSnapshot });
+  business.set({ startsAt, expiresAt, graceUntil, planSnapshot: { ...order.productSnapshot, planId: order.product } });
   await business.save({ session });
   await ensureDealerInspectionProvider(business.owner, { session, now });
   await notifyBusinessEvent(business, renewal ? "membership_renewed" : "membership_activated", { session, key: String(order._id) });
