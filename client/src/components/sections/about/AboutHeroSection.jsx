@@ -4,7 +4,7 @@ import { images } from "../../../assets/assets";
 const AboutHeroSection = () => {
   const navigate = useNavigate();
   return (
-    <section className="relative bg-[#050B20] min-h-[48vh] overflow-hidden md:flex md:items-center">
+    <section className="relative bg-[#050B20] min-h-[58vh] overflow-hidden md:flex md:items-center">
       <div className="mx-auto h-full w-full max-w-8xl px-3 sm:px-4 md:px-6 lg:px-8">
         <div className="h-full flex flex-col md:flex-row items-center">
           {/* Left Side */}
