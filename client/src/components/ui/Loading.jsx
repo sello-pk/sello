@@ -98,5 +98,13 @@ export const StatsCardSkeleton = ({ count = 4 }) => {
 
 // Re-export as Spinner for backward compatibility
 export { Loading as Spinner };
-export { TableRowSkeleton as TableSkeleton };
+export const TableSkeleton = ({ rows = 10, columns = 5 }) => (
+  <table className="w-full">
+    <tbody>
+      {Array.from({ length: rows }).map((_, index) => (
+        <TableRowSkeleton key={index} columns={columns} />
+      ))}
+    </tbody>
+  </table>
+);
 export default Loading;

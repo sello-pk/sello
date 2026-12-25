@@ -106,7 +106,7 @@ const HelpCenter = () => {
             alt=""
             className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
             decoding="async"
-            fetchPriority="high"
+            fetchpriority="high"
           />
           <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-r from-[#050B20]/75 via-[#050B20]/50 to-[#050B20]/20" />
           <div className="mx-auto max-w-8xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
