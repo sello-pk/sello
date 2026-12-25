@@ -78,10 +78,10 @@ export function getDealerManagementSummary({
   else if (["suspended", "revoked"].includes(verificationState)) nextStep = "Resolve the verification hold before restoring services.";
   else if (["draft", "awaiting_payment", "manual_review"].includes(payment)) nextStep = "Review the pending payment in Payments.";
   else if (["failed", "expired", "cancelled", "disputed"].includes(payment)) nextStep = "Resolve the payment issue before granting paid access.";
-  else if (payment === "paid" && requiresActivationApproval) nextStep = "Release the verified activation hold in Payments.";
+  else if (payment === "paid" && requiresActivationApproval) nextStep = "Payment received. The membership starts after the documents are approved.";
   else if (["none", "expired"].includes(membership)) nextStep = membership === "expired"
-    ? "Renew the membership in Plans & Memberships."
-    : "Choose a membership plan in Plans & Memberships.";
+    ? "Ask the business to renew, or grant a free membership."
+    : "Ask the business to buy the membership, or grant a free one.";
   else if (["suspended", "cancelled"].includes(membership)) nextStep = "Review the membership state before restoring service.";
   else if (accessBlocked) nextStep = "Review the feature access override in Dealer Management.";
   else if (accessState === "partial") nextStep = "Review service eligibility and access in Dealer Management.";
@@ -110,9 +110,9 @@ export const DEALER_MANAGEMENT_SUMMARY_STATES = Object.freeze({
     "Resolve the verification hold before restoring services.",
     "Review the pending payment in Payments.",
     "Resolve the payment issue before granting paid access.",
-    "Release the verified activation hold in Payments.",
-    "Renew the membership in Plans & Memberships.",
-    "Choose a membership plan in Plans & Memberships.",
+    "Payment received. The membership starts after the documents are approved.",
+    "Ask the business to renew, or grant a free membership.",
+    "Ask the business to buy the membership, or grant a free one.",
     "Review the membership state before restoring service.",
     "Review the feature access override in Dealer Management.",
     "Review service eligibility and access in Dealer Management.",

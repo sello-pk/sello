@@ -29,7 +29,7 @@ export const fulfillBusinessMembership = async (id) => mongoose.connection.trans
   const order = await PaymentOrder.findOne(pendingFulfillment).session(session);
   if (!order) return;
   const business = await BusinessMembership.findOne({ _id: order.target, owner: order.buyer }).session(session);
-  if (!business || business.verification !== "approved" || business.membership !== "enabled" || business.requiresActivationApproval) return;
+  if (!business || business.verification !== "approved" || business.membership !== "enabled" || business.noExpiry) return;
   const now = new Date();
   const renewal = Boolean(business.startsAt && business.expiresAt);
   const startsAt = hasActiveBusinessMembership(business, now)
@@ -42,7 +42,8 @@ export const fulfillBusinessMembership = async (id) => mongoose.connection.trans
     $unset: { checkoutReserved: 1, fulfillmentRetryAfter: 1 },
   }, { session });
   if (!claim.modifiedCount) return;
-  business.set({ startsAt, expiresAt, graceUntil, planSnapshot: { ...order.productSnapshot, planId: order.product } });
+  // Approved documents and a verified payment are the whole requirement, so an old hold ends here.
+  business.set({ startsAt, expiresAt, graceUntil, requiresActivationApproval: false, planSnapshot: { ...order.productSnapshot, planId: order.product } });
   await business.save({ session });
   await ensureDealerInspectionProvider(business.owner, { session, now });
   await notifyBusinessEvent(business, renewal ? "membership_renewed" : "membership_activated", { session, key: String(order._id) });
@@ -55,7 +56,7 @@ export const reconcilePaidBusinessMemberships = async (now = new Date(), orderId
     { $lookup: { from: BusinessMembership.collection.name, localField: "target", foreignField: "_id", as: "business" } },
     { $unwind: "$business" },
     { $match: { "business.verification": "approved", "business.membership": "enabled",
-      "business.requiresActivationApproval": { $ne: true }, $expr: { $eq: ["$business.owner", "$buyer"] } } },
+      "business.noExpiry": { $ne: true }, $expr: { $eq: ["$business.owner", "$buyer"] } } },
     { $sort: { createdAt: 1, _id: 1 } },
     { $limit: 25 },
     { $project: { _id: 1 } },

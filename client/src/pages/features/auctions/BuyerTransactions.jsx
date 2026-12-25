@@ -227,7 +227,7 @@ export default function BuyerTransactions() {
   const dealerStatus =
     auctionAccess?.auctionCapabilities?.auctionDealer?.status ||
     "not_requested";
-  const hasAuctionAccess = auctionAccess?.role === "dealer"
+  const hasAuctionAccess = auctionAccess?.dealerFeatureEligibility
     ? Boolean(auctionAccess.dealerFeatureEligibility?.auctions)
     : bidderStatus === "approved" || dealerStatus === "approved";
 

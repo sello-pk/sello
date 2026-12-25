@@ -16,7 +16,7 @@ export const notifyInspection = async (booking, title, message, session, { provi
     recipient: booking.customer, title, message, actionUrl: "/car-inspection", actionText: "My Inspections",
   }, ...(provider?.owner ? [{
     metadata: emailed, recipient: provider.owner, title, message: providerMessage,
-    actionUrl: provider.kind === "garage" ? "/garage/dashboard" : "/dealer/dashboard?tab=inspections", actionText: "Inspection bookings",
+    actionUrl: provider.kind === "garage" ? "/garage/dashboard?tab=inspections" : "/dealer/dashboard?tab=inspections", actionText: "Inspection bookings",
   }] : []), {
     metadata, targetRole: "admin", title, message: provider?.name ? `${provider.name}: ${adminMessage}` : adminMessage,
     actionUrl: "/admin/inspection-marketplace", actionText: "Inspection bookings",

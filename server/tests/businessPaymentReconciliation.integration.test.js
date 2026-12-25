@@ -133,10 +133,10 @@ test("completed Safepay membership payments recover without a webhook on guarded
     const { BusinessMembershipPlan } = await import("../models/businessMembershipModel.js");
     const plan = await BusinessMembershipPlan.create({ name: marker + " free grant plan", period: "monthly", pricePaisas: 500000, durationDays: 30, active: true });
     const other = await fixture("approved");
-    assert.equal((await request(`/admin/business-membership/${other.business._id}/complimentary-grant`, admin, "POST", { planId: plan.id, reason: "Unauthorized email rejected" })).status, 403);
-    assert.equal((await request(`/admin/business-membership/${f.business._id}/complimentary-grant`, admin, "POST", { planId: plan.id, reason: "Pending checkout must be resolved" })).status, 409);
+    assert.equal((await request(`/admin/business-membership/${other.business._id}/free-membership`, admin, "POST", { durationDays: 30, reason: "Unauthorized email rejected" })).status, 403);
+    assert.equal((await request(`/admin/business-membership/${f.business._id}/free-membership`, admin, "POST", { durationDays: 30, reason: "Pending checkout must be resolved" })).status, 409);
     await PaymentOrder.updateOne({ _id: f.order._id }, { $set: { status: "cancelled" }, $unset: { checkoutReserved: 1 } });
-    assert.equal((await request(`/admin/business-membership/${f.business._id}/complimentary-grant`, admin, "POST", { planId: plan.id, reason: "Explicit authorized local grant" })).status, 201);
+    assert.equal((await request(`/admin/business-membership/${f.business._id}/free-membership`, admin, "POST", { durationDays: 30, reason: "Explicit authorized local grant" })).status, 201);
     assert.ok((await BusinessMembership.findById(f.business._id)).expiresAt > new Date());
     assert.equal((await PaymentOrder.findById(f.order._id)).status, "cancelled");
   });
@@ -176,12 +176,11 @@ test("completed Safepay membership payments recover without a webhook on guarded
       assert.equal((await PaymentOrder.findById(f.order._id)).status, "awaiting_payment"); assert.ok(!(await BusinessMembership.findById(f.business._id)).expiresAt);
     }
   });
-  await t.test("an existing legacy activation hold remains mandatory after verified payment", async () => {
+  await t.test("approved documents and a verified payment end an old activation hold", async () => {
     const f = await fixture("approved"); await BusinessMembership.updateOne({ _id: f.business._id }, { $set: { requiresActivationApproval: true } });
     assert.equal((await request(`/business-membership/orders/${f.order._id}/refresh`, f.user, "POST")).status, 200);
-    assert.equal((await PaymentOrder.findById(f.order._id)).status, "paid"); assert.ok(!(await BusinessMembership.findById(f.business._id)).expiresAt);
-    const approve = await request(`/admin/business-membership/${f.business._id}`, admin, "PATCH", { approveActivation: true, reason: "QA explicit approval" });
-    assert.equal(approve.status, 200); const end = +(await BusinessMembership.findById(f.business._id)).expiresAt; assert.ok(end > Date.now());
+    const active = await BusinessMembership.findById(f.business._id); const end = +active.expiresAt;
+    assert.ok(end > Date.now()); assert.equal(active.requiresActivationApproval, false);
     await request(`/business-membership/orders/${f.order._id}/refresh`, f.user, "POST"); assert.equal(+(await BusinessMembership.findById(f.business._id)).expiresAt, end);
   });
   await t.test("two scheduler instances claim a pending check once; cancelled checkout stays unpaid", async () => {

@@ -336,7 +336,7 @@ const ProfileHero = () => {
 
   const bidderStatus = auctionAccess?.auctionCapabilities?.auctionBidder?.status || "not_requested";
   const dealerAccessStatus = auctionAccess?.auctionCapabilities?.auctionDealer?.status || "not_requested";
-  const canBidAuctions = auctionAccess?.role === "dealer"
+  const canBidAuctions = auctionAccess?.dealerFeatureEligibility
     ? Boolean(auctionAccess.dealerFeatureEligibility?.auctions)
     : bidderStatus === "approved" || dealerAccessStatus === "approved";
   const isVerifiedDealer = user?.role === "dealer" && user?.dealerInfo?.verified === true;

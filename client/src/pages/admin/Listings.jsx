@@ -397,6 +397,13 @@ const Listings = () => {
   };
 
   const getStatusBadge = (car) => {
+    if (car.status === "deleted") {
+      return (
+        <span className="px-2 py-1 rounded-full text-xs bg-red-100 text-red-800">
+          Deleted
+        </span>
+      );
+    }
     if (car.isSold) {
       return (
         <span className="px-2 py-1 rounded-full text-xs bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300">
@@ -512,6 +519,16 @@ const Listings = () => {
                   }`}
                 >
                   Sold
+                </button>
+                <button
+                  onClick={() => setStatusFilter("deleted")}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                    statusFilter === "deleted"
+                      ? "bg-primary-500 text-white"
+                      : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
+                  }`}
+                >
+                  Deleted
                 </button>
               </div>
 
@@ -781,7 +798,7 @@ const Listings = () => {
                               </button>
                             </Tooltip>
                           )}
-                          <Tooltip content="Delete this listing">
+                          {car.status !== "deleted" && <Tooltip content="Delete this listing">
                             <button
                               onClick={() => handleDelete(car._id)}
                               className="text-red-600 hover:text-red-700 transition-colors"
@@ -789,7 +806,7 @@ const Listings = () => {
                             >
                               <FiTrash2 size={18} />
                             </button>
-                          </Tooltip>
+                          </Tooltip>}
                         </div>
                       </td>
                     </tr>
@@ -818,7 +835,7 @@ const Listings = () => {
           }}
           onConfirm={handleDeleteConfirm}
           title="Delete Car Listing"
-          message="Are you sure you want to delete this car listing? This action cannot be undone."
+          message="Delete this listing? It is removed from the website but kept in Admin under Deleted, with its chats and payments."
           confirmText="Delete"
           variant="danger"
         />
@@ -865,7 +882,7 @@ const Listings = () => {
           }}
           onConfirm={handleBulkDelete}
           title="Delete Selected Car Listings"
-          message={`Are you sure you want to delete ${selectedCars.size} car listing(s)? This action cannot be undone.`}
+          message={`Are you sure you want to delete ${selectedCars.size} car listing(s)? They are removed from the website but kept in Admin under Deleted.`}
           confirmText="Delete All"
           variant="danger"
           isLoading={isBulkProcessing}

@@ -17,6 +17,8 @@ import {
   getCarRejectedTemplate,
 } from "../utils/emailTemplates.js";
 import { normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
+import { invalidateCache } from "../middlewares/cacheMiddleware.js";
+import { findOpenAuctionLots } from "../services/dealerDashboardSummary.js";
 import { onListingSeoChange } from "../utils/listingSeoNotify.js";
 
 /* -------------------------------------------------------------------------- */
@@ -481,6 +483,8 @@ export const getAllCars = async (req, res) => {
         query.isApproved = true;
       } else if (status === "rejected") {
         query.isApproved = false;
+      } else if (status === "deleted") {
+        query.status = "deleted";
       } else if (status === "sold") {
         query.status = "sold";
       }
@@ -632,8 +636,16 @@ export const getUserById = async (req, res) => {
 export const deleteCar = async (req, res) => {
   try {
     const existing = await Car.findById(req.params.carId).lean();
-    await Car.findByIdAndDelete(req.params.carId);
-    if (existing) onListingSeoChange(existing, { removed: true });
+    if (!existing) return res.status(404).json({ success: false, message: "Car not found" });
+    if ((await findOpenAuctionLots([existing._id])).length) {
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction. Withdraw it from the auction first." });
+    }
+    // Removed from the website but kept on record with its chats, payments and auction history.
+    if (existing.status !== "deleted") {
+      await Car.updateOne({ _id: existing._id }, { $set: { status: "deleted", deletedAt: new Date(), deletedBy: req.user._id } });
+    }
+    for (const key of [`cache:cars:${existing._id}`, "cache:cars:list:*"]) await invalidateCache(key).catch(() => {});
+    onListingSeoChange(existing, { removed: true });
     return res.status(200).json({ success: true, message: "Car deleted" });
   } catch (error) {
     Logger.error("deleteCar error", error);

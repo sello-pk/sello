@@ -432,8 +432,8 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     });
     const regular = await BusinessMembership.findOne({ owner: users.dealerB.id });
     await BusinessMembership.updateOne({ _id: regular.id }, { $set: { verification: "approved" } });
-    const grant = (record, user) => request(`/admin/business-membership/${record.id}/complimentary-grant`, user,
-      "POST", { planId: plan.id, reason: "Integration test" });
+    const grant = (record, user) => request(`/admin/business-membership/${record.id}/free-membership`, user,
+      "POST", { durationDays: 30, reason: "Integration test" });
     assert.equal((await grant(free, users.free)).status, 403);
     assert.equal((await grant(regular, users.admin)).status, 403);
     assert.equal((await grant(free, users.admin)).status, 201);

@@ -183,7 +183,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
     const freeMember = await insert("businessmemberships", { owner: free._id, kind: "dealer", name: "Authorized workshop", verification: "approved", membership: "enabled" });
     const plan = await insert("businessmembershipplans", { name: "Local paid plan", period: "monthly", durationDays: 30, graceDays: 0, pricePaisas: 150000, discountPaisas: 0, active: true });
     process.env.FREE_MEMBERSHIP_EMAIL = free.email;
-    const grant = await request(`/admin/business-membership/${freeMember._id}/complimentary-grant`, users.admin, "POST", { planId: plan.id, reason: "Authorized local test" });
+    const grant = await request(`/admin/business-membership/${freeMember._id}/free-membership`, users.admin, "POST", { durationDays: 30, reason: "Authorized local test" });
     assert.equal(grant.status, 201, await grant.text());
     assert.equal(await db.collection("inspectionproviders").countDocuments({ owner: free._id }), 1);
     assert.equal((await db.collection("users").findOne({ _id: free._id })).dealerInfo?.verified, undefined);

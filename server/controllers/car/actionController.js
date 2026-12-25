@@ -12,6 +12,7 @@ import {
   LISTING_MAX_TOTAL_BYTES,
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../../constants/listingUpload.js";
+import { findOpenAuctionLots } from "../../services/dealerDashboardSummary.js";
 import { onListingSeoChange } from "../../utils/listingSeoNotify.js";
 import { saveSandboxListingImages } from "../../services/featuredSandboxImages.js";
 
@@ -432,8 +433,15 @@ export const markCarAsSold = async (req, res) => {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
+    if (car.status === "deleted") {
+      return res.status(400).json({ success: false, message: "This listing was deleted." });
+    }
+
     const { isSold, actualSalePrice } = req.body;
     const markSold = isSold === true || isSold === "true";
+    if (markSold && (await findOpenAuctionLots([car._id])).length) {
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction, so it cannot be marked as sold here." });
+    }
 
     if (markSold) {
       const now = new Date();
@@ -461,7 +469,8 @@ export const markCarAsSold = async (req, res) => {
       }
     }
 
-    await car.save();
+    // Older listings can miss fields that are required today. Only the changed fields are checked.
+    await car.save({ validateModifiedOnly: true });
     onListingSeoChange(car, { removed: markSold });
     return res.status(200).json({ success: true, data: car });
   } catch (error) {
@@ -508,7 +517,7 @@ export const relistCar = async (req, res) => {
     // Refresh expiry if your app sets expiryDate on activate — optional extension
     // car.expiryDate = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
-    await car.save();
+    await car.save({ validateModifiedOnly: true });
     onListingSeoChange(car);
     return res.status(200).json({ success: true, data: car });
   } catch (error) {
@@ -527,8 +536,15 @@ export const deleteCar = async (req, res) => {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
-    car.status = "deleted";
-    await car.save();
+    if ((await findOpenAuctionLots([car._id])).length) {
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction, so it cannot be deleted. Contact SELLO to withdraw it first." });
+    }
+
+    // The record stays for Admin, together with its chats, payments and auction history.
+    if (car.status !== "deleted") {
+      await Car.updateOne({ _id: car._id }, { $set: { status: "deleted", deletedAt: new Date(), deletedBy: req.user._id } });
+      car.status = "deleted";
+    }
     onListingSeoChange(car, { removed: true });
     return res.status(200).json({ success: true, message: "Deleted" });
   } catch (error) {

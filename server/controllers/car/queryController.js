@@ -1,3 +1,4 @@
+import { findOpenAuctionLots, listingState, listingStateFilters } from "../../services/dealerDashboardSummary.js";
 import { publicAuctionMatch } from "../../services/publicAuctionView.js";
 import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
@@ -173,7 +174,7 @@ export const getSingleCar = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid ID" });
     }
 
-    const car = await Car.findOne({ $and: [{ _id: id }, publicRecordFilter(["title"])] }).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
+    const car = await Car.findOne({ $and: [{ _id: id, status: { $ne: "deleted" } }, publicRecordFilter(["title"])] }).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
     // AI Price Analysis
@@ -310,33 +311,35 @@ export const getMyCars = async (req, res) => {
     const limit = parseInt(req.query.limit) || 24;
     const skip = (page - 1) * limit;
 
-    const query = { 
-      postedBy: req.user._id, 
-      status: { $ne: 'deleted' } 
-    };
-
-    if (req.query.status && req.query.status !== 'all') {
-      query.status = req.query.status;
+    // Search runs over every listing of this account, not only the loaded page.
+    const filters = [{ postedBy: req.user._id, status: { $ne: "deleted" } }];
+    const { status } = req.query;
+    if (typeof status === "string" && status !== "all" && listingStateFilters[status]) filters.push(listingStateFilters[status]);
+    const words = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 80).split(/\s+/).filter(Boolean) : [];
+    for (const word of words) {
+      const match = { $regex: escapeRegex(word), $options: "i" };
+      const year = /^\d{4}$/.test(word) ? [{ year: Number(word) }] : [];
+      filters.push({ $or: [{ title: match }, { make: match }, { model: match }, { variant: match }, { city: match }, ...year] });
     }
+    const query = { $and: filters };
+    const sort = { newest: { createdAt: -1 }, oldest: { createdAt: 1 }, price_high: { price: -1, _id: 1 }, price_low: { price: 1, _id: 1 },
+      views: { views: -1, _id: 1 } }[req.query.sort] || { createdAt: -1 };
 
     const cars = await Car.find(query)
-      .sort({ createdAt: -1 })
+      .sort(sort)
       .skip(skip)
       .limit(limit)
       .populate("postedBy", "name email role profileIdentityVerified");
 
-    const [total, statsRows] = await Promise.all([
+    const [total, states, lots] = await Promise.all([
       Car.countDocuments(query),
-      Car.aggregate([
-        { $match: { postedBy: req.user._id, status: { $ne: 'deleted' } } },
-        { $group: { _id: '$status', count: { $sum: 1 } } },
-      ]),
+      Car.find({ postedBy: req.user._id, status: { $ne: "deleted" } }).select("status isSold isApproved approvedBy rejectionReason").lean(),
+      findOpenAuctionLots(cars.map(({ _id }) => _id)),
     ]);
+    const lotByCar = new Map(lots.map((lot) => [String(lot.car), lot]));
 
-    const stats = { total, active: 0, sold: 0, expired: 0 };
-    for (const row of statsRows) {
-      if (row._id in stats) stats[row._id] = row.count;
-    }
+    const stats = { total, active: 0, pending: 0, rejected: 0, sold: 0, expired: 0 };
+    for (const car of states) stats[listingState(car)] += 1;
 
     return res.status(200).json({ 
       success: true, 
@@ -347,6 +350,8 @@ export const getMyCars = async (req, res) => {
           if (paidFeatured) data.featuredExpiresAt = data.paidFeatured.expiresAt;
           data.featured = data.featured || paidFeatured;
           delete data.paidFeatured;
+          data.listingState = listingState(data);
+          data.auctionLot = lotByCar.get(String(data._id))?.status || null;
           return data;
         }),
         total,

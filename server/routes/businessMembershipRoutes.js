@@ -12,7 +12,8 @@ import User from "../models/userModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import Settings from "../models/settingsModel.js";
 import { BusinessCustomer, BusinessMembership, BusinessMembershipPlan as Plan } from "../models/businessMembershipModel.js";
-import { businessVerificationTransitions, canReceiveComplimentaryMembership, hasActiveBusinessMembership } from "../services/businessMembershipRules.js";
+import { businessVerificationTransitions, canReceiveComplimentaryMembership, canRenewMembership, freeMembershipEnd,
+  hasActiveBusinessMembership, hasCurrentTerm, isFreeTerm } from "../services/businessMembershipRules.js";
 import { fulfillBusinessMembership, pendingBusinessFulfillment, revokeRefundedBusinessMembership } from "../services/businessMembership.js";
 import { getBusinessFeatureEligibility, getDealerFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
@@ -26,6 +27,8 @@ import { getIdentityImageType } from "../services/profileVerificationRules.js";
 import { InspectionProvider } from "../models/inspectionMarketplaceModel.js";
 import { getDealerOnboarding } from "../services/dealerOnboarding.js";
 import { ensureDealerInspectionProvider } from "../services/dealerInspectionProvisioning.js";
+import { getDealerDashboardSummary, getListingsExport } from "../services/dealerDashboardSummary.js";
+import { getDealerMigrationList, isDealerMigrationUnlocked, runDealerMigration } from "../services/dealerMembershipMigration.js";
 import { addPlanMemberCounts } from "../services/businessMembershipPlanSummary.js";
 
 const router = express.Router();
@@ -63,15 +66,19 @@ const handle = (callback) => (req, res, next) => {
 const paymentQuery = { type: "business_membership" };
 const auditFields = (record, fields) => record ? Object.fromEntries(fields.map(field => [field, record[field] ?? null])) : null;
 const planAudit = record => auditFields(record, ["name", "period", "pricePaisas", "discountPaisas", "durationDays", "graceDays", "benefits", "active", "archivedAt"]);
-const membershipAudit = record => auditFields(record, ["verification", "membership", "requiresActivationApproval", "startsAt", "expiresAt", "graceUntil", "disabledTools"]);
+const membershipAudit = record => auditFields(record, ["verification", "membership", "requiresActivationApproval", "startsAt", "expiresAt", "noExpiry", "graceUntil", "disabledTools"]);
 const checkoutSetting = "businessMembershipSafepayEnabled";
 const checkoutEnabled = async () => (await Settings.findOne({ key: checkoutSetting }).lean())?.value !== false;
+// SELLO sells one membership plan. The newest active plan is the one on offer.
+const offeredPlan = () => Plan.findOne({ active: true, archivedAt: { $exists: false } }).sort("-updatedAt -_id");
 const memberView = (record) => ({
   id: record.id, name: record.name, kind: record.kind, verification: record.verification,
   membership: record.membership, startsAt: record.startsAt, expiresAt: record.expiresAt,
   requiresActivationApproval: record.requiresActivationApproval,
   graceUntil: record.graceUntil, planSnapshot: record.planSnapshot, badge: hasActiveBusinessMembership(record),
   complimentaryUntil: record.complimentaryGrant?.expiresAt,
+  noExpiry: Boolean(record.noExpiry), free: hasCurrentTerm(record) && isFreeTerm(record), migratedAt: record.migratedAt,
+  canRenew: canRenewMembership(record), auctionPartner: Boolean(record.auctionPartner?.approved),
   disabledTools: record.disabledTools || [],
   verificationReason: record.history?.findLast(({ action }) => action === `verification_${record.verification}`)?.reason,
   providerType: record.providerType,
@@ -147,7 +154,8 @@ router.post("/business-membership/tools/customers", auth, limiter, handle(async 
 }));
 
 router.get("/business-membership/plans", handle(async (_req, res) => {
-  send(res, await Plan.find({ active: true, archivedAt: { $exists: false } }).sort("durationDays").lean());
+  const plan = await offeredPlan().lean();
+  send(res, plan ? [plan] : []);
 }));
 
 router.get("/business-membership/me", auth, handle(async (req, res) => {
@@ -167,6 +175,14 @@ router.get("/business-membership/me", auth, handle(async (req, res) => {
     .select("setupComplete services hours status").lean() : null;
   send(res, { business: record ? memberView(record) : null, orders, checkoutEnabled: await checkoutEnabled(), checkoutAvailable: Boolean(getSafepayConfig()?.webhookSecret) && await platformPaymentsEnabled(), eligibility,
     onboarding: req.user.role === "dealer" ? getDealerOnboarding({ business: record, orders, eligibility, provider }) : undefined });
+}));
+
+router.get("/business-membership/dashboard", auth, handle(async (req, res) => {
+  send(res, await getDealerDashboardSummary(req.user));
+}));
+
+router.get("/business-membership/dashboard/listings", auth, handle(async (req, res) => {
+  send(res, await getListingsExport(req.user._id));
 }));
 
 router.get("/businesses/:id", handle(async (req, res) => {
@@ -338,6 +354,8 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
   if (!orderId && business.verification !== "approved") {
     fail(409, "Your business documents must be approved before payment. If you already paid, use Check payment status.");
   }
+  if (business.noExpiry) fail(409, "Your membership has no expiry date. No payment is needed.");
+  if (!canRenewMembership(business)) fail(409, "Your membership is active. You can renew it in the final 7 days.");
   await PaymentOrder.init();
   const match = { ...paymentQuery, buyer: req.user._id, target: business._id };
   const lookup = { ...match, idempotencyKey: key };
@@ -353,8 +371,8 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
   }
   if (!order) {
     if (!await checkoutEnabled()) fail(409, "New membership checkout is paused.");
-    const plan = await Plan.findOne({ _id: planId, active: true, archivedAt: { $exists: false } });
-    if (!plan) fail(404, "This membership plan is unavailable.");
+    const plan = await offeredPlan();
+    if (!plan?._id.equals(planId)) fail(404, "This membership plan is unavailable.");
     order = await PaymentOrder.create({
       ...lookup, checkoutReserved: true, product: plan._id,
       amountPaisas: plan.pricePaisas - plan.discountPaisas,
@@ -441,9 +459,8 @@ router.get("/admin/business-membership", ...adminList, handle(async (req, res) =
       ? byBusiness.get(record.id)?.latest
       : (byBusiness.get(record.id)?.latest ? { status: byBusiness.get(record.id).latest.status } : undefined),
     eligibility: getBusinessFeatureEligibility(record.owner, record),
-    canGrantComplimentary: record.verification === "approved" &&
-      record.membership === "enabled" && !hasActiveBusinessMembership(record) &&
-      canReceiveComplimentaryMembership(record.owner),
+    canGrantFree: canReceiveComplimentaryMembership(record.owner) && record.membership !== "suspended" &&
+      !["suspended", "revoked"].includes(record.verification) && (!hasCurrentTerm(record) || isFreeTerm(record) || record.requiresActivationApproval),
     orders: canManagePaymentDetails ? orders.filter((order) => order.target.equals(record._id)) : [],
   })) });
 }));
@@ -470,7 +487,7 @@ router.patch("/admin/business-membership/dealer-access/:owner", ...adminDecision
       typeof blocked !== "boolean" || typeof reason !== "string" || !reason.trim() || reason.length > 500) {
     fail(400, "Choose access and provide a reason.");
   }
-  const garage = feature === "inspections" && await BusinessMembership.findOne({ owner: req.params.owner, kind: "garage" }).lean();
+  const garage = await BusinessMembership.findOne({ owner: req.params.owner, kind: "garage" }).lean();
   const dealer = await User.findOneAndUpdate({ _id: req.params.owner, ...(!garage && { role: "dealer" }) },
     { $set: { [`dealerFeatureBlocks.${feature}`]: blocked } });
   if (!dealer) fail(404, "Dealer unavailable.");
@@ -498,12 +515,16 @@ router.post("/admin/business-membership/plans", ...adminPayments, handle(async (
   const plan = id ? await Plan.findOne({ _id: id, archivedAt: { $exists: false } }) : new Plan();
   if (!plan) fail(404, "Plan unavailable.");
   const before = plan.isNew ? null : planAudit(plan);
+  const created = plan.isNew;
   for (const field of ["name", "period", "pricePaisas", "discountPaisas", "durationDays", "graceDays", "benefits", "active"]) {
     if (Object.hasOwn(req.body ?? {}, field)) plan[field] = req.body[field];
   }
   await plan.save();
-  await createAuditLog(req.user, "settings_changed", { operation: "business_membership_plan_saved", plan: plan.id, before, after: planAudit(plan) }, null, req);
-  send(res, plan, id ? 200 : 201);
+  // One plan is on sale at a time. Older plans stay on record for the members and payments that used them.
+  const closed = plan.active ? await Plan.find({ _id: { $ne: plan._id }, active: true }).distinct("_id") : [];
+  if (closed.length) await Plan.updateMany({ _id: { $in: closed } }, { $set: { active: false }, $inc: { __v: 1 } });
+  await createAuditLog(req.user, "settings_changed", { operation: "business_membership_plan_saved", plan: plan.id, closedPlans: closed.map(String), before, after: planAudit(plan) }, null, req);
+  send(res, plan, created ? 201 : 200);
 }));
 
 router.delete("/admin/business-membership/plans/:id", ...adminPayments, handle(async (req, res) => {
@@ -566,46 +587,109 @@ router.post("/admin/business-membership/orders/:id/refund-status", ...adminPayme
   send(res, { status: (await PaymentOrder.findById(order._id).select("status")).status });
 }));
 
-router.post("/admin/business-membership/:id/complimentary-grant", ...adminPayments, handle(async (req, res) => {
-  const { planId, reason } = req.body ?? {};
-  if (!idValid(req.params.id) || !idValid(planId) ||
-      typeof reason !== "string" || !reason.trim() || reason.length > 500) {
-    fail(400, "Choose a plan and enter a reason for the complimentary term.");
+async function requireApprovableDocuments(record) {
+  if (!businessVerificationTransitions[record.verification]?.includes("approved")) fail(409, "Invalid verification transition.");
+  if (record.inspectionApplication?.requestedDocuments) fail(409, "Wait for the requested documents before approving.");
+  if (record.verification === "pending" && !record.inspectionApplication?.submittedAt) {
+    fail(409, `The ${record.kind} must submit business verification documents before approval.`);
   }
+  if (record.kind === "dealer" && !await User.exists({ _id: record.owner, role: "dealer", status: "active" })) {
+    fail(409, "An active dealer account is required before business approval.");
+  }
+}
+async function approveDealerRegistration(owner, session) {
+  const changed = await User.updateOne({ _id: owner, role: "dealer", status: "active" }, { $set: {
+    "dealerInfo.verified": true, "dealerInfo.verifiedAt": new Date(), "dealerInfo.membershipEligibilityRequired": true,
+  } }, { session });
+  if (!changed.matchedCount) fail(409, "An active dealer account is required before business approval.");
+}
+
+// Free membership needs no plan and no payment. The id is a business record or, for an
+// already approved dealer without one yet, the dealer's account.
+router.post("/admin/business-membership/:id/free-membership", ...adminPayments, handle(async (req, res) => {
+  const { approveDocuments = false } = req.body ?? {};
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!idValid(req.params.id) || typeof approveDocuments !== "boolean") fail(400, "Choose a business account.");
+  if (!reason || reason.length > 500) fail(400, "Enter a reason for the free membership.");
+  const now = new Date();
+  const expiresAt = freeMembershipEnd(req.body, now);
+  if (!expiresAt) fail(400, "Choose one duration: days, months, a future end date or No Expiry.");
+  const decide = BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.decide;
+  if (approveDocuments && !await userHasPermission(req.user, decide)) fail(403, `Access denied. You need ${decide}.`);
   let before;
   const record = await mongoose.connection.transaction(async (session) => {
-    const business = await BusinessMembership.findOne({
-      _id: req.params.id, verification: "approved", membership: "enabled",
-    }).session(session);
-    if (!business) fail(409, "An approved, enabled business is required.");
-    const owner = await User.findById(business.owner).select("email role status").session(session);
-    if (!canReceiveComplimentaryMembership(owner)) {
-      fail(409, "The provider needs an active account.");
+    let business = await BusinessMembership.findOne({ $or: [{ _id: req.params.id }, { owner: req.params.id }] }).session(session);
+    const owner = await User.findById(business?.owner || req.params.id).select("name email role status dealerInfo").session(session);
+    if (!owner || !canReceiveComplimentaryMembership(owner)) fail(409, "An active business account is required.");
+    if (!business) {
+      if (owner.role !== "dealer" || !owner.dealerInfo?.verified) fail(409, "This account has no approved business application.");
+      business = new BusinessMembership({ owner: owner._id, kind: "dealer", name: (owner.dealerInfo.businessName || owner.name || owner.email).slice(0, 120) });
     }
     before = membershipAudit(business);
-    const now = new Date();
-    if (business.expiresAt > now) fail(409, "This provider already has a current membership term.");
-    if (await PaymentOrder.exists({ ...paymentQuery, buyer: business.owner, target: business._id, checkoutReserved: true }).session(session)) {
-      fail(409, "Resolve the existing membership payment before granting a complimentary term.");
+    if (business.membership === "suspended") fail(409, "This membership is suspended. Restore it before granting a free membership.");
+    if (hasCurrentTerm(business, now) && !isFreeTerm(business) && !business.requiresActivationApproval) {
+      fail(409, `This account has a paid membership until ${business.expiresAt.toISOString().slice(0, 10)}. It was not changed.`);
     }
-    const plan = await Plan.findOne({ _id: planId, active: true, archivedAt: { $exists: false } }).session(session);
-    if (!plan) fail(404, "Plan unavailable.");
-    const expiresAt = new Date(+now + plan.durationDays * 86400000);
+    if (await PaymentOrder.exists({ ...pendingBusinessFulfillment, buyer: owner._id, target: business._id }).session(session)) {
+      fail(409, approveDocuments ? "A verified payment is waiting for this account. Use Approve documents only and it will activate the paid membership."
+        : "A verified payment is waiting for this account. Refund it or let it activate first.");
+    }
+    if (approveDocuments) {
+      await requireApprovableDocuments(business);
+      business.verification = "approved";
+      business.history.push({ action: "verification_approved", actor: req.user._id, reason, at: now });
+      if (business.kind === "dealer") await approveDealerRegistration(owner._id, session);
+    } else if (business.verification !== "approved" && !(business.verification === "pending" && owner.role === "dealer" && owner.dealerInfo?.verified)) {
+      fail(409, "The documents are not approved. Use Approve documents and grant free membership.");
+    }
     business.set({
-      startsAt: now, expiresAt, graceUntil: new Date(+expiresAt + plan.graceDays * 86400000), requiresActivationApproval: false,
-      planSnapshot: { name: plan.name, period: plan.period, durationDays: plan.durationDays, graceDays: plan.graceDays, benefits: plan.benefits, planId: plan._id },
-      complimentaryGrant: { grantedAt: now, grantedBy: req.user._id, expiresAt, plan: plan._id },
+      membership: "enabled", startsAt: now, expiresAt, noExpiry: req.body.noExpiry === true, graceUntil: undefined, requiresActivationApproval: false,
+      planSnapshot: { name: "Free membership", benefits: [] },
+      complimentaryGrant: { grantedAt: now, grantedBy: req.user._id, expiresAt, reason },
     });
-    business.history.push({ action: "complimentary_membership_granted", actor: req.user._id, reason: reason.trim(), at: now });
+    business.history.push({ action: "complimentary_membership_granted", actor: req.user._id, reason, at: now });
     await business.save({ session });
     await ensureDealerInspectionProvider(business.owner, { session });
     return business;
   });
   await createAuditLog(req.user, "settings_changed", {
-    operation: "complimentary_membership_granted", business: record.id, plan: planId, reason: req.body.reason.trim(), before, after: membershipAudit(record),
+    operation: "complimentary_membership_granted", business: record.id, approvedDocuments: approveDocuments, reason, before, after: membershipAudit(record),
   }, null, req);
+  if (approveDocuments) await notifyBusinessEvent(record, "verification_approved", { key: `free:${+now}` });
   await notifyBusinessEvent(record, "complimentary_membership_granted");
   send(res, memberView(record), 201);
+}));
+
+router.patch("/admin/business-membership/:id/auction-partner", ...adminDecision, handle(async (req, res) => {
+  const { approved } = req.body ?? {};
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!idValid(req.params.id) || typeof approved !== "boolean" || !reason || reason.length > 500) fail(400, "Choose a decision and enter a reason.");
+  const record = await BusinessMembership.findOne({ _id: req.params.id, kind: "garage" });
+  if (!record) fail(404, "Garage or inspection provider unavailable.");
+  if (approved && record.verification !== "approved") fail(409, "Approve the business documents first.");
+  const before = { approved: Boolean(record.auctionPartner?.approved) };
+  record.auctionPartner = { approved, decidedAt: new Date(), decidedBy: req.user._id };
+  const action = approved ? "auction_partner_approved" : "auction_partner_removed";
+  record.history.push({ action, actor: req.user._id, reason, at: new Date() });
+  await record.save();
+  await createAuditLog(req.user, "settings_changed", { operation: action, business: record.id, reason, before, after: { approved } }, null, req);
+  await notifyBusinessEvent(record, action);
+  send(res, memberView(record));
+}));
+
+// The list is read-only. Running it stays locked on the server until the CEO approves the list.
+router.get("/admin/business-membership/dealer-migration", ...adminRead, handle(async (_req, res) => {
+  send(res, { unlocked: isDealerMigrationUnlocked(), dealers: await getDealerMigrationList() });
+}));
+
+router.post("/admin/business-membership/dealer-migration", ...adminPayments, handle(async (req, res) => {
+  const { owners, confirmation } = req.body ?? {};
+  if (!isDealerMigrationUnlocked()) fail(423, "Dealer migration is locked until the CEO approves the list.");
+  if (!Array.isArray(owners) || !owners.length || owners.length > 500 || !owners.every(idValid)) fail(400, "Select the approved dealers.");
+  if (confirmation !== "CEO APPROVED") fail(400, "Type CEO APPROVED to confirm.");
+  const result = await runDealerMigration([...new Set(owners.map(String))], req.user);
+  await createAuditLog(req.user, "settings_changed", { operation: "dealer_membership_migration", ...result }, null, req);
+  send(res, result);
 }));
 
 router.patch("/admin/business-membership/:id", ...adminCombinedDecision, handle(async (req, res) => {
@@ -631,23 +715,13 @@ router.patch("/admin/business-membership/:id", ...adminCombinedDecision, handle(
     }
     record.disabledTools = [...new Set(disabledTools)];
   } else if (verification) {
-    if (!businessVerificationTransitions[record.verification]?.includes(verification)) fail(409, "Invalid verification transition.");
-    if (verification === "approved" && record.inspectionApplication?.requestedDocuments) {
-      fail(409, "Wait for the requested inspection evidence before approving.");
-    }
-    if (verification === "approved" && record.verification === "pending" &&
-        !record.inspectionApplication?.submittedAt) {
-      fail(409, record.kind === "dealer" ? "The dealer must submit business verification documents before approval." : "The garage must submit business verification documents before approval.");
-    }
-    if (verification === "approved" && record.kind === "dealer" &&
-        !await User.exists({ _id: record.owner, role: "dealer", status: "active" })) {
-      fail(409, "An active dealer account is required before business approval.");
-    }
+    if (verification === "approved") await requireApprovableDocuments(record);
+    else if (!businessVerificationTransitions[record.verification]?.includes(verification)) fail(409, "Invalid verification transition.");
     record.verification = verification;
   } else {
     if (!["enabled", "suspended", "cancelled"].includes(membership) || record.membership === membership) fail(409, "Invalid membership transition.");
     record.membership = membership;
-    if (membership === "cancelled") record.set({ startsAt: undefined, expiresAt: undefined, graceUntil: undefined, complimentaryGrant: undefined });
+    if (membership === "cancelled") record.set({ noExpiry: false, startsAt: undefined, expiresAt: undefined, graceUntil: undefined, complimentaryGrant: undefined });
   }
   const action = approveActivation ? "membership_activation_approved" : disabledTools != null ? "membership_tools_changed" :
     verification ? `verification_${verification}` : `membership_${membership}`;
@@ -658,19 +732,16 @@ router.patch("/admin/business-membership/:id", ...adminCombinedDecision, handle(
     await mongoose.connection.transaction(async session => {
       const account = await User.findById(record.owner).select("dealerInfo.verified").session(session);
       before.registrationVerified = Boolean(account?.dealerInfo?.verified);
-      if (verification === "approved") {
-        const changed = await User.updateOne({ _id: record.owner, role: "dealer", status: "active" }, { $set: {
-          "dealerInfo.verified": true, "dealerInfo.verifiedAt": new Date(), "dealerInfo.membershipEligibilityRequired": true,
-        } }, { session });
-        if (!changed.matchedCount) fail(409, "An active dealer account is required before business approval.");
-      } else if (["rejected", "suspended", "revoked"].includes(verification)) {
+      if (verification === "approved") await approveDealerRegistration(record.owner, session);
+      else if (["rejected", "suspended", "revoked"].includes(verification)) {
         await User.updateOne({ _id: record.owner }, { $set: { "dealerInfo.verified": false }, $unset: { "dealerInfo.verifiedAt": "" } }, { session });
       }
       await record.save({ session });
     });
   } else await record.save();
   await notifyBusinessEvent(record, action, { reason });
-  if (record.verification === "approved" && record.membership === "enabled" && !record.requiresActivationApproval) {
+  if (record.verification === "approved" && record.membership === "enabled") {
+    // A verified payment for approved documents starts the term. Without one, nothing is activated here.
     const orders = await PaymentOrder.find({ ...paymentQuery, buyer: record.owner, target: record._id, status: "paid", "fulfillment.status": { $exists: false } })
       .sort("createdAt").select("_id").lean();
     for (const order of orders) await fulfillBusinessMembership(order._id);

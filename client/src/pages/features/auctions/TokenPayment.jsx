@@ -247,7 +247,7 @@ export default function TokenPayment() {
   const walletBalance = tokenData?.tokenBalance || 0;
   const bidderStatus = auctionAccess?.auctionCapabilities?.auctionBidder?.status || "not_requested";
   const dealerStatus = auctionAccess?.auctionCapabilities?.auctionDealer?.status || "not_requested";
-  const hasAuctionAccess = auctionAccess?.role === "dealer"
+  const hasAuctionAccess = auctionAccess?.dealerFeatureEligibility
     ? Boolean(auctionAccess.dealerFeatureEligibility?.auctions)
     : bidderStatus === "approved" || dealerStatus === "approved";
 

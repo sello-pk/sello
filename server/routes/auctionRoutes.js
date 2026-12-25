@@ -28,6 +28,7 @@ import {
   getMyWonAuctions,
   getMyEscrows,
   getMyAuctionResult,
+  getMyAuctionSubmissions,
   getMyAuctionSubmissionByCar,
   submitCarToAuction,
   updateMyAuctionSubmissionByCar,
@@ -259,6 +260,7 @@ router.get("/my/bids", auth, getMyBids);
 router.get("/my/won", auth, getMyWonAuctions);
 router.get("/my/escrows", auth, getMyEscrows);
 router.get("/my/result/:auctionCarId", auth, getMyAuctionResult);
+router.get("/my/submissions", auth, getMyAuctionSubmissions);
 router.get("/my/submissions/by-car/:carId", auth, getMyAuctionSubmissionByCar);
 router.get("/my/transactions", auth, getMyWalletTransactions);
 router.get("/my/auction-analytics", auth, getDealerAuctionAnalytics);

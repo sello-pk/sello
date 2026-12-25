@@ -56,6 +56,14 @@ const membershipSchema = new mongoose.Schema({
   expiresAt: Date,
   expiryRecordedFor: Date,
   graceUntil: Date,
+  // A term without an end date keeps a far expiresAt, so every existing date check still works.
+  noExpiry: { type: Boolean, default: false },
+  migratedAt: Date,
+  auctionPartner: {
+    approved: { type: Boolean, default: false },
+    decidedAt: Date,
+    decidedBy: { type: ObjectId, ref: "User" },
+  },
   renewalNoticeFor: Date,
   expiryNoticeFor: Date,
   planSnapshot: mongoose.Schema.Types.Mixed,
@@ -65,6 +73,7 @@ const membershipSchema = new mongoose.Schema({
     grantedBy: { type: ObjectId, ref: "User" },
     expiresAt: Date,
     plan: { type: ObjectId, ref: "BusinessMembershipPlan" },
+    reason: String,
   },
   history: [{
     action: String,

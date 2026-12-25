@@ -63,10 +63,24 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
       query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}`, method: "PATCH", body }),
       invalidatesTags: ["BusinessMembership"],
     }),
-    grantComplimentaryBusinessMembership: builder.mutation({
-      query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}/complimentary-grant`, method: "POST", body }),
+    grantFreeMembership: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}/free-membership`, method: "POST", body }),
       invalidatesTags: ["BusinessMembership"],
     }),
+    setAuctionPartner: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/admin/business-membership/${id}/auction-partner`, method: "PATCH", body }),
+      invalidatesTags: ["BusinessMembership"],
+    }),
+    dealerMigration: builder.query({ query: () => "/admin/business-membership/dealer-migration", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    runDealerMigration: builder.mutation({
+      query: (body) => ({ url: "/admin/business-membership/dealer-migration", method: "POST", body }),
+      transformResponse: unwrap, invalidatesTags: ["BusinessMembership"],
+    }),
+    dealerDashboard: builder.query({
+      query: () => "/business-membership/dashboard", transformResponse: unwrap,
+      providesTags: ["BusinessMembership", "Cars", "Auction", "CarChat"],
+    }),
+    dealerListingsExport: builder.query({ query: () => "/business-membership/dashboard/listings", transformResponse: unwrap }),
   }),
 });
 
@@ -75,9 +89,9 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
 const refreshManagement = async (_arg, { dispatch, queryFulfilled }) => {
   try { await queryFulfilled; } catch { return; }
   dispatch(adminApi.util.invalidateTags(["Dealers", "Users", "Payments", "Subscriptions", "AuditLogs"]));
-  dispatch(api.util.invalidateTags(["User", "InspectionProviders", "InspectionBookings"]));
+  dispatch(api.util.invalidateTags(["User", "Auction", "InspectionProviders", "InspectionBookings"]));
 };
 businessMembershipApi.enhanceEndpoints({ endpoints: Object.fromEntries([
   "applyBusinessMembership", "submitInspectionEvidence", "requestInspectionEvidence", "updateBusinessProfile",
-  "reviewBusinessMembership", "grantComplimentaryBusinessMembership", "setDealerFeatureBlock", "refreshBusinessPayment", "refundBusinessPayment", "checkBusinessRefund",
+  "reviewBusinessMembership", "grantFreeMembership", "setAuctionPartner", "runDealerMigration", "setDealerFeatureBlock", "refreshBusinessPayment", "refundBusinessPayment", "checkBusinessRefund",
 ].map(name => [name, { onQueryStarted: refreshManagement }])) });
