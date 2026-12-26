@@ -301,8 +301,14 @@ export const signPrivateLinks = (_req, res, next) => {
     const expires_at = Math.floor(Date.now() / 1000) + PRIVATE_LINK_SECONDS;
     return sendJson(JSON.parse(text.replace(PRIVATE_LINK, (_link, type, path) => {
       const [, id, format = ""] = type === "raw" ? [path, path] : /^(.*?)(?:\.(\w+))?$/.exec(path);
-      const url = cloudinary.utils.private_download_url(id, format, { resource_type: type, type: "authenticated", expires_at });
-      return `${url}#${path.split("/").pop()}`;
+      try {
+        const url = cloudinary.utils.private_download_url(id, format, { resource_type: type, type: "authenticated", expires_at });
+        return `${url}#${path.split("/").pop()}`;
+      } catch (error) {
+        // Without storage keys the document cannot open, but the rest of the page still loads.
+        Logger.warn("Private document link could not be signed", { message: error?.message });
+        return _link;
+      }
     })));
   };
   next();

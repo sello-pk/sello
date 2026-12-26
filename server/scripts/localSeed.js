@@ -75,7 +75,8 @@ export async function localSeed({ uri, environment = process.env.NODE_ENV, unsee
         }
         const doc = new model({ _id, ...values });
         await doc.validate();
-        const fixture = { ...doc.toObject(), ...marker, _localSeedKey: key, createdAt: now, updatedAt: now };
+        // The plain copy must keep the password, which users normally hide.
+        const fixture = { ...doc.toObject({ transform: false }), ...marker, _localSeedKey: key, createdAt: now, updatedAt: now };
         const result = await collection.updateOne({ _id, ...marker }, { $setOnInsert: fixture }, { upsert: true, session });
         counts[collection.collectionName] = (counts[collection.collectionName] || 0) + result.upsertedCount;
         return old || fixture;

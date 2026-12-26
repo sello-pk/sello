@@ -2572,6 +2572,7 @@ export const endAuction = async (req, res) => {
 
     const { completed, sold: totalSold, failed, settlement } = await completeAuction(auction, {
       logWalletTxn,
+      paymentHours: 48, // an auction ended by an Admin has always given the winner 48 hours
       onSold: (lot) => {
         const io = req.app.get("io");
         if (!io) return;

@@ -179,9 +179,9 @@ export async function createEscrowForWinner(
   amountDue,
   options = {},
 ) {
-  const { session = null } = options;
+  const { session = null, paymentHours } = options;
   const settings = await getAuctionSettings();
-  const hours = settings?.paymentWindowHours ?? ESCROW_PAYMENT_DEADLINE_HOURS ?? 72;
+  const hours = paymentHours ?? settings?.paymentWindowHours ?? ESCROW_PAYMENT_DEADLINE_HOURS ?? 72;
   const paymentDeadline = new Date(Date.now() + hours * 60 * 60 * 1000);
   const escrows = await Escrow.create(
     [
@@ -301,7 +301,7 @@ export async function applyProxyBids(auctionCarId, currentAmount, excludeUserId,
  * @returns {Promise<{ sold: boolean, lot?: Object, escrow?: Object }>}
  */
 export async function settleLot(lotId, deps) {
-  const { logWalletTxn, onSold } = deps || {};
+  const { logWalletTxn, onSold, paymentHours } = deps || {};
   const result = await runInTransaction(async (session) => {
     const lot = await AuctionCar.findOne({ _id: lotId, status: { $in: ["approved", "live"] } }).session(session);
     if (!lot) return { sold: false };
@@ -323,7 +323,7 @@ export async function settleLot(lotId, deps) {
 
     const held = Math.min(topBid.amount, await getHeldAmountForBid(topBid._id, session));
     const escrow = await createEscrowForWinner(
-      lot._id, topBid.bidder, topBid.amount, held, Math.max(0, topBid.amount - held), { session },
+      lot._id, topBid.bidder, topBid.amount, held, Math.max(0, topBid.amount - held), { session, paymentHours },
     );
     if (held > 0) {
       // The hold already left the balance, so only the held total changes here.
@@ -349,7 +349,7 @@ export async function settleLot(lotId, deps) {
       await Notification.create({
         title: "Auction Won!",
         message: escrow.amountDue > 0
-          ? `Congratulations! You won. Remaining payment: PKR ${escrow.amountDue.toLocaleString()} due within ${paymentWindowHours} hours.`
+          ? `Congratulations! You won. Remaining payment: PKR ${escrow.amountDue.toLocaleString()} due within ${paymentHours ?? paymentWindowHours} hours.`
           : "Congratulations! You won. Your wallet balance covered the full amount.",
         type: "success",
         recipient: lot.winner,

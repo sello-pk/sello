@@ -168,6 +168,13 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal((await db.collection("auctioncars").findOne({ _id: broken._id })).winner.toString(), String(brokenBid.bidder));
     assert.equal(await db.collection("escrows").countDocuments({ auctionCar: ok._id }), 1);
 
+    // An auction ended by an Admin gives the winner 48 hours, whatever the saved setting for automatic closing is.
+    const five = await bidder("bid-five", 10000), manual = await auction(), unfunded = await lotIn(manual);
+    assert.equal((await bid(five, 2000000, unfunded)).status, 200);
+    assert.equal((await call(`/auctions/admin/${manual.id}/end`, admin, "PUT", {})).status, 200);
+    const owed = await db.collection("escrows").findOne({ auctionCar: unfunded._id });
+    assert.equal(Math.round((owed.paymentDeadline - Date.now()) / 3600000), 48); assert.equal(owed.amountDue, 2000000);
+
     // Issue 22: a refund takes the requested amount once, with the fee inside it.
     const base = (await wallet(four)).balance, asked = await call("/payments/refund-request", four, "POST", { amount: 100000, reason: "QA", type: "declined_car" });
     assert.equal(asked.status, 201, JSON.stringify(asked.body)); const refundId = asked.body.data._id;
@@ -269,6 +276,14 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       assert.match(sent.data.license, /expires_at=\d+/); assert.match(sent.data.license, /signature=/); assert.equal(sent.data.photo.includes("signature"), false);
       assert.deepEqual(helpers.keepSavedDocuments([sent.data.license, "https://evil.example/x.pdf"], [stored]), [stored]);
       await assert.rejects(helpers.uploadPrivateDocument(Buffer.from("<html>"), { folder: "docs" }), /Invalid file type/);
+      // A server without storage keys still answers. The saved link stays closed.
+      cloudinary.config({ cloud_name: "qa-cloud", api_key: undefined, api_secret: undefined });
+      res.json({ data: { license: stored } }); assert.equal(sent.data.license, stored);
+      // Local demo accounts are saved with their password, and no answer ever contains it.
+      const demo = new User({ name: "Demo", email: `demo.${marker}@example.test`, password: hash });
+      assert.equal(demo.toObject({ transform: false }).password, hash); assert.equal("password" in demo.toJSON(), false);
+      const { readFile: source } = await import("node:fs/promises");
+      assert.match(await source(new URL("../scripts/localSeed.js", import.meta.url), "utf8"), /doc\.toObject\(\{ transform: false \}\)/);
     } finally {
       cloudinary.uploader.upload_stream = upload; cloudinary.config(kept);
       if (cloud === undefined) delete process.env.CLOUDINARY_CLOUD_NAME; else process.env.CLOUDINARY_CLOUD_NAME = cloud;

@@ -129,8 +129,8 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const name = Model.collection.name;
     if (!publicFixtures.has(name)) publicFixtures.set(name, []);
     publicFixtures.get(name).push(_id);
-    await client.db().collection(name).insertOne(record.toObject());
-    return Model.hydrate(record.toObject());
+    await client.db().collection(name).insertOne(record.toObject({ transform: false }));
+    return Model.hydrate(record.toObject({ transform: false }));
   };
   const users = {};
   for (const [name, role] of Object.entries({
@@ -677,11 +677,11 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const auction = await Auction.create({ title: "Bidding regression", createdBy: users.admin.id,
       status: "live", startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day) });
     const makeLot = async () => {
-      const car = await Car.create({ postedBy: legacy.id, title: "Bidding regression Toyota Corolla", make: "Toyota",
+      const car = await Car.create({ postedBy: users.admin.id, title: "Bidding regression Toyota Corolla", make: "Toyota",
         model: "Corolla", year: 2020, condition: "Used", price: 3_500_000, city: "Okara",
         contactNumber: "+923001112223", isApproved: true, status: "active", vehicleType: "Car",
         listingType: "auction", geoLocation: { type: "Point", coordinates: [73.45, 30.81] } });
-      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: legacy.id,
+      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: users.admin.id,
         startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
     };
     const normal = await makeLot(), manual = await makeLot(), proxy = await makeLot();
@@ -738,10 +738,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const auction = await Auction.create({ title: "Registration gate regression", createdBy: users.admin.id, status: "live",
       startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day) });
     const lot = async () => {
-      const car = await Car.create({ postedBy: old.id, title: "Registration gate Corolla", make: "Toyota", model: "Corolla", year: 2020,
+      const car = await Car.create({ postedBy: users.admin.id, title: "Registration gate Corolla", make: "Toyota", model: "Corolla", year: 2020,
         condition: "Used", price: 3_500_000, city: "Okara", contactNumber: "+923001112223", isApproved: true, status: "active", vehicleType: "Car",
         listingType: "auction", geoLocation: { type: "Point", coordinates: [73.45, 30.81] } });
-      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: old.id, startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
+      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: users.admin.id, startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
     };
     const legacyLot = await lot(), newLot = await lot(), reviewedLot = await lot();
     const bid = (user, listing) => request("/auctions/bid", user, "POST", { auctionCarId: listing.id, amount: 150_000 });
@@ -1419,7 +1419,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         // password hashing and application endpoints use the actual local API.
         const upload = browserTest.mock.method(cloudinary.uploader, "upload_stream", (_options, callback) =>
           new Writable({ write(_chunk, _encoding, done) { done(); }, final(done) {
-            callback(null, { secure_url: `${origin}/favicon.png` }); done();
+            callback(null, { secure_url: `${origin}/favicon.png`, public_id: `${_options?.folder}/${_options?.public_id || "image"}`, version: 1 }); done();
           } }));
         try {
           await page.goto(`${origin}/sign-up`, { waitUntil: "domcontentloaded" });

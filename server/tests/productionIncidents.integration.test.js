@@ -533,7 +533,7 @@ test("production approval and login recordings: guarded real UI regressions", {
     }) } });
     const { v2: cloudinary } = await import("cloudinary"), { Writable } = await import("node:stream");
     t.mock.method(cloudinary.uploader, "upload_stream", (_options, callback) => new Writable({ write(_chunk, _encoding, done) { done(); },
-      final(done) { callback(null, { secure_url: `https://res.cloudinary.com/ceo-local/${prefix}/${_options?.resource_type === "raw" ? "document.pdf" : "avatar.png"}` }); done(); } }));
+      final(done) { callback(null, { secure_url: `https://res.cloudinary.com/ceo-local/${prefix}/${_options?.resource_type === "raw" ? "document.pdf" : "avatar.png"}`, public_id: `${_options?.folder}/${_options?.public_id || "image"}`, version: 1 }); done(); } }));
     const actualFetch = globalThis.fetch;
     t.mock.method(globalThis, "fetch", (url, options) => String(url).startsWith(`https://res.cloudinary.com/ceo-local/${prefix}/`)
       ? Promise.resolve(new Response("%PDF-1.4 controlled local document", { headers: { "Content-Type": "application/pdf" } })) : actualFetch(url, options));
