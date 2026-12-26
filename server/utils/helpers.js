@@ -250,6 +250,7 @@ export const uploadRawToCloudinary = (fileBuffer, options = {}) => {
 };
 
 const PRIVATE_LINK_SECONDS = 30 * 60;
+export const UNAVAILABLE_DOCUMENT = "/api/documents/unavailable";
 const documentType = (buffer) => {
   if (buffer.subarray(0, 5).toString("latin1") === "%PDF-") return "pdf";
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
@@ -292,7 +293,7 @@ export const uploadPrivateDocument = async (fileBuffer, { folder }) => {
 const PRIVATE_LINK = /https:\/\/res\.cloudinary\.com\/[^/"\s]+\/(image|raw)\/authenticated\/v\d+\/([\w./-]+)/g;
 
 /** Give every private document in an answer a link that works for 30 minutes. */
-export const signPrivateLinks = (_req, res, next) => {
+export const signPrivateLinks = (req, res, next) => {
   const sendJson = res.json.bind(res);
   res.json = (body) => {
     const text = body && typeof body === "object" ? JSON.stringify(body) : "";
@@ -306,8 +307,9 @@ export const signPrivateLinks = (_req, res, next) => {
         return `${url}#${path.split("/").pop()}`;
       } catch (error) {
         // Without storage keys the document cannot open, but the rest of the page still loads.
+        // This link opens a short message. The file name stays, so saving a form keeps the document.
         Logger.warn("Private document link could not be signed", { message: error?.message });
-        return _link;
+        return `${req.protocol}://${req.get("host")}${UNAVAILABLE_DOCUMENT}#${path.split("/").pop()}`;
       }
     })));
   };

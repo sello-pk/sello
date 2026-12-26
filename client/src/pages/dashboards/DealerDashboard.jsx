@@ -211,6 +211,7 @@ export default function DealerDashboard({ garage = false }) {
           <Link to="/create-post" className={businessButton}><FiPlus aria-hidden />Post New Ad</Link>
         </header>
         <main className="min-w-0">
+          {JSON.stringify(user || {}).includes("/api/documents/unavailable") && <p role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Your private documents cannot be opened right now because document storage is not available. They are safe, and the rest of your dashboard works as usual. Please try again later.</p>}
           {membership.isError && !data && ["overview", "auctions", "inspections", "settings"].includes(tab) && <p role="alert" className={card + " mb-4"}>Could not load your membership. <button type="button" className="font-semibold underline" onClick={membership.refetch}>Try again</button></p>}
           {!locked.open && <section role="status" className={card + " mb-5"}><p><strong>{title} locked.</strong> {locked.reason}</p>
             {/Contact support/.test(locked.reason) ? <Link className={inspectionSecondary} to="/contact">Contact support</Link> : <button type="button" className={inspectionSecondary} onClick={() => open("membership")}>Open Business Membership</button>}</section>}

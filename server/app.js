@@ -29,7 +29,7 @@ import feedRoutes from "./routes/feedRoutes.js";
 import requestIdMiddleware from "./middlewares/requestIdMiddleware.js";
 import { requestTimeout } from "./middlewares/requestTimeout.js";
 import { sanitizeInput } from "./middlewares/sanitizeMiddleware.js";
-import { signPrivateLinks } from "./utils/helpers.js";
+import { signPrivateLinks, UNAVAILABLE_DOCUMENT } from "./utils/helpers.js";
 import { apiLimiter } from "./middlewares/securityMiddleware.js";
 import { safepayWebhook } from "./controllers/safepayWebhookController.js";
 import { stripeWebhook } from "./controllers/billingDomainController.js";
@@ -260,6 +260,14 @@ if (process.env.SELLO_FEATURED_SANDBOX === "true") {
 app.use("/api", apiLimiter, apiRoutes);
 
 /* ---------------------- HEALTH & INFO ---------------------- */
+// Opened instead of a private document when document storage is not available. It holds no file details.
+app.get(UNAVAILABLE_DOCUMENT, (_req, res) => {
+  res.status(503).set("Cache-Control", "no-store").type("html").send(`<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>Document not available | SELLO</title>
+<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem;color:#0f172a">
+<h1 style="font-size:1.4rem">This document cannot be opened right now</h1>
+<p>Your document is safe and private. Our document storage is not available at the moment. Please try again later, or contact SELLO support.</p></body></html>`);
+});
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     status: "OK",

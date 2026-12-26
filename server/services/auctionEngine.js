@@ -26,13 +26,13 @@ import {
 } from "./auctionHolds.js";
 import Logger from "../utils/logger.js";
 
-const { MIN_BID_INCREMENT, ANTI_SNIPE_WINDOW_SECONDS, ANTI_SNIPE_EXTENSION_SECONDS, ESCROW_PAYMENT_DEADLINE_HOURS } = AUCTION_CONFIG;
+const { MIN_BID_INCREMENT, ANTI_SNIPE_WINDOW_SECONDS, ANTI_SNIPE_EXTENSION_SECONDS, ESCROW_PAYMENT_DEADLINE_HOURS, MAX_PAYMENT_HOURS } = AUCTION_CONFIG;
 
 const SETTINGS_DEFAULTS = {
   minBidIncrement: AUCTION_CONFIG.MIN_BID_INCREMENT ?? 50000,
   antiSnipeTriggerSeconds: AUCTION_CONFIG.ANTI_SNIPE_TRIGGER_SECONDS ?? AUCTION_CONFIG.ANTI_SNIPE_WINDOW_SECONDS ?? 120,
   antiSnipeExtensionSeconds: AUCTION_CONFIG.ANTI_SNIPE_EXTENSION_SECONDS ?? 120,
-  paymentWindowHours: AUCTION_CONFIG.ESCROW_PAYMENT_DEADLINE_HOURS ?? 48,
+  paymentWindowHours: ESCROW_PAYMENT_DEADLINE_HOURS,
   tokenDepositPercent: 0,
   maxProxyBid: AUCTION_CONFIG.MAX_PROXY_BID ?? 100_000_000,
   activeBidderWindowMinutes: 15,
@@ -48,6 +48,8 @@ export async function getAuctionSettings() {
   if (settingsCache && now - settingsCacheAt < SETTINGS_CACHE_MS) return settingsCache;
   const doc = await AuctionSettings.findOne().sort({ updatedAt: -1 }).lean();
   settingsCache = { ...SETTINGS_DEFAULTS, ...doc };
+  // An older saved value, such as the former default of 72, is never used.
+  settingsCache.paymentWindowHours = Math.min(Number(settingsCache.paymentWindowHours) || MAX_PAYMENT_HOURS, MAX_PAYMENT_HOURS);
   delete settingsCache._id;
   delete settingsCache.__v;
   delete settingsCache.updatedBy;
@@ -168,7 +170,7 @@ export function extendAuctionIfNeeded(auction) {
 
 /**
  * Create escrow for a winner. Caller is responsible for wallet/ledger/notify.
- * Uses paymentWindowHours from AuctionSettings (default 72).
+ * Uses paymentWindowHours from AuctionSettings (never more than 48).
  * @returns {Promise<import('../models/auctionModel.js').Escrow>}
  */
 export async function createEscrowForWinner(
@@ -181,7 +183,7 @@ export async function createEscrowForWinner(
 ) {
   const { session = null, paymentHours } = options;
   const settings = await getAuctionSettings();
-  const hours = paymentHours ?? settings?.paymentWindowHours ?? ESCROW_PAYMENT_DEADLINE_HOURS ?? 72;
+  const hours = paymentHours ?? settings.paymentWindowHours;
   const paymentDeadline = new Date(Date.now() + hours * 60 * 60 * 1000);
   const escrows = await Escrow.create(
     [

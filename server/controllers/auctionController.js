@@ -3565,6 +3565,9 @@ export const updateAuctionSettingsHandler = async (req, res) => {
       update[k] = Number(body[k]);
       if (!Number.isFinite(update[k]) || update[k] < 0) throw refuse(`${k} must be zero or a positive number`);
     }
+    if (update.paymentWindowHours !== undefined && !(update.paymentWindowHours >= 1 && update.paymentWindowHours <= 48)) {
+      throw refuse("The payment time must be between 1 and 48 hours, as our published terms say");
+    }
     if (body.paymentAccounts !== undefined) {
       const methods = ["jazzcash", "easypaisa", "bank_transfer"];
       const accounts = Array.isArray(body.paymentAccounts) ? body.paymentAccounts : [];

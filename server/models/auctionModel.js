@@ -343,7 +343,7 @@ const auctionSettingsSchema = new mongoose.Schema(
     antiSnipeTriggerSeconds: { type: Number, default: 120 },
     antiSnipeExtensionSeconds: { type: Number, default: 120 },
     /** Winner must complete payment within this many hours (e.g. 72). */
-    paymentWindowHours: { type: Number, default: 72 },
+    paymentWindowHours: { type: Number, default: 48 },
     tokenDepositPercent: { type: Number, default: 0 },
     maxProxyBid: { type: Number, default: 100_000_000 },
     activeBidderWindowMinutes: { type: Number, default: 15 },

@@ -174,6 +174,12 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal((await call(`/auctions/admin/${manual.id}/end`, admin, "PUT", {})).status, 200);
     const owed = await db.collection("escrows").findOne({ auctionCar: unfunded._id });
     assert.equal(Math.round((owed.paymentDeadline - Date.now()) / 3600000), 48); assert.equal(owed.amountDue, 2000000);
+    // No path uses 72 hours: a saved 72 is read as 48, and a higher value is refused.
+    const { AuctionSettings } = await import("../models/auctionModel.js"), saved72 = await insert("auctionsettings", { paymentWindowHours: 72, updatedAt: new Date(Date.now() + 1000) });
+    engine.invalidateAuctionSettingsCache(); assert.equal((await engine.getAuctionSettings()).paymentWindowHours, 48);
+    await db.collection("auctionsettings").deleteOne({ _id: saved72._id }); engine.invalidateAuctionSettingsCache();
+    assert.equal(new AuctionSettings().paymentWindowHours, 48);
+    assert.equal((await call("/auctions/admin/auction-settings", admin, "PUT", { paymentWindowHours: 72 })).status, 400);
 
     // Issue 22: a refund takes the requested amount once, with the fee inside it.
     const base = (await wallet(four)).balance, asked = await call("/payments/refund-request", four, "POST", { amount: 100000, reason: "QA", type: "declined_car" });
@@ -271,14 +277,18 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     try {
       const stored = await helpers.uploadPrivateDocument(Buffer.from("%PDF-1.4 qa"), { folder: "docs" });
       assert.equal(options.type, "authenticated"); assert.match(stored, /\/raw\/authenticated\/v7\//);
+      const from = { protocol: "https", get: () => "api.example.test" };
       let sent; const res = { json: (value) => { sent = value; }, set() {} };
-      helpers.signPrivateLinks({}, res, () => {}); res.json({ data: { license: stored, photo: "https://res.cloudinary.com/qa-cloud/image/upload/v1/a.jpg" } });
+      helpers.signPrivateLinks(from, res, () => {}); res.json({ data: { license: stored, photo: "https://res.cloudinary.com/qa-cloud/image/upload/v1/a.jpg" } });
       assert.match(sent.data.license, /expires_at=\d+/); assert.match(sent.data.license, /signature=/); assert.equal(sent.data.photo.includes("signature"), false);
       assert.deepEqual(helpers.keepSavedDocuments([sent.data.license, "https://evil.example/x.pdf"], [stored]), [stored]);
       await assert.rejects(helpers.uploadPrivateDocument(Buffer.from("<html>"), { folder: "docs" }), /Invalid file type/);
-      // A server without storage keys still answers. The saved link stays closed.
+      // A server without storage keys still answers. The link opens a message, never the document, and saving keeps the document.
       cloudinary.config({ cloud_name: "qa-cloud", api_key: undefined, api_secret: undefined });
-      res.json({ data: { license: stored } }); assert.equal(sent.data.license, stored);
+      res.json({ data: { license: stored } });
+      assert.equal(sent.data.license, `https://api.example.test${helpers.UNAVAILABLE_DOCUMENT}#${stored.split("/").pop()}`);
+      assert.deepEqual(helpers.keepSavedDocuments([sent.data.license], [stored]), [stored]);
+      const notice = await request("/documents/unavailable", null); assert.equal(notice.status, 503); assert.match(await notice.text(), /cannot be opened right now/);
       // Local demo accounts are saved with their password, and no answer ever contains it.
       const demo = new User({ name: "Demo", email: `demo.${marker}@example.test`, password: hash });
       assert.equal(demo.toObject({ transform: false }).password, hash); assert.equal("password" in demo.toJSON(), false);
