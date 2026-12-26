@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 
 const button = "min-h-11 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
 
@@ -13,7 +14,7 @@ export function AuctionTermsList({ terms }) {
 
 function TermsDialog({ terms, staff, answer }) {
   const [agreed, setAgreed] = useState(false);
-  return <div className="fixed inset-0 z-[10000] flex items-end justify-center bg-black/60 p-3 sm:items-center" onKeyDown={(event) => event.key === "Escape" && answer(false)}>
+  return createPortal(<div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-3" onKeyDown={(event) => event.key === "Escape" && answer(false)}>
     <div role="dialog" aria-modal="true" aria-labelledby="auction-terms-title" className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 text-slate-900 shadow-xl sm:p-6">
       <h2 id="auction-terms-title" className="text-lg font-semibold">{staff ? "Read these terms to the bidder" : "Terms for this vehicle"}</h2>
       <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-slate-700">{terms.lines.map((line) => <li key={line}>{line}</li>)}</ul>
@@ -24,7 +25,7 @@ function TermsDialog({ terms, staff, answer }) {
         <button type="button" className={`${button} bg-primary-500 text-slate-950`} disabled={!agreed} onClick={() => answer(true)}>Accept and continue</button>
       </div>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 /**

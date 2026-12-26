@@ -5,7 +5,7 @@ const time = (value) => value ? new Date(value).toLocaleString("en-PK", { dateSt
 const name = ({ auctionCar } = {}) => auctionCar?.car ? [auctionCar.car.year, auctionCar.car.make, auctionCar.car.model].filter(Boolean).join(" ") : "Vehicle no longer listed";
 const deposits = {
   none: ["No deposit", "bg-slate-200 text-slate-800"], held: ["Held", "bg-amber-100 text-amber-900"], returned: ["Returned", "bg-emerald-100 text-emerald-800"],
-  used: ["Settled after a late payment", "bg-slate-200 text-slate-800"], review: ["Being reviewed by SELLO", "bg-sky-100 text-sky-900"],
+  used: ["Closed: payment was not made in time", "bg-slate-200 text-slate-800"], review: ["Being reviewed by SELLO", "bg-sky-100 text-sky-900"],
 };
 const fees = { payable: ["To pay", "bg-sky-100 text-sky-900"], paid: ["Paid", "bg-emerald-100 text-emerald-800"], cancelled: ["Cancelled", "bg-slate-200 text-slate-800"], refunded: ["Returned", "bg-slate-200 text-slate-800"] };
 const penalties = { applied: ["Applied", "bg-rose-100 text-rose-900"], review: ["Being reviewed by SELLO", "bg-sky-100 text-sky-900"], closed: ["Closed", "bg-slate-200 text-slate-800"], reversed: ["Reversed", "bg-emerald-100 text-emerald-800"] };
