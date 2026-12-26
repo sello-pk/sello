@@ -41,6 +41,7 @@ import {
   useAdminGetAllAuctionCarsQuery,
   useAdminUpdateAuctionCarMutation,
   useAdminDeleteAuctionCarMutation,
+  useLazyAdminOpenTokenReceiptQuery,
   useAdminAddCarToAuctionMutation,
   useAdminGetAllEscrowsQuery,
   useAdminUpdateEscrowStatusMutation,
@@ -206,6 +207,17 @@ export default function AuctionManagement() {
   const [adminUpdateAuctionCar] = useAdminUpdateAuctionCarMutation();
   const [adminDeleteAuctionCar] = useAdminDeleteAuctionCarMutation();
 
+  const [openReceipt] = useLazyAdminOpenTokenReceiptQuery();
+  const handleOpenReceipt = async (id) => {
+    const tab = window.open("", "_blank");
+    try {
+      const file = await (await fetch(await openReceipt(id).unwrap())).blob();
+      const url = URL.createObjectURL(file);
+      if (tab) tab.location = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (err) { tab?.close(); toast.error(err?.data?.message || "Could not open the receipt"); }
+  };
+
   const handleApproveCar = async (id) => {
     try { await approveCar(id).unwrap(); toast.success("Car approved"); refetchCars(); }
     catch (err) { toast.error(err?.data?.message || "Failed"); }
@@ -240,8 +252,8 @@ export default function AuctionManagement() {
   const handleDeleteAuctionCar = async (id) => {
     if (!window.confirm("Are you sure you want to remove this car from the auction? The car listing itself will remain in the marketplace.")) return;
     try {
-      await adminDeleteAuctionCar(id).unwrap();
-      toast.success("Car removed from auction");
+      const result = await adminDeleteAuctionCar(id).unwrap();
+      toast.success(result?.message || "Car removed from auction");
       refetchCars();
       refetchDash();
     } catch (err) {
@@ -569,6 +581,8 @@ export default function AuctionManagement() {
                     <td className="p-4 text-xs">
                       {p.receiptUrl ? (
                         <a href={p.receiptUrl} target="_blank" rel="noreferrer" className="text-[#FFA602] hover:underline">Open proof</a>
+                      ) : p.receiptStored ? (
+                        <button type="button" onClick={() => handleOpenReceipt(p._id)} className="text-[#FFA602] hover:underline">Open proof</button>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500">Not attached</span>
                       )}
@@ -761,6 +775,26 @@ export default function AuctionManagement() {
                 <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={settingsForm[key] ?? ""} onChange={(e) => setSettingsForm((s) => ({ ...s, [key]: Number(e.target.value) }))} />
               </div>
             ))}
+            <fieldset className="space-y-3 border-t border-slate-200 dark:border-slate-700 pt-4">
+              <legend className="text-base font-semibold text-slate-900 dark:text-slate-100">Payment accounts</legend>
+              <p className="text-sm text-slate-500 dark:text-slate-300">Customers send tokens and deposits to these accounts. A method stays hidden until you enter its details and tick the box. Check every number before saving.</p>
+              {[["jazzcash", "JazzCash"], ["easypaisa", "EasyPaisa"], ["bank_transfer", "Bank Transfer"]].map(([method, label]) => {
+                const account = settingsForm.paymentAccounts?.find((row) => row.method === method) || { method, accountName: "", accountValue: "", enabled: false };
+                const change = (value) => setSettingsForm((s) => ({ ...s, paymentAccounts: [...(s.paymentAccounts || []).filter((row) => row.method !== method), { ...account, ...value }] }));
+                const field = "w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100";
+                return (
+                  <div key={method} className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 space-y-2">
+                    <p className="font-medium text-slate-900 dark:text-slate-100">{label}</p>
+                    <input aria-label={`${label} account title`} placeholder="Account title" className={field} value={account.accountName} onChange={(e) => change({ accountName: e.target.value })} />
+                    <input aria-label={`${label} account number`} placeholder={method === "bank_transfer" ? "Bank, account number and IBAN" : "Account number"} className={field} value={account.accountValue} onChange={(e) => change({ accountValue: e.target.value })} />
+                    <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                      <input type="checkbox" checked={account.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
+                      Show to customers
+                    </label>
+                  </div>
+                );
+              })}
+            </fieldset>
             <Button disabled={savingSettings} onClick={async () => {
               try { await updateAuctionSettings(settingsForm).unwrap(); toast.success("Settings saved"); refetchSettings(); }
               catch (e) { toast.error(e?.data?.message || "Failed"); }
@@ -921,7 +955,6 @@ export default function AuctionManagement() {
                     <option value="pending">Pending</option>
                     <option value="approved">Approved</option>
                     <option value="live">Live</option>
-                    <option value="sold">Sold</option>
                     <option value="unsold">Unsold</option>
                     <option value="withdrawn">Withdrawn</option>
                   </select>

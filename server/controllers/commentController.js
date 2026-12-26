@@ -2,6 +2,7 @@ import Comment from "../models/commentModel.js";
 import { Blog } from "../models/blogModel.js";
 import mongoose from "mongoose";
 import Logger from "../utils/logger.js";
+import { escapeRegex } from "../utils/helpers.js";
 import { publicMember } from "../services/publicRecordVisibility.js";
 
 /**
@@ -74,8 +75,8 @@ export const createComment = async (req, res) => {
 export const getBlogComments = async (req, res) => {
   try {
     const { blogId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
     const skip = (page - 1) * limit;
 
     if (!mongoose.Types.ObjectId.isValid(blogId)) {
@@ -85,7 +86,8 @@ export const getBlogComments = async (req, res) => {
       });
     }
 
-    const query = { blog: blogId, status: { $in: ["approved", "pending"] } };
+    // Waiting comments are shown to the person who wrote them and to nobody else.
+    const query = { blog: blogId, $or: [{ status: "approved" }, ...(req.user ? [{ status: "pending", user: req.user._id }] : [])] };
 
     const comments = await Comment.find(query)
       .populate("user", "name avatar role")
@@ -139,7 +141,7 @@ export const getAllComments = async (req, res) => {
     }
 
     if (search) {
-      query.content = { $regex: search, $options: "i" };
+      query.content = { $regex: escapeRegex(String(search)), $options: "i" };
     }
 
     const comments = await Comment.find(query)

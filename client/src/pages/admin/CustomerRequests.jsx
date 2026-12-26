@@ -57,7 +57,7 @@ const CustomerRequests = () => {
       search: searchQuery || undefined,
     },
     {
-      pollingInterval: 5000,
+      skipPollingIfUnfocused: true, pollingInterval: 5000,
       refetchOnMountOrArgChange: true,
       skip: requestType === "contact_forms", // Skip if only showing contact forms
     },
@@ -84,7 +84,7 @@ const CustomerRequests = () => {
     isLoading: isLoadingContactForms,
     refetch: refetchContactForms,
   } = useGetAllContactFormsQuery(contactFormQueryParams, {
-    pollingInterval: 5000,
+    skipPollingIfUnfocused: true, pollingInterval: 5000,
     refetchOnMountOrArgChange: true,
     skip: requestType === "requests", // Skip if only showing customer requests
   });

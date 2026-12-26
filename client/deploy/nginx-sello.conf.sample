@@ -23,6 +23,8 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    # Browsers keep using HTTPS after the first visit. Only turn on once every subdomain has a certificate.
+    add_header Strict-Transport-Security "max-age=31536000" always;
     # Pick one: the app runs an AdSense cross-origin script; a strict CSP needs
     # to allow googleads/cloudinary/facebook/pixel endpoints:
     # add_header Content-Security-Policy "default-src 'self' https://*.sello.pk https://api2.autoones.com https://*.google.com https://*.googlesyndication.com https://*.cloudinary.com https://connect.facebook.net https://*.tiktokcdn.com https://*.gtagmanager.com https://*.google-analytics.com https://t.contentsquare.net https://*.clarity.ms data: blob: 'unsafe-inline' 'unsafe-eval';" always;
@@ -67,10 +69,11 @@ server {
     location = /cars { return 301 /listings$is_args$args; }
     location = /cars/ { return 301 /listings$is_args$args; }
 
-    # --- Car detail SEO shells: unknown /cars/<slug> must be HTTP 404 (not SPA 200) ---
-    # Valid listings are written at build to dist/cars/<slug>/index.html.
+    # --- Car detail SEO shells ---
+    # Vehicles added after the last build have no file yet, so they open in the app.
+    # The app marks missing vehicles as noindex.
     location ^~ /cars/ {
-        try_files $uri/index.html $uri $uri/ =404;
+        try_files $uri/index.html $uri /index.html;
     }
 
     # --- City landing shells ---
@@ -79,18 +82,18 @@ server {
     }
 
     # --- Auth / account shells (build writes noindex HTML under these paths) ---
-    location ^~ /login            { try_files $uri $uri/ /login/index.html; }
-    location ^~ /sign-up          { try_files $uri $uri/ /sign-up/index.html; }
-    location ^~ /forgot-password  { try_files $uri $uri/ /forgot-password/index.html; }
-    location ^~ /reset-password   { try_files $uri $uri/ /reset-password/index.html; }
-    location ^~ /reset-success    { try_files $uri $uri/ /reset-success/index.html; }
-    location ^~ /verify-otp       { try_files $uri $uri/ /verify-otp/index.html; }
-    location ^~ /profile          { try_files $uri $uri/ /profile/index.html; }
-    location ^~ /my-listings      { try_files $uri $uri/ /my-listings/index.html; }
-    location ^~ /saved-cars       { try_files $uri $uri/ /saved-cars/index.html; }
-    location ^~ /my-chats         { try_files $uri $uri/ /my-chats/index.html; }
-    location ^~ /create-post      { try_files $uri $uri/ /create-post/index.html; }
-    location ^~ /dealer/dashboard { try_files $uri $uri/ /dealer/dashboard/index.html; }
+    location ^~ /login            { try_files $uri/index.html $uri /login/index.html; }
+    location ^~ /sign-up          { try_files $uri/index.html $uri /sign-up/index.html; }
+    location ^~ /forgot-password  { try_files $uri/index.html $uri /forgot-password/index.html; }
+    location ^~ /reset-password   { try_files $uri/index.html $uri /reset-password/index.html; }
+    location ^~ /reset-success    { try_files $uri/index.html $uri /reset-success/index.html; }
+    location ^~ /verify-otp       { try_files $uri/index.html $uri /verify-otp/index.html; }
+    location ^~ /profile          { try_files $uri/index.html $uri /profile/index.html; }
+    location ^~ /my-listings      { try_files $uri/index.html $uri /my-listings/index.html; }
+    location ^~ /saved-cars       { try_files $uri/index.html $uri /saved-cars/index.html; }
+    location ^~ /my-chats         { try_files $uri/index.html $uri /my-chats/index.html; }
+    location ^~ /create-post      { try_files $uri/index.html $uri /create-post/index.html; }
+    location ^~ /dealer/dashboard { try_files $uri/index.html $uri /dealer/dashboard/index.html; }
 
     # --- AdSense txt, Google site verification, favicon, manifest ---
     location = /ads.txt          { add_header Cache-Control "public, max-age=86400"; }
@@ -177,9 +180,10 @@ server {
     }
 
     # --- SPA fallback for all remaining app routes ---
+    # Folders are never opened directly: that added a "/" to addresses and answered 403 for /admin.
     location / {
         add_header Cache-Control "no-cache";
-        try_files $uri/index.html $uri $uri/ /index.html;
+        try_files $uri/index.html $uri /index.html;
     }
 
     # --- 404 page (built dist/404.html includes noindex) ---

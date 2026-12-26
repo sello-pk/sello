@@ -4,7 +4,7 @@ import AuthFooter from "../../components/utils/AuthFooter";
 import { FiLock } from "react-icons/fi";
 import { FaRegEye, FaRegEyeSlash } from "react-icons/fa";
 import { useResetPasswordMutation } from "../../redux/services/api";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import { Spinner } from "../../components/ui/Loading";
 
@@ -17,6 +17,7 @@ const ResetPassword = () => {
   const [isResetting, setIsResetting] = useState(false);
   const [resetPassword, { isLoading }] = useResetPasswordMutation();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const email = localStorage.getItem("email") || "";
 
@@ -57,7 +58,7 @@ const ResetPassword = () => {
 
     try {
       setIsResetting(true); // Prevent useEffect from triggering during reset
-      await resetPassword({ email, password }).unwrap();
+      await resetPassword({ email, password, resetToken: location.state?.resetToken }).unwrap();
       toast.success("Password reset successfully");
 
       // Navigate first, then remove email (to prevent useEffect trigger)

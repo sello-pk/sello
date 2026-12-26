@@ -132,7 +132,8 @@ router.get("/saved-searches/:searchId/execute", auth, asyncHandler(executeSavedS
 
 /* ------------------------------- REVIEWS ------------------------------- */
 router.post("/reviews", auth, asyncHandler(addReview));
-router.get("/reviews/user/:userId", auth, asyncHandler(getUserReviews));
+// Visitors read seller reviews on vehicle pages, so this answer holds public details only.
+router.get("/reviews/user/:userId", asyncHandler(getUserReviews));
 // Admin
 router.get(
   "/reviews/admin/all",

@@ -533,7 +533,7 @@ export const getAllCars = async (req, res) => {
     // Search and Brand
     if (brand && brand !== "all") query.make = brand;
     if (search) {
-      const regex = new RegExp(search, "i");
+      const regex = new RegExp(escapeRegex(String(search)), "i");
       query.$or = [{ title: regex }, { make: regex }, { model: regex }];
     }
 
@@ -862,7 +862,8 @@ export const verifyUser = async (req, res) => {
       req.params.userId,
       { isVerified: true },
       { new: true },
-    );
+    ).select(privateUserFields);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
     return res.status(200).json({ success: true, data: user });
   } catch (error) {
     Logger.error("verifyUser error", error);

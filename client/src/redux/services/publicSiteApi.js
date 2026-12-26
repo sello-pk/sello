@@ -21,7 +21,7 @@ export const publicSiteApi = api.enhanceEndpoints({ addTagTypes: ["PublicSiteSet
 let warned = false;
 export function useOfficialContact() {
   const { data, isError, isLoading } = publicSiteApi.usePublicSiteSettingsQuery(undefined, {
-    pollingInterval: 15000, refetchOnMountOrArgChange: true, refetchOnFocus: true,
+    skipPollingIfUnfocused: true, pollingInterval: 60000, refetchOnMountOrArgChange: true, refetchOnFocus: true,
   });
   const phone = isError ? null : normalizePakistanPhone(data?.officialContactPhone);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function useOfficialContact() {
 
 export function usePublicStats() {
   const { data, isError } = publicSiteApi.usePublicSiteStatsQuery(undefined, {
-    pollingInterval: 60000, refetchOnMountOrArgChange: true,
+    skipPollingIfUnfocused: true, pollingInterval: 60000, refetchOnMountOrArgChange: true,
   });
   return isError ? undefined : data;
 }

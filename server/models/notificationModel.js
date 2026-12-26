@@ -34,6 +34,11 @@ const notificationSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // Site-wide notices only: who has read it. A notice to one person uses isRead.
+    readBy: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
+      default: undefined,
+    },
     actionUrl: {
       type: String,
       default: null,

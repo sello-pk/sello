@@ -15,6 +15,7 @@ import {
 } from "../controllers/authController.js";
 import { upload } from "../middlewares/multer.js";
 import { auth } from "../middlewares/authMiddleware.js";
+import { loginLimiter, resetCodeLimiter } from "../middlewares/securityMiddleware.js";
 
 const router = express.Router();
 
@@ -31,11 +32,11 @@ router.post(
   ]),
   register
 );
-router.post("/login", login);
+router.post("/login", loginLimiter, login);
 router.post("/refresh-token", refreshToken); // Refresh token endpoint
-router.post("/forgot-password", forgotPassword);
+router.post("/forgot-password", resetCodeLimiter, forgotPassword);
 router.post("/verify-otp", verifyOtp);
-router.post("/resend-otp", resendOtp);
+router.post("/resend-otp", resetCodeLimiter, resendOtp);
 router.post("/reset-password", resetPassword);
 router.post("/google", googleLogin);
 router.post("/logout", logout); // Can be used with or without auth

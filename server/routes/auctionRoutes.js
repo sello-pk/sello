@@ -58,6 +58,7 @@ import {
   updateAuctionSettingsHandler,
   extendAuction,
   getAuctionStats,
+  getTokenPaymentReceipt,
   getDealerAuctionAnalytics,
   adminGetAuctionExtensions,
   adminGetSecurityEvents,
@@ -97,6 +98,13 @@ router.get(
   authorize("admin"),
   hasAnyPermission("viewFinancialReports", "managePayments"),
   getAllTokenPayments,
+);
+router.get(
+  "/admin/token-payments/:id/receipt",
+  auth,
+  authorize("admin"),
+  hasAnyPermission("viewFinancialReports", "managePayments"),
+  getTokenPaymentReceipt,
 );
 router.put(
   "/admin/token-payments/:id",

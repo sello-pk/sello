@@ -38,6 +38,7 @@ export const adminApi = createApi({
   baseQuery: async (args, api, extraOptions) => {
     const revision = getAuthSessionRevision();
     try {
+      const hadToken = Boolean(getAccessToken());
       const baseResult = await fetchBaseQuery({
         baseUrl: API_BASE_URL,
         credentials: "include",
@@ -59,7 +60,7 @@ export const adminApi = createApi({
       if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
 
       // Handle 401 errors - try to refresh token
-      if (baseResult.error && baseResult.error.status === 401) {
+      if (baseResult.error && baseResult.error.status === 401 && hadToken) {
         const url = typeof args === "string" ? args : args?.url || "";
 
         // Try to refresh token (stored in httpOnly cookie) if this isn't an auth endpoint
@@ -1321,6 +1322,11 @@ export const adminApi = createApi({
       }),
       invalidatesTags: ["Auctions"],
     }),
+    adminOpenTokenReceipt: builder.query({
+      query: (id) => `/auctions/admin/token-payments/${id}/receipt`,
+      transformResponse: (response) => response?.data?.receiptUrl || "",
+      keepUnusedDataFor: 0,
+    }),
     adminDeleteAuctionCar: builder.mutation({
       query: (id) => ({
         url: `/auctions/admin/car/${id}`,
@@ -1631,6 +1637,7 @@ export const {
   useAdminGetAllAuctionCarsQuery,
   useAdminUpdateAuctionCarMutation,
   useAdminDeleteAuctionCarMutation,
+  useLazyAdminOpenTokenReceiptQuery,
   useAdminUpdateInspectionMutation,
   useAdminAddCarToAuctionMutation,
   useAdminGetAllEscrowsQuery,

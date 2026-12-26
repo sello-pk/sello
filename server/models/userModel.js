@@ -45,13 +45,16 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Sign-in secrets are never loaded unless a query asks for them by name.
     phoneVerificationCode: {
       type: String,
       default: null,
+      select: false,
     },
     phoneVerificationExpiry: {
       type: Date,
       default: null,
+      select: false,
     },
     email: {
       type: String,
@@ -65,18 +68,32 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       minlength: [6, "Password must be at least 6 characters"],
+      select: false,
     },
     otp: {
       type: String,
       default: null,
+      select: false,
     },
     otpExpiry: {
       type: Date,
       default: null,
+      select: false,
+    },
+    otpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
     },
     otpVerified: {
       type: Boolean,
       default: false,
+      select: false,
+    },
+    resetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
     },
     verified: {
       type: Boolean,
@@ -327,6 +344,15 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// A second guard: even a fully loaded user never sends sign-in secrets to a browser.
+const SECRET_FIELDS = ["password", "otp", "otpExpiry", "otpAttempts", "otpVerified", "resetTokenHash", "phoneVerificationCode", "phoneVerificationExpiry"];
+const hideSecrets = (_doc, data) => {
+  for (const field of SECRET_FIELDS) delete data[field];
+  return data;
+};
+userSchema.set("toJSON", { transform: hideSecrets });
+userSchema.set("toObject", { transform: hideSecrets });
 
 // Indexes for faster queries
 // Note: email already has an index from unique: true

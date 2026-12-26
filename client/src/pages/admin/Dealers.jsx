@@ -833,7 +833,7 @@ const Dealers = () => {
                                 </div>
                               )}
                               <p className="text-xs text-gray-400">
-                                {dealerDetails.dealerInfo.businessLicense.split("/").pop()}
+                                {dealerDetails.dealerInfo.businessLicense.split(/[/#]/).pop()}
                               </p>
                             </div>
                           ) : (

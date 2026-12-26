@@ -2,6 +2,7 @@ import Category from "../models/categoryModel.js";
 import mongoose from "mongoose";
 import { uploadCloudinary } from "../utils/cloudinary.js";
 import Logger from "../utils/logger.js";
+import { escapeRegex } from "../utils/helpers.js";
 
 /**
  * Create Category
@@ -65,7 +66,7 @@ export const createCategory = async (req, res) => {
 
     // Check for duplicates before creating (case-insensitive)
     const duplicateQuery = {
-      name: { $regex: new RegExp(`^${name.trim()}$`, "i") },
+      name: { $regex: new RegExp(`^${escapeRegex(name.trim())}$`, "i") },
     };
 
     if (type === "car") {
@@ -77,10 +78,6 @@ export const createCategory = async (req, res) => {
         // For models, also check parentCategory (brand) to ensure uniqueness within brand+vehicleType
         if (subType === "model" && parentCategory) {
           duplicateQuery.parentCategory = parentCategory;
-          console.log(
-            "Model duplicate check:",
-            JSON.stringify(duplicateQuery, null, 2),
-          );
         }
       } else if (subType === "year") {
         duplicateQuery.subType = "year";
@@ -100,10 +97,6 @@ export const createCategory = async (req, res) => {
       }
     }
 
-    console.log(
-      "Final duplicate query:",
-      JSON.stringify(duplicateQuery, null, 2),
-    );
     const existingCategory = await Category.findOne(duplicateQuery);
     if (existingCategory) {
       let errorMessage = "Category already exists.";
@@ -279,7 +272,7 @@ export const updateCategory = async (req, res) => {
 
     // Check for duplicates before updating (excluding current category, case-insensitive)
     const duplicateQuery = {
-      name: { $regex: new RegExp(`^${name.trim()}$`, "i") },
+      name: { $regex: new RegExp(`^${escapeRegex((name || category.name).trim())}$`, "i") },
       _id: { $ne: categoryId },
     };
 

@@ -66,7 +66,7 @@ const NotificationBell = () => {
 
   const { data: notificationsData, refetch } = useGetUserNotificationsQuery(
     { page: 1, limit: 10 },
-    { pollingInterval: 30000 } // Poll every 30 seconds
+    { skipPollingIfUnfocused: true, pollingInterval: 30000 } // Poll every 30 seconds
   );
 
   const [markAsRead] = useMarkNotificationAsReadMutation();

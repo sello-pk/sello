@@ -30,6 +30,7 @@ import {
   useGetMyTokenPaymentsQuery,
   useGetMyWalletTransactionsQuery,
   useGetMyWalletQuery,
+  useGetTokenPaymentMetaQuery,
   useCreateDepositMutation,
   useGetMyDepositsQuery,
   useCreateRefundRequestMutation,
@@ -109,13 +110,12 @@ const tabs = [
   { id: "ledger", label: "Ledger", icon: ListIcon },
 ];
 
-const depositMethods = [
-  { id: "jazzcash", label: "JazzCash", account: "0300-XXXXXXX", color: "bg-red-50 border-red-200" },
-  { id: "easypaisa", label: "EasyPaisa", account: "0345-XXXXXXX", color: "bg-green-50 border-green-200" },
-  { id: "bank_transfer", label: "Bank Transfer", account: "UBL — A/C: 349170949 | IBAN: PK95UNIL0109000349170949 | Title: SELLO", color: "bg-blue-50 border-blue-200" },
-  { id: "stripe", label: "Stripe", account: "Card / Online", color: "bg-indigo-50 border-indigo-200" },
-  { id: "cash_office", label: "Cash at Office", account: "Okara Auction Yard, Punjab", color: "bg-amber-50 border-amber-200" },
-];
+const methodColors = {
+  jazzcash: "bg-red-50 border-red-200",
+  easypaisa: "bg-green-50 border-green-200",
+  bank_transfer: "bg-blue-50 border-blue-200",
+};
+const officeMethod = { id: "cash_office", label: "Cash at Office", account: "Okara Auction Yard, Punjab", color: "bg-amber-50 border-amber-200" };
 
 const getLatestAuctionSettlement = (payment) => {
   const settlements = Array.isArray(payment?.auctionSettlements)
@@ -186,19 +186,19 @@ export default function BuyerTransactions() {
     useRaiseEscrowDisputeMutation();
   const { data: tokenData, isLoading: tokenLoading } =
     useGetMyTokenPaymentsQuery(undefined, {
-      pollingInterval: 15000,
+      skipPollingIfUnfocused: true, pollingInterval: 15000,
       refetchOnMountOrArgChange: true,
     });
   const { data: walletData, isLoading: walletLoading } =
     useGetMyWalletTransactionsQuery(
       {},
       {
-        pollingInterval: 15000,
+        skipPollingIfUnfocused: true, pollingInterval: 15000,
         refetchOnMountOrArgChange: true,
       },
     );
   const { data: walletInfo } = useGetMyWalletQuery(undefined, {
-    pollingInterval: 15000,
+    skipPollingIfUnfocused: true, pollingInterval: 15000,
     refetchOnMountOrArgChange: true,
   });
   const {
@@ -220,6 +220,14 @@ export default function BuyerTransactions() {
 
   const wallet = walletInfo?.wallet;
   const walletSettings = walletInfo?.settings;
+  // Only accounts an Admin has entered and switched on are shown.
+  const { data: paymentMeta } = useGetTokenPaymentMetaQuery();
+  const depositMethods = [
+    ...(paymentMeta?.methods || []).map((m) => ({
+      id: m.id, label: m.name, account: `${m.accountName}: ${m.accountValue}`, color: methodColors[m.id] || "",
+    })),
+    officeMethod,
+  ];
   const maxBidLimit = walletInfo?.maxBidLimit || 0;
   const bidderStatus =
     auctionAccess?.auctionCapabilities?.auctionBidder?.status ||
@@ -235,7 +243,7 @@ export default function BuyerTransactions() {
   const verifiedTokenAmount = tokenData?.tokenBalance || 0;
   const hasVerifiedToken = tokenData?.hasVerifiedToken || false;
   const walletTransactions = walletData?.transactions || [];
-  const availableBalance = wallet?.availableBalance ?? (wallet ? Math.max(0, (wallet.balance || 0) - (wallet.totalBidHeld || 0)) : 0);
+  const availableBalance = wallet?.availableBalance ?? (wallet?.balance || 0);
   const lockedTokens = wallet?.lockedTokens ?? wallet?.totalBidHeld ?? 0;
   const isFrozen = walletInfo?.isFrozen === true;
 

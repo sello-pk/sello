@@ -972,7 +972,7 @@ export default function DealerAuctions({ user, eligibility }) {
   const view = views.some(([key]) => key === requested) ? requested : "submissions";
   const [submitting, setSubmitting] = useState(false);
   const closeDialog = useCallback(() => setSubmitting(false), []);
-  const submissions = useGetMyAuctionSubmissionsQuery(undefined, { pollingInterval: 60_000 });
+  const submissions = useGetMyAuctionSubmissionsQuery(undefined, { skipPollingIfUnfocused: true, pollingInterval: 60_000 });
   const live = useGetLiveAuctionQuery();
   const upcoming = useGetAuctionsQuery({ page: 1, limit: 50 }, { refetchOnMountOrArgChange: true });
   const won = useGetMyWonAuctionsQuery();

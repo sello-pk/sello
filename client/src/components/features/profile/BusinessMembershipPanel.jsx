@@ -209,7 +209,7 @@ export function BusinessTools({ disabledTools }) {
 export default function BusinessMembershipPanel({ kind = "dealer" }) {
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = api.useMyBusinessMembershipQuery(undefined, {
-    refetchOnMountOrArgChange: true, pollingInterval: 30000,
+    refetchOnMountOrArgChange: true, skipPollingIfUnfocused: true, pollingInterval: 30000,
   });
   const { data: plans = [] } = api.useBusinessPlansQuery();
   const [apply, { isLoading: applying }] = api.useApplyBusinessMembershipMutation();

@@ -8,7 +8,7 @@ import { FaRegHeart } from "react-icons/fa";
 const BottomHeader = () => {
   const location = useLocation();
   const { data: liveAuction, isLoading, isError, refetch } = useGetLiveAuctionQuery(undefined, {
-    pollingInterval: 120000,
+    skipPollingIfUnfocused: true, pollingInterval: 120000,
   });
 
   if (location.pathname === "/listings") return null;

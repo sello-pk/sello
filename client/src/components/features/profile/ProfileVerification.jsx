@@ -34,7 +34,7 @@ export const verificationLabels = {
 
 const useStatus = () => profileVerificationApi.useGetProfileVerificationQuery(undefined, {
   refetchOnMountOrArgChange: true,
-  pollingInterval: 30000,
+  skipPollingIfUnfocused: true, pollingInterval: 30000,
 });
 
 export const ProfileVerificationBadge = () => {

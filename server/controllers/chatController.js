@@ -280,7 +280,7 @@ export const sendChatMessage = async (req, res) => {
         await chat.save();
 
         const populatedMessage = await Message.findById(newMessage._id)
-            .populate("sender", "name email avatar role");
+            .populate("sender", "name avatar role");
 
         // Emit via socket if available
         const io = req.app.get('io');
@@ -408,7 +408,7 @@ export const editMessage = async (req, res) => {
         await messageDoc.save();
 
         const populatedMessage = await Message.findById(messageDoc._id)
-            .populate("sender", "name email avatar role");
+            .populate("sender", "name avatar role");
 
         // Emit via socket if available
         const io = req.app.get('io');

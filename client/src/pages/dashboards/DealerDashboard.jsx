@@ -151,9 +151,9 @@ export default function DealerDashboard({ garage = false }) {
   const requested = oldTabs[parameters.get("tab")] || parameters.get("tab");
   const [tab, title, , description] = tabs.find(([key]) => key === requested) || tabs[0];
   const [menuOpen, setMenuOpen] = useState(false);
-  const { data: user, isLoading: userLoading, refetch: refetchUser } = useGetMeQuery(undefined, { pollingInterval: 60_000 });
-  const membership = businessMembershipApi.useMyBusinessMembershipQuery(undefined, { refetchOnMountOrArgChange: true, pollingInterval: 30_000 });
-  const { data: summary, isError: summaryFailed, refetch: refetchSummary } = businessMembershipApi.useDealerDashboardQuery(undefined, { refetchOnMountOrArgChange: true, pollingInterval: 60_000 });
+  const { data: user, isLoading: userLoading, refetch: refetchUser } = useGetMeQuery(undefined, { skipPollingIfUnfocused: true, pollingInterval: 60_000 });
+  const membership = businessMembershipApi.useMyBusinessMembershipQuery(undefined, { refetchOnMountOrArgChange: true, skipPollingIfUnfocused: true, pollingInterval: 30_000 });
+  const { data: summary, isError: summaryFailed, refetch: refetchSummary } = businessMembershipApi.useDealerDashboardQuery(undefined, { refetchOnMountOrArgChange: true, skipPollingIfUnfocused: true, pollingInterval: 60_000 });
   const [logoutRequest] = useLogoutMutation();
   const open = useCallback((key) => {
     setParameters(key === "overview" ? {} : { tab: key });

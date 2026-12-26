@@ -17,7 +17,7 @@ export const usePolling = (refetch, interval = 30000, enabled = true) => {
 
         // Set up polling interval
         intervalRef.current = setInterval(() => {
-            refetch();
+            if (!document.hidden) refetch();
         }, interval);
 
         // Cleanup on unmount or when dependencies change

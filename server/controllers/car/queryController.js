@@ -13,7 +13,7 @@ import { hasPaidFeatured } from "../../services/featuredPlacement.js";
 export const getAllCars = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.max(1, parseInt(req.query.limit) || 12);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 12));
     const skip = (page - 1) * limit;
     const now = new Date();
 
@@ -307,8 +307,8 @@ export const getMyCars = async (req, res) => {
   try {
     if (!req.user) return res.status(401).json({ success: false, message: "Unauthorized" });
     
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 24;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 24));
     const skip = (page - 1) * limit;
 
     // Search runs over every listing of this account, not only the loaded page.

@@ -2,6 +2,7 @@ import { Chat, Message } from "../models/chatModel.js";
 import User from "../models/userModel.js";
 import mongoose from "mongoose";
 import Logger from "../utils/logger.js";
+import { latestMessages } from "./carChatController.js";
 
 /**
  * Create Support Chat (User)
@@ -162,7 +163,7 @@ export const createSupportChat = async (req, res) => {
     // Get populated chat for response
     const populatedChat = await Chat.findById(chat._id).populate(
       "participants",
-      "name email avatar role"
+      "name avatar role"
     );
 
     // Emit new chat notification to admin room
@@ -227,7 +228,7 @@ export const getUserSupportChats = async (req, res) => {
       chatType: "support",
       participants: { $in: [req.user._id] },
     })
-      .populate("participants", "name email avatar role")
+      .populate("participants", "name avatar role")
       .sort({ lastMessageAt: -1 });
 
     // Convert Maps to objects for JSON serialization
@@ -294,10 +295,7 @@ export const getSupportChatMessages = async (req, res) => {
       });
     }
 
-    const messages = await Message.find({ chat: chatId, isDeleted: false })
-      .populate("sender", "name email avatar role")
-      .sort({ createdAt: 1 })
-      .limit(200);
+    const { messages, hasMore } = await latestMessages(chatId, req.query.limit);
 
     // Mark messages as read for current user
     await Message.updateMany(
@@ -322,6 +320,7 @@ export const getSupportChatMessages = async (req, res) => {
       success: true,
       message: "Messages retrieved successfully.",
       data: messages,
+      hasMore,
     });
   } catch (error) {
     Logger.error("Get Support Chat Messages Error:", error.message);
@@ -434,7 +433,7 @@ export const sendSupportMessage = async (req, res) => {
 
     const populatedMessage = await Message.findById(newMessage._id).populate(
       "sender",
-      "name email avatar role"
+      "name avatar role"
     );
 
     // Emit user message via socket if available
@@ -693,7 +692,7 @@ export const sendAdminResponse = async (req, res) => {
 
     const populatedMessage = await Message.findById(newMessage._id).populate(
       "sender",
-      "name email avatar role"
+      "name avatar role"
     );
 
     // Emit admin message via socket if available
@@ -869,7 +868,7 @@ export const createAdminChatWithUser = async (req, res) => {
       chatType: "support",
       participants: { $all: [req.user._id, targetUser._id] },
       status: { $in: ["open", "active"] },
-    }).populate("participants", "name email avatar role");
+    }).populate("participants", "name avatar role");
 
     if (existingChat) {
       return res.status(200).json({
@@ -905,7 +904,7 @@ export const createAdminChatWithUser = async (req, res) => {
     // Populate and return
     const populatedChat = await Chat.findById(chat._id).populate(
       "participants",
-      "name email avatar role"
+      "name avatar role"
     );
 
     // Convert Map to object for JSON serialization
@@ -958,15 +957,13 @@ export const getSupportChatMessagesAdmin = async (req, res) => {
       });
     }
 
-    const messages = await Message.find({ chat: chatId, isDeleted: false })
-      .populate("sender", "name email avatar role")
-      .sort({ createdAt: 1 })
-      .limit(200);
+    const { messages, hasMore } = await latestMessages(chatId, req.query.limit);
 
     return res.status(200).json({
       success: true,
       message: "Messages retrieved successfully.",
       data: messages,
+      hasMore,
     });
   } catch (error) {
     Logger.error("Get Support Chat Messages Admin Error:", error.message);
@@ -1064,7 +1061,7 @@ export const editSupportMessage = async (req, res) => {
 
     const populatedMessage = await Message.findById(messageDoc._id).populate(
       "sender",
-      "name email avatar role"
+      "name avatar role"
     );
 
     // Emit via socket if available

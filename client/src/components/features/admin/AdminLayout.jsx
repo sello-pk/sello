@@ -45,7 +45,7 @@ const AdminLayout = ({ children }) => {
     data: user,
   } = useGetMeQuery(undefined, { skip: !token });
   const { data: pendingApplications } = businessMembershipApi.useAdminBusinessPendingCountQuery(undefined, {
-    skip: !hasRolePermission(user, "viewDealers"), pollingInterval: 15000, refetchOnMountOrArgChange: true,
+    skip: !hasRolePermission(user, "viewDealers"), skipPollingIfUnfocused: true, pollingInterval: 15000, refetchOnMountOrArgChange: true,
   });
   const [logout] = useLogoutMutation();
   const sidebarNavRef = useRef(null);

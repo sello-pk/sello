@@ -14,7 +14,8 @@ export const createBaseController = (Model, options = {}) => {
         requireAdmin = true,
         useCloudinary = false,
         uploadField = 'image',
-        adminOnlyFields = [] // removed for everyone except Admin
+        adminOnlyFields = [], // removed for everyone except Admin
+        publicFilter = null // records everyone except Admin is limited to
     } = options;
     const isAdmin = (req) => req.user?.role === 'admin';
     const hidden = adminOnlyFields.map((field) => `-${field}`).join(' ');
@@ -27,10 +28,12 @@ export const createBaseController = (Model, options = {}) => {
         getAll: async (req, res) => {
             try {
                 const { page = 1, limit = 10, search, ...filters } = req.query;
-                const query = { ...filters };
+                let query = { ...filters };
                 if (!isAdmin(req)) for (const key of Object.keys(query)) {
-                    if (key.startsWith('$') || adminOnlyFields.includes(key.split('.')[0])) delete query[key];
+                    if (key.startsWith('$') || typeof query[key] !== 'string' || adminOnlyFields.includes(key.split('.')[0])) delete query[key];
                 }
+                const pageSize = Math.min(isAdmin(req) ? 1000 : 100, Math.max(1, parseInt(limit, 10) || 10));
+                const pageNumber = Math.max(1, parseInt(page, 10) || 1);
 
                 if (search && searchFields.length > 0) {
                     query.$or = searchFields.map(field => ({
@@ -44,9 +47,11 @@ export const createBaseController = (Model, options = {}) => {
                     if (query[key] === 'false') query[key] = false;
                 });
 
+                if (publicFilter && !isAdmin(req)) query = { $and: [query, publicFilter] };
+
                 const docs = await read(Model.find(query), req)
-                    .limit(limit * 1)
-                    .skip((page - 1) * limit)
+                    .limit(pageSize)
+                    .skip((pageNumber - 1) * pageSize)
                     .sort({ createdAt: -1 });
 
                 const count = await Model.countDocuments(query);
@@ -57,8 +62,8 @@ export const createBaseController = (Model, options = {}) => {
                     data: docs,
                     pagination: {
                         total: count,
-                        current: parseInt(page),
-                        pages: Math.ceil(count / limit)
+                        current: pageNumber,
+                        pages: Math.ceil(count / pageSize)
                     }
                 });
             } catch (error) {
@@ -76,7 +81,8 @@ export const createBaseController = (Model, options = {}) => {
                 }
 
                 const doc = await read(Model.findById(id), req);
-                if (!doc) {
+                const visible = doc && (isAdmin(req) || Object.entries(publicFilter || {}).every(([key, value]) => doc[key] === value));
+                if (!visible) {
                     return res.status(404).json({ success: false, message: `${resourceName} not found.` });
                 }
 

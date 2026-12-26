@@ -91,22 +91,30 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
   try {
     const cron = await import("node-cron");
 
+    // One failed step must not stop the next ones, and a slow run must not overlap itself.
+    const running = new Set();
+    const runJob = async (name, job) => {
+      if (running.has(name)) return Logger.warn("Background job is still running", { name });
+      if (mongoose.connection.readyState !== 1) return Logger.warn("Background job skipped: no database", { name });
+      running.add(name);
+      try {
+        await job();
+      } catch (error) {
+        Logger.error("Background job failed", error, { name });
+      } finally {
+        running.delete(name);
+      }
+    };
+
     // Run subscription expiration daily at midnight
     cron.default.schedule("0 0 * * *", async () => {
       Logger.info("Running subscription expiration job...");
-      try {
-        const { default: runSubscriptionExpiration } = await import(
-          "./scripts/subscriptionExpirationJob.js"
-        );
-        await runSubscriptionExpiration(); // Actually execute the function
-        const { eraseExpiredPersonalData } = await import("./services/accountDeletion.js");
-        await eraseExpiredPersonalData();
-        const { sendBusinessMembershipNotices } = await import("./services/businessMembershipNotifications.js");
-        await sendBusinessMembershipNotices();
-        Logger.info("Subscription expiration job completed");
-      } catch (error) {
-        Logger.error("Subscription expiration cron job failed", error);
-      }
+      await runJob("subscription expiration", async () =>
+        (await import("./scripts/subscriptionExpirationJob.js")).default());
+      await runJob("personal data erasure", async () =>
+        (await import("./services/accountDeletion.js")).eraseExpiredPersonalData());
+      await runJob("membership notices", async () =>
+        (await import("./services/businessMembershipNotifications.js")).sendBusinessMembershipNotices());
     });
 
     // Run saved search alerts every hour
@@ -125,27 +133,13 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
     // Run listing expiry job daily at 2 AM
     cron.default.schedule("0 2 * * *", async () => {
       Logger.info("Running listing expiry job...");
-      try {
-        const { runExpireListings } = await import(
-          "./scripts/expireOldListings.js"
-        );
-        await runExpireListings();
-      } catch (error) {
-        Logger.error("Listing expiry cron job failed", error);
-      }
+      await runJob("listing expiry", async () =>
+        (await import("./scripts/expireOldListings.js")).runExpireListings());
     });
 
     // Run auction lifecycle every 2 minutes (auto-start / auto-end)
-    cron.default.schedule("*/2 * * * *", async () => {
-      try {
-        const { runAuctionLifecycle } = await import(
-          "./controllers/auctionController.js"
-        );
-        await runAuctionLifecycle();
-      } catch (error) {
-        Logger.error("Auction lifecycle cron job failed", error);
-      }
-    });
+    cron.default.schedule("*/2 * * * *", () => runJob("auction lifecycle", async () =>
+      (await import("./controllers/auctionController.js")).runAuctionLifecycle()));
 
     // Run refresh token cleanup daily at 3 AM
     cron.default.schedule("0 3 * * *", async () => {
@@ -272,29 +266,29 @@ const startServer = () => {
   }
 };
 
-// Try to connect to DB, but start server anyway
-connectDB()
-  .then(() => {
-    // Initialize default roles only if DB is connected
-    if (mongoose.connection.readyState === 1) {
-      startInspectionHoldExpiry();
-      startBusinessMembershipExpiry();
-      try {
-        initializeRoles();
-        Logger.info("🔐 Database roles initialized");
-      } catch (roleError) {
-        Logger.error("Role initialization error", roleError);
-        console.error("Role initialization error:", roleError);
-      }
-    }
-    startServer();
-  })
-  .catch((error) => {
-    Logger.error("DB connection error (server will start anyway)", error);
-    console.error(
-      "⚠️ DB connection error (server will start anyway):",
-      error.message
-    );
-    // Start server even if DB connection fails
-    startServer();
-  });
+// Timers and roles start as soon as the database is available, even if that is after startup.
+let databaseReady = false;
+const onDatabaseReady = () => {
+  if (databaseReady || mongoose.connection.readyState !== 1) return;
+  databaseReady = true;
+  startInspectionHoldExpiry();
+  startBusinessMembershipExpiry();
+  initializeRoles()
+    .then(() => Logger.info("🔐 Database roles initialized"))
+    .catch((roleError) => Logger.error("Role initialization error", roleError));
+};
+
+const connectUntilReady = async () => {
+  try {
+    await connectDB();
+  } catch (error) {
+    Logger.error("DB connection error", error);
+  }
+  onDatabaseReady();
+  if (databaseReady) return;
+  Logger.warn("Database is not available. Trying again in 30 seconds.");
+  setTimeout(connectUntilReady, 30_000).unref?.();
+};
+
+// Start the server even without a database, so health checks can report the problem.
+connectUntilReady().finally(startServer);

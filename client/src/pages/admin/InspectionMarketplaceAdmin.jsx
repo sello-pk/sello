@@ -163,7 +163,7 @@ export default function InspectionMarketplaceAdmin() {
   const [bookingSearch, setBookingSearch] = useState("");
   const [providerPage, setProviderPage] = useState(1);
   const { currentData: data, isLoading, isError, isFetching, refetch } = inspectionApi.useInspectionAdminRecordsQuery(filters, {
-    refetchOnMountOrArgChange: true, pollingInterval: section === "bookings" ? 15000 : 0,
+    refetchOnMountOrArgChange: true, skipPollingIfUnfocused: true, pollingInterval: section === "bookings" ? 15000 : 0,
   });
   const { data: rules } = inspectionApi.useInspectionSettingsQuery();
   const [save, { isLoading: saving }] = inspectionApi.useSaveInspectionProviderMutation();

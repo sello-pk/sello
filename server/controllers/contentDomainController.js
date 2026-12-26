@@ -20,6 +20,7 @@ const bannerBase = createBaseController(Banner, {
   resourceName: "Banner",
   populateFields: [{ path: "createdBy", select: "name email" }],
   adminOnlyFields: ["createdBy"],
+  publicFilter: { isActive: true },
   useCloudinary: true,
 });
 
@@ -39,6 +40,7 @@ const testimonialBase = createBaseController(Testimonial, {
   resourceName: "Testimonial",
   populateFields: [{ path: "createdBy", select: "name email" }],
   adminOnlyFields: ["createdBy"],
+  publicFilter: { isActive: true },
   useCloudinary: true,
 });
 
@@ -248,6 +250,27 @@ const normalizeBlogSlug = (value = "") =>
     .replace(/[\s_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+const EMBED_HOSTS = /^(?:www\.)?(?:youtube\.com|youtube-nocookie\.com|player\.vimeo\.com|google\.com|maps\.google\.com|facebook\.com|instagram\.com|tiktok\.com|dailymotion\.com)$/;
+let purifier;
+/** Keep article formatting, pictures, tables and videos. Remove scripts and anything that can run code. */
+export const cleanBlogHtml = async (html) => {
+  if (typeof html !== "string") return html;
+  if (!purifier) {
+    ({ default: purifier } = await import("isomorphic-dompurify"));
+    purifier.addHook("uponSanitizeElement", (node, { tagName }) => {
+      if (tagName !== "iframe") return;
+      let host = "";
+      try { host = new URL(node.getAttribute("src"), "https://sello.pk").hostname; } catch { /* not a link */ }
+      if (!EMBED_HOSTS.test(host)) node.remove();
+    });
+  }
+  return purifier.sanitize(html, {
+    ADD_TAGS: ["iframe"],
+    ADD_ATTR: ["target", "allow", "allowfullscreen", "frameborder", "scrolling", "loading"],
+    FORBID_TAGS: ["style", "form", "input", "button", "textarea", "select", "object", "embed", "base", "meta", "link"],
+  });
+};
+
 export const createBlog = async (req, res) => {
   try {
     const {
@@ -292,7 +315,7 @@ export const createBlog = async (req, res) => {
 
     const blog = await Blog.create({
       title,
-      content,
+      content: await cleanBlogHtml(content),
       excerpt:
         excerpt || content.substring(0, 150).replace(/<[^>]*>?/gm, "") + "...",
       category: category || null,
@@ -323,6 +346,7 @@ export const updateBlog = async (req, res) => {
     }
 
     const data = { ...req.body };
+    if (data.content !== undefined) data.content = await cleanBlogHtml(data.content);
 
     if (req.file) {
       data.featuredImage = await uploadCloudinary(req.file.buffer);
@@ -518,12 +542,15 @@ export const getAllCategories = async (req, res) => {
       query.isActive = isActive === "true" || isActive === true;
     if (vehicleType) query.vehicleType = vehicleType;
 
+    // The public vehicle and location lists are long, so visitors get only what the forms and filters use.
+    const longList = !isAdmin && (type === "car" || type === "location");
     const [categories, postCounts] = await Promise.all([
-      (isAdmin ? Category.find(query).populate("createdBy", "name email") : Category.find(query).select("-createdBy"))
-        .populate("parentCategory", "name slug vehicleType")
+      (isAdmin ? Category.find(query).populate("createdBy", "name email")
+        : Category.find(query).select(longList ? "name slug image type subType vehicleType parentCategory isActive order" : "-createdBy"))
+        .populate("parentCategory", longList ? "name" : "name slug vehicleType")
         .sort({ order: 1, createdAt: -1 })
         .lean(),
-      Blog.aggregate([{ $match: blogVisibility(req.user?.role === "admin", req.query.blogStatus) }, { $group: { _id: "$category", count: { $sum: 1 } } }]),
+      longList ? [] : Blog.aggregate([{ $match: blogVisibility(req.user?.role === "admin", req.query.blogStatus) }, { $group: { _id: "$category", count: { $sum: 1 } } }]),
     ]);
 
     // Map post counts to categories
@@ -531,6 +558,12 @@ export const getAllCategories = async (req, res) => {
     postCounts.forEach((c) => {
       if (c._id) countMap[c._id.toString()] = c.count;
     });
+
+    if (longList) {
+      res.set("Cache-Control", "public, max-age=300");
+      res.vary("Authorization");
+      return res.status(200).json({ success: true, data: categories });
+    }
 
     const data = categories.map((cat) => ({
       ...cat,

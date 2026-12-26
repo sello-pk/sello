@@ -23,6 +23,7 @@ import { useSocket } from "../../contexts/SocketContext";
 
 // One shared empty list: a new [] on every render would re-run the messages effect forever
 const EMPTY_LIST = [];
+const PAGE = 200;
 
 const SellerChats = ({ embedded = false, onRead }) => {
   const navigate = useNavigate();
@@ -31,6 +32,9 @@ const SellerChats = ({ embedded = false, onRead }) => {
   const [editingMessageId, setEditingMessageId] = useState(null);
   const [editMessageText, setEditMessageText] = useState("");
   const [messages, setMessages] = useState([]);
+  const [messageLimit, setMessageLimit] = useState(PAGE);
+  const showingOlderRef = useRef(false);
+  useEffect(() => setMessageLimit(PAGE), [selectedChat]);
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const shouldAutoScrollRef = useRef(true);
@@ -49,7 +53,7 @@ const SellerChats = ({ embedded = false, onRead }) => {
     data: messagesData = EMPTY_LIST,
     isLoading: messagesLoading,
     refetch: refetchMessages,
-  } = useGetCarChatMessagesQuery(selectedChat, {
+  } = useGetCarChatMessagesQuery(messageLimit > PAGE ? { chatId: selectedChat, limit: messageLimit } : selectedChat, {
     skip: !selectedChat,
     // Disable polling - rely on socket.io for real-time updates
   });
@@ -62,7 +66,8 @@ const SellerChats = ({ embedded = false, onRead }) => {
     if (messagesData && Array.isArray(messagesData)) {
       const filteredMessages = messagesData.filter((msg) => !msg.isDeleted);
       setMessages(filteredMessages);
-      shouldAutoScrollRef.current = true;
+      shouldAutoScrollRef.current = !showingOlderRef.current;
+      showingOlderRef.current = false;
     }
   }, [messagesData]); // Re-run when messagesData changes (for proper sync)
 
@@ -89,7 +94,6 @@ const SellerChats = ({ embedded = false, onRead }) => {
     if (!socket) return;
 
     const handleNewMessage = (data) => {
-      console.log("New message received in SellerChats:", data);
       if (data.chatId === selectedChat) {
         // Refetch messages to ensure we have the latest data
         refetchMessagesRef.current();
@@ -98,14 +102,12 @@ const SellerChats = ({ embedded = false, onRead }) => {
     };
 
     const handleMessageDeleted = (data) => {
-      console.log("Message deleted in SellerChats:", data);
       if (data.chatId === selectedChat) {
         refetchMessagesRef.current();
       }
     };
 
     const handleMessageUpdated = (data) => {
-      console.log("Message updated in SellerChats:", data);
       if (data.chatId === selectedChat) {
         refetchMessagesRef.current();
       }
@@ -407,7 +409,17 @@ const SellerChats = ({ embedded = false, onRead }) => {
                         No messages yet. Start the conversation!
                       </div>
                     ) : (
-                      messages.map((msg) => {
+                      <>
+                      {messages.length >= messageLimit && messageLimit < 1000 && (
+                        <button
+                          type="button"
+                          onClick={() => { showingOlderRef.current = true; setMessageLimit((limit) => limit + PAGE); }}
+                          className="mx-auto block rounded-full bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
+                        >
+                          Show older messages
+                        </button>
+                      )}
+                      {messages.map((msg) => {
                         const isCurrentUser =
                           currentUser?._id &&
                           msg.sender?._id &&
@@ -553,7 +565,8 @@ const SellerChats = ({ embedded = false, onRead }) => {
                             </div>
                           </div>
                         );
-                      })
+                      })}
+                      </>
                     )}
                     <div ref={messagesEndRef} />
                   </div>

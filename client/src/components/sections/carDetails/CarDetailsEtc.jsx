@@ -85,7 +85,7 @@ const CarDetailsEtc = () => {
   const coordinates =
     car.geoLocation?.coordinates?.length === 2
       ? [car.geoLocation.coordinates[1], car.geoLocation.coordinates[0]]
-      : [25.217136, 55.284207];
+      : null;
 
   const vehicleType = car.vehicleType || "Car";
 
@@ -237,7 +237,7 @@ const CarDetailsEtc = () => {
                 <FaMapMarkerAlt className="text-primary-500" />
                 Location
               </h2>
-              <div
+              {coordinates && <div
                 className="rounded-lg overflow-hidden border border-gray-200 relative"
                 style={{ zIndex: 1 }}
               >
@@ -247,7 +247,7 @@ const CarDetailsEtc = () => {
                     carLocation={car.geoLocation}
                   />
                 </Suspense>
-              </div>
+              </div>}
               {car.location && (
                 <p className="mt-4 text-sm text-gray-600 flex items-center gap-2">
                   <FaMapMarkerAlt className="text-primary-500" size={14} />

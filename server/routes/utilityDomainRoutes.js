@@ -1,5 +1,6 @@
 import express from "express";
-import { auth, authorize } from "../middlewares/authMiddleware.js";
+import { auth, authorize, optionalAuth } from "../middlewares/authMiddleware.js";
+import { paidToolLimiter } from "../middlewares/securityMiddleware.js";
 import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
 import { uploadFile } from "../controllers/settingsController.js";
 import { upload } from "../middlewares/multer.js";
@@ -33,9 +34,9 @@ const uploadEither = (req, res, next) => {
 router.post("/utility/upload", auth, uploadEither, uploadFile);
 
 /* ---------------------------------- MAPS ---------------------------------- */
-router.get("/utility/maps/geocode", async (req, res) => {
+router.get("/utility/maps/geocode", optionalAuth, paidToolLimiter, async (req, res) => {
   try {
-    const { address } = req.query;
+    const address = typeof req.query.address === "string" ? req.query.address.trim().slice(0, 200) : "";
     if (!address) return res.status(400).json({ success: false, message: "Address is required" });
     const apiKey = process.env.GOOGLE_MAPS_API_KEY;
     if (!apiKey) return res.status(500).json({ success: false, message: "Google Maps API not configured" });

@@ -24,7 +24,7 @@ const ChatMonitoring = () => {
     const { data: chatsData } = useGetAllChatsQuery({});
     const { data: stats } = useGetChatStatisticsQuery();
     const { data: supportChatsData } = useGetAllSupportChatsQuery({}, {
-        pollingInterval: 5000,
+        skipPollingIfUnfocused: true, pollingInterval: 5000,
     });
 
     const chatList = chatsData?.chats || [];

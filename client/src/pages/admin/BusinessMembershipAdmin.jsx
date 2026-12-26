@@ -192,7 +192,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
     feedbackElement.current?.scrollIntoView({ block: "center" });
     feedbackElement.current?.focus({ preventScroll: true });
   }, [feedback]);
-  const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { pollingInterval: 60_000, skip: !(canReadVerification || canManagePayments) });
+  const { currentData: data, isFetching, error } = api.useAdminBusinessMembershipsQuery(filters, { skipPollingIfUnfocused: true, pollingInterval: 60_000, skip: !(canReadVerification || canManagePayments) });
   const { data: legacyDealers, isError: legacyError } = api.useAdminLegacyDealerEligibilityQuery(undefined, { skip: !canReadVerification });
   const [setFeatureBlock, { isLoading: updatingFeature }] = api.useSetDealerFeatureBlockMutation();
   const [save, { isLoading: saving }] = api.useSaveBusinessPlanMutation();

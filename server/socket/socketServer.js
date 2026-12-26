@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import User from "../models/userModel.js";
 import { Chat, Message } from "../models/chatModel.js";
 import { generateChatbotResponse } from "../utils/chatbot.js";
+import { chatBlockMessage } from "../controllers/carChatController.js";
 import sendEmail from "../utils/sendEmail.js";
 import Logger from "../utils/logger.js";
 
@@ -272,11 +273,6 @@ export const initializeSocket = (server) => {
       Logger.info(
         `User ${socket.userId} joined role room: role:${socket.user.role}`
       );
-      console.log(
-        `🔔 User ${socket.userId} with role ${socket.user.role} joined room role:${socket.user.role}`
-      );
-    } else {
-      console.log(`🔔 User ${socket.userId} has no role defined`);
     }
 
     // If admin, join admin room
@@ -294,17 +290,11 @@ export const initializeSocket = (server) => {
     // Join all user's chat rooms (both support and car chats)
     socket.on("join-chats", async () => {
       try {
-        console.log("🔵 join-chats event received for user:", socket.userId);
         const chats = await Chat.find({
           participants: { $in: [socket.userId] },
           chatType: { $in: ["support", "car"] },
         });
 
-        console.log("🔵 Found chats for user:", {
-          userId: socket.userId,
-          chatCount: chats.length,
-          chats: chats.map((c) => ({ _id: c._id, chatType: c.chatType })),
-        });
 
         chats.forEach((chat) => {
           socket.join(`chat:${chat._id}`);
@@ -371,11 +361,6 @@ export const initializeSocket = (server) => {
     // Join specific chat room
     socket.on("join-chat", async (chatId) => {
       try {
-        console.log("🔵 Received join-chat event:", {
-          chatId,
-          userId: socket.userId,
-          socketId: socket.id,
-        });
 
         if (!chatId) {
           Logger.warn("No chatId provided to join-chat", {
@@ -396,24 +381,13 @@ export const initializeSocket = (server) => {
           (p) => p.toString() === userIdStr
         );
 
-        console.log("🔵 Chat participant check:", {
-          chatId,
-          userId: socket.userId,
-          isParticipant,
-          chatParticipants: chat.participants.map((p) => p.toString()),
-        });
 
         if (isParticipant) {
           socket.join(`chat:${chatId}`);
           socket.emit("joined-chat", chatId);
           Logger.info(`User ${socket.userId} joined chat ${chatId}`);
-          console.log("🔵 Successfully joined chat room:", `chat:${chatId}`);
         } else {
           Logger.warn("User not a participant in chat", {
-            chatId,
-            userId: socket.userId,
-          });
-          console.log("🔴 User not a participant in chat:", {
             chatId,
             userId: socket.userId,
           });
@@ -493,6 +467,7 @@ export const initializeSocket = (server) => {
     // Handle stop typing indicator
     socket.on("stop-typing", async ({ chatId, isAdmin = false }) => {
       try {
+        if (!socket.rooms.has(`chat:${chatId}`)) return;
         if (typingUsers.has(chatId)) {
           typingUsers.get(chatId).delete(socket.userId);
           if (typingUsers.get(chatId).size === 0) {
@@ -521,15 +496,8 @@ export const initializeSocket = (server) => {
         isAdminReply = true,
       }) => {
         try {
-          console.log("🔵 Received send-message event:", {
-            chatId,
-            message,
-            messageType,
-            userId: socket.userId,
-            socketId: socket.id,
-          });
 
-          if (!chatId || !message) {
+          if (!chatId || typeof message !== "string" || !message.trim()) {
             socket.emit("error", {
               message: "Chat ID and message are required",
             });
@@ -555,6 +523,12 @@ export const initializeSocket = (server) => {
             return;
           }
 
+          const blocked = chat.chatType === "car" ? await chatBlockMessage(chat, socket.userId) : null;
+          if (blocked) {
+            socket.emit("error", { message: blocked });
+            return;
+          }
+
           // Create message
           const newMessage = await Message.create({
             chat: chatId,
@@ -569,7 +543,7 @@ export const initializeSocket = (server) => {
           });
 
           // Populate sender
-          await newMessage.populate("sender", "name email avatar role");
+          await newMessage.populate("sender", "name avatar role");
 
           // Update chat
           chat.lastMessage = message.trim();
@@ -587,13 +561,6 @@ export const initializeSocket = (server) => {
 
           await chat.save();
 
-          console.log("🔵 Emitting new-message to room:", `chat:${chatId}`);
-          console.log("🔵 New message details:", {
-            messageId: newMessage._id,
-            chatId,
-            senderId: socket.userId,
-            message: newMessage.message,
-          });
 
           // Emit to all participants in the chat room
           io.to(`chat:${chatId}`).emit("new-message", {
@@ -761,11 +728,15 @@ export const initializeSocket = (server) => {
       }
     );
 
+    const isInChat = (chatId) => Chat.exists({ _id: chatId, participants: socket.userId });
+
     // Handle message seen
-    socket.on("message-seen", async ({ messageId, chatId }) => {
+    socket.on("message-seen", async ({ messageId } = {}) => {
       try {
         const message = await Message.findById(messageId);
         if (!message) return;
+        const chatId = String(message.chat);
+        if (!await isInChat(chatId)) return;
 
         if (!message.seenBy.includes(socket.userId)) {
           message.seenBy.push(socket.userId);
@@ -785,7 +756,7 @@ export const initializeSocket = (server) => {
     // Handle mark chat as read (Bulk)
     socket.on("mark-chat-read", async ({ chatId }) => {
       try {
-        const chat = await Chat.findById(chatId);
+        const chat = await Chat.findOne({ _id: chatId, participants: socket.userId });
         if (!chat) return;
 
         // Reset unread count for this user
@@ -811,9 +782,10 @@ export const initializeSocket = (server) => {
     });
 
     // Handle delete message
-    socket.on("delete-message", async ({ messageId, chatId }) => {
+    socket.on("delete-message", async ({ messageId } = {}) => {
       try {
         const message = await Message.findById(messageId);
+        const chatId = String(message?.chat || "");
         if (!message) {
           socket.emit("error", { message: "Message not found" });
           return;
@@ -821,7 +793,7 @@ export const initializeSocket = (server) => {
 
         // Check if user owns the message or is admin
         if (
-          message.sender.toString() !== socket.userId &&
+          message.sender?.toString() !== socket.userId &&
           socket.user.role !== "admin"
         ) {
           socket.emit("error", { message: "Unauthorized" });

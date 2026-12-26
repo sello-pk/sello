@@ -331,13 +331,12 @@ const EditCarForm = () => {
     let parsedGeoLocation;
     try {
       parsedGeoLocation = formData.geoLocation ? JSON.parse(formData.geoLocation) : null;
-      if (
-        !parsedGeoLocation ||
+      if (parsedGeoLocation && (
         !Array.isArray(parsedGeoLocation) ||
         parsedGeoLocation.length !== 2 ||
         parsedGeoLocation[0] === 0 ||
         parsedGeoLocation[1] === 0
-      ) {
+      )) {
         toast.error("Invalid geoLocation. Please capture valid coordinates.");
         return false;
       }
@@ -404,7 +403,7 @@ const EditCarForm = () => {
     data.append("contactNumber", contactNorm);
     data.append("whatsappNumber", waNorm ?? "");
 
-    data.append("geoLocation", JSON.stringify(parsedGeoLocation));
+    if (parsedGeoLocation) data.append("geoLocation", JSON.stringify(parsedGeoLocation));
 
     data.append("newImagesFirst", formData.isNewImageCover ? "true" : "false");
 

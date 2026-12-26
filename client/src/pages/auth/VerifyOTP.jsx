@@ -106,10 +106,10 @@ const VerifyOTP = () => {
     }
 
     try {
-      await verifyOTP({ email, otp: otpString }).unwrap();
+      const { data } = await verifyOTP({ email, otp: otpString }).unwrap();
       toast.success("OTP verified successfully");
       // Don't remove email yet - keep it for reset password
-      navigate("/reset-password");
+      navigate("/reset-password", { state: { resetToken: data?.resetToken } });
     } catch (err) {
       const errorMessage =
         err?.data?.message || err?.message || "Invalid OTP. Please try again.";

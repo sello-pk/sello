@@ -17,8 +17,9 @@ import {
 import { upload } from "../middlewares/multer.js";
 import { auth, authorize, optionalAuth } from "../middlewares/authMiddleware.js";
 import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
+import { paidToolLimiter } from "../middlewares/securityMiddleware.js";
 import { validateObjectId } from "../middlewares/validationMiddleware.js";
-import { cache, cacheKeys, invalidateCache } from "../middlewares/cacheMiddleware.js";
+import { cache, cacheKeys, refreshListingCache } from "../middlewares/cacheMiddleware.js";
 import { getComparisonListings } from "../controllers/car/compareController.js";
 
 const router = express.Router();
@@ -33,39 +34,16 @@ router.get("/cars/stats/counts-by-make", cache(1800, (req) => `cache:cars:stats:
 router.get("/cars/:id", validateObjectId('id'), cache(600, cacheKeys.car), getSingleCar);
 
 // Actions
-router.post("/cars", auth, upload.array("images", 15), async (req, res, next) => {
-    try { await invalidateCache("cache:cars:*"); } catch { /* continue */ }
-    next();
-}, createCar);
-
-router.put("/cars/:id", auth, validateObjectId('id'), upload.array("images", 15), async (req, res, next) => {
-    try { await invalidateCache(`cache:cars:${req.params.id}`); } catch { /* continue */ }
-    try { await invalidateCache("cache:cars:list:*"); } catch { /* continue */ }
-    next();
-}, editCar);
-
-router.put("/cars/:carId/sold", auth, validateObjectId('carId'), async (req, res, next) => {
-    try { await invalidateCache(`cache:cars:${req.params.carId}`); } catch { /* continue */ }
-    try { await invalidateCache("cache:cars:list:*"); } catch { /* continue */ }
-    next();
-}, markCarAsSold);
-
-router.post("/cars/:carId/relist", auth, validateObjectId('carId'), async (req, res, next) => {
-    try { await invalidateCache(`cache:cars:${req.params.carId}`); } catch { /* continue */ }
-    try { await invalidateCache("cache:cars:list:*"); } catch { /* continue */ }
-    next();
-}, relistCar);
-
-router.delete("/cars/:id", auth, validateObjectId('id'), async (req, res, next) => {
-    try { await invalidateCache(`cache:cars:${req.params.id}`); } catch { /* continue */ }
-    try { await invalidateCache("cache:cars:list:*"); } catch { /* continue */ }
-    next();
-}, deleteCar);
+router.post("/cars", auth, upload.array("images", 15), refreshListingCache, createCar);
+router.put("/cars/:id", auth, validateObjectId('id'), upload.array("images", 15), refreshListingCache, editCar);
+router.put("/cars/:carId/sold", auth, validateObjectId('carId'), refreshListingCache, markCarAsSold);
+router.post("/cars/:carId/relist", auth, validateObjectId('carId'), refreshListingCache, relistCar);
+router.delete("/cars/:id", auth, validateObjectId('id'), refreshListingCache, deleteCar);
 
 router.get("/cars/my/listings", auth, getMyCars);
 
 /* ------------------------------- VALUATIONS ------------------------------- */
-router.post("/valuations", optionalAuth, createValuation);
+router.post("/valuations", optionalAuth, paidToolLimiter, createValuation);
 router.get("/valuations/my-history", auth, getUserValuationHistory);
 router.get("/valuations/:id", validateObjectId('id'), getValuationById);
 // Admin
@@ -98,7 +76,7 @@ router.get("/recommendations/viewed", auth, getRecentlyViewed);
 router.get("/recommendations/recommended", auth, getRecommendedListings);
 
 /* --------------------------- WEB TOOLS --------------------------- */
-router.post("/tools/resale", calculateResaleValue);
+router.post("/tools/resale", paidToolLimiter, calculateResaleValue);
 router.get("/tools/trends", getPriceTrends);
 
 export default router;

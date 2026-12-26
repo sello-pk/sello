@@ -1,3 +1,4 @@
+import { refreshListingCache } from "../middlewares/cacheMiddleware.js";
 import express from "express";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
 import { hasPermission, hasAnyPermission } from "../middlewares/permissionMiddleware.js";
@@ -54,9 +55,9 @@ router.get(
   hasAnyPermission("viewListings", "viewAnalytics"),
   getListingHistory,
 );
-router.put("/admin/listings/:carId/approve", hasAnyPermission("approveListings", "editListings"), approveCar);
-router.put("/admin/listings/:carId/feature", hasAnyPermission("featureListings", "editListings"), featureCar);
-router.delete("/admin/listings/:carId", hasAnyPermission("deleteListings", "editListings"), deleteCar);
+router.put("/admin/listings/:carId/approve", hasAnyPermission("approveListings", "editListings"), refreshListingCache, approveCar);
+router.put("/admin/listings/:carId/feature", hasAnyPermission("featureListings", "editListings"), refreshListingCache, featureCar);
+router.delete("/admin/listings/:carId", hasAnyPermission("deleteListings", "editListings"), refreshListingCache, deleteCar);
 router.get("/admin/dealers", hasPermission("viewDealers"), getAllDealers);
 router.put(
   "/admin/dealers/:userId/verify",

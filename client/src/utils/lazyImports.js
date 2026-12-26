@@ -77,8 +77,6 @@ export function lazyImport(factory, { timeout } = {}) {
 }
 
 // Lazy loading utilities for heavy libraries
-export const lazyLoadTipTap = () =>
-  import("@tiptap/react").then((module) => module.default);
 export const lazyLoadGSAP = () =>
   import("gsap").then((module) => module.default);
 export const lazyLoadLeaflet = () =>
@@ -92,7 +90,6 @@ export const lazyLoadGoogleMaps = () =>
 
 // Default export for backward compatibility
 export default {
-  lazyLoadTipTap,
   lazyLoadGSAP,
   lazyLoadLeaflet,
   lazyLoadPDF,

@@ -5,30 +5,26 @@
 
 import Logger from '../utils/logger.js';
 
+// Earlier versions saved these codes instead of the real characters. Text that comes back is put right.
+const SAVED_CODES = { '&amp;': '&', '&quot;': '"', '&#x27;': "'", '&#x2F;': '/', '&lt;': '<', '&gt;': '>' };
+
 /**
- * Sanitize string input - remove HTML tags and dangerous characters
+ * Sanitize string input - remove HTML tags, keep every other character as typed.
+ * Pages and emails escape text when they show it, so it must not be escaped here too.
  * @param {String} str - Input string
  * @returns {String} Sanitized string
  */
 const sanitizeString = (str) => {
     if (typeof str !== 'string') return str;
-    
-    // Remove HTML tags
-    let sanitized = str.replace(/<[^>]*>/g, '');
-    
-    // Remove script tags and event handlers
-    sanitized = sanitized.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-    sanitized = sanitized.replace(/on\w+\s*=\s*["'][^"']*["']/gi, '');
-    
-    // Escape special characters
-    sanitized = sanitized
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#x27;')
-        .replace(/\//g, '&#x2F;');
-    
+    let sanitized = str.replace(/&(?:amp|quot|lt|gt|#x27|#x2F);/g, (code) => SAVED_CODES[code]);
+    // Repeat until nothing changes, so a tag cannot be hidden inside another tag.
+    for (let previous; previous !== sanitized;) {
+        previous = sanitized;
+        sanitized = sanitized
+            .replace(/<[a-z!/?][^>]*>/gi, '')
+            .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '')
+            .replace(/<(?=[a-z!/?])/gi, '');
+    }
     return sanitized.trim();
 };
 

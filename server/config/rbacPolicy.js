@@ -136,8 +136,32 @@ export const hasAdminFullAccess = (user) => {
   if (!user || user.role !== "admin") return false;
   const roleName = resolveCanonicalRoleName(user.adminRole || "");
   if (SYSTEM_FULL_ACCESS_ROLE_NAMES.includes(roleName)) return true;
+  // Old Admin accounts without a role have full access. Set REQUIRE_ADMIN_ROLE=true to end this,
+  // but only after "npm run check:prod" shows that every such account has been given a role.
+  if (process.env.REQUIRE_ADMIN_ROLE === "true") return false;
   const hasScopedRole = Boolean(user.adminRole || user.roleId || Object.keys(user.permissions || {}).length);
   return !hasScopedRole;
+};
+
+export const isFullAccessRoleName = (roleName = "") =>
+  SYSTEM_FULL_ACCESS_ROLE_NAMES.some((name) => name.toLowerCase() === String(roleName).trim().toLowerCase());
+
+const ROLE_CONTROL_KEYS = ["createRoles", "editRoles", "deleteRoles"];
+
+/**
+ * Why this admin may not give, change or remove this access, or null when it is allowed.
+ * Only the Owner manages Owner access and role control. Nobody else can change their own role.
+ */
+export const staffRoleRefusal = (actor, { target, roleNames = [], permissions } = {}) => {
+  if (hasAdminFullAccess(actor)) return null;
+  if (roleNames.some(isFullAccessRoleName)) return "Only the Owner can give or change Owner access.";
+  if (target) {
+    if (String(target._id) === String(actor._id)) return "You cannot change your own role. Ask the Owner.";
+    if (hasAdminFullAccess(target)) return "Only the Owner can change this account.";
+    if (target.status && target.status !== "active") return "This account is suspended or inactive. Only the Owner can make it active staff.";
+  }
+  const added = ROLE_CONTROL_KEYS.some((key) => permissions?.[key] && !actor.permissions?.[key]);
+  return added ? "Only the Owner can give permission to manage roles." : null;
 };
 
 const ownerPermissions = createPermissionMap(PERMISSION_KEYS);

@@ -111,7 +111,7 @@ const Button = ({
 export default function AuctionsActions() {
   const publicStats = usePublicStats();
   const now = useAuctionClock();
-  const { data: liveData } = useGetLiveAuctionQuery(undefined, { pollingInterval: 30000 });
+  const { data: liveData } = useGetLiveAuctionQuery(undefined, { skipPollingIfUnfocused: true, pollingInterval: 30000 });
   const liveAuction = auctionDisplay(liveData, now).state === "live" ? liveData : null;
   const { data: upcomingAuctions = [] } = useGetAuctionsQuery({ status: "scheduled", limit: 1 });
   const nextAuction = upcomingAuctions.find(item => auctionDisplay(item, now).state === "upcoming");

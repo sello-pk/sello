@@ -27,7 +27,8 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal(db.databaseName,"sello_test"); const users=owned.get("users") || [];
     for (const [collection, query] of [
       ["inspectionproviders", { owner: { $in: users } }], ["businessmemberships", { owner: { $in: users } }],
-      ["auditlogs", { actor: { $in: users } }], ["refreshtokens", { userId: { $in: users } }],
+      ["auditlogs", { actor: { $in: users } }], ["bids", { bidder: { $in: users } }], ["bidauditlogs", { bidder: { $in: users } }], ["proxybids", { user: { $in: users } }],
+      ["escrows", { buyer: { $in: users } }], ["wallettransactions", { user: { $in: users } }], ["wallets", { user: { $in: users } }], ["deposits", { user: { $in: users } }], ["refundrequests", { user: { $in: users } }], ["refreshtokens", { userId: { $in: users } }],
       ["notifications", { $or: [{ recipient: { $in: users } }, { "metadata.businessOwner": { $in: users.map(String) } }] }],
     ]) {
       const rows = await db.collection(collection).find(query,{projection:{_id:1}}).toArray();
@@ -69,6 +70,220 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal(row.status,"pending");assert.equal(row.setupComplete,false);assert.equal(row.services.length,0);
     assert.equal((await read("/inspection-marketplace/providers",null)).some(x=>x.id===String(row._id)),false);
   });
+  await t.test("audit fixes: auction bids, settlement, penalties, held money and wallet totals", async () => {
+    const { default: User } = await import("../models/userModel.js"), engine = await import("../services/auctionEngine.js");
+    const { logWalletTxn } = await import("../services/auctionHolds.js");
+    const at = (minutes) => new Date(Date.now() + minutes * 60000), deps = { logWalletTxn };
+    const call = async (path, account, method = "GET", body) => { const r = await request(path, account, method, body); return { status: r.status, body: await r.json() }; };
+    const bidder = async (key, balance) => {
+      const row = await user(key, "individual");
+      await User.updateOne({ _id: row._id }, { $set: { "auctionCapabilities.auctionBidder": { status: "approved" } } });
+      await insert("tokenpayments", { user: row._id, amount: 10000, paymentMethod: "jazzcash", transactionId: `${prefix}${key}`, status: "verified", walletCreditedAt: new Date() });
+      await insert("wallets", { user: row._id, balance, totalBidHeld: 0, totalDeposited: balance, isActive: true });
+      return row;
+    };
+    const wallet = (row) => db.collection("wallets").findOne({ user: row._id });
+    const seller = await user("lot-seller", "individual"), one = await bidder("bid-one", 5000000), two = await bidder("bid-two", 5000000);
+    const auction = (status = "live", ends = 600) => insert("auctions", { title: `Audit ${prefix}`, status, startTime: at(-600), endTime: at(ends), createdBy: admin._id, totalBids: 0, extensionCount: 0 });
+    const vehicle = () => insert("cars", { postedBy: seller._id, title: "Audit car", make: "Toyota", model: "Audit", year: 2020, price: 2000000, city: "Okara", vehicleType: "Car", status: "active", isApproved: true });
+    const lotIn = async (sale, extra = {}) => insert("auctioncars", { auction: sale._id, car: (await vehicle())._id, startingBid: 2000000, currentBid: 0, bidIncrement: 10000, bidCount: 0, status: "live", submittedBy: seller._id, ...extra });
+
+    // Issue 2 and 14: starting price, own vehicle.
+    const sale = await auction(), lot = await lotIn(sale), bid = (account, amount, target = lot) => call("/auctions/bid", account, "POST", { auctionCarId: String(target._id), amount });
+    const low = await bid(one, 60000);
+    assert.equal(low.status, 400); assert.match(low.body.message, /2,000,000/);
+    await User.updateOne({ _id: seller._id }, { $set: { "auctionCapabilities.auctionBidder": { status: "approved" } } });
+    assert.equal((await bid(seller, 2000000)).status, 403);
+    assert.equal((await call("/auctions/proxy-bid", seller, "POST", { auctionCarId: lot.id, maxAmount: 3000000 })).status, 403);
+    const first = await bid(one, 2000000); assert.equal(first.status, 200, JSON.stringify(first.body));
+    assert.deepEqual([(await wallet(one)).balance, (await wallet(one)).totalBidHeld], [3000000, 2000000]);
+    const shown = await call("/payments/wallet", one);
+    assert.equal(shown.body.data.wallet?.availableBalance ?? shown.body.data.availableBalance, 3000000, "Held money is not subtracted twice");
+    assert.equal((await bid(two, 2010000)).status, 200);
+    assert.deepEqual([(await wallet(one)).balance, (await wallet(one)).totalBidHeld], [5000000, 0], "Outbid money returns");
+
+    // Issue 21: removing a lot returns the hold and keeps the history.
+    const removed = await call(`/auctions/admin/car/${lot.id}`, admin, "DELETE");
+    assert.equal(removed.status, 200, JSON.stringify(removed.body));
+    assert.deepEqual([(await wallet(two)).balance, (await wallet(two)).totalBidHeld], [5000000, 0]);
+    assert.equal((await db.collection("auctioncars").findOne({ _id: lot._id })).status, "withdrawn");
+    assert.equal(await db.collection("bids").countDocuments({ auctionCar: lot._id }), 2);
+
+    // Issues 1 and 15: a covered winner is settled as paid and is never penalised; an unpaid winner is.
+    const ending = await auction(), good = await lotIn(ending), unsold = await lotIn(ending, { reservePrice: 9000000 });
+    assert.equal((await bid(one, 2500000, good)).status, 200); assert.equal((await bid(two, 2000000, unsold)).status, 200);
+    const closed = await engine.completeAuction(ending, deps);
+    assert.equal(closed.completed, true); assert.equal(closed.sold, 1);
+    assert.equal((await db.collection("auctions").findOne({ _id: ending._id })).status, "completed");
+    assert.equal((await db.collection("auctioncars").findOne({ _id: unsold._id })).status, "unsold");
+    assert.deepEqual([(await wallet(two)).totalBidHeld, (await wallet(one)).totalBidHeld], [0, 0]);
+    const escrow = await db.collection("escrows").findOne({ auctionCar: good._id });
+    assert.deepEqual([escrow.status, escrow.amountDue, Boolean(escrow.paidAt)], ["in_escrow", 0, true]);
+    await engine.completeAuction(ending, deps);
+    assert.equal(await db.collection("escrows").countDocuments({ auctionCar: good._id }), 1, "A repeat creates nothing");
+    const late = (extra) => insert("escrows", { auctionCar: good._id, buyer: one._id, seller: seller._id, amount: 900000, tokenDeduction: 100000, amountDue: 800000, paymentDeadline: at(-60), ...extra });
+    const paid = await late({ status: "in_escrow", paidAt: new Date() }), covered = await late({ status: "pending", amountDue: 0 }), unpaid = await late({ status: "pending" });
+    await db.collection("escrows").updateOne({ _id: escrow._id }, { $set: { paymentDeadline: at(-60) } });
+    await engine.processExpiredEscrows(deps); await engine.processExpiredEscrows(deps);
+    const statusOf = async (row) => (await db.collection("escrows").findOne({ _id: row._id })).status;
+    assert.deepEqual([await statusOf(escrow), await statusOf(paid), await statusOf(covered), await statusOf(unpaid)], ["in_escrow", "in_escrow", "pending", "penalized"]);
+    assert.equal(await db.collection("wallettransactions").countDocuments({ user: one._id, type: "penalty" }), 1);
+
+    // Escrow refund reaches the wallet once.
+    const before = (await wallet(one)).balance, refund = () => call(`/auctions/admin/escrow/${escrow._id}`, admin, "PUT", { status: "refunded" });
+    const refunds = await Promise.all([refund(), refund()]);
+    assert.equal(refunds.filter((r) => r.status === 200).length, 1, JSON.stringify(refunds)); assert.equal((await wallet(one)).balance, before + 2500000);
+
+    // Issue 20: five approvals at once credit once. Issue 24: a used transaction ID is refused.
+    const deposit = await insert("deposits", { user: two._id, amount: 70000, method: "cash_office", transactionId: `D${prefix}`, status: "pending" }), start = (await wallet(two)).balance;
+    const approvals = await Promise.all(Array.from({ length: 5 }, () => call(`/payments/admin/deposit/${deposit.id}`, admin, "PUT", { action: "approve" })));
+    assert.equal(approvals.filter((r) => r.status === 200).length, 1, JSON.stringify(approvals.map((r) => [r.status, r.body.message])));
+    assert.equal((await wallet(two)).balance, start + 70000);
+    assert.equal((await call("/payments/deposit", one, "POST", { amount: 1000, method: "cash_office", transactionId: `D${prefix}` })).status, 400);
+
+    // Issue 21: a floor bid, a rejected lot and a cancelled auction all return held money.
+    const three = await bidder("bid-three", 5000000), four = await bidder("bid-four", 5000000);
+    const money = async (row) => { const { balance, totalBidHeld } = await wallet(row); return [balance, totalBidHeld]; }, clean = await money(four);
+    const open = await auction(), floor = await lotIn(open), rejected = await lotIn(open), cancelled = await lotIn(open);
+    assert.equal((await bid(four, 2000000, floor)).status, 200);
+    assert.equal((await call("/auctions/admin/offline-bid", admin, "POST", { auctionCarId: floor.id, amount: 2100000 })).status, 200);
+    assert.deepEqual(await money(four), clean, "Floor bid");
+    assert.equal((await bid(four, 2000000, rejected)).status, 200);
+    assert.equal((await call(`/auctions/admin/car/${rejected.id}/reject`, admin, "PUT", { reason: "QA" })).status, 200);
+    assert.deepEqual(await money(four), clean, "Rejected lot");
+    assert.equal((await bid(four, 2000000, cancelled)).status, 200);
+    assert.equal((await call(`/auctions/admin/${open.id}/cancel`, admin, "PUT", {})).status, 200);
+    assert.deepEqual(await money(four), clean, "Cancelled auction");
+
+    // Issue 15: one failing lot changes nothing for itself, the others are settled, and a retry finishes the auction.
+    const shaky = await auction(), ok = await lotIn(shaky), broken = await lotIn(shaky);
+    assert.equal((await bid(three, 2000000, ok)).status, 200); assert.equal((await bid(four, 2000000, broken)).status, 200);
+    const held = await money(four), brokenBid = await db.collection("bids").findOne({ auctionCar: broken._id });
+    const failing = { logWalletTxn: async (entry) => { if (String(entry.user) === String(four._id)) throw new Error("QA failure"); return logWalletTxn(entry); } };
+    assert.equal((await engine.completeAuction(shaky, failing)).completed, false);
+    assert.equal((await db.collection("auctions").findOne({ _id: shaky._id })).status, "live");
+    assert.deepEqual([(await db.collection("auctioncars").findOne({ _id: ok._id })).status, (await db.collection("auctioncars").findOne({ _id: broken._id })).status], ["sold", "live"]);
+    assert.deepEqual(await money(four), held, "Nothing half done"); assert.equal(await db.collection("escrows").countDocuments({ auctionCar: broken._id }), 0);
+    assert.equal((await engine.completeAuction(shaky, deps)).completed, true);
+    assert.equal((await db.collection("auctioncars").findOne({ _id: broken._id })).winner.toString(), String(brokenBid.bidder));
+    assert.equal(await db.collection("escrows").countDocuments({ auctionCar: ok._id }), 1);
+
+    // Issue 22: a refund takes the requested amount once, with the fee inside it.
+    const base = (await wallet(four)).balance, asked = await call("/payments/refund-request", four, "POST", { amount: 100000, reason: "QA", type: "declined_car" });
+    assert.equal(asked.status, 201, JSON.stringify(asked.body)); const refundId = asked.body.data._id;
+    const processed = await Promise.all([1, 2, 3].map(() => call(`/payments/admin/refund/${refundId}`, admin, "PUT", { action: "process" })));
+    assert.equal(processed.filter((r) => r.status === 200).length, 1); assert.equal((await wallet(four)).balance, base - 100000);
+    const entries = await db.collection("wallettransactions").find({ user: four._id, reference: new mongoose.Types.ObjectId(refundId) }).toArray();
+    assert.deepEqual(entries.map((entry) => [entry.amount, entry.balance]), [[-100000, base - 100000]]);
+
+    // Issue 25: the auction edit cannot complete or restart an auction.
+    const plain = await auction("scheduled");
+    await call(`/auctions/admin/${plain.id}`, admin, "PUT", { status: "completed", totalSold: 99, title: "Renamed" });
+    const edited = await db.collection("auctions").findOne({ _id: plain._id }); assert.equal(edited.status, "scheduled"); assert.notEqual(edited.totalSold, 99);
+
+    // Issue 4: no account is offered until an Admin enters one. Issue 45: live bids carry no name.
+    const settings = await db.collection("auctionsettings").findOne({});
+    if (!settings?.paymentAccounts?.some((row) => row.enabled)) assert.deepEqual((await call("/auctions/token-payment/meta", one)).body.data.methods, []);
+    assert.equal(JSON.stringify(engine.publicLiveBid({ _id: "x", amount: 1, bidder: one._id, bidderName: "Real Name" })).includes("Real Name"), false);
+  });
+
+  await t.test("audit fixes: accounts, staff roles, listings, notices, chat and public content", async () => {
+    const bcrypt = (await import("bcrypt")).default, { default: User } = await import("../models/userModel.js");
+    const hash = await bcrypt.hash("Old-pass-123", 4);
+    const call = async (path, account, method = "GET", body) => { const r = await request(path, account, method, body), text = await r.text(); return { status: r.status, text, body: JSON.parse(text) }; };
+    const person = async (key, role, extra = {}) => { const row = await user(key, role); await db.collection("users").updateOne({ _id: row._id }, { $set: { password: hash, ...extra } }); return row; };
+    const owner = await person("owner", "admin", { adminRole: "Owner" }), manager = await person("manager", "admin", { adminRole: "Admin Manager", permissions: { manageUsers: true, inviteUsers: true } });
+    const suspended = await person("suspended", "individual", { status: "suspended" }), seller = await person("seller", "individual"), buyer = await person("buyer", "individual");
+    const find = (row) => db.collection("users").findOne({ _id: row._id });
+
+    // Issue 5: staff cannot raise themselves, change the Owner or reactivate a suspended account.
+    const ownerRole = await db.collection("roles").findOne({ name: "Owner" }) || await insert("roles", { name: "Owner", displayName: "Owner", accessLevel: "FULL", purpose: "Owner", permissions: {}, isActive: true });
+    assert.equal((await call(`/roles/assign/${manager.id}`, manager, "PUT", { roleId: String(ownerRole._id) })).status, 403);
+    assert.equal((await find(manager)).adminRole, "Admin Manager");
+    assert.equal((await call(`/roles/assign/${owner.id}`, manager, "PUT", { roleId: String(ownerRole._id) })).status, 403);
+    const invite = await call("/roles/invite", manager, "POST", { email: suspended.email, fullName: "S", role: "Owner" });
+    assert.ok(invite.status >= 400); assert.equal((await find(suspended)).status, "suspended"); assert.notEqual((await find(suspended)).role, "admin");
+
+    // Issue 6: a seller cannot set Admin fields.
+    const car = await insert("cars", { postedBy: seller._id, title: "Rejected", make: "Toyota", model: "One", year: 2020, condition: "Used", fuelType: "Petrol", geoLocation: { type: "Point", coordinates: [73, 30] }, price: 100000, city: "Okara", vehicleType: "Car", contactNumber: "+923001112233", isApproved: false, rejectionReason: "fake", status: "active", views: 1 });
+    await call(`/cars/${car.id}`, seller, "PUT", { price: 120000, isApproved: true, views: 9999, featured: true, rejectionReason: "" });
+    const listing = await db.collection("cars").findOne({ _id: car._id }); assert.equal(listing.isApproved, false); assert.equal(listing.views, 1); assert.ok(!listing.featured);
+    const sale = await insert("auctions", { title: "A", status: "live", startTime: new Date(0), endTime: new Date(Date.now() + 9e6), createdBy: owner._id });
+    await insert("auctioncars", { auction: sale._id, car: car._id, startingBid: 100000, currentBid: 0, status: "live", submittedBy: seller._id });
+    assert.ok((await call(`/cars/${car.id}`, seller, "PUT", { price: 1 })).status >= 400); assert.notEqual((await db.collection("cars").findOne({ _id: car._id })).price, 1);
+
+    // Issue 7: no password hash or code leaves the server.
+    for (const answer of [await call(`/admin/listings/${car.id}/approve`, owner, "PUT", { isApproved: true }), await call(`/admin/users/${seller.id}/verify`, owner, "PUT", {}), await call("/users/me", seller)]) {
+      assert.equal(answer.status, 200, answer.text.slice(0, 300)); assert.doesNotMatch(answer.text, /\$2b\$|"password"|"otp"|phoneVerificationCode/);
+    }
+
+    // Issue 8: five wrong codes end the code. A correct code gives one reset.
+    await User.updateOne({ _id: seller._id }, { $set: { otp: "123456", otpExpiry: new Date(Date.now() + 6e5), otpAttempts: 0 } });
+    for (let i = 0; i < 5; i++) assert.notEqual((await call("/auth/verify-otp", null, "POST", { email: seller.email, otp: String(200000 + i) })).status, 200);
+    assert.notEqual((await call("/auth/verify-otp", null, "POST", { email: seller.email, otp: "123456" })).status, 200, "The code is finished after five wrong tries");
+    assert.notEqual((await call("/auth/reset-password", null, "POST", { email: seller.email, password: "New-pass-123" })).status, 200);
+    await User.updateOne({ _id: buyer._id }, { $set: { otp: "654321", otpExpiry: new Date(Date.now() + 6e5), otpAttempts: 0 } });
+    const verified = await call("/auth/verify-otp", null, "POST", { email: buyer.email, otp: "654321" }); assert.equal(verified.status, 200, verified.text);
+    const reset = (resetToken) => call("/auth/reset-password", null, "POST", { email: buyer.email, password: "New-pass-123", resetToken });
+    assert.notEqual((await reset("wrong")).status, 200); assert.equal((await reset(verified.body.data.resetToken)).status, 200); assert.notEqual((await reset(verified.body.data.resetToken)).status, 200);
+    assert.equal((await call("/auth/login", null, "POST", { email: buyer.email, password: "New-pass-123" })).status, 200);
+
+    // Issue 28: a site-wide notice is read per person.
+    const notice = await insert("notifications", { title: "All", message: "m", recipient: null, isRead: false, createdAt: new Date() });
+    assert.equal((await call("/notifications/read-all", seller, "PUT")).status, 200);
+    const seen = async (row) => { const list = (await call("/notifications?limit=100", row)).body.data; return (list.notifications || list).find((item) => String(item._id) === notice.id)?.isRead; };
+    assert.deepEqual([await seen(seller), await seen(buyer)], [true, false]);
+
+    // Issues 26 and 27: newest messages first, no emails.
+    const chat = await insert("chats", { participants: [seller._id, buyer._id], chatType: "car", car: car._id, status: "open", isActive: true, unreadCount: {} });
+    const { Message } = await import("../models/chatModel.js"), ids = Array.from({ length: 205 }, () => id());
+    owned.set("messages", ids);
+    await db.collection(Message.collection.name).insertMany(ids.map((_id, i) => ({ _id, chat: chat._id, sender: seller._id, message: `m${i}`, messageType: "text", isDeleted: false, createdAt: new Date(1e12 + i * 1000) })));
+    const messages = await call(`/car-chat/${chat.id}/messages`, buyer); assert.equal(messages.status, 200, messages.text.slice(0, 200));
+    assert.equal(messages.body.data.at(-1).message, "m204"); assert.doesNotMatch(messages.text, /@example\.test/);
+
+    // Issue 31 and 32: waiting items stay private; checking a promo code never uses it up.
+    await insert("testimonials", { name: "n", text: `waiting ${prefix}`, isActive: false, createdBy: seller._id });
+    assert.equal((await call("/testimonials", null)).text.includes(`waiting ${prefix}`), false);
+    const promo = await insert("promotions", { title: "p", promoCode: `P${prefix}`.toUpperCase(), discountType: "percentage", discountValue: 10, usageLimit: 2, usedCount: 0, startDate: new Date(0), endDate: new Date(Date.now() + 9e6), status: "active", isActive: true, createdBy: owner._id });
+    assert.equal((await call("/billing/promotions/apply", null, "POST", { promoCode: promo.promoCode, amount: 100 })).status, 401);
+    for (let i = 0; i < 3; i++) await call("/billing/promotions/apply", buyer, "POST", { promoCode: promo.promoCode, amount: 100 });
+    assert.equal((await db.collection("promotions").findOne({ _id: promo._id })).usedCount, 0);
+
+    // Issue 38 and 46: articles are cleaned, ordinary text is kept.
+    const { cleanBlogHtml } = await import("../controllers/contentDomainController.js"), article = await cleanBlogHtml('<h2>A &amp; B</h2><script>x()</script><img src="https://a.example/x.png" onerror="x()"><a href="javascript:x()">l</a><iframe src="https://www.youtube.com/embed/1"></iframe><iframe src="https://evil.example"></iframe>');
+    assert.match(article, /<h2>/); assert.match(article, /youtube/); assert.doesNotMatch(article, /script|onerror|evil/);
+    // Issue 33 and 11: page size is limited; seller reviews are readable without login.
+    assert.ok(((await call("/cars?limit=1000000", null)).body.data?.limit ?? 0) <= 200); assert.equal((await call(`/reviews/user/${seller.id}`, null)).status, 200);
+    // Issue 10: a private document is stored without a public address and leaves the server only as a link that expires.
+    const { v2: cloudinary } = await import("cloudinary"), { Writable } = await import("node:stream"), helpers = await import("../utils/helpers.js");
+    const { CLOUDINARY_CLOUD_NAME: cloud } = process.env, kept = cloudinary.config(); let options;
+    process.env.CLOUDINARY_CLOUD_NAME = "qa-cloud"; cloudinary.config({ cloud_name: "qa-cloud", api_key: "1", api_secret: "qa" });
+    const upload = cloudinary.uploader.upload_stream;
+    cloudinary.uploader.upload_stream = (value, done) => { options = value; return new Writable({ write(_c, _e, next) { next(); }, final(next) { next(); done(null, { public_id: `docs/${value.public_id}`, version: 7 }); } }); };
+    try {
+      const stored = await helpers.uploadPrivateDocument(Buffer.from("%PDF-1.4 qa"), { folder: "docs" });
+      assert.equal(options.type, "authenticated"); assert.match(stored, /\/raw\/authenticated\/v7\//);
+      let sent; const res = { json: (value) => { sent = value; }, set() {} };
+      helpers.signPrivateLinks({}, res, () => {}); res.json({ data: { license: stored, photo: "https://res.cloudinary.com/qa-cloud/image/upload/v1/a.jpg" } });
+      assert.match(sent.data.license, /expires_at=\d+/); assert.match(sent.data.license, /signature=/); assert.equal(sent.data.photo.includes("signature"), false);
+      assert.deepEqual(helpers.keepSavedDocuments([sent.data.license, "https://evil.example/x.pdf"], [stored]), [stored]);
+      await assert.rejects(helpers.uploadPrivateDocument(Buffer.from("<html>"), { folder: "docs" }), /Invalid file type/);
+    } finally {
+      cloudinary.uploader.upload_stream = upload; cloudinary.config(kept);
+      if (cloud === undefined) delete process.env.CLOUDINARY_CLOUD_NAME; else process.env.CLOUDINARY_CLOUD_NAME = cloud;
+    }
+    // Issue 3: neither nightly job can stop the server.
+    const { readFile } = await import("node:fs/promises");
+    const { runExpireListings } = await import("../scripts/expireOldListings.js"), exit = process.exit; let exits = 0; process.exit = () => { exits++; };
+    try { await runExpireListings(); await (await import("../scripts/subscriptionExpirationJob.js")).default(); } finally { process.exit = exit; }
+    assert.equal(exits, 0); assert.equal(mongoose.connection.readyState, 1);
+    for (const name of ["subscriptionExpirationJob", "expireOldListings"]) {
+      const source = await readFile(new URL(`../scripts/${name}.js`, import.meta.url), "utf8");
+      assert.ok(source.indexOf("process.exit") === -1 || source.indexOf("process.exit") > source.search(/import\.meta\.url|process\.argv/), name);
+    }
+  });
+
   await t.test("repeated and five concurrent backfills create one profile and one audit; ineligible dealers and accounts are untouched",async()=>{
     await currentMember(other);
     const ineligible=[customer];

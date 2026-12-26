@@ -364,6 +364,14 @@ const auctionSettingsSchema = new mongoose.Schema(
     dealerCommissionPercent: { type: Number, default: 0 },
     /** Dealer commission: fixed PKR per sale (alternative to percent). */
     dealerCommissionFixed: { type: Number, default: 0 },
+    /** Accounts customers pay tokens and deposits into. Hidden until an Admin enters and enables them. */
+    paymentAccounts: [{
+      _id: false,
+      method: { type: String, enum: ["jazzcash", "easypaisa", "bank_transfer"], required: true },
+      accountName: { type: String, trim: true, maxlength: 100, default: "" },
+      accountValue: { type: String, trim: true, maxlength: 200, default: "" },
+      enabled: { type: Boolean, default: false },
+    }],
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

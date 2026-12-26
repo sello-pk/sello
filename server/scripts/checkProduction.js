@@ -96,6 +96,18 @@ async function checkDatabaseConnection() {
     console.log("✅ Database connected successfully");
     console.log(`✅ Database: ${mongoose.connection.name}`);
     console.log(`✅ Host: ${mongoose.connection.host}`);
+    const { version } = await mongoose.connection.db.admin().serverInfo();
+    console.log(`✅ Versions: Node.js ${process.version}, MongoDB ${version}`);
+
+    // Read only. These accounts have full access today and lose it once REQUIRE_ADMIN_ROLE=true.
+    const withoutRole = await mongoose.connection.db.collection("users").find({
+      role: "admin", adminRole: { $in: [null, ""] }, roleId: null,
+      $or: [{ permissions: { $exists: false } }, { permissions: {} }, { permissions: null }],
+    }, { projection: { status: 1 } }).toArray();
+    if (withoutRole.length) {
+      console.log(`⚠️  ${withoutRole.length} Admin account(s) without a role. Give each one a role before setting REQUIRE_ADMIN_ROLE=true:`);
+      withoutRole.forEach(({ _id, status }) => console.log(`   ${_id} (${status || "active"})`));
+    } else console.log("✅ Every Admin account has a role");
 
     await mongoose.disconnect();
     return true;

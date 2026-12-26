@@ -29,6 +29,7 @@ import feedRoutes from "./routes/feedRoutes.js";
 import requestIdMiddleware from "./middlewares/requestIdMiddleware.js";
 import { requestTimeout } from "./middlewares/requestTimeout.js";
 import { sanitizeInput } from "./middlewares/sanitizeMiddleware.js";
+import { signPrivateLinks } from "./utils/helpers.js";
 import { apiLimiter } from "./middlewares/securityMiddleware.js";
 import { safepayWebhook } from "./controllers/safepayWebhookController.js";
 import { stripeWebhook } from "./controllers/billingDomainController.js";
@@ -88,6 +89,9 @@ app.use(
           "https://www.google.com",
           "https://www.googletagmanager.com",
         ],
+        // The built pages load their stylesheet with this one handler:
+        // this.onload=null;this.rel='stylesheet'
+        scriptSrcAttr: ["'unsafe-hashes'", "'sha256-1jAmyYXcRq6zFldLe/GCgIDJBiOONdXjTLgEFMDnDSM='"],
         connectSrc: [
           "'self'",
           "https://api.sello.pk",
@@ -167,8 +171,12 @@ app.use(cookieParser());
 app.post("/api/billing/webhook/safepay", express.raw({ type: "application/json", limit: "64kb" }), safepayWebhook);
 // Stripe signs the raw bytes, so handle its webhook before JSON parsing and input sanitizing.
 app.post("/api/billing/webhook/stripe", express.raw({ type: "application/json", limit: "1mb" }), stripeWebhook);
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+// Files are sent as multipart uploads, which have their own limits. Only these JSON requests are large:
+// a token payment carries its receipt, and an article can carry long formatted text.
+app.use("/api/auctions/token-payment", express.json({ limit: "12mb" }));
+app.use("/api/blogs", express.json({ limit: "10mb" }));
+app.use(express.json({ limit: "1mb" }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 /* ------------------------------------ CORS ----------------------------------- */
 const allowedOrigins = SERVER_CONFIG.getAllowedOrigins();
@@ -231,6 +239,7 @@ app.use(
 );
 
 /* ---------------------------- BUSINESS LOGIC --------------------------- */
+app.use(signPrivateLinks);
 app.use(performanceMonitor);
 app.use(
   sanitizeInput([
@@ -303,6 +312,14 @@ app.get("/llms.txt", (_req, res) => {
     res.status(404).end();
   }
 });
+
+/** First part of every address in client/src/routes/AppRouter.jsx. Add new pages here too. */
+const APP_PAGES = new Set(["", "about", "accept-invite", "admin", "auction-membership", "auctions", "blog", "business-membership",
+  "businesses", "car-compare", "car-details", "car-estimator", "car-inspection", "car-insurance", "car-loan-calculator", "cars", "contact",
+  "create-post", "dealer", "driving-licence", "edit-auction-car", "edit-car", "filter", "forgot-password", "fuel-prices", "garage", "help",
+  "help-center", "home", "inspection-report", "listings", "login", "my-chats", "my-listings", "petrol-prices", "privacy-policy", "profile",
+  "refund-policy", "reset-password", "reset-success", "saved-cars", "search-results", "seller", "service-policy", "sign-up",
+  "terms-and-conditions", "terms-condition", "terms-conditions", "used-cars", "vehicle-verification", "verify-otp", "view-all-brands"]);
 
 /* ------------------ SINGLE-SERVICE STATIC + SPA FALLBACK ------------------ */
 if (servesClient) {
@@ -383,6 +400,19 @@ if (servesClient) {
         Logger.warn("Car SEO HTML inject skipped", { message: error?.message });
       }
     }
+    // Pages the app does not have, and articles that do not exist, answer 404. The app still shows its own "not found" page.
+    let known = APP_PAGES.has(req.path.split("/")[1] || "");
+    const article = known && req.path.match(/^\/blog\/([^/]+)\/?$/)?.[1];
+    if (article && article !== "all" && mongoose.connection.readyState === 1) {
+      try {
+        const slug = decodeURIComponent(article);
+        const { Blog } = await import("./models/blogModel.js");
+        known = Boolean(await Blog.exists({
+          status: "published", $or: [{ slug }, ...(/^[a-f\d]{24}$/i.test(slug) ? [{ _id: slug }] : [])],
+        }).maxTimeMS(2500));
+      } catch { /* a slow database must not hide a real article */ }
+    }
+    if (!known) res.status(404).set("X-Robots-Tag", "noindex");
     res.sendFile(clientIndex);
   });
 } else {
