@@ -29,7 +29,7 @@ test("Admin consolidation retains old-screen permissions and denies every ordina
   }
 });
 
-async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admin, password, hash, token, results, controlledPaidTrackers }) {
+async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admin, password, hash, token, results, controlledPaidTrackers, plansOnSale }) {
   const snapshots = new Map(), completed = [];
   for (const name of (await db.listCollections().toArray()).map(row => row.name)) {
     const rows = await db.collection(name).find({ _localSeedSource: { $exists: true } }).sort({ _id: 1 }).toArray();
@@ -85,7 +85,7 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
       try {
         // SELLO sells one plan. Local plans already on sale are closed for this walkthrough and put back afterwards.
         const plans = db.collection("businessmembershipplans"), onSale = (await plans.find({ active: true }).toArray()).map(plan => plan._id);
-        t.after(() => plans.updateMany({ _id: { $in: onSale } }, { $set: { active: true } }));
+        plansOnSale.push(...onSale);
         await plans.updateMany({ active: true }, { $set: { active: false } });
         await login(adminPage, admin, "/admin/settings?tab=memberships");
         await caption(adminPage, "Create the membership plan through the existing Settings catalogue");
@@ -511,7 +511,7 @@ test("production approval and login recordings: guarded real UI regressions", {
   delete process.env.LEGACY_DEALER_GRACE_UNTIL;
   const prefix = `incident_${randomBytes(6).toString("hex")}`, collections = new Set(), results = [];
   const ceo = process.env.SELLO_CEO_BROWSER === "true";
-  const controlledPaidTrackers = new Set();
+  const controlledPaidTrackers = new Set(), plansOnSale = [];
   const markerKey = ceo ? "_ceoRunPrefix" : "_testRunPrefix";
   const output = fileURLToPath(new URL(`../../qa-evidence/${ceo ? "ceo-pack/" : ""}${prefix}/`, import.meta.url));
   await mkdir(output, { recursive: true });
@@ -560,6 +560,8 @@ test("production approval and login recordings: guarded real UI regressions", {
     else if (vite) { vite.httpServer.closeAllConnections(); await new Promise(resolve => vite.httpServer.close(resolve)); }
     if (http) { http.closeAllConnections(); await new Promise(resolve => http.close(resolve)); }
     for (const name of collections) await db.collection(name).deleteMany({ [markerKey]: prefix });
+    // Runs before the connection closes: puts the plans that were on sale back on sale.
+    if (plansOnSale.length) await db.collection("businessmembershipplans").updateMany({ _id: { $in: plansOnSale } }, { $set: { active: true } });
     let remaining = 0;
     for (const name of collections) remaining += await db.collection(name).countDocuments({ [markerKey]: prefix });
     await writeFile(`${output}/results.json`, JSON.stringify({ database: db.databaseName, prefix, cleanupRemaining: remaining,
@@ -614,7 +616,7 @@ test("production approval and login recordings: guarded real UI regressions", {
   const token = user => jwt.sign({ id: String(user._id), type: "access" }, process.env.JWT_SECRET);
   if (ceo) {
     await db.collection("users").updateOne({ _id: admin._id, [markerKey]: prefix }, { $set: { password: hash } });
-    await ceoHandoff({ t, db, browser, origin, output, prefix, insert, admin, password, hash, token, results, controlledPaidTrackers });
+    await ceoHandoff({ t, db, browser, origin, output, prefix, insert, admin, password, hash, token, results, controlledPaidTrackers, plansOnSale });
     return;
   }
   // One decision card replaces the old Approve and Confirm buttons.
@@ -822,7 +824,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       const name = `UI catalogue ${width} ${prefix}`, plans = db.collection("businessmembershipplans");
       // SELLO sells one plan. Local plans already on sale are closed for this check and put back afterwards.
       const onSale = (await plans.find({ active: true }).toArray()).map(plan => plan._id);
-      t.after(() => plans.updateMany({ _id: { $in: onSale } }, { $set: { active: true } }));
+      plansOnSale.push(...onSale);
       await plans.updateMany({ _id: { $in: onSale } }, { $set: { active: false } });
       await page.addInitScript(({ token, user }) => {
         if (window !== window.top || window.name === "fixture-loaded") return;

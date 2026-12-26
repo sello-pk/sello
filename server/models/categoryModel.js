@@ -72,7 +72,8 @@ categorySchema.index({ type: 1, subType: 1, isActive: 1 });
 categorySchema.index({ type: 1, subType: 1, vehicleType: 1, isActive: 1 }); // For filtering car categories by vehicle type
 categorySchema.index({ parentCategory: 1 });
 
-// Compound unique index: name + vehicleType + subType must be unique for car categories
+// MongoDB does not accept $ne in a partial index, so these rules use $type to skip empty values.
+// Compound unique index: a make name must be unique within its vehicle type
 // This allows same make name for different vehicle types (e.g., "Toyota" for Car and "Toyota" for Truck)
 // Using collation for case-insensitive comparison
 categorySchema.index(
@@ -82,7 +83,8 @@ categorySchema.index(
     collation: { locale: "en", strength: 2 }, // Case-insensitive comparison
     partialFilterExpression: {
       type: "car",
-      vehicleType: { $ne: null },
+      subType: "make",
+      vehicleType: { $type: "string" },
     },
   },
 );
@@ -98,7 +100,7 @@ categorySchema.index(
     partialFilterExpression: {
       type: "car",
       subType: "model",
-      parentCategory: { $ne: null },
+      parentCategory: { $type: "objectId" },
     },
   },
 );
@@ -133,14 +135,15 @@ categorySchema.index(
   },
 );
 
-// Unique slug per vehicle type for car categories
+// Unique slug per vehicle type for makes. Two makes may have a model with the same name, and so the same slug.
 categorySchema.index(
   { slug: 1, vehicleType: 1, type: 1 },
   {
     unique: true,
     partialFilterExpression: {
       type: "car",
-      vehicleType: { $ne: null },
+      subType: "make",
+      vehicleType: { $type: "string" },
     },
   },
 );
