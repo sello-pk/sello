@@ -12,12 +12,17 @@ import jwt from "jsonwebtoken";
 test("Admin consolidation retains old-screen permissions and denies every ordinary role", async () => {
   const policyUrl = new URL("../../client/src/constants/rbacPolicy.js", import.meta.url);
   const code = (await readFile(new URL("../../client/src/utils/roleAccess.js", import.meta.url), "utf8"))
-    .replace('"../constants/rbacPolicy"', JSON.stringify(policyUrl.href));
+    .replace('"../constants/rbacPolicy.js"', JSON.stringify(policyUrl.href));
   const { canAccessMenu } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-  for (const user of [{ role: "admin" }, { role: "admin", adminRole: "Owner" }, { role: "admin", adminRole: "Finance Manager", permissions: { managePayments: true } }]) {
+  for (const user of [{ role: "admin" }, { role: "admin", adminRole: "Owner" }]) {
     for (const path of ["/admin/business-membership", "/admin/auction-membership", "/admin/dealers", "/admin/settings", "/admin/payments"])
       assert.equal(canAccessMenu(user, path), true, `${user.adminRole || "legacy Admin"}: ${path}`);
   }
+  // Payment staff keep the payment screens. Dealer Management needs its own permission, as the server also requires.
+  const finance = { role: "admin", adminRole: "Finance Manager", permissions: { managePayments: true } };
+  for (const path of ["/admin/business-membership", "/admin/settings", "/admin/payments"]) assert.equal(canAccessMenu(finance, path), true, path);
+  assert.equal(canAccessMenu(finance, "/admin/dealers"), false);
+  assert.equal(canAccessMenu({ ...finance, permissions: { managePayments: true, viewDealers: true } }, "/admin/dealers"), true);
   for (const role of ["dealer", "individual", "inspector", "garage", "customer"]) {
     for (const path of ["/admin/dealers", "/admin/settings", "/admin/payments"])
       assert.equal(canAccessMenu({ role, permissions: { managePayments: true } }, path), false);
@@ -30,10 +35,17 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
     const rows = await db.collection(name).find({ _localSeedSource: { $exists: true } }).sort({ _id: 1 }).toArray();
     if (rows.length) snapshots.set(name, createHash("sha256").update(JSON.stringify(rows)).digest("hex"));
   }
+  // The walkthrough brings its own catalogue rows, so it does not depend on what the local database holds.
+  const category = (name, type, subType, parent) => insert("categories", { name, slug: `${prefix}-${subType}`, type, subType, isActive: true, status: "active",
+    ...(type === "car" && { vehicleType: "Car" }), ...(parent && { parentCategory: parent._id }), createdAt: new Date(), updatedAt: new Date() });
+  const country = await category(`QA country ${prefix}`, "location", "country"), state = await category(`QA state ${prefix}`, "location", "state", country);
+  const places = { country, state, city: await category(`QA city ${prefix}`, "location", "city", state) };
+  const make = await category(`QA make ${prefix}`, "car", "make"), model = await category(`QA model ${prefix}`, "car", "model", make);
+  if (!await db.collection("categories").findOne({ type: "car", subType: "year", name: "2020", isActive: true })) await category("2020", "car", "year");
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64");
   const pdf = Buffer.from("%PDF-1.4 local controlled business document");
   const prepareContext = async width => {
-    const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 768 }, recordVideo: { dir: output } });
+    const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 768 }, ...(process.env.SELLO_INCIDENT_VIDEO === "true" && { recordVideo: { dir: output } }) });
     await context.tracing.start({ screenshots: true, snapshots: true });
     await context.route(/^https:\/\/res\.cloudinary\.com\/ceo-local\//, route => route.fulfill({ status: 200,
       contentType: route.request().url().endsWith(".png") ? "image/png" : "application/pdf", body: route.request().url().endsWith(".png") ? png : pdf }));
@@ -46,6 +58,11 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
     await page.getByPlaceholder("Enter your password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Sign In", exact: true }).click();
     await page.waitForURL(url => url.pathname !== "/login"); await page.goto(origin + path); await consent(page);
+  };
+  const decide = async (card, choice, reason) => {
+    await card.getByRole("radio", { name: new RegExp(`^${choice}`) }).check();
+    await card.getByLabel("Reason (required)", { exact: true }).fill(reason);
+    await card.getByRole("button", { name: choice, exact: true }).click();
   };
   const crossFetch = async (path, user) => {
     const response = await fetch(`${origin}/api${path}`, { headers: user ? { Authorization: `Bearer ${token(user)}` } : {} });
@@ -66,13 +83,17 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
       const shot = async (target, label) => { const path = `${output}/${kind}-${width}-${label}.png`; await target.screenshot({ path, fullPage: true }); row.screenshots.push(path); };
       const check = (label, actual, expected) => { row.crossChecks.push({ label, actual, expected, result: JSON.stringify(actual) === JSON.stringify(expected) ? "PASS" : "MISMATCH" }); assert.deepEqual(actual, expected, label); };
       try {
+        // SELLO sells one plan. Local plans already on sale are closed for this walkthrough and put back afterwards.
+        const plans = db.collection("businessmembershipplans"), onSale = (await plans.find({ active: true }).toArray()).map(plan => plan._id);
+        t.after(() => plans.updateMany({ _id: { $in: onSale } }, { $set: { active: true } }));
+        await plans.updateMany({ active: true }, { $set: { active: false } });
         await login(adminPage, admin, "/admin/settings?tab=memberships");
         await caption(adminPage, "Create the membership plan through the existing Settings catalogue");
-        await adminPage.getByRole("button", { name: "Add plan", exact: true }).click();
+        await adminPage.getByRole("button", { name: "Set up the plan", exact: true }).click();
         await adminPage.getByLabel("Name", { exact: true }).fill(name);
         await adminPage.getByLabel("Price (PKR)", { exact: true }).fill("7000");
-        await adminPage.getByLabel("Duration (days)", { exact: true }).fill("30");
-        await adminPage.getByLabel("Active", { exact: true }).check();
+        await adminPage.getByLabel("Length (days)", { exact: true }).fill("30");
+        await adminPage.getByLabel("On sale", { exact: true }).check();
         await adminPage.getByRole("button", { name: "Save plan", exact: true }).click();
         await adminPage.getByText("Plan saved.", { exact: true }).waitFor();
         const plan = await db.collection("businessmembershipplans").findOne({ name }); assert.ok(plan);
@@ -80,9 +101,7 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         if (kind === "dealer") {
           await page.getByRole("button", { name: "Sign Up as a Dealer", exact: true }).click();
           for (const [key, value] of Object.entries({ businessName: name, ownerFullName: name, businessPhone: "+923000000000", whatsappNumber: "+923000000000", email, area: "Kasur", vehicleTypes: "Cars", password, confirmPassword: password })) await page.locator(`[name="${key}"]`).fill(value);
-          const country = await db.collection("categories").findOne({ type: "location", subType: "country", name: "Pakistan" });
-          const state = await db.collection("categories").findOne({ parentCategory: country._id, name: "Punjab" });
-          const city = await db.collection("categories").findOne({ parentCategory: state._id });
+          const { country, state, city } = places;
           for (const [key, id] of Object.entries({ country: country._id, state: state._id, city: city._id })) {
             await page.locator(`[name="${key}"] option[value="${id}"]`).waitFor({ state: "attached" }); await page.locator(`[name="${key}"]`).selectOption(String(id));
           }
@@ -105,7 +124,8 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         await caption(page, "Apply for Business Membership and submit business documents");
         await page.getByLabel("Business name", { exact: true }).fill(name);
         await page.getByRole("button", { name: kind === "dealer" ? "Request Business Membership" : "Request Garage Membership", exact: true }).click();
-        await page.getByText("Business verification documents", { exact: true }).click();
+        const evidence = page.locator("details").filter({ has: page.getByText("Business verification documents", { exact: true }) });
+        await evidence.waitFor(); if (!await evidence.evaluate(node => node.open)) await evidence.locator("summary").first().click();
         const proof = page.locator("form").filter({ has: page.getByRole("button", { name: "Submit evidence", exact: true }) });
         for (const [label, value] of Object.entries({ "Owner or authorized representative": name, City: "Kasur", "Business address": "Local QA workshop, Kasur", "Business contact": "+923000000000" })) await proof.getByLabel(label, { exact: true }).fill(value);
         await proof.getByLabel("Registration proof", { exact: true }).setInputFiles({ name: "proof.pdf", mimeType: "application/pdf", buffer: pdf });
@@ -118,13 +138,10 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         const card = adminPage.getByRole("article").filter({ hasText: email });
         await card.getByText("Business verification documents", { exact: true }).click();
         await shot(adminPage, "pending-documents");
-        await card.getByRole("button", { name: "Approve", exact: true }).click();
-        await card.getByLabel("Decision reason", { exact: true }).fill("CEO local walkthrough: business documents reviewed");
-        await card.getByRole("button", { name: "Confirm approved", exact: true }).click();
-        await adminPage.getByText("Decision recorded.", { exact: true }).waitFor();
-        await page.goto(`${origin}${kind === "dealer" ? "/dealer/dashboard?tab=membership" : "/garage/dashboard"}`); await consent(page);
-        await page.getByRole("heading", { name: "Membership plans", exact: true }).waitFor();
-        const allPlans = page.getByRole("button", { name: /^Show all \d+ plans$/ }); if (await allPlans.count()) await allPlans.click();
+        await decide(card, "Approve documents only", "CEO local walkthrough: business documents reviewed");
+        await adminPage.getByText("Documents approved. Membership was not changed.", { exact: true }).first().waitFor();
+        check("approval alone does not start a membership", (await db.collection("businessmemberships").findOne({ _id: business._id })).expiresAt, undefined);
+        await page.goto(`${origin}/${kind}/dashboard?tab=membership`); await consent(page);
         await page.getByRole("article").filter({ hasText: name }).getByRole("button", { name: "Continue to Safepay", exact: true }).click();
         await page.waitForURL(url => url.hostname === "sandbox.api.getsafepay.com");
         const paidId = new URL(page.url()).searchParams.get("order_id");
@@ -133,8 +150,8 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         const membershipEvent = JSON.stringify({ type: "payment.succeeded", token: `evt_membership-${prefix}-${kind}-${width}`, data: { tracker: paid.safepayTracker, state: "TRACKER_ENDED", amount: paid.amountPaisas, currency: "PKR" } });
         const membershipDelivery = await fetch(`${origin}/api/billing/webhook/safepay`, { method: "POST", body: membershipEvent, headers: { "Content-Type": "application/json", "X-SFPY-SIGNATURE": createHmac("sha512", process.env.SAFEPAY_SANDBOX_WEBHOOK_SECRET).update(membershipEvent).digest("hex") } });
         check("controlled signed membership payment accepted", membershipDelivery.status, 204);
-        await page.goto(`${origin}/business-membership?checkout=returned&orderId=${paidId}`);
-        await page.getByText("Verified Business", { exact: true }).waitFor();
+        await page.goto(`${origin}/${kind}/dashboard?tab=membership&checkout=returned&orderId=${paidId}`);
+        await page.getByText("Verified Business", { exact: true }).first().waitFor();
         row.paymentBoundary = "App-created checkout/order and real signed-webhook fulfillment; gateway SDK and hosted response only are controlled, not real delivery";
         await adminPage.reload();
         const active = await db.collection("businessmemberships").findOne({ _id: business._id });
@@ -143,20 +160,20 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         const account = await db.collection("users").findOne({ _id: owner._id });
         check("no personal identity badge granted", Boolean(account.isVerified || account.profileIdentityVerified || account.verified), false);
         const eligibility = (await crossFetch("/business-membership/me", owner)).body.data.eligibility;
-        check("automatic auctions", eligibility.auctions, kind === "dealer"); check("automatic inspections", eligibility.inspections, true);
+        check("garages need separate approval for auctions", eligibility.auctions, kind === "dealer"); check("automatic inspections", eligibility.inspections, true);
         await card.getByText("active", { exact: true }).waitFor(); await shot(adminPage, "approved-membership-summary");
         const profile = await db.collection("inspectionproviders").findOne({ owner: owner._id }); assert.ok(profile);
         check("one automatically provisioned profile", await db.collection("inspectionproviders").countDocuments({ owner: owner._id }), 1);
         check("incomplete profile remains private", profile.setupComplete, false);
         const feature = kind === "dealer" ? "auctions" : "inspections";
-        await card.getByText("Feature eligibility and overrides", { exact: true }).click();
-        await card.getByRole("button", { name: `Revoke ${feature}`, exact: true }).click();
-        await card.getByLabel(`Reason to revoke ${feature}`, { exact: true }).fill("CEO local override check");
+        await card.getByText("Feature access", { exact: true }).click();
+        await card.getByRole("button", { name: `Block ${feature}`, exact: true }).click();
+        await card.getByLabel(`Reason to block ${feature}`, { exact: true }).fill("CEO local override check");
         await card.getByRole("button", { name: "Save access change", exact: true }).click();
         await adminPage.getByText("Dealer access updated.", { exact: true }).waitFor();
         check("Admin override wins", (await crossFetch("/business-membership/me", owner)).body.data.eligibility[feature], false);
-        await card.getByRole("button", { name: `Restore ${feature}`, exact: true }).click();
-        await card.getByLabel(`Reason to restore ${feature}`, { exact: true }).fill("CEO local override restored");
+        await card.getByRole("button", { name: `Unblock ${feature}`, exact: true }).click();
+        await card.getByLabel(`Reason to unblock ${feature}`, { exact: true }).fill("CEO local override restored");
         await card.getByRole("button", { name: "Save access change", exact: true }).click();
         await adminPage.getByText("Dealer access updated.", { exact: true }).waitFor();
         await card.getByText("Membership tool access", { exact: true }).click();
@@ -177,32 +194,40 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         await adminPage.getByRole("searchbox", { name: "Find providers", exact: true }).fill(name);
         await adminPage.getByText(name, { exact: true }).waitFor(); await shot(adminPage, "automatic-provider");
         await adminPage.goto(`${origin}/admin/settings?tab=memberships`);
-        await adminPage.getByRole("searchbox", { name: "Find membership plans", exact: true }).fill(name);
-        const planRow = adminPage.locator("p").filter({ hasText: name }).locator("..");
+        const planRow = adminPage.locator("p").filter({ hasText: name }).locator("../..");
         await planRow.getByRole("button", { name: "Edit", exact: true }).click();
-        await adminPage.getByLabel("Price (PKR)", { exact: true }).fill("7100"); await adminPage.getByLabel("Duration (days)", { exact: true }).fill("45");
+        await adminPage.getByLabel("Price (PKR)", { exact: true }).fill("7100"); await adminPage.getByLabel("Length (days)", { exact: true }).fill("45");
         await adminPage.getByRole("button", { name: "Save plan", exact: true }).click(); await planRow.getByText(/PKR 7,100/).waitFor();
-        await page.goto(`${origin}${kind === "dealer" ? "/dealer/dashboard?tab=membership" : "/garage/dashboard"}`); await consent(page);
+        await page.goto(`${origin}/${kind}/dashboard?tab=membership`); await consent(page);
         await caption(page, "Future plan price updates; the purchased term remains unchanged");
-        await page.getByRole("heading", { name: "Membership plans", exact: true }).waitFor();
-        const expand = page.getByRole("button", { name: /^Show all \d+ plans$/ }); if (await expand.count()) await expand.click();
-        await page.getByRole("heading", { name: `${name} · 45 days`, exact: true }).waitFor();
-        await page.getByRole("article").filter({ hasText: name }).getByText("PKR 7,100", { exact: true }).waitFor();
+        await page.getByText("Verified Business", { exact: true }).first().waitFor();
+        // Renewal opens only in the final 7 days, so a member with a running term is not asked to pay again.
+        check("no renewal offer during a running term", await page.getByRole("button", { name: "Renew with Safepay", exact: true }).count(), 0);
+        check("public price updated", (await crossFetch("/business-membership/plans")).body.data.find(row => row.name === name)?.pricePaisas, 710000);
         check("plan change preserves purchased expiry", +(await db.collection("businessmemberships").findOne({ _id: business._id })).expiresAt, +active.expiresAt);
         await shot(page, "future-price-existing-term");
-        await page.goto(`${origin}${kind === "dealer" ? "/dealer/dashboard?tab=inspections" : "/garage/dashboard"}`);
+        await page.goto(`${origin}/${kind}/dashboard?tab=inspections`);
         await caption(page, "Complete the automatically created service profile through owner self-service");
-        await page.getByRole("button", { name: "Edit inspection services", exact: true }).click();
-        const providerForm = page.locator("form").filter({ has: page.getByRole("button", { name: "Save provider", exact: true }) });
-        for (const [label, value] of Object.entries({ "Provider name": name, City: "Kasur", Address: "Local QA workshop, Kasur", Latitude: "31.1187", Longitude: "74.45" })) await providerForm.getByLabel(label, { exact: true }).fill(value);
-        await providerForm.getByRole("button", { name: "Add service", exact: true }).click();
-        await providerForm.getByLabel("Service name", { exact: true }).fill(`Inspection ${kind} ${width} ${prefix}`);
-        await providerForm.getByLabel("Public description", { exact: true }).fill("Local QA inspection service with a real validated booking flow.");
-        await providerForm.getByLabel("Price (PKR)", { exact: true }).fill("1000");
-        await providerForm.getByRole("button", { name: "Add working day", exact: true }).click();
+        await page.getByRole("button", { name: "Change my prices and hours", exact: true }).click();
+        const providerForm = page.locator("form").filter({ has: page.getByRole("heading", { name: "Your prices and hours", exact: true }) });
+        for (const [label, value] of Object.entries({ "Business name": name, City: "Kasur", Address: "Local QA workshop, Kasur" })) await providerForm.getByLabel(label, { exact: true }).fill(value);
+        // The owner places the pin on the map. No latitude or longitude has to be typed.
+        await providerForm.locator(".leaflet-container").click({ position: { x: 80, y: 80 } });
+        const service = providerForm.getByRole("group", { name: "2. Your inspections and prices", exact: true });
+        if (!await service.getByLabel("Name customers see", { exact: true }).count()) await service.getByRole("button", { name: /^Add your first/ }).click();
+        await service.getByLabel("Name customers see", { exact: true }).fill(`Inspection ${kind} ${width} ${prefix}`);
+        const typeOfInspection = service.getByLabel("Inspection type", { exact: true });
+        if (await typeOfInspection.count() && !await typeOfInspection.inputValue()) await typeOfInspection.selectOption({ index: 1 });
+        await service.getByLabel("Short description (optional)", { exact: true }).fill("Local QA inspection service with a real validated booking flow.");
+        await service.getByLabel(/^Price \(PKR/).fill("1000");
+        await service.getByText(/SELLO commission PKR .* You receive PKR/).waitFor();
+        const workingDays = providerForm.getByRole("group", { name: "3. Your working hours", exact: true });
+        if (!await workingDays.getByRole("combobox", { name: "Day", exact: true }).count()) await workingDays.getByRole("button", { name: "Add working day", exact: true }).click();
         const tomorrow = new Date(Date.now() + 86400000), weekday = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Karachi", weekday: "long" }).format(tomorrow).replace(/.*/, day => ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].indexOf(day)));
-        await providerForm.getByRole("combobox", { name: /^Day/ }).selectOption(String(weekday));
-        await page.getByRole("button", { name: "Save provider", exact: true }).click();
+        const day = workingDays.getByRole("combobox", { name: "Day", exact: true });
+        const openDays = await day.evaluateAll(nodes => nodes.map(node => Number(node.value)));
+        if (!openDays.includes(weekday)) await day.first().selectOption(String(weekday));
+        await providerForm.getByRole("button", { name: "Save", exact: true }).click();
         await page.getByText("Inspection services saved.", { exact: true }).waitFor();
         check("profile setup complete", (await db.collection("inspectionproviders").findOne({ _id: profile._id })).setupComplete, true);
         check("completed eligible service visible publicly", (await crossFetch("/inspection-marketplace/providers")).body.data.some(provider => provider.id === String(profile._id)), true);
@@ -210,15 +235,23 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         const customer = await insert("users", { name: "CEO local customer", email: `${prefix}.${kind}.${width}.customer@example.test`, role: "individual", status: "active", password: hash });
         await login(customerPage, customer, "/car-inspection");
         await caption(customerPage, "Public eligible service is booked through the real customer form");
-        const offer = customerPage.getByRole("article").filter({ hasText: name }); await offer.getByRole("button", { name: "Book inspection", exact: true }).click();
-        await customerPage.getByRole("combobox", { name: /^Make/ }).click(); await customerPage.getByRole("option", { name: "Toyota", exact: true }).click();
-        await customerPage.getByRole("combobox", { name: /^Model/ }).click(); await customerPage.getByRole("option", { name: "Corolla", exact: true }).click();
-        await customerPage.getByRole("combobox", { name: /^Year/ }).click(); await customerPage.getByRole("option", { name: "2020", exact: true }).click();
-        await customerPage.locator('input[name="service"]').first().check(); await customerPage.getByRole("button", { name: "Continue", exact: true }).click();
-        await customerPage.locator('input[name="time"]').first().check(); await customerPage.getByRole("button", { name: "Continue", exact: true }).click();
-        await customerPage.locator('input[name="mode"]').first().check(); await customerPage.getByRole("button", { name: "Continue", exact: true }).click();
+        // Approved booking design: Vehicle, City, Inspector, Time, Pay.
+        const booking5 = customerPage.getByRole("region", { name: "Book an inspection", exact: true });
+        const goOn = (label = "Continue") => booking5.getByRole("button", { name: label, exact: true }).click();
+        for (const [label, value] of [["Make", make.name], ["Model", model.name], ["Year", "2020"]]) {
+          await customerPage.getByRole("combobox", { name: new RegExp(`^${label}`) }).click();
+          await customerPage.getByRole("option", { name: new RegExp(`^${value}$`, "i") }).click();
+        }
+        await goOn();
+        await customerPage.getByRole("combobox", { name: "City", exact: true }).fill("Kasur"); await goOn();
+        await booking5.getByRole("listitem").filter({ hasText: name }).getByRole("button").first().click();
+        await shot(customerPage, "customer-inspector-choice");
+        await goOn("Next");
+        await booking5.locator('input[name="time"]').first().check();
+        await booking5.locator('input[name="mode"]').first().check(); await goOn();
         await customerPage.getByLabel("Your name", { exact: true }).fill("CEO local customer"); await customerPage.getByLabel("Phone number", { exact: true }).fill("+923000000000");
-        await customerPage.getByRole("button", { name: "Continue to payment", exact: true }).click();
+        await shot(customerPage, "customer-check-and-pay");
+        await booking5.getByRole("button", { name: "Pay PKR 1,000", exact: true }).click();
         await customerPage.waitForURL(url => url.hostname === "sandbox.api.getsafepay.com");
         const bookingOrderId = new URL(customerPage.url()).searchParams.get("order_id");
         const bookingOrder = await db.collection("paymentorders").findOne({ _id: new mongoose.Types.ObjectId(bookingOrderId) }); assert.ok(bookingOrder);
@@ -230,9 +263,9 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         const booking = await db.collection("marketplaceinspectionbookings").findOne({ order: bookingOrder._id });
         check("booking confirmed in database", booking.status, "confirmed"); check("paid service amount", booking.totalPaisas, 100000);
         await customerPage.getByRole("heading", { name: "Booking received", exact: true }).waitFor(); await shot(customerPage, "customer-booking-received");
-        await page.goto(`${origin}${kind === "dealer" ? "/dealer/dashboard?tab=inspections" : "/garage/dashboard"}`);
+        await page.goto(`${origin}/${kind}/dashboard?tab=inspections`);
         const bookedCard = page.locator("article").filter({ hasText: `Inspection ${kind} ${width} ${prefix}` });
-        await bookedCard.locator(":scope > details > summary").click();
+        // New bookings open by themselves so the owner sees Accept at once.
         await bookedCard.getByRole("button", { name: "Accept booking", exact: true }).click();
         await bookedCard.getByRole("button", { name: "Start inspection", exact: true }).waitFor();
         check("provider accepted through its own UI", (await db.collection("marketplaceinspectionbookings").findOne({ _id: booking._id })).providerDecision.status, "accepted");
@@ -240,7 +273,7 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         await adminPage.goto(`${origin}/admin/settings?tab=memberships&view=members&owner=${owner._id}`);
         const termCard = adminPage.getByRole("article").filter({ hasText: email });
         await termCard.getByRole("button", { name: "Suspend membership", exact: true }).click(); await termCard.getByLabel("Decision reason", { exact: true }).fill("CEO local suspension check");
-        await termCard.getByRole("button", { name: "Confirm suspended", exact: true }).click(); await termCard.getByText("suspended", { exact: true }).waitFor();
+        await termCard.getByRole("button", { name: "Confirm suspended", exact: true }).click(); await termCard.getByText("suspended", { exact: true }).first().waitFor();
         const locked = (await crossFetch("/business-membership/me", owner)).body.data.eligibility;
         check("suspension locks both features", [locked.auctions, locked.inspections], [false, false]);
         check("suspended service hidden publicly", (await crossFetch("/inspection-marketplace/providers")).body.data.some(provider => provider.id === String(profile._id)), false);
@@ -577,16 +610,22 @@ test("production approval and login recordings: guarded real UI regressions", {
     : await createServer({ root, mode: "sandbox", define: { "import.meta.env.VITE_GOOGLE_CLIENT_ID": JSON.stringify("") },
       server: { host: "127.0.0.1", port: 0, proxy } });
   if (vite.listen) await vite.listen(); const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
-  const { chromium } = await import("playwright"); browser = await chromium.launch({ headless: true, ...(ceo && { slowMo: 55 }) });
+  const { chromium } = await import("playwright"); browser = await chromium.launch({ channel: "chrome", headless: true, ...(ceo && { slowMo: 55 }) });
   const token = user => jwt.sign({ id: String(user._id), type: "access" }, process.env.JWT_SECRET);
   if (ceo) {
     await db.collection("users").updateOne({ _id: admin._id, [markerKey]: prefix }, { $set: { password: hash } });
     await ceoHandoff({ t, db, browser, origin, output, prefix, insert, admin, password, hash, token, results, controlledPaidTrackers });
     return;
   }
+  // One decision card replaces the old Approve and Confirm buttons.
+  const decide = async (card, choice, reason) => {
+    await card.getByRole("radio", { name: new RegExp(`^${choice}`) }).check();
+    await card.getByLabel("Reason (required)", { exact: true }).fill(reason);
+    await card.getByRole("button", { name: choice, exact: true }).click();
+  };
   for (const width of (process.env.SELLO_RECOVERY_WIDTHS ? process.env.SELLO_RECOVERY_WIDTHS.split(",").map(Number) : [1366, 390])) {
     const run = async (name, action) => t.test(`${width}: ${name}`, async () => {
-      const context = await browser.newContext({ viewport: { width, height: 844 }, recordVideo: { dir: output } });
+      const context = await browser.newContext({ viewport: { width, height: 844 }, ...(process.env.SELLO_INCIDENT_VIDEO === "true" && { recordVideo: { dir: output } }) });
       await context.tracing.start({ screenshots: true, snapshots: true });
       const page = await context.newPage(); page.setDefaultTimeout(15000); page.setDefaultNavigationTimeout(60000);
       const errors = []; page.on("pageerror", e => errors.push(e.message));
@@ -596,7 +635,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       finally {
         await page.screenshot({ path: `${output}/${name}-${width}.png`, fullPage: true });
         await context.tracing.stop({ path: `${output}/${name}-${width}.zip` });
-        await context.close(); row.video = await page.video().path();
+        await context.close(); row.video = await page.video()?.path();
       }
     });
     await run("background-429-account-retry-reaches-server", async page => {
@@ -622,7 +661,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       await page.getByRole("button", { name: "Retry", exact: true }).click();
       assert.equal((await recovered).status(), 200);
       assert.equal(requests.get("/api/users/me"), attempts + 1, "Retry must send a new account request despite public cooldown");
-      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Overview", exact: true }).first().waitFor();
       const access = await page.evaluate(async () => {
         const headers = { Authorization: `Bearer ${localStorage.getItem("token")}` };
         const identity = await fetch("/api/users/me", { headers });
@@ -655,7 +694,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       await page.screenshot({ path: `${output}/account-limit-wait-${width}.png` });
       const recovered = page.waitForResponse(r => new URL(r.url()).pathname === "/api/users/me" && r.status() === 200);
       await retry.click(); assert.equal((await recovered).status(), 200);
-      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Overview", exact: true }).first().waitFor();
       assert.equal(requests.get("/api/users/me"), 2);
     });
     await run("expired-account-token-refreshes-without-losing-session", async (page, context) => {
@@ -671,7 +710,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       const refreshed = page.waitForResponse(r => new URL(r.url()).pathname === "/api/auth/refresh-token" && r.request().method() === "POST");
       await page.goto(`${origin}/dealer/dashboard`);
       assert.equal((await refreshed).status(), 200);
-      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Overview", exact: true }).first().waitFor();
       const identity = await page.evaluate(async () => {
         const response = await fetch("/api/users/me", { headers: { Authorization: `Bearer ${localStorage.getItem("token")}` } });
         return { status: response.status, id: (await response.json()).data?._id };
@@ -729,10 +768,8 @@ test("production approval and login recordings: guarded real UI regressions", {
       await page.waitForURL(url => url.searchParams.get("owner") === String(owner._id));
       assert.equal(await page.getByRole("button", { name: "Close dealer details modal", exact: true }).count(), 0);
       const card = page.getByRole("article").filter({ hasText: owner.email });
-      await card.getByRole("button", { name: "Approve", exact: true }).click();
-      await card.getByLabel("Decision reason", { exact: true }).fill("Business documents reviewed once");
-      await card.getByRole("button", { name: "Confirm approved", exact: true }).click();
-      await page.getByText("Decision recorded.", { exact: true }).first().waitFor();
+      await decide(card, "Approve documents only", "Business documents reviewed once");
+      await page.getByText("Documents approved. Membership was not changed.", { exact: true }).first().waitFor();
       const active = await db.collection("businessmemberships").findOne({ _id: business._id });
       assert.equal(active.verification, "approved"); assert.ok(active.expiresAt > new Date());
       assert.equal((await db.collection("users").findOne({ _id: owner._id })).dealerInfo.verified, true);
@@ -742,7 +779,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       await page.goto(`${origin}/admin/settings?tab=memberships&view=members&owner=${owner._id}`);
       const termCard = page.getByRole("article").filter({ hasText: owner.email });
       await termCard.getByText("active", { exact: true }).waitFor();
-      assert.equal(await termCard.getByRole("button", { name: "Approve", exact: true }).count(), 0);
+      assert.equal(await termCard.getByRole("radio", { name: /^Approve/ }).count(), 0);
       await termCard.getByRole("button", { name: "Suspend membership", exact: true }).click();
       await termCard.getByLabel("Decision reason", { exact: true }).fill("UI suspension check");
       await termCard.getByRole("button", { name: "Confirm suspended", exact: true }).click();
@@ -770,7 +807,7 @@ test("production approval and login recordings: guarded real UI regressions", {
       await page.getByPlaceholder("Enter your password", { exact: true }).fill(password);
       await page.getByRole("button", { name: "Sign In", exact: true }).click();
       await page.waitForURL(/dealer\/dashboard/);
-      await page.getByRole("heading", { name: "Dealer account", exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Overview", exact: true }).first().waitFor();
       const result = await page.evaluate(async () => {
         const headers = { Authorization: `Bearer ${localStorage.getItem("token")}` };
         return (await (await fetch("/api/business-membership/me", { headers })).json()).data.eligibility;
@@ -782,23 +819,27 @@ test("production approval and login recordings: guarded real UI regressions", {
     });
     await run("admin-platform-settings-plan-edit-updates-client", async (page, context) => {
       failures.clear(); requests.clear();
-      const name = `UI catalogue ${width} ${prefix}`;
+      const name = `UI catalogue ${width} ${prefix}`, plans = db.collection("businessmembershipplans");
+      // SELLO sells one plan. Local plans already on sale are closed for this check and put back afterwards.
+      const onSale = (await plans.find({ active: true }).toArray()).map(plan => plan._id);
+      t.after(() => plans.updateMany({ _id: { $in: onSale } }, { $set: { active: true } }));
+      await plans.updateMany({ _id: { $in: onSale } }, { $set: { active: false } });
       await page.addInitScript(({ token, user }) => {
         if (window !== window.top || window.name === "fixture-loaded") return;
         window.name = "fixture-loaded"; localStorage.setItem("token", token); localStorage.setItem("user", JSON.stringify(user));
       }, { token: token(admin), user: { _id: String(admin._id), role: "admin" } });
       await page.goto(`${origin}/admin/settings?tab=memberships`);
-      await page.getByRole("button", { name: "Add plan", exact: true }).click();
+      await page.getByRole("button", { name: "Set up the plan", exact: true }).click();
       await page.getByLabel("Name", { exact: true }).fill(name);
       await page.getByLabel("Price (PKR)", { exact: true }).fill("121");
-      await page.getByLabel("Duration (days)", { exact: true }).fill("30");
-      await page.getByLabel("Active", { exact: true }).check();
+      await page.getByLabel("Length (days)", { exact: true }).fill("30");
+      await page.getByLabel("On sale", { exact: true }).check();
       await page.getByRole("button", { name: "Save plan", exact: true }).click();
       await page.getByText("Plan saved.", { exact: true }).waitFor();
-      const row = page.locator("p").filter({ hasText: name }).locator("..");
+      const row = page.locator("p").filter({ hasText: name }).locator("../..");
       await row.getByRole("button", { name: "Edit", exact: true }).click();
       await page.getByLabel("Price (PKR)", { exact: true }).fill("143");
-      await page.getByLabel("Duration (days)", { exact: true }).fill("45");
+      await page.getByLabel("Length (days)", { exact: true }).fill("45");
       // Delay transport only: the list still comes from the real API/database.
       // Reopening a stale row here used to overwrite the saved price/duration.
       let releaseList, listStarted, listForwarded;
@@ -814,15 +855,17 @@ test("production approval and login recordings: guarded real UI regressions", {
       } finally { releaseList(); await listHandled; await context.unroute(listPattern); }
       await row.getByText(/PKR 143/).waitFor();
       await row.getByRole("button", { name: "Edit", exact: true }).click();
-      await page.getByLabel("Active", { exact: true }).uncheck();
+      await page.getByLabel("On sale", { exact: true }).uncheck();
       await page.getByRole("button", { name: "Save plan", exact: true }).click();
-      await row.getByText(/Unavailable for purchase/).waitFor();
+      await page.getByText("No plan is on sale. Businesses cannot buy a membership until you set one.", { exact: true }).waitFor();
+      await page.getByText("Earlier plans", { exact: true }).click();
+      await row.getByText(/Closed/).waitFor();
       const publicPlans = await page.evaluate(async () => (await (await fetch("/api/business-membership/plans")).json()).data);
       assert.equal(publicPlans.some(plan => plan.name === name), false);
       await row.getByRole("button", { name: "Edit", exact: true }).click();
-      await page.getByLabel("Active", { exact: true }).check();
+      await page.getByLabel("On sale", { exact: true }).check();
       await page.getByRole("button", { name: "Save plan", exact: true }).click();
-      await row.getByText(/Available for purchase/).waitFor();
+      await row.getByText(/On sale/).waitFor();
       const plan = await db.collection("businessmembershipplans").findOne({ name, _testRunPrefix: prefix });
       assert.equal(plan.pricePaisas, 14300); assert.equal(plan.durationDays, 45); assert.equal(plan.active, true);
       await page.screenshot({ path: `${output}/unified-catalogue-${width}.png`, fullPage: true });
@@ -835,16 +878,13 @@ test("production approval and login recordings: guarded real UI regressions", {
       await page.getByRole("button", { name: "Sign In", exact: true }).click();
       await page.waitForURL(/dealer\/dashboard/);
       await page.goto(`${origin}/dealer/dashboard?tab=membership`);
-      // Wait for catalogue data before checking the optional expansion button.
-      // A count immediately after navigation can observe the loading frame.
-      await page.getByRole("heading", { name: "Membership plans", exact: true }).waitFor();
       const consent = page.getByRole("button", { name: "Got it", exact: true });
       if (await consent.isVisible()) await consent.click();
-      const expandPlans = page.getByRole("button", { name: /^Show all \d+ plans$/ });
-      if (await expandPlans.count()) await expandPlans.click();
       await page.getByRole("heading", { name: `${name} · 45 days`, exact: true }).waitFor();
       const offer = page.getByRole("article").filter({ hasText: name });
       await offer.getByText("PKR 143", { exact: true }).waitFor();
+      // Payment opens only after the documents are approved.
+      await offer.getByText("You can pay after SELLO approves your documents.", { exact: true }).waitFor();
       assert.equal(await db.collection("paymentorders").countDocuments({ buyer: owner._id }), 0);
       return { planPricePaisas: 14300, durationDays: 45, active: true, clientPrice: "PKR 143", automaticFreeTerm: false };
     });
@@ -905,12 +945,28 @@ test("production approval and login recordings: guarded real UI regressions", {
         await page.getByRole("textbox", { name: "Business name", exact: true }).fill(dealer.email);
         await page.getByRole("button", { name: "Search", exact: true }).click();
         const card = page.getByRole("article").filter({ hasText: dealer.email });
-        await card.getByRole("button", { name: "Approve", exact: true }).click();
-        await card.getByLabel("Decision reason", { exact: true }).fill("Documents reviewed");
-        const response = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().includes(`/business-membership/${business._id}`));
-        await card.getByRole("button", { name: "Confirm approved", exact: true }).click();
-        const rejected = await response; assert.equal(rejected.status(), 409);
+        // Without documents the approval is not offered, and the server refuses it too.
+        await card.getByText(/^Business verification documents have not been submitted\./).waitFor();
+        assert.equal(await card.getByRole("radio", { name: /^Approve/ }).count(), 0);
         const message = "The dealer must submit business verification documents before approval.";
+        const refused = await fetch(`${origin}/api/admin/business-membership/${business._id}`, { method: "PATCH",
+          headers: { Authorization: `Bearer ${token(admin)}`, "Content-Type": "application/json" }, body: JSON.stringify({ verification: "approved", reason: "Documents reviewed" }) });
+        assert.equal(refused.status, 409); assert.equal((await refused.json()).message, message);
+        // Documents that disappear after the page was opened must show the failure beside the action.
+        const documents = { inspectionApplication: { submittedAt: new Date(), path: "secp", representative: "Local QA", documentKinds: ["proof"] } };
+        const mine = { _id: business._id, _testRunPrefix: prefix };
+        await db.collection("businessmemberships").updateOne(mine, { $set: documents });
+        const reopen = async () => {
+          await page.reload();
+          await page.getByRole("textbox", { name: "Business name", exact: true }).fill(dealer.email);
+          await page.getByRole("button", { name: "Search", exact: true }).click();
+          await card.getByRole("radio", { name: /^Approve documents only/ }).waitFor();
+        };
+        await reopen();
+        await db.collection("businessmemberships").updateOne(mine, { $unset: { inspectionApplication: 1 } });
+        const response = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().includes(`/business-membership/${business._id}`));
+        await decide(card, "Approve documents only", "Documents reviewed");
+        const rejected = await response; assert.equal(rejected.status(), 409);
         assert.equal((await rejected.json()).message, message);
         const alert = card.getByRole("alert").filter({ hasText: message });
         await alert.waitFor();
@@ -923,12 +979,11 @@ test("production approval and login recordings: guarded real UI regressions", {
         }), "Floating notices must not cover the failure message");
         await page.screenshot({ path: `${output}/approval-error-visible-${width}.png` });
         assert.equal((await db.collection("businessmemberships").findOne({ _id: business._id })).verification, "pending");
-        await db.collection("businessmemberships").updateOne({ _id: business._id, _testRunPrefix: prefix }, { $set: {
-          inspectionApplication: { submittedAt: new Date(), path: "secp", representative: "Local QA", documentKinds: ["proof"] },
-        } });
         // Fixture preparation only; Admin approval itself still goes through the button.
-        await card.getByRole("button", { name: "Confirm approved", exact: true }).click();
-        await page.getByText("Decision recorded.", { exact: true }).first().waitFor();
+        await db.collection("businessmemberships").updateOne(mine, { $set: documents });
+        await reopen();
+        await decide(card, "Approve documents only", "Documents reviewed");
+        await page.getByText("Documents approved. Membership was not changed.", { exact: true }).first().waitFor();
         const updated = await db.collection("businessmemberships").findOne({ _id: business._id });
         assert.equal(updated.verification, "approved"); assert.equal(updated.expiresAt, undefined);
       } finally {
