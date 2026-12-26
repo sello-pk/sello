@@ -2,6 +2,7 @@ import Comment from "../models/commentModel.js";
 import { Blog } from "../models/blogModel.js";
 import mongoose from "mongoose";
 import Logger from "../utils/logger.js";
+import { publicMember } from "../services/publicRecordVisibility.js";
 
 /**
  * Create a new comment
@@ -55,7 +56,7 @@ export const createComment = async (req, res) => {
         status === "pending"
           ? "Comment submitted for review."
           : "Comment posted successfully.",
-      data: populatedComment,
+      data: { ...populatedComment.toObject(), user: publicMember(populatedComment.user) },
     });
   } catch (error) {
             Logger.error("Create Comment Error:", error.message);
@@ -90,14 +91,15 @@ export const getBlogComments = async (req, res) => {
       .populate("user", "name avatar role")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit);
+      .limit(limit)
+      .lean();
 
     const total = await Comment.countDocuments(query);
 
     return res.status(200).json({
       success: true,
       data: {
-        comments,
+        comments: comments.map((comment) => ({ ...comment, user: publicMember(comment.user) })),
         pagination: {
           page,
           limit,

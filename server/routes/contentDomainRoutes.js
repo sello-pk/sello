@@ -41,8 +41,8 @@ const blogReadAuth = (req, res, next) => req.headers.authorization ? auth(req, r
 
 
 /* -------------------------------- BANNERS --------------------------------- */
-router.get("/banners", getAllBanners);
-router.get("/banners/:bannerId", getBannerById);
+router.get("/banners", optionalAuth, getAllBanners);
+router.get("/banners/:bannerId", optionalAuth, getBannerById);
 router.post(
   "/banners",
   auth,
@@ -68,9 +68,9 @@ router.delete(
 );
 
 /* ------------------------------ TESTIMONIALS ------------------------------ */
-router.get("/testimonials", getAllTestimonials);
+router.get("/testimonials", optionalAuth, getAllTestimonials);
 router.get("/testimonials/public", getPublicTestimonials);
-router.get("/testimonials/:testimonialId", getTestimonialById);
+router.get("/testimonials/:testimonialId", optionalAuth, getTestimonialById);
 router.post("/testimonials", auth, upload.single("image"), createPublicReview); // Public submission
 router.post(
   "/testimonials/admin",

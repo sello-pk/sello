@@ -13,8 +13,14 @@ export const createBaseController = (Model, options = {}) => {
         idParam = `${resourceName.toLowerCase()}Id`,
         requireAdmin = true,
         useCloudinary = false,
-        uploadField = 'image'
+        uploadField = 'image',
+        adminOnlyFields = [] // removed for everyone except Admin
     } = options;
+    const isAdmin = (req) => req.user?.role === 'admin';
+    const hidden = adminOnlyFields.map((field) => `-${field}`).join(' ');
+    // Visitors never load these fields, so they cannot be returned or used as a filter.
+    const read = (query, req) => isAdmin(req) || !hidden ? query.populate(populateFields)
+        : query.select(hidden).populate(populateFields.filter(({ path }) => !adminOnlyFields.includes(path)));
 
     return {
         // GET ALL
@@ -22,6 +28,9 @@ export const createBaseController = (Model, options = {}) => {
             try {
                 const { page = 1, limit = 10, search, ...filters } = req.query;
                 const query = { ...filters };
+                if (!isAdmin(req)) for (const key of Object.keys(query)) {
+                    if (key.startsWith('$') || adminOnlyFields.includes(key.split('.')[0])) delete query[key];
+                }
 
                 if (search && searchFields.length > 0) {
                     query.$or = searchFields.map(field => ({
@@ -35,8 +44,7 @@ export const createBaseController = (Model, options = {}) => {
                     if (query[key] === 'false') query[key] = false;
                 });
 
-                const docs = await Model.find(query)
-                    .populate(populateFields)
+                const docs = await read(Model.find(query), req)
                     .limit(limit * 1)
                     .skip((page - 1) * limit)
                     .sort({ createdAt: -1 });
@@ -67,7 +75,7 @@ export const createBaseController = (Model, options = {}) => {
                     return res.status(400).json({ success: false, message: `Invalid ${resourceName} ID.` });
                 }
 
-                const doc = await Model.findById(id).populate(populateFields);
+                const doc = await read(Model.findById(id), req);
                 if (!doc) {
                     return res.status(404).json({ success: false, message: `${resourceName} not found.` });
                 }

@@ -7,3 +7,38 @@ export const PUBLIC_RECORD_MARKERS = Object.freeze([
 export function publicRecordFilter() {
   return { $and: PUBLIC_RECORD_MARKERS.map(key => ({ [key]: { $exists: false } })) };
 }
+
+// What a visitor may see about a person. Account emails, account phones, staff names and
+// dealer paperwork stay out of every public response. Admin screens read them separately.
+const STAFF_NAME = "SELLO";
+export const PUBLIC_BLOG_AUTHOR = Object.freeze({ name: "SELLO Editorial Team" });
+const BUSINESS_FIELDS = ["businessName", "businessAddress", "businessPhone", "whatsappNumber", "city", "verified"];
+const SELLER_FIELDS = ["_id", "name", "role", "avatar", "sellerRating", "reviewCount", "isVerified", "profileIdentityVerified", "createdAt"];
+export const PUBLIC_SELLER_SELECT = [...SELLER_FIELDS.slice(1), ...BUSINESS_FIELDS.map((key) => `dealerInfo.${key}`)].join(" ");
+const PRIVATE_LISTING_FIELDS = ["approvedBy", "approvedAt", "rejectionReason", "deletedBy", "deletedAt", "actualSalePrice",
+  "mileageFlagged", "mileageFlagReason", "isPotentialDuplicate", "duplicateCheckedAt"];
+const pick = (source, keys) => Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
+
+/** Seller shown with a listing. A listing posted by staff shows SELLO, not the staff member. */
+export function publicSeller(user) {
+  if (!user?.name) return user;
+  if (user.role === "admin") return { _id: user._id, name: STAFF_NAME, isVerified: user.isVerified };
+  return { ...pick(user, SELLER_FIELDS),
+    ...(user.role === "dealer" && user.dealerInfo && { dealerInfo: pick(user.dealerInfo, BUSINESS_FIELDS) }) };
+}
+export function publicListing(car) {
+  const data = { ...(car.toObject?.() ?? car) };
+  for (const key of PRIVATE_LISTING_FIELDS) delete data[key];
+  data.postedBy = publicSeller(data.postedBy);
+  return data;
+}
+/** Person who wrote a public comment. */
+export function publicMember(user) {
+  if (!user?.name) return user;
+  return user.role === "admin" ? { _id: user._id, name: STAFF_NAME } : pick(user, ["_id", "name", "avatar"]);
+}
+/** Auction vehicle without its owner, buyer or registration papers. */
+export function publicAuctionCar(lot) {
+  const { submittedBy: _owner, winner: _buyer, documentUrls: _papers, ...data } = lot;
+  return { ...data, currentBidder: null };
+}

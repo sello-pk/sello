@@ -1,7 +1,7 @@
 import { blogFilter, blogPagination, blogSort, blogVisibility } from "../services/blogQueries.js";
 import Comment from "../models/commentModel.js";
 import Banner from "../models/bannerModel.js";
-import { publicRecordFilter } from "../services/publicRecordVisibility.js";
+import { PUBLIC_BLOG_AUTHOR, publicRecordFilter } from "../services/publicRecordVisibility.js";
 import Testimonial, { testimonialPages } from "../models/testimonialModel.js";
 import Newsletter from "../models/newsletterModel.js";
 import { Blog, BlogView } from "../models/blogModel.js";
@@ -19,6 +19,7 @@ import { createBaseController } from "../utils/baseController.js";
 const bannerBase = createBaseController(Banner, {
   resourceName: "Banner",
   populateFields: [{ path: "createdBy", select: "name email" }],
+  adminOnlyFields: ["createdBy"],
   useCloudinary: true,
 });
 
@@ -37,6 +38,7 @@ export const {
 const testimonialBase = createBaseController(Testimonial, {
   resourceName: "Testimonial",
   populateFields: [{ path: "createdBy", select: "name email" }],
+  adminOnlyFields: ["createdBy"],
   useCloudinary: true,
 });
 
@@ -235,6 +237,9 @@ const blogBase = createBaseController(Blog, {
 
 export const { delete: deleteBlog } = blogBase;
 
+// Visitors see the editorial team as the author. Admin sees the real account.
+const blogForReader = (blog, isAdmin) => isAdmin ? blog : { ...(blog.toObject?.() ?? blog), author: PUBLIC_BLOG_AUTHOR };
+
 const normalizeBlogSlug = (value = "") =>
   String(value)
     .toLowerCase()
@@ -392,7 +397,7 @@ export const getAllBlogs = async (req, res) => {
     }
     if (isAdmin) { metrics.totalComments = comments; metrics.totalCategories = categories; }
     return res.status(200).json({ success: true, data: {
-      blogs, pagination: { total, page, pages: Math.ceil(total / limit), limit }, stats: metrics,
+      blogs: blogs.map((blog) => blogForReader(blog, isAdmin)), pagination: { total, page, pages: Math.ceil(total / limit), limit }, stats: metrics,
     } });
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
@@ -439,7 +444,7 @@ export const getBlogBySlug = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: blog,
+      data: blogForReader(blog, isAdmin),
     });
   } catch (err) {
     Logger.error("Get Blog By Slug Error", err);
@@ -485,7 +490,7 @@ export const getBlogById = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: blog,
+      data: blogForReader(blog, isAdmin),
     });
   } catch (err) {
     Logger.error("Get Blog By ID Error", err);
@@ -503,6 +508,7 @@ export const getBlogById = async (req, res) => {
 export const getAllCategories = async (req, res) => {
   try {
     const { type, subType, parentCategory, isActive, vehicleType } = req.query;
+    const isAdmin = req.user?.role === "admin";
 
     const query = {};
     if (type) query.type = type;
@@ -513,8 +519,7 @@ export const getAllCategories = async (req, res) => {
     if (vehicleType) query.vehicleType = vehicleType;
 
     const [categories, postCounts] = await Promise.all([
-      Category.find(query)
-        .populate("createdBy", "name email")
+      (isAdmin ? Category.find(query).populate("createdBy", "name email") : Category.find(query).select("-createdBy"))
         .populate("parentCategory", "name slug vehicleType")
         .sort({ order: 1, createdAt: -1 })
         .lean(),

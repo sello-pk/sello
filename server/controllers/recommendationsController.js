@@ -1,4 +1,4 @@
-import { publicRecordFilter } from "../services/publicRecordVisibility.js";
+import { PUBLIC_SELLER_SELECT, publicListing, publicRecordFilter } from "../services/publicRecordVisibility.js";
 /**
  * Recommendations Controller
  * Provides similar listings and recommendations
@@ -57,14 +57,14 @@ export const getSimilarListings = async (req, res) => {
                 }
             ]
         })
-        .populate("postedBy", "name email role sellerRating reviewCount isVerified profileIdentityVerified")
+        .populate("postedBy", PUBLIC_SELLER_SELECT)
         .limit(limit)
         .sort({ isBoosted: -1, boostPriority: -1, createdAt: -1 });
 
         return res.status(200).json({
             success: true,
             message: "Similar listings retrieved successfully.",
-            data: similarCars
+            data: similarCars.map(publicListing)
         });
     } catch (error) {
         Logger.error('Get similar listings error', error);
@@ -186,14 +186,14 @@ export const getRecommendedListings = async (req, res) => {
                     { isBoosted: true }
                 ]
             })
-            .populate("postedBy", "name email role sellerRating reviewCount isVerified profileIdentityVerified")
+            .populate("postedBy", PUBLIC_SELLER_SELECT)
             .limit(limit)
             .sort({ featured: -1, isBoosted: -1, boostPriority: -1, createdAt: -1 });
 
             return res.status(200).json({
                 success: true,
                 message: "Recommended listings retrieved successfully.",
-                data: recommended
+                data: recommended.map(publicListing)
             });
         }
 
@@ -232,14 +232,14 @@ export const getRecommendedListings = async (req, res) => {
                 }
             ]
         })
-        .populate("postedBy", "name email role sellerRating reviewCount isVerified profileIdentityVerified")
+        .populate("postedBy", PUBLIC_SELLER_SELECT)
         .limit(limit)
         .sort({ isBoosted: -1, boostPriority: -1, createdAt: -1 });
 
         return res.status(200).json({
             success: true,
             message: "Recommended listings retrieved successfully.",
-            data: recommended
+            data: recommended.map(publicListing)
         });
     } catch (error) {
         Logger.error('Get recommended listings error', error);

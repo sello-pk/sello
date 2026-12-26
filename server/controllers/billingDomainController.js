@@ -361,7 +361,7 @@ export const validatePromoCode = async (req, res) => {
 
 export const getActivePromotions = async (req, res) => {
   try {
-    const promos = await Promotion.find({ status: "active", endDate: { $gte: new Date() } });
+    const promos = await Promotion.find({ status: "active", endDate: { $gte: new Date() } }).select("-createdBy");
     return res.status(200).json({ success: true, data: promos });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Server error" });
@@ -423,7 +423,7 @@ export const getAllSubscriptionPlans = async (req, res) => {
 
 export const getActiveSubscriptionPlans = async (req, res) => {
   try {
-    const plans = await SubscriptionPlan.find({ isActive: true }).sort({ order: 1 });
+    const plans = await SubscriptionPlan.find({ isActive: true }).select("-createdBy -updatedBy").sort({ order: 1 });
     return res.status(200).json({ success: true, data: plans });
   } catch (error) { return res.status(500).json({ success: false }); }
 };

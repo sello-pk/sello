@@ -139,7 +139,7 @@ const BlogSection = () => {
                         )}
                       </div>
                       <p className="text-sm text-gray-700 font-medium truncate">
-                        By {blog.author?.name || "Admin"}
+                        By {blog.author?.name || "SELLO Editorial Team"}
                       </p>
                     </div>
                     <p className="text-xs text-gray-600 flex-shrink-0">

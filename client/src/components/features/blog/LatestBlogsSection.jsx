@@ -168,7 +168,7 @@ const LatestBlogsSection = () => {
                     )}
                     <div>
                       <p className="text-sm font-medium text-gray-900">
-                        {blog.author?.name || "Admin"}
+                        {blog.author?.name || "SELLO Editorial Team"}
                       </p>
                       <p className="text-xs text-gray-500">
                         {formatDate(blog.publishedAt || blog.createdAt)}

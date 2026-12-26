@@ -1,6 +1,6 @@
 import Settings from "../models/settingsModel.js";
 import { publicContactSettings } from "../services/publicSiteSettings.js";
-import { publicRecordFilter } from "../services/publicRecordVisibility.js";
+import { publicAuctionCar, publicRecordFilter } from "../services/publicRecordVisibility.js";
 import { publicAuctionMatch } from "../services/publicAuctionView.js";
 import mongoose from "mongoose";
 import {
@@ -86,6 +86,7 @@ const sanitizeBidsForPublic = (bids = []) => {
       return {
         ...bid,
         bidder: null,
+        placedBy: null,
         bidderName: bid.bidderName || "Floor Bid",
       };
     }
@@ -98,6 +99,7 @@ const sanitizeBidsForPublic = (bids = []) => {
     return {
       ...bid,
       bidder: null,
+      placedBy: null,
       bidderName: `Bidder #${map.get(bidderKey)}`,
     };
   });
@@ -526,7 +528,7 @@ export const getAuctions = async (req, res) => {
     const { status, page = 1, limit = 20 } = req.query;
     const filter = publicAuctionMatch(status, new Date());
 
-    const auctions = await Auction.find(filter)
+    const auctions = await Auction.find(filter).select("-createdBy")
       .sort({ startTime: status === "scheduled" ? 1 : -1 })
       .skip((page - 1) * limit)
       .limit(Number(limit))
@@ -549,7 +551,7 @@ export const getAuctions = async (req, res) => {
 
 export const getAuctionById = async (req, res) => {
   try {
-    const auction = await Auction.findById(req.params.id).lean();
+    const auction = await Auction.findById(req.params.id).select("-createdBy").lean();
     if (!auction)
       return res
         .status(404)
@@ -565,7 +567,7 @@ export const getAuctionById = async (req, res) => {
 
 export const getLiveAuction = async (req, res) => {
   try {
-    const auction = await Auction.findOne(publicAuctionMatch("live"))
+    const auction = await Auction.findOne(publicAuctionMatch("live")).select("-createdBy")
       .sort({ endTime: 1 })
       .lean();
     res.json({ success: true, data: auction || null });
@@ -667,10 +669,7 @@ export const getAuctionCars = async (req, res) => {
     const total = result.length;
     const startIndex = Math.max(0, (Number(page) - 1) * Number(limit));
     const paginatedResult = result.slice(startIndex, startIndex + Number(limit));
-    const safeResult = paginatedResult.map((item) => ({
-      ...item,
-      currentBidder: null,
-    }));
+    const safeResult = paginatedResult.map(publicAuctionCar);
     res.json({ success: true, data: safeResult, total });
   } catch (error) {
     Logger.error("getAuctionCars error", error);
@@ -734,7 +733,6 @@ export const getAuctionCarDetail = async (req, res) => {
         select:
           "title make model variant year condition mileage fuelType transmission images colorExterior colorInterior registrationCity engineCapacity features description vehicleType price",
       })
-      .populate("winner", "name")
       .populate({ path: "auction", select: "title startTime endTime status location", match: publicAuctionMatch("all") })
       .lean();
 
@@ -771,8 +769,7 @@ export const getAuctionCarDetail = async (req, res) => {
     res.json({
       success: true,
       data: {
-        ...ac,
-        currentBidder: null,
+        ...publicAuctionCar(ac),
         bidIncrement,
         minimumNextBid,
         quickBidSuggestions,

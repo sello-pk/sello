@@ -401,7 +401,7 @@ export const BlogPostingSchema = ({ blog }) => {
     const authorName =
       (typeof blog.author?.name === "string" && blog.author.name.trim()) ||
       (typeof blog.authorName === "string" && blog.authorName.trim()) ||
-      "Sello.pk Editorial";
+      "SELLO Editorial Team";
 
     const schema = {
       "@context": "https://schema.org",
@@ -482,8 +482,9 @@ export const BlogPostingSchema = ({ blog }) => {
               }
             : {}),
           author: {
-            "@type": "Person",
+            "@type": "Organization",
             name: authorName,
+            url: `${baseUrl}/about`,
           },
           publisher: { "@id": orgId },
         },
@@ -1977,12 +1978,6 @@ export const BlogPageSchema = ({ posts = [] }) => {
     const pageUrl = `${baseUrl}/blog`;
     const orgId = `${baseUrl}/#organization`;
 
-    const slugifyPerson = (name) =>
-      String(name || "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/(^-|-$)/g, "");
-
     const items = (Array.isArray(posts) ? posts : [])
       .filter((post) => post && post.slug)
       .slice(0, 10);
@@ -1993,7 +1988,6 @@ export const BlogPageSchema = ({ posts = [] }) => {
       const datePublished = post.publishedAt || post.createdAt;
       const dateModified = post.updatedAt || datePublished;
       const authorName = post.author?.name;
-      const authorSlug = authorName ? slugifyPerson(authorName) : "";
 
       return {
         "@type": "ListItem",
@@ -2015,11 +2009,9 @@ export const BlogPageSchema = ({ posts = [] }) => {
           ...(authorName
             ? {
                 author: {
-                  "@type": "Person",
+                  "@type": "Organization",
                   name: authorName,
-                  url: authorSlug
-                    ? `${baseUrl}/about#${authorSlug}`
-                    : `${baseUrl}/about`,
+                  url: `${baseUrl}/about`,
                 },
               }
             : {}),

@@ -23,6 +23,10 @@ import { BusinessMembership, BusinessMembershipPlan } from "../models/businessMe
 import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import Car from "../models/carModel.js";
+import Banner from "../models/bannerModel.js";
+import Comment from "../models/commentModel.js";
+import Testimonial from "../models/testimonialModel.js";
+import { Blog } from "../models/blogModel.js";
 import { Auction, AuctionCar, Bid, ProxyBid, TokenPayment } from "../models/auctionModel.js";
 import { Wallet } from "../models/paymentModel.js";
 import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "../services/businessMembership.js";
@@ -1139,6 +1143,86 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal(await BusinessMembership.countDocuments({ owner: owner.id }), 0);
   });
 
+  const privacy = {};
+  await t.test("Privacy: public responses never carry staff details, account emails or private listing data", async () => {
+    const secret = `private${runId}`;
+    const account = (name, role, extra) => publicFixture(User, { name, role, email: `${secret}.${role}@accounts.example`, phone: "+923119998877", password: passwordHash,
+      status: "active", isEmailVerified: true, avatar: `https://files.example/${secret}-${role}.png`, ...extra });
+    const staff = await account(`Staff ${secret}`, "admin", { adminRole: "Super Admin" });
+    const dealer = await account(`Seller ${runId}`, "dealer", { avatar: null, dealerInfo: { verified: true, businessName: `Open Motors ${runId}`, businessAddress: "Main road", city: "Okara",
+      businessPhone: "+923001112233", businessLicense: `https://files.example/${secret}-licence.pdf`, employeeCount: `${secret}-employees` } });
+    const buyer = await account(`Buyer ${secret}`, "individual");
+    const category = await publicFixture(Category, { name: `Topic ${runId}`, slug: `topic-${runId}`, type: "blog", createdBy: staff.id });
+    const blog = await publicFixture(Blog, { title: `Privacy post ${runId}`, slug: `privacy-post-${runId}`, content: "<p>Public article text.</p>", status: "published", author: staff.id, category: category.id, publishedAt: new Date() });
+    await publicFixture(Comment, { content: "Staff reply", blog: blog.id, user: staff.id, status: "approved" });
+    await publicFixture(Comment, { content: "Visitor comment", blog: blog.id, user: dealer.id, status: "approved" });
+    const banner = await publicFixture(Banner, { title: `Banner ${runId}`, image: "/banner.png", createdBy: staff.id });
+    const testimonial = await publicFixture(Testimonial, { name: "Happy customer", text: "Good service", createdBy: staff.id });
+    const listing = (postedBy, extra) => publicFixture(Car, { postedBy: postedBy.id, title: `Privacy car ${runId}`, make: `Privmake${runId}`, model: "One", year: 2022, condition: "Used", price: 1000000, vehicleType: "Car",
+      city: "Okara", bodyType: "Sedan", contactNumber: "+923001112233", geoLocation: { type: "Point", coordinates: [73, 30] }, status: "active", isApproved: true, featured: true, approvedBy: staff.id,
+      rejectionReason: `${secret}-reason`, actualSalePrice: 987654321, mileageFlagReason: `${secret}-flag`, ...extra });
+    const car = await listing(dealer), staffCar = await listing(staff);
+    const auction = await publicFixture(Auction, { title: `Privacy auction ${runId}`, status: "live", startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day), createdBy: staff.id });
+    const lot = await publicFixture(AuctionCar, { auction: auction.id, car: car.id, startingBid: 5, currentBid: 10, status: "live", submittedBy: dealer.id, winner: buyer.id, documentUrls: [`https://files.example/${secret}-papers.pdf`] });
+    await publicFixture(Bid, { auction: auction.id, auctionCar: lot.id, bidder: buyer.id, bidderName: buyer.name, amount: 10 });
+
+    const areas = {
+      categories: ["/categories", "/categories?type=blog"],
+      blogs: ["/blogs?limit=100", `/blogs/${blog.id}`, `/blogs/slug/${blog.slug}`, `/blogs/${blog.id}/comments`],
+      vehicles: [`/cars/${car.id}`, `/cars/${staffCar.id}`, `/cars?make=${car.make}`, `/cars/filter?make=${car.make}`, `/cars/compare?ids=${car.id}`],
+      similar: [`/recommendations/similar/${car.id}`, `/recommendations/similar/${staffCar.id}`],
+      related: ["/banners?limit=100", `/banners/${banner.id}`, "/testimonials?limit=100", `/testimonials/${testimonial.id}`, `/testimonials?createdBy=${staff.id}`, "/auctions", "/auctions/live", `/auctions/${auction.id}`,
+        `/auctions/${auction.id}/cars`, `/auctions/car/${lot.id}`, `/auctions/car/${lot.id}/bids`, `/auctions/live-by-car/${car.id}`, "/billing/promotions/active", "/billing/subscription-plans/active", "/billing/plans"],
+    };
+    const privateKeys = new Set(["email", "phone", "password", "createdBy", "updatedBy", "approvedBy", "approvedAt", "deletedBy", "rejectionReason", "actualSalePrice", "mileageFlagReason",
+      "submittedBy", "winner", "documentUrls", "businessLicense", "employeeCount", "subscriptionTier", "adminRole", "permissions", "deletedEmail"]);
+    const inspect = (value, path) => {
+      if (!value || typeof value !== "object") return;
+      for (const [key, child] of Object.entries(value)) {
+        assert.ok(!privateKeys.has(key), `${path} must not return ${key}`);
+        assert.notEqual(child, "admin", `${path} must not name a staff role`);
+        inspect(child, path);
+      }
+    };
+    const read = async (path, user) => { const response = await request(path, user); return { status: response.status, body: await response.json() }; };
+    // A logged-in customer must see no more than a visitor does.
+    for (const viewer of [null, users.customer]) for (const paths of Object.values(areas)) for (const path of paths) {
+      const { status, body } = await read(path, viewer), text = JSON.stringify(body);
+      assert.equal(status, 200, path);
+      assert.equal(text.includes(secret), false, `${path} exposes private account data`);
+      assert.equal(text.includes("923119998877"), false, `${path} exposes an account phone`);
+      inspect(body, path);
+    }
+    assert.equal((await request(`/recommendations/viewed/${car.id}`, users.customer, "POST")).status, 200);
+    const recommended = await read("/recommendations/recommended?limit=50", users.customer);
+    assert.equal(recommended.status, 200); assert.ok(recommended.body.data.length); inspect(recommended.body, "recommended");
+    assert.equal(JSON.stringify(recommended.body).includes(secret), false);
+
+    // The information each public page needs is still there.
+    const publicCar = (await read(`/cars/${car.id}`)).body.data;
+    assert.deepEqual([publicCar.postedBy._id, publicCar.postedBy.name, publicCar.postedBy.role, publicCar.contactNumber], [dealer.id, dealer.name, "dealer", "+923001112233"]);
+    assert.deepEqual(publicCar.postedBy.dealerInfo, { businessName: `Open Motors ${runId}`, businessAddress: "Main road", businessPhone: "+923001112233", whatsappNumber: null, city: "Okara", verified: true });
+    assert.equal((await read(`/cars/${staffCar.id}`)).body.data.postedBy.name, "SELLO");
+    const similar = (await read(`/recommendations/similar/${car.id}`)).body.data;
+    assert.deepEqual(similar.map((row) => row._id), [staffCar.id]);
+    assert.deepEqual((await read(`/blogs/${blog.id}`)).body.data.author, { name: "SELLO Editorial Team" });
+    assert.deepEqual((await read(`/blogs/${blog.id}/comments`)).body.data.comments.map((row) => row.user.name).sort(), ["SELLO", dealer.name].sort());
+    assert.ok((await read("/categories?type=blog")).body.data.some((row) => row._id === category.id));
+
+    // Admin keeps the details needed for the Admin screens.
+    const own = (rows, record) => rows.find((row) => row._id === record.id);
+    assert.equal(own((await read("/categories?type=blog", users.admin)).body.data, category).createdBy.email, staff.email);
+    assert.equal((await read(`/blogs/${blog.id}`, users.admin)).body.data.author.email, staff.email);
+    assert.equal(own((await read(`/blogs?limit=100&search=${runId}`, users.admin)).body.data.blogs, blog).author.name, staff.name);
+    assert.equal((await read(`/banners/${banner.id}`, users.admin)).body.data.createdBy.email, staff.email);
+    assert.equal((await read(`/testimonials/${testimonial.id}`, users.admin)).body.data.createdBy.email, staff.email);
+    const adminListings = await read(`/admin/listings?search=${runId}&limit=50`, users.admin);
+    assert.equal(adminListings.status, 200); assert.ok(JSON.stringify(adminListings.body).includes(dealer.email), "Admin listings still show the seller account");
+    assert.equal((await request(`/admin/listings?search=${runId}`)).status, 401);
+    assert.equal((await request(`/admin/listings?search=${runId}`, users.customer)).status, 403);
+    Object.assign(privacy, { secret, blog, car, dealer });
+  });
+
   await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {
     // The last make exercises dropdown scrolling past the form action row.
     // It is prefix-marked by this suite and removed by its normal cleanup.
@@ -1691,6 +1775,25 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         }, null, 2));
         await context.close();
       }
+    }
+    // The public pages, their hidden search data and every API answer they load stay free of private account data.
+    for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
+      const context = await browser.newContext({ viewport }), page = await context.newPage(), answers = [];
+      page.on("response", (response) => { if (response.url().includes("/api/")) answers.push(response.text().then((text) => [response.url(), text], () => null)); });
+      try {
+        const { secret, blog, car, dealer } = privacy;
+        for (const [name, path, shown] of [
+          ["blog", `/blog/${blog.slug}`, "SELLO Editorial Team"], ["blog-list", "/blog/all", "SELLO Editorial Team"],
+          ["vehicle", `/cars/${car.id}`, dealer.dealerInfo.businessName], ["home", "/", null],
+        ]) {
+          await page.goto(`${origin}${path}`, { waitUntil: "domcontentloaded" });
+          if (shown) await page.getByText(shown).first().waitFor();
+          await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+          assert.equal((await page.content()).includes(secret), false, `${label} ${name} page shows private data`);
+          await page.screenshot({ path: join(artifacts, `privacy-${name}-${label}.png`), fullPage: true });
+        }
+        for (const answer of (await Promise.all(answers)).filter(Boolean)) assert.equal(answer[1].includes(secret), false, `${answer[0]} exposes private data`);
+      } finally { await context.close(); }
     }
     browserTest.diagnostic(`Playwright screenshots: ${artifacts}`);
     await writeFile(join(artifacts, "browser-errors.json"), JSON.stringify(consoleErrors, null, 2));
