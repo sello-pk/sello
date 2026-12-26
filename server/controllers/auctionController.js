@@ -1,6 +1,9 @@
 import Settings from "../models/settingsModel.js";
 import { publicContactSettings } from "../services/publicSiteSettings.js";
 import { publicAuctionCar, publicRecordFilter } from "../services/publicRecordVisibility.js";
+import { describeLots, noticeReserveReached, sendPaymentReminders } from "../services/auctionNotices.js";
+import { describeFee, feeForAccount, recordAuctionFee } from "../services/saleFees.js";
+import { attachableReport, sameVehicle, sharedReportView } from "../services/inspectionReportPhoto.js";
 import { publicAuctionMatch } from "../services/publicAuctionView.js";
 import mongoose from "mongoose";
 import {
@@ -23,7 +26,6 @@ import Logger from "../utils/logger.js";
 import User from "../models/userModel.js";
 import {
   uploadListingImagesToCloudinary,
-  uploadRawToCloudinaryWithRetry,
   uploadPrivateDocument,
   keepSavedDocuments,
   listPage,
@@ -41,7 +43,9 @@ import {
   validateBid as engineValidateBid,
   getMinNextBid as engineGetMinNextBid,
   getAuctionSettings as engineGetAuctionSettings,
+  activateAuction,
   extendAuctionIfNeeded,
+  remindEndingAuctions,
   applyProxyBids as engineApplyProxyBids,
   createEscrowForWinner,
   processExpiredAuctions as engineProcessExpiredAuctions,
@@ -95,12 +99,7 @@ const sanitizeBidsForPublic = (bids = []) => {
   const map = new Map();
   return bids.map((bid) => {
     if (bid?.bidType === "offline") {
-      return {
-        ...bid,
-        bidder: null,
-        placedBy: null,
-        bidderName: bid.bidderName || "Floor Bid",
-      };
+      return { ...bid, bidder: null, placedBy: null, bidderName: "Floor Bid" };
     }
     const bidderKey =
       bid?.bidder?._id?.toString() ||
@@ -693,7 +692,7 @@ export const placeBid = async (req, res) => {
           .populate("bidder", "email name")
           .session(session);
 
-        const ext = extendAuctionIfNeeded(liveAuctionCar.auction);
+        const ext = extendAuctionIfNeeded(liveAuctionCar.auction, settings);
         if (ext.extended && ext.newEndTime) {
           await Auction.findByIdAndUpdate(
             liveAuctionCar.auction._id,
@@ -818,7 +817,7 @@ export const placeBid = async (req, res) => {
     }
 
     // Proxy bids (engine)
-    await engineApplyProxyBids(auctionCarId, amount, userId, ac.auction._id, {
+    const proxied = await engineApplyProxyBids(auctionCarId, amount, userId, ac.auction._id, {
       logWalletTxn,
       getIo: () => req.app.get("io"),
     });
@@ -849,6 +848,7 @@ export const placeBid = async (req, res) => {
     }
 
     // In-app + email: outbid notification
+    if (proxied?.outbid) await noticeOutbidByProxy(proxied.outbid, ac, proxied.bid.amount);
     if (prevWinningBid?.bidder && String(prevWinningBid.bidder._id) !== String(userId)) {
       const resultUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/auctions/car-detail?id=${auctionCarId}`;
       await Notification.create({
@@ -870,11 +870,20 @@ export const placeBid = async (req, res) => {
       }
     }
 
+    await noticeReserveReached(auctionCarId, io);
+
     res.json({ success: true, data: bid, message: "Bid placed successfully" });
   } catch (error) {
     sendAuctionError(res, error, "placeBid", "Failed to place bid");
   }
 };
+
+/** Tell the person whose bid was passed by an automatic bid. */
+const noticeOutbidByProxy = (recipient, lot, amount) => Notification.create({
+  recipient, title: "You were outbid", type: "info",
+  message: `An automatic bid is now higher than yours. New high: PKR ${Number(amount).toLocaleString()}.`,
+  actionUrl: `/auctions/car-detail?id=${lot._id}`, actionText: "Auction vehicle", metadata: { emailPending: true },
+}).catch((error) => Logger.error("Outbid notice failed", error));
 
 export const setProxyBid = async (req, res) => {
   try {
@@ -885,7 +894,7 @@ export const setProxyBid = async (req, res) => {
     await syncVerifiedTokenCreditsToWallet(userId);
   
     const ac = await AuctionCar.findById(auctionCarId).populate("auction");
-    if (!ac || ac.auction.status !== "live")
+    if (!ac || ac.auction?.status !== "live" || !["approved", "live"].includes(ac.status) || new Date(ac.auction.endTime) <= new Date())
       return res
         .status(400)
         .json({ success: false, message: "Auction not live" });
@@ -894,11 +903,11 @@ export const setProxyBid = async (req, res) => {
       return res.status(403).json({ success: false, message: "You cannot bid on your own vehicle" });
     }
 
-    const currentHigh = ac.currentBid || ac.startingBid;
-    if (maxAmount <= currentHigh)
+    const minimum = engineGetMinNextBid(ac, (await engineGetAuctionSettings()).minBidIncrement);
+    if (maxAmount < minimum)
       return res.status(400).json({
         success: false,
-        message: "Max amount must exceed current bid",
+        message: `Your maximum must be at least PKR ${minimum.toLocaleString()}`,
       });
     if (maxAmount > MAX_PROXY_BID)
       return res.status(400).json({
@@ -920,6 +929,14 @@ export const setProxyBid = async (req, res) => {
       { maxAmount, isActive: true },
       { upsert: true, new: true },
     );
+
+    // The automatic bid answers the current price now, not only after somebody else bids.
+    const io = req.app.get("io");
+    const placed = await engineApplyProxyBids(auctionCarId, ac.currentBid || 0, ac.currentBidder, ac.auction._id, { logWalletTxn, getIo: () => io });
+    if (placed) {
+      if (placed.outbid) await noticeOutbidByProxy(placed.outbid, ac, placed.bid.amount);
+      await noticeReserveReached(auctionCarId, io);
+    }
 
     res.json({ success: true, data: proxy, message: "Proxy bid set" });
   } catch (error) {
@@ -1180,20 +1197,21 @@ export const buyNow = async (req, res) => {
 // Admin offline bid
 export const placeOfflineBid = async (req, res) => {
   try {
-    const { auctionCarId, bidderName = "Floor Bid" } = req.body;
+    const { auctionCarId } = req.body;
+    const bidderName = String(req.body.bidderName || "").trim().slice(0, 100) || "Floor Bid";
+    const bidderPhone = String(req.body.bidderPhone || "").replace(/[\s()-]/g, "");
+    if (bidderPhone && !/^\+?\d{9,15}$/.test(bidderPhone)) {
+      return res.status(400).json({ success: false, message: "Enter a valid phone number for the yard bidder" });
+    }
     const amount = parseMoney(req.body.amount);
     if (!amount) return res.status(400).json({ success: false, message: "Enter a valid bid amount in PKR" });
+    const { minBidIncrement } = await engineGetAuctionSettings();
 
-    const { bid, lot } = await runInTransaction(async (session) => {
+    const { bid, lot, outbid } = await runInTransaction(async (session) => {
       const lot = await AuctionCar.findById(auctionCarId).populate("auction").session(session);
-      if (!lot || lot.auction?.status !== "live" || !["approved", "live"].includes(lot.status)) {
-        throw refuse("Auction not live");
-      }
-      if (lot.currentBid ? amount <= lot.currentBid : amount < lot.startingBid) {
-        throw refuse(lot.currentBid
-          ? "Amount must exceed current bid"
-          : `The first bid must be at least PKR ${Number(lot.startingBid).toLocaleString()}`);
-      }
+      // Yard bids follow the same closing time, starting price and increment as online bids.
+      const check = engineValidateBid(lot?.auction, lot, amount, minBidIncrement);
+      if (!check.valid) throw refuse(check.message);
       const previous = await Bid.findOne({ auctionCar: lot._id, isWinning: true }).session(session);
       await releaseBidHold(previous, { logWalletTxn, session, description: "Outbid refund (floor bid)" });
       await Bid.updateMany({ auctionCar: lot._id, isWinning: true }, { isWinning: false }, { session });
@@ -1201,7 +1219,8 @@ export const placeOfflineBid = async (req, res) => {
         auction: lot.auction._id,
         auctionCar: lot._id,
         bidder: null,
-        bidderName: String(bidderName || "Floor Bid").slice(0, 100),
+        bidderName,
+        ...(bidderPhone && { bidderPhone }),
         amount,
         bidType: "offline",
         isWinning: true,
@@ -1213,7 +1232,7 @@ export const placeOfflineBid = async (req, res) => {
       lot.status = "live";
       await lot.save({ session });
       await Auction.updateOne({ _id: lot.auction._id }, { $inc: { totalBids: 1 } }, { session });
-      return { bid, lot };
+      return { bid, lot, outbid: previous?.bidder };
     });
 
     const io = req.app.get("io");
@@ -1226,7 +1245,16 @@ export const placeOfflineBid = async (req, res) => {
       });
     }
 
-    res.json({ success: true, data: bid, message: "Offline bid placed" });
+    if (outbid) await Notification.create({
+      recipient: outbid, title: "You were outbid", type: "info",
+      message: `A bid in the auction yard is now higher than yours. New high: PKR ${amount.toLocaleString()}.`,
+      actionUrl: `/auctions/car-detail?id=${lot._id}`, actionText: "Auction vehicle", metadata: { emailPending: true },
+    }).catch((error) => Logger.error("Outbid notice failed", error));
+    const proxied = await engineApplyProxyBids(auctionCarId, amount, null, lot.auction._id, { logWalletTxn, getIo: () => io });
+    await noticeReserveReached(auctionCarId, io);
+
+    res.json({ success: true, data: bid, message: proxied
+      ? `Offline bid placed. An online automatic bid is now higher: PKR ${proxied.bid.amount.toLocaleString()}.` : "Offline bid placed" });
   } catch (error) {
     sendAuctionError(res, error, "placeOfflineBid", "Failed to place offline bid");
   }
@@ -1526,12 +1554,13 @@ export const getMyWonAuctions = async (req, res) => {
 export const getMyAuctionSubmissions = async (req, res) => {
   try {
     const lots = await AuctionCar.find({ submittedBy: req.user._id })
-      .select("car auction status startingBid currentBid bidCount reservePrice buyNowPrice finalPrice soldAt createdAt")
+      .select("car auction status startingBid currentBid bidCount reservePrice buyNowPrice finalPrice soldAt closedAt createdAt winner floorWinner inspectionBooking inspectionReportPdfUrl")
       .populate("car", "make model year images status")
       .populate("auction", "title status startTime endTime")
+      .populate("winner", "name")
       .sort({ createdAt: -1 })
       .lean();
-    res.json({ success: true, data: lots });
+    res.json({ success: true, data: await describeLots(lots) });
   } catch (error) {
     Logger.error("getMyAuctionSubmissions error", error);
     res.status(500).json({ success: false, message: "Failed to fetch your auction submissions" });
@@ -1622,7 +1651,12 @@ export const payEscrow = async (req, res) => {
       if (!current) throw refuse("Escrow not found", 404);
       if (String(current.buyer) !== String(req.user._id)) throw refuse("Not authorized to pay this escrow", 403);
       if (current.status !== "pending") {
-        throw refuse(`Escrow is already ${current.status}. No payment needed.`);
+        throw refuse(current.status === "expired"
+          ? "The payment time for this purchase has ended. Contact SELLO before paying."
+          : `Escrow is already ${current.status}. No payment needed.`);
+      }
+      if (Number(current.amountDue) > 0 && new Date(current.paymentDeadline) <= new Date()) {
+        throw refuse("The payment time for this purchase has ended. Contact SELLO before paying.");
       }
       const due = Math.max(0, Number(current.amountDue || 0));
       if (due > 0) {
@@ -1662,6 +1696,10 @@ export const payEscrow = async (req, res) => {
       message: "Payment received. Escrow is now in_escrow.",
     });
   } catch (error) {
+    // Keep a record of a payment that could not be taken. The money itself was never moved.
+    await Escrow.updateOne({ _id: String(req.body?.escrowId || ""), buyer: req.user._id, status: "pending", paymentDeadline: { $gt: new Date() } }, {
+      $inc: { failedAttempts: 1 }, $set: { lastFailureAt: new Date(), lastFailureReason: error?.statusCode ? error.message : "Payment could not be completed" },
+    }).catch(() => {});
     sendAuctionError(res, error, "payEscrow", "Failed to process escrow payment");
   }
 };
@@ -1827,7 +1865,8 @@ export const submitCarToAuction = async (req, res) => {
       startingBid,
       reservePrice,
       buyNowPrice,
-      title,
+      inspectionBookingId,
+      acceptSaleFee,
       description,
       make,
       model,
@@ -1871,8 +1910,8 @@ export const submitCarToAuction = async (req, res) => {
       });
     }
 
-    const auction = await Auction.findById(auctionId).select("status title");
-    if (!auction || !["draft", "scheduled", "live"].includes(auction.status)) {
+    const auction = await Auction.findById(auctionId).select("status title endTime");
+    if (!auction || !["draft", "scheduled", "live"].includes(auction.status) || (auction.status === "live" && auction.endTime <= new Date())) {
       return res.status(400).json({
         success: false,
         message:
@@ -1887,18 +1926,44 @@ export const submitCarToAuction = async (req, res) => {
       return res.status(400).json({ success: false, message: "Prices must be whole amounts in PKR" });
     }
 
+    if (!reserve && req.user.role !== "admin") {
+      return res.status(400).json({ success: false, message: "Enter the minimum (reserve) price. The vehicle is never sold below it." });
+    }
+
+    if (reserve && startPrice && reserve < startPrice) {
+      return res.status(400).json({ success: false, message: "The reserve price cannot be lower than the starting bid" });
+    }
+
     const parsedGeoLocation = normalizeAuctionGeoLocation(geoLocation);
     const { inspectionReportFile, imageFiles, damageFiles, documentFiles } =
       getAuctionSubmissionFiles(req.files);
 
-    // Hybrid model: inspection report PDF is mandatory for every auction submission
-    if (!inspectionReportFile || !inspectionReportFile.buffer) {
+    // Every submission needs a report: one from the seller's SELLO inspections, or an uploaded file.
+    const savedReport = inspectionBookingId ? await attachableReport(inspectionBookingId, req.user) : null;
+    if (inspectionBookingId && !savedReport) {
+      return res.status(400).json({ success: false, message: "This SELLO inspection report was not found in your account" });
+    }
+    if (!savedReport && !inspectionReportFile?.buffer) {
       return res.status(400).json({
         success: false,
-        message:
-          "Inspection report is required. Please upload the vehicle inspection file.",
+        message: "Inspection report is required. Choose one of your SELLO reports or upload the vehicle inspection file.",
       });
     }
+    const feeRule = await feeForAccount(req.user, "auction");
+    if (feeRule && acceptSaleFee !== describeFee(feeRule)) {
+      return res.status(409).json({ success: false, code: "SALE_FEE", saleFee: describeFee(feeRule),
+        message: `If this vehicle sells in the auction, you will owe SELLO a fee of ${describeFee(feeRule)}. Please confirm this before you submit.` });
+    }
+    const saleFeeTerms = feeRule ? { accountType: feeRule.accountType, model: feeRule.model, percent: feeRule.percent, fixedPkr: feeRule.fixedPkr, acceptedAt: new Date() } : undefined;
+    let inspectionReportPdfUrl = null;
+    // Uploaded before a vehicle record is created, so a failed upload never leaves an extra listing behind.
+    const uploadReport = async () => {
+      if (!savedReport) inspectionReportPdfUrl = await uploadPrivateDocument(inspectionReportFile.buffer, { folder: "auction_inspection" });
+    };
+    const reportFailed = (err) => {
+      Logger.error("Inspection report upload failed", err);
+      return res.status(err?.statusCode || 503).json({ success: false, message: err?.statusCode ? err.message : "Failed to upload inspection report. Try again." });
+    };
 
     // Handle two scenarios:
     // 1. Submit existing car to auction (carId provided)
@@ -1935,6 +2000,10 @@ export const submitCarToAuction = async (req, res) => {
       if (await inAnotherOpenAuction(car._id, auctionId)) {
         return res.status(409).json({ success: false, message: "This vehicle is already in another open auction" });
       }
+      if (savedReport && !sameVehicle(savedReport, car)) {
+        return res.status(400).json({ success: false, message: "This inspection report is for a different vehicle" });
+      }
+      if (startPrice === null && !parseMoney(car.price)) return res.status(400).json({ success: false, message: "Enter a starting bid" });
     } else {
       // Scenario 2: Create new car for auction
       // Validate required fields for new car creation
@@ -1944,6 +2013,9 @@ export const submitCarToAuction = async (req, res) => {
           message:
             "Make, model, and year are required when creating a new listing",
         });
+      }
+      if (savedReport && !sameVehicle(savedReport, { make, model, year })) {
+        return res.status(400).json({ success: false, message: "This inspection report is for a different vehicle" });
       }
 
       // Handle image uploads — parallel + total size cap (same as listing uploads)
@@ -2027,6 +2099,8 @@ export const submitCarToAuction = async (req, res) => {
         }
       }
 
+      try { await uploadReport(); } catch (err) { return reportFailed(err); }
+
       // Create new car (listingType auction for hybrid model)
       car = await Car.create({
         title: generateCarTitle({ make, model, year, city }),
@@ -2093,20 +2167,14 @@ export const submitCarToAuction = async (req, res) => {
       });
     }
 
-    let inspectionReportPdfUrl = null;
+    const finalStart = startPrice || Number(car.price);
+    if (reserve && reserve < finalStart) {
+      return res.status(400).json({ success: false, message: "The reserve price cannot be lower than the starting bid" });
+    }
     let damageImageUrls = [];
     let documentUrls = [];
-    try {
-      inspectionReportPdfUrl = await uploadRawToCloudinaryWithRetry(
-        inspectionReportFile.buffer,
-        { folder: "auction_inspection" },
-      );
-    } catch (err) {
-      Logger.error("Inspection report upload failed", err);
-      return res.status(503).json({
-        success: false,
-        message: "Failed to upload inspection report. Try again.",
-      });
+    if (!inspectionReportPdfUrl) {
+      try { await uploadReport(); } catch (err) { return reportFailed(err); }
     }
     if (damageFiles.length > 0) {
       try {
@@ -2145,11 +2213,13 @@ export const submitCarToAuction = async (req, res) => {
       ac = await AuctionCar.create({
         auction: auctionId,
         car: car._id,
-        startingBid: startingBid || car.price,
-        reservePrice: reservePrice || null,
-        buyNowPrice: buyNowPrice || null,
+        startingBid: finalStart,
+        reservePrice: reserve,
+        buyNowPrice: buyNowAmount,
         submittedBy: req.user._id,
         status: auctionCarStatus,
+        inspectionBooking: savedReport?._id || null,
+        saleFeeTerms,
         inspectionReportPdfUrl,
         damageImageUrls,
         documentUrls,
@@ -2306,18 +2376,33 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
         : [...existingImages, ...newImageUrls]
     ).filter(Boolean);
 
+    const editedStart = startingBid !== undefined && startingBid !== "" ? parseMoney(startingBid) : auctionCar.startingBid;
+    const editedReserve = reservePrice === undefined ? auctionCar.reservePrice : reservePrice === "" ? null : parseMoney(reservePrice);
+    if (!editedStart || (reservePrice && !editedReserve)) return res.status(400).json({ success: false, message: "Prices must be whole amounts in PKR" });
+    if (reservePrice === "" && auctionCar.reservePrice && req.user.role !== "admin") {
+      return res.status(400).json({ success: false, message: "Enter the minimum (reserve) price. The vehicle is never sold below it." });
+    }
+    if (editedReserve && editedReserve < editedStart) {
+      return res.status(400).json({ success: false, message: "The reserve price cannot be lower than the starting bid" });
+    }
     let inspectionReportPdfUrl = auctionCar.inspectionReportPdfUrl || null;
-    if (inspectionReportFile?.buffer) {
+    let inspectionBooking = auctionCar.inspectionBooking || null;
+    if (req.body.inspectionBookingId) {
+      const savedReport = await attachableReport(req.body.inspectionBookingId, req.user);
+      if (!savedReport || !sameVehicle(savedReport, { _id: car._id, make: make || car.make, model: model || car.model, year: year || car.year })) {
+        return res.status(400).json({ success: false, message: "Choose a SELLO inspection report from your account for this vehicle" });
+      }
+      inspectionBooking = savedReport._id;
+      inspectionReportPdfUrl = null;
+    } else if (inspectionReportFile?.buffer) {
       try {
-        inspectionReportPdfUrl = await uploadRawToCloudinaryWithRetry(
-          inspectionReportFile.buffer,
-          { folder: "auction_inspection" },
-        );
+        inspectionReportPdfUrl = await uploadPrivateDocument(inspectionReportFile.buffer, { folder: "auction_inspection" });
+        inspectionBooking = null;
       } catch (error) {
         Logger.error("Auction edit inspection report upload failed", error);
-        return res.status(503).json({
+        return res.status(error?.statusCode || 503).json({
           success: false,
-          message: "Failed to upload updated inspection report. Try again.",
+          message: error?.statusCode ? error.message : "Failed to upload updated inspection report. Try again.",
         });
       }
     }
@@ -2424,17 +2509,17 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
     await car.save();
 
     if (startingBid !== undefined && startingBid !== "") {
-      auctionCar.startingBid = Number(startingBid);
+      auctionCar.startingBid = editedStart;
     }
     if (reservePrice !== undefined) {
-      auctionCar.reservePrice =
-        reservePrice === "" ? null : Number(reservePrice);
+      auctionCar.reservePrice = editedReserve;
     }
     if (buyNowPrice !== undefined) {
       auctionCar.buyNowPrice =
         buyNowPrice === "" ? null : Number(buyNowPrice);
     }
     auctionCar.inspectionReportPdfUrl = inspectionReportPdfUrl;
+    auctionCar.inspectionBooking = inspectionBooking;
     auctionCar.damageImageUrls = damageImageUrls;
     auctionCar.documentUrls = documentUrls;
     if (videoUrls !== undefined) {
@@ -2463,30 +2548,46 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
   }
 };
 
+/** Whole days, or null when nothing was entered. */
+const parseAuctionDays = (value) => {
+  if (value === undefined || value === null || value === "") return null;
+  const days = Number(value);
+  if (!Number.isInteger(days) || days < 1 || days > AUCTION_CONFIG.MAX_AUCTION_DAYS) {
+    throw refuse(`The auction duration must be a whole number of days from 1 to ${AUCTION_CONFIG.MAX_AUCTION_DAYS}`);
+  }
+  return days;
+};
+
 export const createAuction = async (req, res) => {
   try {
     const { title, description, startTime, endTime, location } = req.body;
-    if (!title || !startTime || !endTime)
-      return res.status(400).json({
-        success: false,
-        message: "Title, start time and end time are required",
-      });
+    if (!title || !startTime)
+      return res.status(400).json({ success: false, message: "Title and start time are required" });
+    // Days first: the ones typed for this auction, then the saved setting. A typed end time is used only without days.
+    const { auctionDurationDays } = await getAuctionSettings();
+    const typed = req.body.durationDays;
+    const durationDays = parseAuctionDays(typed !== undefined && typed !== null && typed !== "" ? typed : endTime ? null : auctionDurationDays);
+    if (!durationDays && !endTime) throw refuse("Enter how many days the auction stays open, or an end time");
+    const start = new Date(startTime);
+    const end = durationDays ? new Date(+start + durationDays * 86400000) : new Date(endTime);
+    if (!(end > start)) throw refuse("The end time must be after the start time");
 
     const auction = await Auction.create({
       title,
       description,
-      startTime: new Date(startTime),
-      endTime: new Date(endTime),
+      startTime: start,
+      endTime: end,
+      // A scheduled auction opens by itself at its start time. Anything else stays a draft until Go Live.
+      status: req.body.status === "scheduled" ? "scheduled" : "draft",
+      ...(durationDays && { durationDays }),
       location: location || undefined,
       createdBy: req.user._id,
     });
 
     res.status(201).json({ success: true, data: auction });
   } catch (error) {
-    Logger.error("createAuction error", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to create auction" });
+    if (error.name === "ValidationError") error.statusCode = 400;
+    sendAuctionError(res, error, "createAuction", "Failed to create auction");
   }
 };
 
@@ -2508,6 +2609,14 @@ export const updateAuction = async (req, res) => {
       }
       auction.status = status;
     }
+    if (req.body.durationDays !== undefined) {
+      if (!["draft", "scheduled"].includes(auction.status)) throw refuse("The duration can be changed only before the auction goes live");
+      auction.durationDays = parseAuctionDays(req.body.durationDays) || undefined;
+    }
+    // Before it opens, the shown end time follows the days. After it opens, the running clock is not reset.
+    if (auction.durationDays && ["draft", "scheduled"].includes(auction.status)) {
+      auction.endTime = new Date(+new Date(auction.startTime) + auction.durationDays * 86400000);
+    }
     if (!(new Date(auction.endTime) > new Date(auction.startTime))) {
       throw refuse("The end time must be after the start time");
     }
@@ -2521,26 +2630,23 @@ export const updateAuction = async (req, res) => {
 
 export const goLive = async (req, res) => {
   try {
-    const auction = await Auction.findById(req.params.id);
-    if (!auction)
+    const found = await Auction.findById(req.params.id);
+    if (!found)
       return res
         .status(404)
         .json({ success: false, message: "Auction not found" });
-    if (!["draft", "scheduled"].includes(auction.status)) {
+    if (!["draft", "scheduled"].includes(found.status)) {
       return res.status(400).json({
         success: false,
-        message: `Cannot go live from ${auction.status} status`,
+        message: `Cannot go live from ${found.status} status`,
       });
     }
+    if (!found.durationDays && new Date(found.endTime) <= new Date()) {
+      return res.status(400).json({ success: false, message: "The end time has already passed. Set a duration or a later end time first." });
+    }
 
-    auction.status = "live";
-    auction.startTime = new Date();
-    await auction.save();
-
-    await AuctionCar.updateMany(
-      { auction: auction._id, status: "approved" },
-      { status: "live" },
-    );
+    const auction = await activateAuction(found._id, { restartClock: true });
+    if (!auction) return res.status(409).json({ success: false, message: "This auction was just updated. Refresh and try again." });
 
     const io = req.app.get("io");
     if (io)
@@ -2572,16 +2678,12 @@ export const endAuction = async (req, res) => {
 
     const { completed, sold: totalSold, failed, settlement } = await completeAuction(auction, {
       logWalletTxn,
+      io: req.app.get("io"),
       paymentHours: 48, // an auction ended by an Admin has always given the winner 48 hours
       onSold: (lot) => {
         const io = req.app.get("io");
-        if (!io) return;
+        if (!io || !lot.winner) return;
         const actionUrl = `/auctions/result?car_id=${lot._id}`;
-        io.to(`user:${lot.winner}`).emit("new-notification", {
-          title: "Auction Won!",
-          message: "You won an auction! Check your results.",
-          actionUrl,
-        });
         io.to(`user:${lot.winner}`).emit("auction:won", {
           auctionCarId: lot._id,
           auctionId: auction._id,
@@ -2965,7 +3067,7 @@ export const getAllAuctionCars = async (req, res) => {
     const cars = await AuctionCar.find(filter)
       .populate("car", "make model year images condition price")
       .populate("submittedBy", "name email")
-      .populate("auction", "title status")
+      .populate("auction", "title status startTime endTime")
       .sort({ createdAt: -1 })
       .limit(500)
       .lean();
@@ -2976,6 +3078,73 @@ export const getAllAuctionCars = async (req, res) => {
     res
       .status(500)
       .json({ success: false, message: "Failed to fetch auction cars" });
+  }
+};
+
+/** All auctions for Admin, drafts included. The public list never shows drafts. */
+export const adminGetAuctions = async (req, res) => {
+  try {
+    const { status } = req.query;
+    const paging = listPage(req.query, 200);
+    const filter = Auction.schema.path("status").enumValues.includes(status) ? { status } : {};
+    const [auctions, total] = await Promise.all([
+      Auction.find(filter).sort({ startTime: -1 }).skip(paging.skip).limit(paging.limit).lean(), Auction.countDocuments(filter),
+    ]);
+    res.json({ success: true, data: auctions, pagination: pageInfo(paging, total) });
+  } catch (error) {
+    sendAuctionError(res, error, "adminGetAuctions", "Failed to load auctions");
+  }
+};
+
+/** Finished vehicles with everything about their result. */
+export const adminGetAuctionResults = async (req, res) => {
+  try {
+    const paging = listPage(req.query, 100);
+    const filter = { status: ["sold", "unsold"].includes(req.query.status) ? req.query.status : { $in: ["sold", "unsold"] } };
+    const [lots, total] = await Promise.all([
+      AuctionCar.find(filter).select("-documentUrls -damageImageUrls -videoUrls -inspectionReportPdfUrl")
+        .populate("car", "make model year images registrationCity city")
+        .populate("auction", "title status startTime endTime")
+        .populate("submittedBy", "name email phone")
+        .populate("winner", "name email phone")
+        .sort({ updatedAt: -1 }).skip(paging.skip).limit(paging.limit).lean(),
+      AuctionCar.countDocuments(filter),
+    ]);
+    res.json({ success: true, data: await describeLots(lots, { admin: true }), pagination: pageInfo(paging, total) });
+  } catch (error) {
+    sendAuctionError(res, error, "adminGetAuctionResults", "Failed to load the auction results");
+  }
+};
+
+/** Every bid on one vehicle, with real names. Staff only. */
+export const adminGetLotBids = async (req, res) => {
+  try {
+    const bids = await Bid.find({ auctionCar: req.params.id }).select("+bidderPhone").sort({ amount: -1, createdAt: 1 }).limit(200)
+      .populate("bidder", "name email phone").lean();
+    res.json({ success: true, data: bids });
+  } catch (error) {
+    sendAuctionError(res, error, "adminGetLotBids", "Failed to load the bids");
+  }
+};
+
+/**
+ * The report of one auction vehicle, for signed-in people only. A SELLO report is shown without the registration
+ * number, VIN and customer details. An uploaded file opens through a short-lived link.
+ */
+export const getLotInspectionReport = async (req, res) => {
+  try {
+    const lot = await AuctionCar.findById(req.params.id).select("status submittedBy winner inspectionBooking inspectionReportPdfUrl car").populate("car", "postedBy").lean();
+    const me = String(req.user._id);
+    const involved = req.user.role === "admin" || [lot?.submittedBy, lot?.winner, lot?.car?.postedBy].some((id) => String(id || "") === me);
+    const visible = lot && (involved || (["approved", "live"].includes(lot.status) && await AuctionCar.exists({ ...publicRecordFilter([]), _id: lot._id })));
+    if (!visible || !(lot.inspectionBooking || lot.inspectionReportPdfUrl)) throw refuse("No inspection report is available for this vehicle", 404);
+    if (!lot.inspectionBooking) return res.json({ success: true, data: { kind: "file", url: lot.inspectionReportPdfUrl } });
+    const report = await sharedReportView(lot.inspectionBooking, { photos: true });
+    if (!report) throw refuse("No inspection report is available for this vehicle", 404);
+    res.json({ success: true, data: { kind: "sello", report } });
+  } catch (error) {
+    if (error.name === "CastError") error.statusCode = 404;
+    sendAuctionError(res, error, "getLotInspectionReport", "Failed to load the inspection report");
   }
 };
 
@@ -3070,6 +3239,8 @@ export const adminUpdateAuctionCar = async (req, res) => {
           from: [ac.status], description: "Bid refund – car removed from auction",
         });
       }
+      // A vehicle put back into bidding gets its reminders and result again.
+      if (ac.closedAt && ["approved", "live"].includes(nextStatus)) { ac.closedAt = null; ac.noticesSent = undefined; }
       ac.status = nextStatus;
     }
 
@@ -3117,7 +3288,8 @@ export const adminDeleteAuctionCar = async (req, res) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 const ESCROW_TRANSITIONS = {
-  pending: ["in_escrow", "disputed", "refunded", "penalized"],
+  pending: ["in_escrow", "disputed", "refunded"],
+  expired: ["in_escrow", "disputed", "refunded"], // Admin accepts a late payment, reviews it, or closes the sale
   in_escrow: ["released", "disputed", "refunded"],
   disputed: ["in_escrow", "released", "refunded"],
   penalized: [],
@@ -3134,7 +3306,7 @@ export const adminUpdateEscrowStatus = async (req, res) => {
         .populate({
           path: "auctionCar",
           populate: [
-            { path: "car", select: "postedBy make model year" },
+            { path: "car", select: "postedBy make model year title" },
             { path: "submittedBy", select: "name email" },
           ],
         })
@@ -3180,7 +3352,10 @@ export const adminUpdateEscrowStatus = async (req, res) => {
         const dealerCommission = dealerCommissionPercent
           ? Math.round(finalPrice * (dealerCommissionPercent / 100))
           : dealerCommissionFixed;
-        const platformCut =
+        // One fee per sale: when the new seller fee applies, the older percentage and listing fee are not taken as well.
+        // The new fee is only recorded as owed. It is not taken out of this payout.
+        const saleFee = await recordAuctionFee({ lot: ac, escrow }, session);
+        const platformCut = saleFee ? 0 :
           Math.round(finalPrice * (sellerSuccessFeePercent / 100)) + listingFee;
         const sellerAmount = Math.max(
           0,
@@ -3202,7 +3377,7 @@ export const adminUpdateEscrowStatus = async (req, res) => {
       return { escrow, prev };
     });
 
-    await Notification.create({
+    if (escrow.buyer) await Notification.create({
       title: "Escrow Status Updated",
       message: `Your escrow has been updated to "${newStatus}".${notes ? ` Note: ${notes}` : ""}`,
       type:
@@ -3491,30 +3666,25 @@ export const getMyWalletTransactions = async (req, res) => {
 // CRON  –  Auto-transition auctions based on time
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const runAuctionLifecycle = async () => {
+export const runAuctionLifecycle = async ({ io } = {}) => {
   try {
     const now = new Date();
 
     // Scheduled → Live
-    const toGoLive = await Auction.find({
-      status: "scheduled",
-      startTime: { $lte: now },
-    });
-    for (const auction of toGoLive) {
-      auction.status = "live";
-      await auction.save();
-      await AuctionCar.updateMany(
-        { auction: auction._id, status: "approved" },
-        { status: "live" },
-      );
-      Logger.info(`Auction ${auction._id} auto-transitioned to live`);
+    const toGoLive = await Auction.find({ status: "scheduled", startTime: { $lte: now } }).select("_id").lean();
+    for (const { _id } of toGoLive) {
+      if (!await activateAuction(_id)) continue;
+      io?.emit("auction-status-change", { auctionId: _id, status: "live" });
+      Logger.info(`Auction ${_id} auto-transitioned to live`);
     }
 
-    // Live → Completed (past end time) – delegate to engine
-    await engineProcessExpiredAuctions({ logWalletTxn });
+    // Reminders at 48 and 24 hours, then Live → Completed (past end time)
+    await remindEndingAuctions({ io });
+    await engineProcessExpiredAuctions({ logWalletTxn, io });
 
-    // Overdue escrows: penalize (token confiscated, penalty recorded, admin notified)
-    await engineProcessExpiredEscrows({ logWalletTxn });
+    // Winners: one reminder in the last 24 hours, then expired. No penalty and no deduction.
+    await sendPaymentReminders(io);
+    await engineProcessExpiredEscrows({ io });
   } catch (error) {
     Logger.error("runAuctionLifecycle error", error);
   }
@@ -3567,6 +3737,11 @@ export const updateAuctionSettingsHandler = async (req, res) => {
     }
     if (update.paymentWindowHours !== undefined && !(update.paymentWindowHours >= 1 && update.paymentWindowHours <= 48)) {
       throw refuse("The payment time must be between 1 and 48 hours, as our published terms say");
+    }
+    if (body.auctionDurationDays !== undefined) update.auctionDurationDays = parseAuctionDays(body.auctionDurationDays);
+    if (body.antiSnipeEnabled !== undefined) {
+      if (typeof body.antiSnipeEnabled !== "boolean") throw refuse("Choose whether last-second extensions are on or off");
+      update.antiSnipeEnabled = body.antiSnipeEnabled;
     }
     if (body.paymentAccounts !== undefined) {
       const methods = ["jazzcash", "easypaisa", "bank_transfer"];

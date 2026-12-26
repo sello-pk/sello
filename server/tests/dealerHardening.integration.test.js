@@ -29,6 +29,9 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       ["inspectionproviders", { owner: { $in: users } }], ["businessmemberships", { owner: { $in: users } }],
       ["auditlogs", { actor: { $in: users } }], ["bids", { bidder: { $in: users } }], ["bidauditlogs", { bidder: { $in: users } }], ["proxybids", { user: { $in: users } }],
       ["escrows", { buyer: { $in: users } }], ["wallettransactions", { user: { $in: users } }], ["wallets", { user: { $in: users } }], ["deposits", { user: { $in: users } }], ["refundrequests", { user: { $in: users } }], ["refreshtokens", { userId: { $in: users } }],
+      ["salefees", { account: { $in: users } }], ["bids", { placedBy: { $in: users } }], ["escrows", { "floorBuyer.phone": "+923001112299" }],
+      ["auctioncars", { submittedBy: { $in: users } }], ["auctions", { createdBy: { $in: users } }], ["cars", { postedBy: { $in: users } }],
+      ["notifications", { $or: [{ actionText: { $in: ["Auction Management", "Refunds"] } }, { "metadata.auctionCar": { $exists: true } }] }],
       ["notifications", { $or: [{ recipient: { $in: users } }, { "metadata.businessOwner": { $in: users.map(String) } }] }],
     ]) {
       const rows = await db.collection(collection).find(query,{projection:{_id:1}}).toArray();
@@ -109,7 +112,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal((await db.collection("auctioncars").findOne({ _id: lot._id })).status, "withdrawn");
     assert.equal(await db.collection("bids").countDocuments({ auctionCar: lot._id }), 2);
 
-    // Issues 1 and 15: a covered winner is settled as paid and is never penalised; an unpaid winner is.
+    // Issues 1 and 15: a covered winner is settled as paid and stays paid; an unpaid winner expires without a penalty.
     const ending = await auction(), good = await lotIn(ending), unsold = await lotIn(ending, { reservePrice: 9000000 });
     assert.equal((await bid(one, 2500000, good)).status, 200); assert.equal((await bid(two, 2000000, unsold)).status, 200);
     const closed = await engine.completeAuction(ending, deps);
@@ -126,8 +129,8 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     await db.collection("escrows").updateOne({ _id: escrow._id }, { $set: { paymentDeadline: at(-60) } });
     await engine.processExpiredEscrows(deps); await engine.processExpiredEscrows(deps);
     const statusOf = async (row) => (await db.collection("escrows").findOne({ _id: row._id })).status;
-    assert.deepEqual([await statusOf(escrow), await statusOf(paid), await statusOf(covered), await statusOf(unpaid)], ["in_escrow", "in_escrow", "pending", "penalized"]);
-    assert.equal(await db.collection("wallettransactions").countDocuments({ user: one._id, type: "penalty" }), 1);
+    assert.deepEqual([await statusOf(escrow), await statusOf(paid), await statusOf(covered), await statusOf(unpaid)], ["in_escrow", "in_escrow", "pending", "expired"]);
+    assert.equal(await db.collection("wallettransactions").countDocuments({ user: one._id, type: "penalty" }), 0, "No penalty without CEO approval");
 
     // Escrow refund reaches the wallet once.
     const before = (await wallet(one)).balance, refund = () => call(`/auctions/admin/escrow/${escrow._id}`, admin, "PUT", { status: "refunded" });
@@ -198,6 +201,264 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     const settings = await db.collection("auctionsettings").findOne({});
     if (!settings?.paymentAccounts?.some((row) => row.enabled)) assert.deepEqual((await call("/auctions/token-payment/meta", one)).body.data.methods, []);
     assert.equal(JSON.stringify(engine.publicLiveBid({ _id: "x", amount: 1, bidder: one._id, bidderName: "Real Name" })).includes("Real Name"), false);
+  });
+
+  await t.test("auction duration, continuous bidding, results, deadlines, yard winners, notices, inspection reports and seller fees", async () => {
+    const { default: User } = await import("../models/userModel.js"), engine = await import("../services/auctionEngine.js");
+    const { runAuctionLifecycle } = await import("../controllers/auctionController.js"), { AuctionSettings } = await import("../models/auctionModel.js");
+    const { SaleFeeSetting } = await import("../models/saleFeeModel.js");
+    const { EMAIL_CONFIG } = await import("../config/index.js"), { sendInspectionEmails } = await import("../services/inspectionNotifications.js");
+    const { createServer } = await import("node:net");
+    const HOUR = 3600000, DAY = 24 * HOUR, at = (ms) => new Date(Date.now() + ms);
+    const call = async (path, account, method = "GET", body) => { const r = await request(path, account, method, body), text = await r.text(); return { status: r.status, text, body: JSON.parse(text) }; };
+    const ok = async (...args) => { const answer = await call(...args); assert.ok(answer.status < 300, `${args[0]}: ${answer.status} ${answer.text.slice(0, 300)}`); return answer.body.data; };
+    const refused = async (status, pattern, ...args) => { const answer = await call(...args); assert.equal(answer.status, status, `${args[0]}: ${answer.text.slice(0, 300)}`); assert.match(answer.text, pattern); return answer; };
+    const get = (name, _id) => db.collection(name).findOne({ _id: new mongoose.Types.ObjectId(String(_id)) });
+    const person = async (key, role, extra = {}) => { const row = await user(key, role); await db.collection("users").updateOne({ _id: row._id }, { $set: extra }); return row; };
+    const owner = await person("boss", "admin", { adminRole: "Owner" }), writer = await person("writer", "admin", { adminRole: "Content Writer", permissions: { viewBlogs: true } });
+    const finance = await person("finance", "admin", { adminRole: "Finance Manager", permissions: { viewFinancialReports: true, managePayments: true, manageCommission: true } });
+    const seller = await person("yard-dealer", "dealer", { dealerInfo: { verified: true, businessName: "QA Motors" }, "auctionCapabilities": { auctionDealer: { status: "approved" } } });
+    await currentMember(seller);
+    const bidder = async (key, balance = 10000000) => {
+      const row = await person(key, "individual", { auctionCapabilities: { auctionBidder: { status: "approved" } } });
+      await insert("tokenpayments", { user: row._id, amount: 10000, paymentMethod: "jazzcash", transactionId: `${prefix}${key}`, status: "verified", walletCreditedAt: new Date() });
+      await insert("wallets", { user: row._id, balance, totalBidHeld: 0, totalDeposited: balance, isActive: true });
+      return row;
+    };
+    const wallet = async (row) => { const w = await db.collection("wallets").findOne({ user: row._id }); return [w.balance, w.totalBidHeld]; };
+    const car = (extra = {}) => insert("cars", { postedBy: seller._id, title: "Civic", make: "Honda", model: "Civic", year: 2021, price: 2000000, city: "Okara", vehicleType: "Car", contactNumber: "+923001112233", status: "active", isApproved: true, ...extra }, true);
+    const lotIn = async (auction, extra = {}) => insert("auctioncars", { auction: new mongoose.Types.ObjectId(String(auction._id)), car: (await car())._id, startingBid: 2000000, currentBid: 0, bidIncrement: 10000, bidCount: 0, status: "live", submittedBy: seller._id, reservePrice: 2050000, ...extra }, true);
+    const live = (ends = DAY, starts = -HOUR) => insert("auctions", { title: `Live ${prefix}`, status: "live", startTime: at(starts), endTime: at(ends), createdBy: owner._id, totalBids: 0, isActive: true }, true);
+    const bid = (account, lot, amount) => call("/auctions/bid", account, "POST", { auctionCarId: String(lot._id), amount });
+    const yard = (lot, amount, extra = {}) => call("/auctions/admin/offline-bid", owner, "POST", { auctionCarId: String(lot._id), amount, bidderName: "Yard Buyer", bidderPhone: "+92 300 1112299", ...extra });
+    const pushed = [], io = { to: (room) => ({ emit: (name, body) => pushed.push([room, name, body]) }), emit: (name, body) => pushed.push(["all", name, body]) };
+    const cycle = () => runAuctionLifecycle({ io });
+    const notices = (lot) => db.collection("notifications").find({ "metadata.auctionCar": String(lot._id) }).toArray();
+    const titles = async (lot, who) => (await notices(lot)).filter((n) => who ? String(n.recipient) === String(who._id) : n.targetRole === "admin").map((n) => n.title);
+    const savedSettings = await db.collection("auctionsettings").findOne({}), savedFees = await db.collection("salefeesettings").find().toArray();
+    const mails = [], smtp = createServer((socket) => {
+      let data = false, text = ""; socket.write("220 local\r\n");
+      socket.on("data", (chunk) => { for (const line of chunk.toString().split("\r\n")) {
+        if (data) { if (line === ".") { data = false; mails.push(text); text = ""; socket.write("250 stored\r\n"); } else text += `${line}\n`; continue; }
+        const word = line.slice(0, 4).toUpperCase();
+        if (word === "EHLO") socket.write("250-local\r\n250 AUTH PLAIN\r\n"); else if (word === "AUTH") socket.write("235 ok\r\n");
+        else if (word === "DATA") { data = true; socket.write("354 go\r\n"); } else if (word === "QUIT") socket.end("221 bye\r\n"); else if (word) { if (word === "RCPT") text += `${line}\n`; socket.write("250 ok\r\n"); }
+      } }); socket.on("error", () => {});
+    });
+    smtp.listen(0, "127.0.0.1"); await once(smtp, "listening");
+    const savedMail = { ...EMAIL_CONFIG };
+    try {
+      // Part 1: the Admin sets the days. The clock starts when the auction goes live, on the server.
+      for (const days of [0, 1.5, 91, "x"]) await refused(400, /whole number of days/, "/auctions/admin/auction-settings", owner, "PUT", { auctionDurationDays: days });
+      assert.equal((await call("/auctions/admin/auction-settings", seller, "PUT", { auctionDurationDays: 3 })).status, 403);
+      for (const days of [1, 2, 8, 10, 7]) assert.equal((await ok("/auctions/admin/auction-settings", owner, "PUT", { auctionDurationDays: days })).auctionDurationDays, days);
+      const planned = await ok("/auctions/admin/create", owner, "POST", { title: `Seven ${prefix}`, startTime: at(5 * DAY) });
+      assert.equal(new Date(planned.endTime) - new Date(planned.startTime), 7 * DAY); assert.equal(planned.durationDays, 7);
+      const short = await ok("/auctions/admin/create", owner, "POST", { title: `Two ${prefix}`, startTime: at(DAY), durationDays: 2 });
+      await ok("/auctions/admin/auction-settings", owner, "PUT", { auctionDurationDays: 10 });
+      assert.equal((await get("auctions", planned._id)).durationDays, 7, "A later setting never changes an existing auction");
+      const waiting = await lotIn(short, { status: "approved" });
+      const opened = await Promise.all([1, 2].map(() => call(`/auctions/admin/${short._id}/go-live`, owner, "PUT")));
+      assert.equal(opened.filter((r) => r.status === 200).length, 1, "Only one request opens an auction");
+      const running = await get("auctions", short._id);
+      assert.equal(running.endTime - running.startTime, 2 * DAY); assert.ok(Math.abs(running.startTime - Date.now()) < 60000);
+      assert.equal((await get("auctioncars", waiting._id)).status, "live");
+      await refused(400, /only before/, `/auctions/admin/${short._id}`, owner, "PUT", { durationDays: 9 });
+      await db.collection("auctions").updateOne({ _id: new mongoose.Types.ObjectId(planned._id) }, { $set: { status: "scheduled", startTime: at(-1000) } });
+      await cycle(); const auto = await get("auctions", planned._id);
+      assert.equal(auto.status, "live"); assert.ok(Math.abs(auto.endTime - at(7 * DAY)) < 60000, "The full seven days start at activation");
+      await refused(400, /how many days|end time/, "/auctions/admin/create", owner, "POST", { title: "Bad", startTime: at(DAY), endTime: at(HOUR) });
+
+      // Parts 1 and 3: one reminder at 48 hours and one at 24 hours, to the dealer and to Admin.
+      const long = await live(47 * HOUR, -5 * DAY), reminded = await lotIn(long);
+      await cycle(); await cycle();
+      assert.deepEqual([await titles(reminded, seller), await titles(reminded)], [["Auction ends in less than 48 hours"], ["Auction ends in less than 48 hours"]]);
+      await db.collection("auctions").updateOne({ _id: long._id }, { $set: { endTime: at(23 * HOUR) } });
+      await Promise.all([cycle(), cycle()]);
+      assert.equal((await titles(reminded, seller)).length, 2); assert.equal((await titles(reminded)).length, 2);
+      const day = await live(20 * HOUR, -2 * HOUR), oneDay = await lotIn(day); await cycle();
+      assert.deepEqual(await titles(oneDay, seller), [], "An auction shorter than a day has no 24 hour reminder");
+      await db.collection("auctions").updateMany({ _id: { $in: [long._id, day._id] } }, { $set: { status: "cancelled" } });
+
+      // Part 2: reaching the reserve never ends the auction, and the end never moves.
+      const [a, b, c] = [await bidder("fast"), await bidder("slow"), await bidder("third")];
+      const sale = await live(90000), lot = await lotIn(sale), end = (await get("auctions", sale._id)).endTime;
+      assert.equal((await bid(a, lot, 2050000)).status, 200);
+      assert.deepEqual([(await get("auctioncars", lot._id)).status, (await titles(lot, seller))], ["live", ["Reserve price reached"]]);
+      await refused(400, /Minimum bid is PKR 2,060,000/, "/auctions/bid", b, "POST", { auctionCarId: lot.id, amount: 2055000 });
+      assert.equal((await bid(b, lot, 2060000)).status, 200); assert.equal((await titles(lot, seller)).length, 1, "The reserve notice is sent once");
+      const race = await Promise.all([a, b, c].map((who, i) => bid(who, lot, 2200000 + i)));
+      const highest = await db.collection("bids").find({ auctionCar: lot._id }).sort({ amount: -1 }).toArray();
+      assert.ok(race.some((r) => r.status === 200)); assert.equal(await db.collection("bids").countDocuments({ auctionCar: lot._id, isWinning: true }), 1);
+      assert.equal(highest[0].isWinning, true); assert.equal((await get("auctioncars", lot._id)).currentBid, highest[0].amount);
+      assert.equal(+(await get("auctions", sale._id)).endTime, +end, "A late bid does not extend the auction");
+      assert.equal((await yard(lot, 2205000)).status, 400, "A yard bid follows the same increment");
+      assert.equal((await yard(lot, 2300000)).status, 200);
+      const publicLot = await call(`/auctions/car/${lot.id}`, null); assert.equal(publicLot.status, 200); assert.doesNotMatch(publicLot.text, /Yard Buyer|1112299/);
+      assert.equal((await bid(c, lot, 2310000)).status, 200);
+
+      // Automatic bids: the highest maximum leads for one increment more than the next one.
+      await ok("/auctions/proxy-bid", a, "POST", { auctionCarId: lot.id, maxAmount: 2500000 });
+      let now = await get("auctioncars", lot._id); assert.deepEqual([now.currentBid, String(now.currentBidder)], [2320000, a.id]);
+      await ok("/auctions/proxy-bid", b, "POST", { auctionCarId: lot.id, maxAmount: 3000000 });
+      now = await get("auctioncars", lot._id); assert.deepEqual([now.currentBid, String(now.currentBidder)], [2510000, b.id]);
+      assert.deepEqual([await wallet(a), await wallet(b), await wallet(c)], [[10000000, 0], [7490000, 2510000], [10000000, 0]]);
+
+      // The end: late bids are refused by the server clock, the highest bid wins, and a repeat changes nothing.
+      await db.collection("auctions").updateOne({ _id: sale._id }, { $set: { endTime: at(-1000) } });
+      await refused(400, /ended/, "/auctions/bid", c, "POST", { auctionCarId: lot.id, amount: 9000000, now: at(-DAY) });
+      assert.equal((await yard(lot, 9000000)).status, 400);
+      await Promise.all([cycle(), cycle()]); await cycle();
+      const sold = await get("auctioncars", lot._id); assert.deepEqual([sold.status, String(sold.winner), sold.finalPrice], ["sold", b.id, 2510000]);
+      assert.equal(await db.collection("escrows").countDocuments({ auctionCar: lot._id }), 1);
+      assert.equal((await titles(lot, seller)).filter((title) => title === "Auction ended: winner selected").length, 1);
+      assert.equal((await titles(lot)).filter((title) => title === "Auction ended: winner selected").length, 1);
+      assert.equal(await db.collection("notifications").countDocuments({ recipient: b._id, title: "Auction Won!" }), 1);
+      assert.ok(pushed.some(([room, name]) => room === `user:${seller.id}` && name === "new-notification") && pushed.some(([room]) => room === "admin:room"));
+
+      // An early high bid still wins; below the reserve there is no winner and the money returns.
+      const early = await live(HOUR), first = await lotIn(early), low = await lotIn(early, { reservePrice: 5000000 }), none = await lotIn(early);
+      assert.equal((await bid(a, first, 2600000)).status, 200); assert.equal((await bid(c, low, 2000000)).status, 200);
+      await db.collection("bids").updateOne({ auctionCar: first._id }, { $set: { createdAt: at(-9 * DAY) } });
+      await db.collection("auctions").updateOne({ _id: early._id }, { $set: { endTime: at(-1) } }); await cycle();
+      assert.equal(String((await get("auctioncars", first._id)).winner), a.id);
+      assert.deepEqual([(await get("auctioncars", low._id)).status, await wallet(c)], ["unsold", [9999000, 0]], "All held money returns; only the existing PKR 500 participation fee of two auctions is kept");
+      assert.deepEqual([await titles(low, seller), await titles(none, seller)], [["Auction ended: reserve price not reached"], ["Auction ended without bids"]]);
+
+      // The yard bidder wins without an account. SELLO records who it is, for Admin only.
+      const floorSale = await live(HOUR), floor = await lotIn(floorSale), poor = await bidder("poor", 100), unpaidLot = await lotIn(floorSale);
+      assert.equal((await yard(floor, 2100000)).status, 200); assert.equal((await bid(poor, unpaidLot, 2100000)).status, 200);
+      await db.collection("auctions").updateOne({ _id: floorSale._id }, { $set: { endTime: at(-1) } }); await cycle();
+      const floorLot = await get("auctioncars", floor._id), floorEscrow = await db.collection("escrows").findOne({ auctionCar: floor._id });
+      assert.deepEqual([floorLot.status, floorLot.winner ?? null, floorLot.floorWinner.name, floorLot.floorWinner.phone], ["sold", null, "Yard Buyer", "+923001112299"]);
+      assert.deepEqual([floorEscrow.status, floorEscrow.amountDue, Math.round((floorEscrow.paymentDeadline - Date.now()) / HOUR)], ["pending", 2100000, 48]);
+      const mine = await ok("/auctions/my/submissions", seller), shownFloor = mine.find((row) => row._id === floor.id);
+      assert.deepEqual([shownFloor.winner, shownFloor.reserveMet, shownFloor.payment.state, shownFloor.bidders], [{ name: "Yard Buyer", yard: true }, true, "pending", 1]);
+      assert.doesNotMatch(JSON.stringify(mine), /1112299|@example\.test/);
+      const results = await ok("/auctions/admin/results?limit=100", owner), result = results.find((row) => row._id === floor.id);
+      assert.deepEqual([result.winner.phone, result.reservePrice, result.currentBid, result.bidCount, result.payment.amountDue, Boolean(result.auction.startTime && result.auction.endTime && result.payment.deadline)], ["+923001112299", 2050000, 2100000, 1, 2100000, true]);
+      assert.equal((await call("/auctions/admin/results", writer)).status, 403);
+      assert.equal((await ok(`/auctions/admin/car/${floor.id}/bids`, owner))[0].bidderPhone, "+923001112299");
+
+      // Part 4: 48 hours, failed and expired payments, and no penalty.
+      const debt = await db.collection("escrows").findOne({ auctionCar: unpaidLot._id });
+      assert.equal(Math.round((debt.paymentDeadline - Date.now()) / HOUR), 48);
+      const pay = () => call("/auctions/escrow/pay", poor, "POST", { escrowId: String(debt._id) }), path = (await pay()).status === 404 ? "/escrow/pay" : "/auctions/escrow/pay";
+      await refused(400, /Insufficient/, path, poor, "POST", { escrowId: String(debt._id) });
+      const stateOf = async (row) => (await ok("/auctions/my/submissions", seller)).find((item) => item._id === row.id).payment.state;
+      assert.equal(await stateOf(unpaidLot), "failed");
+      await db.collection("escrows").updateOne({ _id: debt._id }, { $set: { paymentDeadline: at(20 * HOUR) } }); await cycle(); await cycle();
+      assert.equal(await db.collection("notifications").countDocuments({ recipient: poor._id, title: "Auction payment due soon" }), 1);
+      await db.collection("escrows").updateOne({ _id: debt._id }, { $set: { paymentDeadline: at(-1) } });
+      await refused(400, /time for this purchase has ended/, path, poor, "POST", { escrowId: String(debt._id) });
+      const beforeExpiry = await wallet(poor); await Promise.all([cycle(), cycle()]);
+      assert.equal(await stateOf(unpaidLot), "expired"); assert.deepEqual(await wallet(poor), beforeExpiry);
+      assert.equal(await db.collection("wallettransactions").countDocuments({ user: poor._id, type: { $in: ["penalty", "platform_fee"] } }), 0);
+      assert.equal(await db.collection("notifications").countDocuments({ recipient: poor._id, title: "Auction payment time ended" }), 1);
+      assert.equal((await titles(unpaidLot)).filter((title) => title === "Winner did not pay in time").length, 1);
+
+      // Part 5: the 48-hour refund target, a failed try, a retry and one single payment.
+      const asked = await ok("/payments/refund-request", a, "POST", { amount: 7000000, reason: "QA", type: "withdrawal" });
+      assert.equal(new Date(asked.dueAt) - new Date(asked.createdAt), 48 * HOUR); assert.equal(asked.overdue, false);
+      await db.collection("refundrequests").updateOne({ _id: new mongoose.Types.ObjectId(asked._id) }, { $set: { createdAt: at(-49 * HOUR) } });
+      await db.collection("wallets").updateOne({ user: a._id }, { $set: { balance: 5 } });
+      await refused(400, /insufficient/i, `/payments/admin/refund/${asked._id}`, finance, "PUT", { action: "process", paymentReference: "R1" });
+      const late = (await call("/payments/admin/refunds?status=overdue", finance)).body, failedRow = late.data.find((row) => row._id === asked._id);
+      assert.deepEqual([failedRow.status, failedRow.overdue, failedRow.failedAttempts, failedRow.history.map((step) => step.status)], ["pending", true, 1, ["pending", "failed"]]); assert.ok(late.summary.overdue >= 1);
+      await db.collection("wallets").updateOne({ user: a._id }, { $set: { balance: 7000000 } });
+      const tries = await Promise.all([1, 2, 3].map(() => call(`/payments/admin/refund/${asked._id}`, finance, "PUT", { action: "process", paymentReference: "R2" })));
+      assert.equal(tries.filter((r) => r.status === 200).length, 1); assert.equal((await wallet(a))[0], 0);
+      assert.equal(await db.collection("wallettransactions").countDocuments({ user: a._id, type: "refund" }), 1);
+      const shownRefund = (await ok("/payments/refund-requests", a))[0]; assert.equal(shownRefund.withinTarget, false); assert.equal("lastFailure" in shownRefund, false);
+
+      // Parts 8 and 9: a report from the account, only the owner's and only for the same vehicle.
+      const report = { completedAt: at(-DAY), inspector: "Inspector", providerName: "QA Garage", mechanical: "Fine. Call yard-dealer owner 0300 9998887", body: "ok", tyres: "ok", electrical: "ok", interior: "ok", remarks: "ok", overall: "Good",
+        documentation: { biometricVerification: true, smartCardAvailable: false, tokenTaxPaid: true }, photos: [] };
+      const booking = (customer, vehicle, extra = {}) => insert("marketplaceinspectionbookings", { customer: customer._id, provider: id(), service: id(), status: "completed", vehicle: { registration: "LEA-1234", vin: "VIN123456", ...vehicle }, report, idempotencyKey: String(seq), ...extra });
+      const civic = { make: "honda", model: "Civic ", year: 2021 }, mineReport = await booking(seller, civic), foreign = await booking(a, civic), other = await booking(seller, { make: "Kia", model: "Rio", year: 2020 }), unfinished = await booking(seller, civic, { status: "confirmed" });
+      const openSale = await live(DAY), listing = await car(), submit = (extra) => call("/auctions/submit-car", seller, "POST", { auctionId: openSale.id, carId: listing.id, startingBid: 2000000, reservePrice: 2100000, ...extra });
+      assert.equal((await submit({})).status, 400); assert.equal((await submit({ inspectionBookingId: foreign.id })).status, 400); assert.equal((await submit({ inspectionBookingId: unfinished.id })).status, 400);
+      assert.match((await submit({ inspectionBookingId: other.id })).text, /different vehicle/); assert.match((await submit({ inspectionBookingId: mineReport.id, reservePrice: "" })).text, /minimum \(reserve\) price/);
+      assert.match((await submit({ inspectionBookingId: mineReport.id, reservePrice: 1000000 })).text, /cannot be lower/);
+      const sent = await submit({ inspectionBookingId: mineReport.id }); assert.equal(sent.status, 201, sent.text);
+      const entered = sent.body.data; assert.equal(entered.inspectionBooking, mineReport.id); assert.equal(await db.collection("cars").countDocuments({ postedBy: seller._id, _id: listing._id }), 1);
+      const page = await call(`/auctions/car/${entered._id}`, null); assert.equal(page.body.data.inspectionReportType, "sello"); assert.doesNotMatch(page.text, new RegExp(`${mineReport.id}|inspectionReportPdfUrl`));
+      assert.equal((await call(`/auctions/car/${entered._id}/inspection-report`, null)).status, 401);
+      const viewed = await call(`/auctions/car/${entered._id}/inspection-report`, c); assert.equal(viewed.status, 200);
+      assert.deepEqual([viewed.body.data.kind, viewed.body.data.report.id, viewed.body.data.report.documentation], ["sello", mineReport.id, report.documentation]); assert.doesNotMatch(viewed.text, /LEA-1234|VIN123456|9998887/);
+      const history = await ok("/inspection-marketplace/my-reports", seller); assert.deepEqual(history.find((row) => row.id === mineReport.id).auctions.map((row) => row.id), [entered._id]); assert.equal(history.some((row) => row.id === foreign.id), false);
+      const share = await ok(`/inspection-marketplace/bookings/${mineReport.id}/share`, seller, "POST", {}); const token = share.token;
+      const link = await call(`/inspection-marketplace/inspection-share/${token}`, null); assert.equal(link.status, 200); assert.doesNotMatch(link.text, /LEA-1234|9998887/);
+      assert.equal((await call(`/inspection-marketplace/bookings/${mineReport.id}/share`, a, "POST", {})).status, 404);
+      await ok(`/inspection-marketplace/bookings/${mineReport.id}/share`, seller, "DELETE"); assert.equal((await call(`/inspection-marketplace/inspection-share/${token}`, null)).status, 404);
+
+      // Part 6: nothing is charged at the start. The two account types are separate.
+      const settings = await ok("/payments/admin/sale-fees/settings", finance);
+      if (!savedFees.length) for (const type of ["normal_user", "dealer"]) assert.ok(settings[type].rules.every((rule) => !rule.enabled && !rule.model && !rule.percent && !rule.fixedPkr));
+      const rule = (type, channel, body, who = finance) => call(`/payments/admin/sale-fees/settings/${type}/${channel}`, who, "PUT", body), approval = { approvalReference: "QA approval 26 Dec" };
+      for (const type of ["normal_user", "dealer"]) for (const channel of ["marketplace", "auction"]) assert.equal((await rule(type, channel, { enabled: false })).status, 200);
+      const fees = (row) => db.collection("salefees").find({ account: row._id }).sort({ createdAt: 1 }).toArray(), sell = (row, item, extra = {}) => call(`/cars/${item.id}/sold`, row, "PUT", { isSold: true, actualSalePrice: 1999999, ...extra });
+      const free = await car(); assert.equal((await sell(seller, free)).status, 200); assert.equal((await fees(seller)).length, 0, "No fee while it is off");
+      assert.equal((await rule("dealer", "marketplace", { enabled: true, ...approval })).status, 400); assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 2 })).status, 400);
+      for (const percent of [0, -1, 101, 1.234]) assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent, ...approval })).status, 400);
+      assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 2 }, writer)).status, 403); assert.equal((await call("/payments/admin/sale-fees/settings", seller)).status, 403);
+      assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 1.5, ...approval })).status, 200);
+      const private1 = await person("private-seller", "individual"), house = await car({ postedBy: private1._id }), shop = await car();
+      assert.equal((await sell(private1, house)).status, 200); assert.equal((await fees(private1)).length, 0, "The dealer fee never reaches a Normal User");
+      const prompt = await sell(seller, shop); assert.deepEqual([prompt.status, prompt.body.code, prompt.body.saleFee], [409, "SALE_FEE", "1.5% of the sale price"]); assert.equal((await get("cars", shop._id)).status, "active");
+      const accepted = await Promise.all([1, 2].map(() => sell(seller, shop, { acceptSaleFee: "1.5% of the sale price" }))); assert.ok(accepted.some((r) => r.status === 200));
+      let [charge, ...extra] = await fees(seller); assert.equal(extra.length, 0); assert.deepEqual([charge.accountType, charge.channel, charge.status, charge.amount, charge.saleAmount], ["dealer", "marketplace", "pending", 30000, 1999999]);
+      const move = (fee, body, who = finance) => call(`/payments/admin/sale-fees/${fee._id}`, who, "PUT", body), walletRows = await db.collection("wallettransactions").countDocuments({ user: seller._id });
+      assert.equal((await move(charge, { status: "paid", paymentReference: "X123" })).status, 400);
+      assert.equal((await move(charge, { status: "payable", saleAmount: 2100000 })).body.data.amount, 31500);
+      assert.equal((await move(charge, { status: "paid" })).status, 400);
+      const paidTwice = await Promise.all([1, 2].map(() => move(charge, { status: "paid", paymentReference: "BANK-1" }))); assert.equal(paidTwice.filter((r) => r.status === 200).length, 1);
+      assert.equal(await db.collection("wallettransactions").countDocuments({ user: seller._id }), walletRows, "The ledger never touches a wallet");
+
+      // The Normal User fee has its own model. Putting the vehicle back on sale ends an unpaid charge.
+      assert.equal((await rule("normal_user", "marketplace", { enabled: true, model: "fixed", fixedPkr: 750, ...approval })).status, 200);
+      const flat = await car({ postedBy: private1._id }), feeText = (await sell(private1, flat)).body.saleFee; assert.match(feeText, /^PKR 750$/);
+      assert.equal((await sell(private1, flat, { acceptSaleFee: feeText })).status, 200); assert.equal((await fees(private1))[0].amount, 750);
+      assert.equal((await call(`/cars/${flat.id}/sold`, private1, "PUT", { isSold: false })).status, 200); assert.equal((await fees(private1))[0].status, "reversed");
+      assert.equal((await sell(private1, flat, { acceptSaleFee: feeText })).status, 200); assert.deepEqual((await fees(private1)).map((row) => row.status), ["reversed", "pending"]);
+      assert.equal((await rule("dealer", "marketplace", { enabled: false })).status, 200);
+      const after = await ok("/payments/admin/sale-fees/settings", finance); assert.deepEqual([after.normal_user.rules[0].enabled, after.normal_user.rules[0].fixedPkr, after.dealer.rules[0].enabled], [true, 750, false]);
+      const own = await ok("/payments/my-fees", private1); assert.deepEqual([own.accountType, own.current, own.rows.length], ["normal_user", [{ channel: "marketplace", fee: "PKR 750" }], 2]); assert.doesNotMatch(JSON.stringify(own), /approval|QA approval/);
+      assert.equal((await ok("/payments/my-fees", c)).rows.length, 0); assert.equal((await call("/payments/my-fees", null)).status, 401);
+      const unapproved = await person("new-dealer", "dealer"); assert.equal((await ok("/payments/my-fees", unapproved)).accountType, "normal_user", "A dealer is a Dealer only after approval");
+
+      // Auction sales use only the auction rule, once, and the older percentage is not taken as well.
+      assert.equal((await rule("dealer", "auction", { enabled: true, model: "percent", percent: 2, ...approval })).status, 200);
+      const second = await car(), body = { auctionId: openSale.id, carId: second.id, startingBid: 2000000, reservePrice: 2000000, inspectionBookingId: mineReport.id };
+      assert.equal((await call("/auctions/submit-car", seller, "POST", body)).body.code, "SALE_FEE");
+      const charged = (await call("/auctions/submit-car", seller, "POST", { ...body, acceptSaleFee: "2% of the sale price" })).body.data, rich = await bidder("rich");
+      await db.collection("auctionsettings").updateOne({}, { $set: { sellerSuccessFeePercent: 5 } }); engine.invalidateAuctionSettingsCache();
+      for (const target of [charged, entered]) assert.equal((await bid(rich, { _id: target._id }, 3000000)).status, 200);
+      await db.collection("auctions").updateOne({ _id: openSale._id }, { $set: { endTime: at(-1) } }); await cycle();
+      const release = async (target) => { const e = await db.collection("escrows").findOne({ auctionCar: new mongoose.Types.ObjectId(target._id) }); return Promise.all([1, 2].map(() => call(`/auctions/admin/escrow/${e._id}`, owner, "PUT", { status: "released" }))); };
+      const paidOut = async () => (await db.collection("wallettransactions").find({ user: seller._id, type: "seller_payout" }).toArray()).map((row) => row.amount);
+      assert.equal((await release(charged)).filter((r) => r.status === 200).length, 1); assert.deepEqual(await paidOut(), [3000000]);
+      const auctionFee = (await fees(seller)).filter((row) => row.channel === "auction"); assert.deepEqual(auctionFee.map((row) => [row.amount, row.status, String(row.auctionCar)]), [[60000, "payable", charged._id]]);
+      assert.equal((await release(entered)).filter((r) => r.status === 200).length, 1); assert.equal((await fees(seller)).filter((row) => row.channel === "auction").length, 1, "A seller who never saw the fee is not charged");
+      assert.deepEqual(await paidOut(), [3000000, 2850000]);
+      assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "fixed", fixedPkr: 999, ...approval })).status, 200);
+      assert.equal((await sell(seller, second, { acceptSaleFee: "PKR 999" })).status, 200); assert.equal((await fees(seller)).filter((row) => String(row.car) === second.id).length, 1, "An auction sale is not charged again as a listing sale");
+      const ledger = await ok("/payments/admin/sale-fees?accountType=dealer", finance); assert.ok(ledger.rows.every((row) => row.accountType === "dealer")); assert.ok(ledger.totals.payable.amount >= 60000);
+
+      // Part 3: the saved notices really leave the server by email, once each, and only to the right staff.
+      Object.assign(EMAIL_CONFIG, { HOST: "127.0.0.1", PORT: smtp.address().port, MAIL: "qa@example.test", PASSWORD: "qa" }); process.env.ENABLE_EMAIL_NOTIFICATIONS = "true";
+      await db.collection("users").updateMany({ _id: { $in: [seller._id, owner._id, writer._id, b._id] } }, { $unset: { _qaRunPrefix: 1 } });
+      await db.collection("notifications").updateMany({ "metadata.emailPending": true, "metadata.auctionCar": { $ne: lot.id }, recipient: { $ne: b._id } }, { $unset: { "metadata.emailPending": 1 } });
+      await sendInspectionEmails(); await sendInspectionEmails();
+      const got = (person, word) => mails.filter((mail) => mail.includes(`<${person.email}>`) && mail.replace(/=\n/g, "").includes(word)).length;
+      assert.deepEqual([got(seller, "winner selected"), got(owner, "winner selected"), got(b, "Auction Won"), mails.some((mail) => mail.includes(writer.email))], [1, 1, 1, false], `${mails.length} emails`);
+    } finally {
+      process.env.ENABLE_EMAIL_NOTIFICATIONS = "false"; Object.assign(EMAIL_CONFIG, savedMail); smtp.close();
+      await db.collection("auctionsettings").deleteMany(savedSettings ? { _id: { $ne: savedSettings._id } } : {});
+      if (savedSettings) await db.collection("auctionsettings").replaceOne({ _id: savedSettings._id }, savedSettings, { upsert: true });
+      await db.collection("salefeesettings").deleteMany({}); if (savedFees.length) await db.collection("salefeesettings").insertMany(savedFees);
+      engine.invalidateAuctionSettingsCache();
+    }
   });
 
   await t.test("audit fixes: accounts, staff roles, listings, notices, chat and public content", async () => {

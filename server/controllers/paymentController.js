@@ -6,6 +6,10 @@ import {
   syncVerifiedTokenCredits as syncVerifiedTokenCreditsToWallet,
 } from "../services/auctionHolds.js";
 import { getOpenPaymentMethods } from "../services/auctionEngine.js";
+import { AUCTION_CONFIG } from "../config/auctionConfig.js";
+import { SaleFee, FEE_ACCOUNT_TYPES, FEE_CHANNELS } from "../models/saleFeeModel.js";
+import { activeFeeRule, changeFeeStatus, describeFee, feeAccountType, getFeeSettings, saveFeeRule } from "../services/saleFees.js";
+import User from "../models/userModel.js";
 import Logger from "../utils/logger.js";
 import { listPage, pageInfo } from "../utils/helpers.js";
 
@@ -84,6 +88,7 @@ export const getMyWallet = async (req, res) => {
           maxDeposit: settings.maxDeposit,
           minDepositPercent: settings.minDepositPercent,
           platformFeePercent: settings.platformFeePercent,
+          refundPenaltyPercent: settings.refundPenaltyPercent,
           depositTiers: settings.depositTiers,
           isWalletSystemEnabled: settings.isWalletSystemEnabled,
         },
@@ -171,6 +176,18 @@ export const getMyDeposits = async (req, res) => {
 // USER  –  Refund Requests
 // ═══════════════════════════════════════════════════════════════════════════
 
+const OPEN_REFUNDS = ["pending", "approved"];
+const refundTargetMs = AUCTION_CONFIG.REFUND_TARGET_HOURS * 3600000;
+/** Adds the 48-hour target. It is only a target for SELLO: missing it never changes any money. */
+const withRefundTarget = ({ history, lastFailure, failedAttempts, ...refund }, admin = false) => {
+  const dueAt = new Date(+new Date(refund.createdAt) + refundTargetMs);
+  const open = OPEN_REFUNDS.includes(refund.status);
+  return { ...refund, dueAt, overdue: open && dueAt < new Date(),
+    ...(refund.status === "processed" && { withinTarget: new Date(refund.processedAt) <= dueAt }),
+    history: (history || []).map(({ status, at, by, note }) => admin ? { status, at, by, note } : { status, at }),
+    ...(admin && { failedAttempts: failedAttempts || 0, lastFailure: lastFailure || "" }) };
+};
+
 export const createRefundRequest = async (req, res) => {
   try {
     const { reason, type } = req.body;
@@ -198,6 +215,7 @@ export const createRefundRequest = async (req, res) => {
     const net = amount - fee;
 
     const refund = await RefundRequest.create({
+      history: [{ status: "pending", at: new Date(), by: req.user._id, note: "Requested" }],
       user: req.user._id,
       amount,
       reason,
@@ -207,7 +225,13 @@ export const createRefundRequest = async (req, res) => {
       netRefund: net,
     });
 
-    res.status(201).json({ success: true, data: refund, message: "Refund request submitted for review" });
+    await Notification.create({
+      targetRole: "admin", title: "New refund request", type: "info",
+      message: `A refund of PKR ${amount.toLocaleString()} was requested. Complete it within ${AUCTION_CONFIG.REFUND_TARGET_HOURS} hours.`,
+      actionUrl: "/admin/payments?tab=refunds", actionText: "Refunds", metadata: { emailPending: true, emailPermission: "managePayments" },
+    }).catch((error) => Logger.error("Refund notice failed", error));
+
+    res.status(201).json({ success: true, data: withRefundTarget(refund.toObject()), message: "Refund request submitted for review" });
   } catch (error) {
     Logger.error("createRefundRequest error", error);
     res.status(500).json({ success: false, message: "Failed to submit refund request" });
@@ -219,7 +243,7 @@ export const getMyRefundRequests = async (req, res) => {
     const refunds = await RefundRequest.find({ user: req.user._id })
       .sort({ createdAt: -1 })
       .lean();
-    res.json({ success: true, data: refunds });
+    res.json({ success: true, data: refunds.map((refund) => withRefundTarget(refund)) });
   } catch (error) {
     Logger.error("getMyRefundRequests error", error);
     res.status(500).json({ success: false, message: "Failed to fetch refund requests" });
@@ -395,21 +419,29 @@ export const adminGetAllRefunds = async (req, res) => {
   try {
     const { status } = req.query;
     const filter = {};
-    if (status && status !== "all") filter.status = status;
+    const overdue = { status: { $in: OPEN_REFUNDS }, createdAt: { $lt: new Date(Date.now() - refundTargetMs) } };
+    if (status === "overdue") Object.assign(filter, overdue);
+    else if (status === "failed") Object.assign(filter, { status: { $in: OPEN_REFUNDS }, failedAttempts: { $gt: 0 } });
+    else if (status && status !== "all") filter.status = status;
 
     const paging = listPage(req.query);
     const [refunds, total] = await Promise.all([
       RefundRequest.find(filter)
         .populate("user", "name email phone")
         .populate("processedBy", "name")
+        .populate("history.by", "name")
         .sort({ createdAt: -1 })
         .skip(paging.skip)
         .limit(paging.limit)
         .lean(),
       RefundRequest.countDocuments(filter),
     ]);
+    const [openCount, overdueCount] = await Promise.all([
+      RefundRequest.countDocuments({ status: { $in: OPEN_REFUNDS } }), RefundRequest.countDocuments(overdue),
+    ]);
 
-    res.json({ success: true, data: refunds, pagination: pageInfo(paging, total) });
+    res.json({ success: true, data: refunds.map((refund) => withRefundTarget(refund, true)), pagination: pageInfo(paging, total),
+      summary: { open: openCount, overdue: overdueCount, targetHours: AUCTION_CONFIG.REFUND_TARGET_HOURS } });
   } catch (error) {
     Logger.error("adminGetAllRefunds error", error);
     res.status(500).json({ success: false, message: "Failed to fetch refunds" });
@@ -432,7 +464,7 @@ export const adminProcessRefund = async (req, res) => {
           ...(adminNotes ? { adminNotes } : {}),
           ...(paymentMethod ? { paymentMethod } : {}),
           ...(paymentReference ? { paymentReference } : {}),
-        } },
+        }, $push: { history: { status: nextStatus, at: new Date(), by: req.user._id, note: String(paymentReference || adminNotes || "").slice(0, 300) } } },
         { new: true, session },
       );
       if (!claimed) {
@@ -468,6 +500,14 @@ export const adminProcessRefund = async (req, res) => {
     await refund.populate("user", "name email");
     res.json({ success: true, data: refund, message: `Refund ${nextStatus}` });
   } catch (error) {
+    // The whole step was undone, so the request stays open and can be tried again. Only the failure is recorded.
+    if (req.body?.action === "process" && !/^Cannot process/.test(error?.message || "")) {
+      const reason = error?.statusCode ? error.message : "The refund could not be completed. No money moved.";
+      await RefundRequest.updateOne({ _id: req.params.id, status: { $in: OPEN_REFUNDS } }, {
+        $inc: { failedAttempts: 1 }, $set: { lastFailure: reason },
+        $push: { history: { status: "failed", at: new Date(), by: req.user._id, note: reason } },
+      }).catch(() => {});
+    }
     sendPaymentError(res, error, "adminProcessRefund", "Failed to process refund");
   }
 };
@@ -534,5 +574,78 @@ export const adminGetAuditLog = async (req, res) => {
   } catch (error) {
     Logger.error("adminGetAuditLog error", error);
     res.status(500).json({ success: false, message: "Failed to fetch audit log" });
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SELLER FEES  –  Normal Users and Dealers have separate settings and ledgers
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const adminGetSaleFeeSettings = async (_req, res) => {
+  try {
+    res.json({ success: true, data: await getFeeSettings() });
+  } catch (error) {
+    sendPaymentError(res, error, "adminGetSaleFeeSettings", "Failed to load the fee settings");
+  }
+};
+
+export const adminSaveSaleFeeRule = async (req, res) => {
+  try {
+    const data = await saveFeeRule(req.params.accountType, req.params.channel, req.body, req.user._id);
+    res.json({ success: true, data, message: "Fee saved" });
+  } catch (error) {
+    sendPaymentError(res, error, "adminSaveSaleFeeRule", "Failed to save the fee");
+  }
+};
+
+export const adminGetSaleFees = async (req, res) => {
+  try {
+    const { accountType, channel, status, search } = req.query;
+    if (!FEE_ACCOUNT_TYPES.includes(accountType)) throw refuse("Choose Normal User or Dealer fees");
+    const filter = { accountType };
+    if (FEE_CHANNELS.includes(channel)) filter.channel = channel;
+    if (["pending", "payable", "paid", "waived", "reversed"].includes(status)) filter.status = status;
+    if (typeof search === "string" && search.trim()) {
+      const pattern = new RegExp(search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      filter.account = { $in: await User.find({ $or: [{ name: pattern }, { email: pattern }] }).limit(500).distinct("_id") };
+    }
+    const paging = listPage(req.query, 100);
+    const [rows, total, totals] = await Promise.all([
+      SaleFee.find(filter).populate("account", "name email phone role").populate("history.by", "name")
+        .sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit).lean(),
+      SaleFee.countDocuments(filter),
+      SaleFee.aggregate([{ $match: { accountType } }, { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $ifNull: ["$amount", 0] } } } }]),
+    ]);
+    res.json({ success: true, data: { rows, totals: Object.fromEntries(totals.map((row) => [row._id, { count: row.count, amount: row.amount }])) }, pagination: pageInfo(paging, total) });
+  } catch (error) {
+    sendPaymentError(res, error, "adminGetSaleFees", "Failed to load the fee records");
+  }
+};
+
+export const adminChangeSaleFee = async (req, res) => {
+  try {
+    const fee = await changeFeeStatus(req.params.id, req.body, req.user._id);
+    if (["payable", "waived", "reversed"].includes(fee.status)) await notify({
+      recipient: fee.account, type: "info", title: "SELLO fee updated",
+      message: fee.status === "payable" ? `A SELLO fee of PKR ${fee.amount.toLocaleString()} is payable for ${fee.vehicle}.`
+        : `The SELLO fee for ${fee.vehicle} was ${fee.status === "waived" ? "waived" : "cancelled"}. You do not owe it.`,
+      actionUrl: "/auctions/transactions?tab=fees", actionText: "SELLO fees",
+    });
+    res.json({ success: true, data: fee, message: `Fee is now ${fee.status}` });
+  } catch (error) {
+    if (error.name === "CastError") error.statusCode = 404;
+    sendPaymentError(res, error, "adminChangeSaleFee", "Failed to update the fee");
+  }
+};
+
+/** Only this account's own charges, and only the fees that are switched on for its own account type. */
+export const getMySaleFees = async (req, res) => {
+  try {
+    const accountType = await feeAccountType(req.user);
+    const rules = await Promise.all(FEE_CHANNELS.map((channel) => activeFeeRule(accountType, channel)));
+    const rows = await SaleFee.find({ account: req.user._id }).select("-saleKey -history.by -history.note").sort({ createdAt: -1 }).limit(500).lean();
+    res.json({ success: true, data: { accountType, current: rules.filter(Boolean).map((rule) => ({ channel: rule.channel, fee: describeFee(rule) })), rows } });
+  } catch (error) {
+    sendPaymentError(res, error, "getMySaleFees", "Failed to load your fees");
   }
 };

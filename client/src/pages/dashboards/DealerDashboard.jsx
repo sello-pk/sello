@@ -26,7 +26,7 @@ import DealerListings, { ListingCard } from "./dealer/DealerListings";
 const tabs = [
   ["overview", "Overview", FiHome, "Your business at a glance"],
   ["listings", "My Listings", FiList, "Search, edit, sell or delete your ads"],
-  ["auctions", "Auctions", FiActivity, "Submissions, live events, won cars, watchlist and tokens"],
+  ["auctions", "Auctions", FiActivity, "Submissions, results, live events, won cars, tokens and SELLO fees"],
   ["inspections", "Vehicle Inspections", FiTool, "Manage inspection bookings, reports and earnings"],
   ["messages", "Messages", FiMessageSquare, "Conversations with buyers"],
   ["analytics", "Analytics", FiBarChart2, "Numbers from all of your SELLO records"],

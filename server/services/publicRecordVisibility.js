@@ -37,8 +37,9 @@ export function publicMember(user) {
   if (!user?.name) return user;
   return user.role === "admin" ? { _id: user._id, name: STAFF_NAME } : pick(user, ["_id", "name", "avatar"]);
 }
-/** Auction vehicle without its owner, buyer or registration papers. */
+/** Auction vehicle without its owner, buyer, registration papers, report link or internal records. */
 export function publicAuctionCar(lot) {
-  const { submittedBy: _owner, winner: _buyer, documentUrls: _papers, ...data } = lot;
-  return { ...data, currentBidder: null };
+  const { submittedBy: _owner, winner: _buyer, floorWinner: _yardBuyer, documentUrls: _papers, inspectionReportPdfUrl: file,
+    inspectionBooking: report, saleFeeTerms: _fee, noticesSent: _notices, ...data } = lot;
+  return { ...data, currentBidder: null, inspectionReportType: report ? "sello" : file ? "file" : null };
 }

@@ -71,7 +71,7 @@ export async function closeUserAccount(userId, actor) {
       refuse("This account has a vehicle or the highest bid in an open auction. Finish or withdraw it before deleting the account.");
     }
     const soldLots = await AuctionCar.find({ submittedBy: user._id, status: "sold" }).distinct("_id").session(session);
-    if (await Escrow.exists({ $or: [{ buyer: user._id }, { auctionCar: { $in: soldLots } }], status: { $in: ["pending", "in_escrow", "disputed"] } }).session(session)) {
+    if (await Escrow.exists({ $or: [{ buyer: user._id }, { auctionCar: { $in: soldLots } }], status: { $in: ["pending", "in_escrow", "disputed", "expired"] } }).session(session)) {
       refuse("This account has an unfinished auction payment. Settle it before deleting the account.");
     }
     const providers = await InspectionProvider.find({ owner: user._id }).distinct("_id").session(session);

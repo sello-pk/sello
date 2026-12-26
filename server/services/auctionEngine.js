@@ -24,9 +24,10 @@ import { loadAccountFeatureEligibility } from "./dealerFeatureEligibility.js";
 import {
   changeWalletBalance, creditVerifiedTokenPayment, getHeldAmountForBid, parseMoney, releaseBidHold, runInTransaction,
 } from "./auctionHolds.js";
+import { sendAuctionReminders, sendExpiredPaymentNotices, sendResultNotices } from "./auctionNotices.js";
 import Logger from "../utils/logger.js";
 
-const { MIN_BID_INCREMENT, ANTI_SNIPE_WINDOW_SECONDS, ANTI_SNIPE_EXTENSION_SECONDS, ESCROW_PAYMENT_DEADLINE_HOURS, MAX_PAYMENT_HOURS } = AUCTION_CONFIG;
+const { MIN_BID_INCREMENT, ESCROW_PAYMENT_DEADLINE_HOURS, MAX_PAYMENT_HOURS } = AUCTION_CONFIG;
 
 const SETTINGS_DEFAULTS = {
   minBidIncrement: AUCTION_CONFIG.MIN_BID_INCREMENT ?? 50000,
@@ -36,6 +37,8 @@ const SETTINGS_DEFAULTS = {
   tokenDepositPercent: 0,
   maxProxyBid: AUCTION_CONFIG.MAX_PROXY_BID ?? 100_000_000,
   activeBidderWindowMinutes: 15,
+  auctionDurationDays: null,
+  antiSnipeEnabled: false,
 };
 let settingsCache = null;
 let settingsCacheAt = 0;
@@ -153,19 +156,31 @@ export function getMinNextBid(auctionCar, minIncrement) {
 }
 
 /**
- * If auction is within anti-snipe window of end, return new end time (extended). Otherwise return null.
- * @param {Object} auction - Auction doc with endTime
+ * Bidding closes at the scheduled time. Only when an Admin has turned last-second extensions on,
+ * a bid near the end moves the end time by the saved number of seconds.
  * @returns {{ extended: boolean, newEndTime?: Date }}
  */
-export function extendAuctionIfNeeded(auction) {
-  const now = new Date();
+export function extendAuctionIfNeeded(auction, settings) {
+  if (settings?.antiSnipeEnabled !== true) return { extended: false };
   const endTime = new Date(auction.endTime);
-  const windowMs = ANTI_SNIPE_WINDOW_SECONDS * 1000;
-  if (endTime.getTime() - now.getTime() > windowMs) {
-    return { extended: false };
-  }
-  const newEndTime = new Date(endTime.getTime() + ANTI_SNIPE_EXTENSION_SECONDS * 1000);
-  return { extended: true, newEndTime };
+  if (endTime.getTime() - Date.now() > Number(settings.antiSnipeTriggerSeconds || 0) * 1000) return { extended: false };
+  return { extended: true, newEndTime: new Date(endTime.getTime() + Number(settings.antiSnipeExtensionSeconds || 0) * 1000) };
+}
+
+/**
+ * Open an auction. With a duration, the end time is counted in full days from this moment on the server clock.
+ * Only one caller can open it. Returns null when it was already opened or closed.
+ */
+export async function activateAuction(auctionId, { restartClock = false } = {}) {
+  const current = await Auction.findOne({ _id: auctionId, status: { $in: ["draft", "scheduled"] } }).select("durationDays").lean();
+  if (!current) return null;
+  const now = new Date();
+  const auction = await Auction.findOneAndUpdate({ _id: auctionId, status: { $in: ["draft", "scheduled"] } }, { $set: {
+    status: "live",
+    ...(current.durationDays ? { startTime: now, endTime: new Date(+now + current.durationDays * 86400000) } : restartClock ? { startTime: now } : {}),
+  } }, { new: true });
+  if (auction) await AuctionCar.updateMany({ auction: auction._id, status: "approved" }, { status: "live" });
+  return auction;
 }
 
 /**
@@ -181,7 +196,7 @@ export async function createEscrowForWinner(
   amountDue,
   options = {},
 ) {
-  const { session = null, paymentHours } = options;
+  const { session = null, paymentHours, floorBuyer } = options;
   const settings = await getAuctionSettings();
   const hours = paymentHours ?? settings.paymentWindowHours;
   const paymentDeadline = new Date(Date.now() + hours * 60 * 60 * 1000);
@@ -189,7 +204,7 @@ export async function createEscrowForWinner(
     [
       {
         auctionCar: auctionCarId,
-        buyer: buyerId,
+        ...(buyerId ? { buyer: buyerId } : { floorBuyer }),
         amount,
         tokenDeduction,
         amountDue,
@@ -204,55 +219,56 @@ export async function createEscrowForWinner(
 }
 
 /**
- * Apply proxy bids after a manual bid. Finds highest eligible proxy and places one bid (eBay-style).
+ * Let automatic (proxy) bids answer the current price. The person with the highest maximum leads, and pays only one
+ * increment more than the next highest maximum. Equal maximums: the one set first leads.
  * @param {string} auctionCarId
- * @param {number} currentAmount
- * @param {*} excludeUserId - Bidder who just placed the bid
+ * @param {number} currentAmount - Current highest bid (0 when there is none)
+ * @param {*} leaderId - Person who holds the current highest bid, or null
  * @param {*} auctionId
  * @param {{ logWalletTxn: Function, getIo?: () => any }} deps
  */
-export async function applyProxyBids(auctionCarId, currentAmount, excludeUserId, auctionId, deps) {
+export async function applyProxyBids(auctionCarId, currentAmount, leaderId, auctionId, deps) {
   const { logWalletTxn, getIo } = deps || {};
   try {
+    const settings = await getAuctionSettings();
     const placed = await runInTransaction(async (session) => {
       const lot = await AuctionCar.findOne({
         _id: auctionCarId, currentBid: currentAmount, status: { $in: ["approved", "live"] },
       }).session(session);
       // A newer bid already moved the price, or the lot closed. That bid runs its own proxy step.
-      if (!lot) return null;
-      const proxies = await ProxyBid.find({
-        auctionCar: auctionCarId,
-        isActive: true,
-        bidder: { $ne: excludeUserId },
-        maxAmount: { $gt: currentAmount },
-      }).sort({ maxAmount: -1 }).session(session);
+      if (!lot || !await Auction.exists({ _id: auctionId, status: "live", endTime: { $gt: new Date() } }).session(session)) return null;
+      const increment = getBidIncrement(lot, settings.minBidIncrement);
+      const minimum = getMinNextBid(lot, settings.minBidIncrement);
+      const previous = await Bid.findOne({ auctionCar: auctionCarId, isWinning: true }).session(session);
+      const isLeader = (proxy) => Boolean(leaderId) && String(proxy.bidder) === String(leaderId);
+      let proxies = await ProxyBid.find({ auctionCar: auctionCarId, isActive: true, maxAmount: { $gte: minimum } })
+        .sort({ maxAmount: -1, updatedAt: 1, _id: 1 }).session(session);
 
-      for (const proxy of proxies) {
-        const stop = () => ProxyBid.updateOne({ _id: proxy._id }, { $set: { isActive: false } }, { session });
-        const proxyUser = await User.findById(proxy.bidder)
+      while (proxies.some((proxy) => !isLeader(proxy))) {
+        const best = proxies.find((proxy) => proxy.maxAmount === proxies[0].maxAmount && isLeader(proxy)) || proxies[0];
+        const next = proxies.find((proxy) => proxy !== best);
+        const amount = Math.max(minimum, Math.min(best.maxAmount, next ? next.maxAmount + increment : minimum));
+        const proxyUser = await User.findById(best.bidder)
           .select("role status dealerInfo auctionCapabilities dealerFeatureBlocks").session(session);
         const access = evaluateAuctionBidAccess(proxyUser);
         const eligibility = await loadAccountFeatureEligibility(proxyUser);
-        if (!proxyUser || (eligibility ? !eligibility.auctions :
-            (!access.allowed || !await passesAuctionMembershipGate(proxyUser))) ||
-            await isLotSeller(lot, proxy.bidder, session)) {
-          await stop();
-          continue;
-        }
-        const amount = Math.min(currentAmount + MIN_BID_INCREMENT, proxy.maxAmount);
-        const wallet = await Wallet.findOne({ user: proxy.bidder }).session(session);
-        if (wallet && (wallet.isActive === false || wallet.balance < amount)) {
-          await stop();
+        const wallet = await Wallet.findOne({ user: best.bidder }).session(session);
+        const ownHold = isLeader(best) ? await getHeldAmountForBid(previous?._id, session) : 0;
+        const allowed = proxyUser && (eligibility ? eligibility.auctions : access.allowed && await passesAuctionMembershipGate(proxyUser)) &&
+          !await isLotSeller(lot, best.bidder, session) &&
+          !(wallet && (wallet.isActive === false || wallet.balance + ownHold < amount));
+        if (!allowed) {
+          await ProxyBid.updateOne({ _id: best._id }, { $set: { isActive: false } }, { session });
+          proxies = proxies.filter((proxy) => proxy !== best);
           continue;
         }
 
-        const previous = await Bid.findOne({ auctionCar: auctionCarId, isWinning: true }).session(session);
         await releaseBidHold(previous, { logWalletTxn, description: "Outbid refund (proxy)", session });
         await Bid.updateMany({ auctionCar: auctionCarId, isWinning: true }, { isWinning: false }, { session });
         const [bid] = await Bid.create([{
           auction: auctionId,
           auctionCar: auctionCarId,
-          bidder: proxy.bidder,
+          bidder: best.bidder,
           bidderName: "Proxy Bid",
           amount,
           bidType: "online",
@@ -260,9 +276,9 @@ export async function applyProxyBids(auctionCarId, currentAmount, excludeUserId,
           isWinning: true,
         }], { session });
         if (wallet) {
-          await changeWalletBalance(proxy.bidder, -amount, { totals: { totalBidHeld: amount }, session });
+          await changeWalletBalance(best.bidder, -amount, { totals: { totalBidHeld: amount }, session });
           await logWalletTxn({
-            user: proxy.bidder,
+            user: best.bidder,
             type: "bid_hold",
             amount: -amount,
             reference: bid._id,
@@ -271,17 +287,18 @@ export async function applyProxyBids(auctionCarId, currentAmount, excludeUserId,
             session,
           });
         }
-        const updated = await AuctionCar.findOneAndUpdate(
-          { _id: auctionCarId, currentBid: currentAmount },
-          { $set: { currentBid: amount, currentBidder: proxy.bidder }, $inc: { bidCount: 1 } },
-          { new: true, session },
-        );
+        lot.currentBid = amount;
+        lot.currentBidder = best.bidder;
+        lot.bidCount += 1;
+        await lot.save({ session });
         await Auction.updateOne({ _id: auctionId }, { $inc: { totalBids: 1 } }, { session });
-        if (amount >= proxy.maxAmount) await stop();
-        return { bid: bid.toObject(), bidCount: updated?.bidCount };
+        if (amount >= best.maxAmount) await ProxyBid.updateOne({ _id: best._id }, { $set: { isActive: false } }, { session });
+        return { bid: bid.toObject(), bidCount: lot.bidCount,
+          outbid: previous?.bidder && String(previous.bidder) !== String(best.bidder) ? previous.bidder : null };
       }
       return null;
     });
+    if (!placed) return null;
     if (!placed) return;
 
     const io = getIo && getIo();
@@ -292,8 +309,10 @@ export async function applyProxyBids(auctionCarId, currentAmount, excludeUserId,
       io.to(`auction:${auctionId}`).emit("new-bid", event);
       io.to(`auction:${auctionId}`).emit("auction:bid", event);
     }
+    return placed;
   } catch (err) {
     Logger.error("applyProxyBids error", err);
+    return null;
   }
 }
 
@@ -310,7 +329,10 @@ export async function settleLot(lotId, deps) {
     const topBid = await Bid.findOne({ auctionCar: lot._id, isWinning: true }).sort({ amount: -1 }).session(session);
     await ProxyBid.updateMany({ auctionCar: lot._id }, { $set: { isActive: false } }, { session });
 
-    if (!topBid?.bidder || (lot.reservePrice && topBid.amount < lot.reservePrice)) {
+    lot.closedAt = new Date();
+    // A yard bid has no account, but it can win like any other bid. An online bid without an account cannot.
+    const floor = topBid && !topBid.bidder && topBid.bidType === "offline";
+    if (!(topBid?.bidder || floor) || (lot.reservePrice && topBid.amount < lot.reservePrice)) {
       lot.status = "unsold";
       await lot.save({ session });
       await releaseBidHold(topBid, { logWalletTxn, description: "Bid refund – car unsold (reserve not met)", session });
@@ -318,14 +340,18 @@ export async function settleLot(lotId, deps) {
     }
 
     lot.status = "sold";
-    lot.winner = topBid.bidder;
+    if (floor) {
+      const { bidderPhone } = await Bid.findById(topBid._id).select("+bidderPhone").session(session).lean();
+      lot.floorWinner = { name: topBid.bidderName || "Floor Bid", phone: bidderPhone || "" };
+    } else lot.winner = topBid.bidder;
     lot.finalPrice = topBid.amount;
     lot.soldAt = new Date();
     await lot.save({ session });
 
     const held = Math.min(topBid.amount, await getHeldAmountForBid(topBid._id, session));
     const escrow = await createEscrowForWinner(
-      lot._id, topBid.bidder, topBid.amount, held, Math.max(0, topBid.amount - held), { session, paymentHours },
+      lot._id, topBid.bidder, topBid.amount, held, Math.max(0, topBid.amount - held),
+      { session, paymentHours, ...(floor && { floorBuyer: { name: lot.floorWinner.name, phone: lot.floorWinner.phone } }) },
     );
     if (held > 0) {
       // The hold already left the balance, so only the held total changes here.
@@ -344,23 +370,9 @@ export async function settleLot(lotId, deps) {
     return { sold: true, lot, escrow };
   });
 
-  if (result.sold) {
-    const { lot, escrow } = result;
-    try {
-      const { paymentWindowHours } = await getAuctionSettings();
-      await Notification.create({
-        title: "Auction Won!",
-        message: escrow.amountDue > 0
-          ? `Congratulations! You won. Remaining payment: PKR ${escrow.amountDue.toLocaleString()} due within ${paymentHours ?? paymentWindowHours} hours.`
-          : "Congratulations! You won. Your wallet balance covered the full amount.",
-        type: "success",
-        recipient: lot.winner,
-        actionUrl: `/auctions/result?car_id=${lot._id}`,
-      });
-      onSold?.(lot);
-    } catch (error) {
-      Logger.error("settleLot notification error", error);
-    }
+  if (result.lot) {
+    await sendResultNotices(result.lot._id, deps?.io).catch((error) => Logger.error("Auction result notice failed", error));
+    if (result.sold) onSold?.(result.lot);
   }
   return result;
 }
@@ -569,6 +581,8 @@ export async function processExpiredAuctions(deps) {
       if (!result.completed) continue;
       ended++;
       sold += result.sold;
+      deps?.io?.emit("auction-status-change", { auctionId: auction._id, status: "completed" });
+      deps?.io?.emit("auction:ended", { auctionId: auction._id, totalSold: result.sold, status: "completed" });
       Logger.info(
         `Auction ${auction._id} auto-completed. ${result.sold} cars sold. ` +
           `Loser settlements: ${result.settlement.settled} settled, ${result.settlement.skipped} skipped, ${result.settlement.failed} failed.`,
@@ -581,64 +595,30 @@ export async function processExpiredAuctions(deps) {
 }
 
 /**
- * Penalise winners who still owe money after the deadline. Paid winners are never selected.
- * The token already left the wallet when the lot was won, so the entry records it without a new deduction.
- * @returns {Promise<{ penalized: number }>}
+ * Mark winners who still owe money after the deadline as expired. Paid winners are never selected.
+ * Nothing is deducted, no penalty is recorded and held money stays held until an Admin decides.
+ * @returns {Promise<{ expired: number }>}
  */
-export async function processExpiredEscrows(deps) {
-  const { logWalletTxn } = deps || {};
-  const unpaid = { status: "pending", amountDue: { $gt: 0 }, paidAt: null };
-  const overdue = await Escrow.find({ ...unpaid, paymentDeadline: { $lt: new Date() } }).populate("buyer", "name email");
-  let penalized = 0;
-  for (const escrow of overdue) {
-    const buyerId = escrow.buyer?._id || escrow.buyer;
-    try {
-      const claimed = await runInTransaction(async (session) => {
-        const row = await Escrow.findOneAndUpdate(
-          { _id: escrow._id, ...unpaid, paymentDeadline: { $lt: new Date() } },
-          { $set: { status: "penalized" } }, { new: true, session },
-        );
-        if (row && buyerId && row.tokenDeduction > 0) await logWalletTxn({
-          user: buyerId,
-          type: "penalty",
-          amount: -row.tokenDeduction,
-          reference: row._id,
-          referenceModel: "Escrow",
-          description: "Token confiscated – payment not completed within deadline",
-          session,
-        });
-        return row;
-      });
-      if (!claimed) continue;
-      penalized++;
-      Logger.warn(`Escrow ${escrow._id} penalized (payment deadline exceeded)`);
-    } catch (error) {
-      Logger.error("Escrow penalty failed", { escrowId: String(escrow._id), error: error?.message });
-      continue;
-    }
-    try {
-      if (buyerId) await Notification.create({
-        title: "Payment Overdue – Token Confiscated",
-        message: `You did not complete payment within the deadline. PKR ${Number(escrow.tokenDeduction || 0).toLocaleString()} has been recorded as a penalty.`,
-        type: "error",
-        recipient: buyerId,
-        actionUrl: "/auctions/transactions",
-      });
-      const adminUsers = await User.find({ role: "admin" }).select("_id").lean();
-      for (const admin of adminUsers) {
-        await Notification.create({
-          title: "Escrow Penalized – Admin",
-          message: `Buyer ${escrow.buyer?.name || "(deleted account)"} did not pay. Escrow ${escrow._id} marked penalized.`,
-          type: "warning",
-          recipient: admin._id,
-          actionUrl: "/admin/escrows",
-        });
-      }
-    } catch (e) {
-      Logger.error("processExpiredEscrows notification error", e);
-    }
+export async function processExpiredEscrows({ io } = {}) {
+  const now = new Date();
+  const unpaid = { status: "pending", amountDue: { $gt: 0 }, paidAt: null, paymentDeadline: { $lte: now } };
+  let expired = 0;
+  for (const { _id } of await Escrow.find(unpaid).select("_id").lean()) {
+    const escrow = await Escrow.findOneAndUpdate({ _id, ...unpaid }, { $set: { status: "expired", expiredAt: now } }, { new: true }).lean();
+    if (!escrow) continue;
+    expired++;
+    Logger.warn(`Escrow ${_id} expired: the winner did not pay before the deadline`);
+    await sendExpiredPaymentNotices(escrow, io).catch((error) => Logger.error("Payment expiry notice failed", error));
   }
-  return { penalized };
+  return { expired };
+}
+
+/** Reminders for live auctions that end within 48 hours. */
+export async function remindEndingAuctions({ io } = {}) {
+  const now = new Date();
+  const auctions = await Auction.find({ status: "live", endTime: { $gt: now, $lte: new Date(+now + 48 * 3600000) } })
+    .select("startTime endTime").lean();
+  return sendAuctionReminders(auctions, io, now);
 }
 
 /**

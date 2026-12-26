@@ -1,3 +1,4 @@
+import { withSaleFee } from "../../../utils/saleFee";
 import SellerContactActions from "../../common/SellerContactActions";
 import React, { useState, lazy, Suspense } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -403,10 +404,12 @@ const CarDetailsEtc = () => {
                         ) {
                           try {
                             setIsUpdatingStatus(true);
-                            await markCarAsSold({
+                            const agreed = await withSaleFee((acceptSaleFee) => markCarAsSold({
                               carId: car._id,
                               isSold: !car.isSold,
-                            }).unwrap();
+                              acceptSaleFee,
+                            }).unwrap());
+                            if (!agreed) return;
                             toast.success(
                               `Car marked as ${
                                 !car.isSold ? "sold" : "available"

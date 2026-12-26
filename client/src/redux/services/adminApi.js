@@ -209,6 +209,7 @@ export const adminApi = createApi({
     "FeaturedPaymentMethods",
     "Valuations",
     "Auctions",
+    "SaleFees",
     "AuditLogs",
     "Comments",
     "Payments",
@@ -1207,6 +1208,37 @@ export const adminApi = createApi({
 
     // ═══════════════════════════ Admin Auction Endpoints ═══════════════════
 
+    adminGetAuctions: builder.query({
+      query: ({ status } = {}) => ({ url: "/auctions/admin/list", params: { limit: 200, ...(status && status !== "all" && { status }) } }),
+      providesTags: ["Auctions"],
+      transformResponse: (response) => response?.data || [],
+    }),
+    adminGetAuctionResults: builder.query({
+      query: (params) => ({ url: "/auctions/admin/results", params }),
+      providesTags: ["Auctions"],
+    }),
+    adminGetLotBids: builder.query({
+      query: (id) => `/auctions/admin/car/${id}/bids`,
+      providesTags: ["Auctions"],
+      transformResponse: (response) => response?.data || [],
+    }),
+    adminGetSaleFeeSettings: builder.query({
+      query: () => "/payments/admin/sale-fees/settings",
+      providesTags: ["SaleFees"],
+      transformResponse: (response) => response?.data,
+    }),
+    adminSaveSaleFee: builder.mutation({
+      query: ({ accountType, channel, ...body }) => ({ url: `/payments/admin/sale-fees/settings/${accountType}/${channel}`, method: "PUT", body }),
+      invalidatesTags: ["SaleFees"],
+    }),
+    adminGetSaleFees: builder.query({
+      query: (params) => ({ url: "/payments/admin/sale-fees", params }),
+      providesTags: ["SaleFees"],
+    }),
+    adminChangeSaleFee: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/payments/admin/sale-fees/${id}`, method: "PUT", body }),
+      invalidatesTags: ["SaleFees"],
+    }),
     getAuctionDashboard: builder.query({
       query: () => "/auctions/admin/dashboard",
       providesTags: ["Auctions"],
@@ -1468,7 +1500,6 @@ export const adminApi = createApi({
         return `/payments/admin/refunds?${searchParams.toString()}`;
       },
       providesTags: ["Auctions"],
-      transformResponse: (response) => response?.data || response,
     }),
     adminProcessRefund: builder.mutation({
       query: ({ id, ...data }) => ({
@@ -1645,6 +1676,13 @@ export const {
   useAdminRefundTokenMutation,
   useAdminBulkRefundTokensMutation,
   useGetPaymentStatsQuery,
+  useAdminGetAuctionsQuery,
+  useAdminGetAuctionResultsQuery,
+  useAdminGetLotBidsQuery,
+  useAdminGetSaleFeeSettingsQuery,
+  useAdminSaveSaleFeeMutation,
+  useAdminGetSaleFeesQuery,
+  useAdminChangeSaleFeeMutation,
   useGetAuctionSettingsQuery,
   useUpdateAuctionSettingsMutation,
   useGetInspectionBookingsQuery,

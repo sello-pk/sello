@@ -1,3 +1,5 @@
+import { describeFee, feeForAccount, recordMarketplaceFee, reverseMarketplaceFee } from "../../services/saleFees.js";
+import { runInTransaction } from "../../services/auctionHolds.js";
 import Car from "../../models/carModel.js";
 import User from "../../models/userModel.js";
 import { uploadListingImagesToCloudinary } from "../../utils/cloudinary.js";
@@ -451,6 +453,14 @@ export const markCarAsSold = async (req, res) => {
       return res.status(409).json({ success: false, message: "This vehicle is in an auction, so it cannot be marked as sold here." });
     }
 
+    // A seller fee exists only after an Admin turns one on. The seller must see it and agree before the sale is recorded.
+    const newSale = markSold && !car.isSold && req.user.role !== "admin";
+    const feeRule = newSale ? await feeForAccount(await User.findById(car.postedBy).select("role status dealerInfo").lean(), "marketplace") : null;
+    if (feeRule && req.body.acceptSaleFee !== describeFee(feeRule)) {
+      return res.status(409).json({ success: false, code: "SALE_FEE", saleFee: describeFee(feeRule),
+        message: `SELLO charges a fee of ${describeFee(feeRule)} for a completed sale. Mark this vehicle as sold and accept the fee?` });
+    }
+
     if (markSold) {
       const now = new Date();
       car.isSold = true;
@@ -478,7 +488,13 @@ export const markCarAsSold = async (req, res) => {
     }
 
     // Older listings can miss fields that are required today. Only the changed fields are checked.
-    await car.save({ validateModifiedOnly: true });
+    if (feeRule) {
+      await runInTransaction(async (session) => {
+        await car.save({ session, validateModifiedOnly: true });
+        await recordMarketplaceFee({ car, saleAmount: car.actualSalePrice, rule: feeRule }, session);
+      });
+    } else await car.save({ validateModifiedOnly: true });
+    if (!markSold) await reverseMarketplaceFee(car._id, req.user._id);
     onListingSeoChange(car, { removed: markSold });
     return res.status(200).json({ success: true, data: car });
   } catch (error) {
@@ -524,6 +540,7 @@ export const relistCar = async (req, res) => {
     // car.expiryDate = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
     await car.save({ validateModifiedOnly: true });
+    await reverseMarketplaceFee(car._id, req.user._id);
     onListingSeoChange(car);
     return res.status(200).json({ success: true, data: car });
   } catch (error) {

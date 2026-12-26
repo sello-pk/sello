@@ -3,13 +3,17 @@ import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 import { FiChevronRight, FiEdit, FiPlus, FiTrash2, FiXCircle, FiZap } from "react-icons/fi";
 import {
-  useGetAuctionsQuery, useGetLiveAuctionQuery, useGetMyAuctionSubmissionsQuery, useGetMyAuctionWatchlistQuery, useGetMyCarsQuery,
+  useGetAuctionsQuery, useGetLiveAuctionQuery, useGetLotBidsQuery, useGetMyInspectionReportsQuery, useGetMyAuctionSubmissionsQuery, useGetMyAuctionWatchlistQuery, useGetMyCarsQuery,
   useGetMyTokenPaymentsQuery, useGetMyWonAuctionsQuery, useSubmitCarToAuctionMutation,
 } from "../../../redux/services/api";
 import SearchableSelect from "../../../components/common/SearchableSelect";
 import { useCarCategories } from "../../../hooks/useCarCategories";
 import { getErrorMessage } from "../../../utils/errorHandler";
 import { businessButton, businessInput } from "../../../utils/businessMembershipFormat";
+import MySaleFees from "../../../components/payments/MySaleFees";
+import { DownloadInspectionReport, LotInspectionReport } from "../../../components/features/CarInspection/InspectionReport";
+import useAuctionClock from "../../../hooks/useAuctionClock";
+import { withSaleFee } from "../../../utils/saleFee";
 import { inspectionSecondary } from "../../../components/features/CarInspection/inspectionStyles";
 
 const createEmptyAuctionForm = () => ({
@@ -32,11 +36,12 @@ const createEmptyAuctionForm = () => ({
   carId: "",
   images: [],
   inspectionReportFile: null,
+  inspectionBookingId: "",
 });
 
 const MAX_AUCTION_INSPECTION_REPORT_BYTES = 10 * 1024 * 1024; // 10MB
-const AUCTION_DOCUMENT_ACCEPT =
-  ".pdf,.doc,.docx,.xls,.xlsx,.txt,image/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain";
+const REPORT_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp";
+const plain = (value) => String(value ?? "").trim().toLowerCase();
 
 /** Sends an existing listing or a new vehicle to an auction. The server decides its first status. */
 function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
@@ -50,6 +55,14 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
   const [submitCarToAuction, { isLoading: isSubmittingAuctionCar }] = useSubmitCarToAuctionMutation();
   const { data: ownCars } = useGetMyCarsQuery({ page: 1, limit: 100, status: "active" });
   const listings = (ownCars?.cars || []).filter((car) => !car.auctionLot);
+  // Only the seller's own SELLO reports for this same vehicle can be attached.
+  const { data: savedReports = [] } = useGetMyInspectionReportsQuery();
+  const chosen = newCar.carId ? listings.find((car) => car._id === newCar.carId) : newCar;
+  const reports = savedReports.filter((row) => chosen && ((newCar.carId && String(row.vehicle.listing || "") === newCar.carId) ||
+    ["make", "model", "year"].every((key) => plain(row.vehicle[key]) === plain(chosen[key]))));
+  const savedReport = reports.find((row) => row.id === newCar.inspectionBookingId);
+  const hasReport = Boolean(savedReport || newCar.inspectionReportFile);
+  const reserveTooLow = Boolean(newCar.reservePrice) && Number(newCar.reservePrice) < Number(newCar.startingBid);
   useEffect(() => {
     const close = (event) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", close);
@@ -278,21 +291,8 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
       );
       return;
     }
-    if (
-      !newCar.inspectionReportFile ||
-      !(newCar.inspectionReportFile instanceof File)
-    ) {
-      toast.error(
-        "Inspection report is required. Please upload the vehicle inspection file.",
-      );
-      return;
-    }
-    if (
-      newCar.inspectionReportFile.size > MAX_AUCTION_INSPECTION_REPORT_BYTES
-    ) {
-      toast.error(
-        "Inspection report is too large. Use a smaller file and keep it under 10MB.",
-      );
+    if (!hasReport) {
+      toast.error("Choose one of your SELLO reports or upload an inspection report.");
       return;
     }
 
@@ -305,13 +305,11 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
       const submissionData = {
         auctionId: newCar.auctionId,
         startingBid: Number(newCar.startingBid),
-        reservePrice: newCar.reservePrice
-          ? Number(newCar.reservePrice)
-          : undefined,
+        reservePrice: Number(newCar.reservePrice),
         buyNowPrice: newCar.buyNowPrice
           ? Number(newCar.buyNowPrice)
           : undefined,
-        inspectionReportFile: newCar.inspectionReportFile,
+        ...(savedReport ? { inspectionBookingId: savedReport.id } : { inspectionReportFile: newCar.inspectionReportFile }),
       };
 
       // Include carId only if selecting an existing car
@@ -368,7 +366,8 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
         }
       }
 
-      await submitCarToAuction(submissionData).unwrap();
+      const agreed = await withSaleFee((acceptSaleFee) => submitCarToAuction({ ...submissionData, acceptSaleFee }).unwrap());
+      if (!agreed) return toast.dismiss(progressToast);
 
       // Dismiss progress toast and show success
       toast.dismiss(progressToast);
@@ -764,7 +763,7 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
                         <option value="">Select an auction</option>
                         {auctionOptions.map((a) => (
                           <option key={a._id} value={a._id}>
-                            {a.title} ({a.status})
+                            {a.title} ({a.status === "live" ? `live, ends ${when(a.endTime)}` : `starts ${when(a.startTime)}${a.durationDays ? `, open ${a.durationDays} days` : ""}`})
                           </option>
                         ))}
                       </select>
@@ -795,7 +794,7 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
 
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Reserve Price (PKR)
+                        Minimum (Reserve) Price (PKR) *
                       </label>
                       <input
                         type="number"
@@ -807,8 +806,9 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none"
                       />
                       <p className="text-xs text-gray-500 mt-1">
-                        Car won't sell below this price (optional)
+                        The car never sells below this price. Bidding continues above it until the auction ends, and the highest bid wins.
                       </p>
+                      {reserveTooLow && <p className="mt-1 text-sm text-rose-800">The reserve price cannot be lower than the starting bid.</p>}
                     </div>
 
                     <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
@@ -837,41 +837,39 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
                       <label className="block text-sm font-medium text-primary-500 mb-2">
                         Inspection Report *
                       </label>
-                      <p className="text-xs text-primary-500 mb-2">
-                        Upload the vehicle inspection report. Required for every
-                        auction submission.
+                      {reports.length > 0 && <fieldset className="mb-3 space-y-2"><legend className="mb-1 text-sm font-medium text-gray-900">Use a report from your SELLO account</legend>
+                        {reports.map((row) => <label key={row.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-gray-300 bg-white p-3 text-sm">
+                          <input type="radio" name="saved-report" className="mt-1" checked={newCar.inspectionBookingId === row.id} onChange={() => setNewCar((prev) => ({ ...prev, inspectionBookingId: row.id }))} />
+                          <span className="min-w-0"><span className="block font-medium text-gray-900">{vehicle(row.vehicle)} · {when(row.completedAt)}</span>
+                            <span className="block break-all text-gray-600">{row.providerName} · Report ID {row.id}</span></span></label>)}
+                        <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-gray-300 bg-white p-3 text-sm">
+                          <input type="radio" name="saved-report" checked={!newCar.inspectionBookingId} onChange={() => setNewCar((prev) => ({ ...prev, inspectionBookingId: "" }))} />Upload a different report</label>
+                      </fieldset>}
+                      {savedReport && <p className="text-xs text-gray-600">Signed-in bidders can read the findings and photos. The registration number, VIN and your contact details stay hidden. A photo may show the number plate.</p>}
+                      {!savedReport && <><p className="text-xs text-gray-700 mb-2">
+                        Upload the inspection report as a PDF or photo. No report yet? <Link className="font-semibold underline" to="/car-inspection">Book a vehicle inspection</Link> first.
                       </p>
                       <input
                         type="file"
-                        accept={AUCTION_DOCUMENT_ACCEPT}
+                        aria-label="Upload inspection report"
+                        accept={REPORT_ACCEPT}
                         onChange={(e) => {
                           const file = e.target.files?.[0];
-                          if (
-                            file &&
-                            file.size > MAX_AUCTION_INSPECTION_REPORT_BYTES
-                          ) {
-                            toast.error(
-                              "Inspection report is too large. Use a smaller file and keep it under 10MB.",
-                            );
+                          if (file && file.size > MAX_AUCTION_INSPECTION_REPORT_BYTES) {
+                            toast.error("Inspection report is too large. Keep it under 10MB.");
                             e.target.value = "";
                             return;
                           }
-                          setNewCar((prev) => ({
-                            ...prev,
-                            inspectionReportFile: file || null,
-                          }));
+                          setNewCar((prev) => ({ ...prev, inspectionReportFile: file || null }));
                         }}
-                        className="w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-primary-500 file:text-white file:font-medium hover:file:bg-primary-500"
-                      />
-                      {newCar.inspectionReportFile && (
+                        className="w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-primary-500 file:text-slate-950 file:font-medium"
+                      /></>}
+                      {!savedReport && newCar.inspectionReportFile && (
                         <p className="text-xs text-emerald-700 mt-2">
                           Selected: {newCar.inspectionReportFile.name}
                         </p>
                       )}
-                      <p className="text-xs text-gray-500 mt-2">
-                        Images and common document files are allowed. Keep the
-                        inspection report under 10MB.
-                      </p>
+                      <p className="text-xs text-gray-500 mt-2">SELLO shows the report as the inspector wrote it. It is not a government verification.</p>
                     </div>
 
                   </div>
@@ -918,7 +916,7 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
                     disabled={
                       isSubmittingAuctionCar ||
                       auctionOptions.length === 0 ||
-                      !newCar.inspectionReportFile ||
+                      !hasReport || !newCar.reservePrice || reserveTooLow ||
                       !newCar.startingBid ||
                       !newCar.auctionId ||
                       (!newCar.carId &&
@@ -941,12 +939,66 @@ const card = "min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4
 const money = (value) => `PKR ${Number(value || 0).toLocaleString("en-PK")}`;
 const when = (value) => value ? new Date(value).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" }) : "";
 const vehicle = (car) => [car?.year, car?.make, car?.model].filter(Boolean).join(" ") || "Vehicle";
-const views = [["submissions", "My submissions"], ["events", "Live and upcoming"], ["won", "Won cars and payments"], ["watchlist", "Watchlist"], ["tokens", "Token balance"]];
+const views = [["submissions", "My submissions"], ["events", "Live and upcoming"], ["won", "Won cars and payments"], ["watchlist", "Watchlist"], ["tokens", "Token balance"], ["fees", "SELLO fees"]];
 const lotStates = {
   pending: ["Waiting for approval", "bg-amber-100 text-amber-900"], approved: ["Approved", "bg-emerald-100 text-emerald-800"], live: ["Live now", "bg-emerald-100 text-emerald-800"],
   sold: ["Sold", "bg-slate-200 text-slate-800"], unsold: ["Not sold", "bg-slate-200 text-slate-800"], rejected: ["Rejected", "bg-rose-100 text-rose-900"], withdrawn: ["Withdrawn", "bg-slate-200 text-slate-800"],
 };
 const paymentStates = { pending: "Under review", verified: "Verified", rejected: "Rejected", refunded: "Refunded" };
+
+const payments = {
+  completed: ["Buyer has paid", "bg-emerald-100 text-emerald-800"], pending: ["Waiting for the buyer's payment", "bg-amber-100 text-amber-900"], failed: ["Buyer's payment failed, still open", "bg-amber-100 text-amber-900"],
+  expired: ["Buyer did not pay in time", "bg-rose-100 text-rose-900"], refunded: ["Sale closed, money returned to the buyer", "bg-slate-200 text-slate-800"], disputed: ["Under review by SELLO", "bg-amber-100 text-amber-900"],
+};
+const left = (end, now) => {
+  const seconds = Math.max(0, Math.floor((new Date(end) - now) / 1000));
+  if (!seconds) return "Closing now";
+  const [days, hours, minutes] = [Math.floor(seconds / 86400), Math.floor(seconds / 3600) % 24, Math.floor(seconds / 60) % 60];
+  return days ? `${days}d ${hours}h ${minutes}m` : `${hours}h ${minutes}m ${seconds % 60}s`;
+};
+
+function BidHistory({ id }) {
+  const { data: bids = [], isLoading, isError } = useGetLotBidsQuery(id, { refetchOnMountOrArgChange: true });
+  if (isLoading) return <p role="status" className="text-sm text-slate-600">Loading bids…</p>;
+  if (isError) return <p role="alert" className="text-sm">Could not load the bids.</p>;
+  return bids.length ? <ul className="divide-y divide-slate-100 rounded-xl bg-slate-50 px-4 text-sm">{bids.map((bid, index) => <li key={bid._id} className="flex flex-wrap justify-between gap-2 py-2">
+    <span className="text-slate-600">{bid.bidderName} · {when(bid.createdAt)}</span><strong className="tabular-nums">{money(bid.amount)}{index === 0 ? " · highest" : ""}</strong></li>)}</ul>
+    : <p className="text-sm text-slate-600">No bids yet.</p>;
+}
+
+/** One submitted vehicle: status, clock, price, bids, result, payment and its inspection report. */
+function Submission({ lot, canEdit }) {
+  const running = lot.auction?.status === "live" && ["approved", "live"].includes(lot.status);
+  const now = useAuctionClock(running);
+  const [panel, setPanel] = useState(null);
+  const closed = ["sold", "unsold"].includes(lot.status);
+  const facts = [
+    ["Auction", lot.auction?.title], ["Reserve price", lot.reservePrice ? money(lot.reservePrice) : "Not set"],
+    [closed ? "Highest valid bid" : "Highest bid", lot.bidCount ? money(lot.currentBid) : "No bids yet"], ["Bids", lot.bidCount ? `${lot.bidCount} from ${lot.bidders} ${lot.bidders === 1 ? "bidder" : "bidders"}` : "0"],
+    ...(lot.bidCount && lot.reservePrice ? [["Reserve reached", lot.reserveMet ? "Yes" : closed ? "No" : "Not yet"]] : []),
+    running ? ["Time left", left(lot.auction.endTime, now)] : ["Started", when(lot.auction?.startTime)],
+    [closed ? "Ended" : "Ends", lot.auction?.status === "draft" ? "" : when(lot.auction?.endTime)],
+    ...(lot.winner ? [["Winner", `${lot.winner.name}${lot.winner.yard ? " (bid in the yard)" : ""}`]] : []),
+    ...(lot.payment?.state === "pending" || lot.payment?.state === "failed" ? [["Payment due by", when(lot.payment.deadline)]] : []),
+  ].filter(([, value]) => value);
+  const toggle = (name) => setPanel(panel === name ? null : name);
+  return <li className="space-y-3 py-5 first:pt-0 last:pb-0">
+    <div className="flex items-start gap-3">{lot.car?.images?.[0] && <img src={lot.car.images[0]} alt="" loading="lazy" className="h-16 w-20 shrink-0 rounded-lg bg-slate-100 object-cover" />}
+      <div className="min-w-0"><p className="font-semibold">{vehicle(lot.car)}</p><p className="mt-1 flex flex-wrap gap-2">{[lotStates[lot.status], payments[lot.payment?.state]].filter(Boolean).map(([label, style]) =>
+        <span key={label} className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${style}`}>{label}</span>)}</p></div></div>
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm lg:grid-cols-4">{facts.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-slate-600">{label}</dt><dd className="break-words font-semibold tabular-nums">{value}</dd></div>)}</dl>
+    {running && lot.reserveMet && <p className="text-sm text-slate-600">The reserve price is reached. Bidding stays open until the time ends, and the highest bid wins.</p>}
+    {lot.status === "rejected" && <p className="text-sm text-slate-600">SELLO did not approve this vehicle. Contact support for the reason.</p>}
+    <div className="flex flex-wrap gap-2">
+      {["pending", "approved", "rejected"].includes(lot.status) && lot.car && canEdit && <Link className={inspectionSecondary} to={`/edit-auction-car/${lot.car._id}`}><FiEdit aria-hidden size={15} />Edit</Link>}
+      {["approved", "live"].includes(lot.status) && <Link className={inspectionSecondary} to={`/auctions/car-detail?id=${lot._id}`}>View</Link>}
+      {lot.bidCount > 0 && <button type="button" className={inspectionSecondary} aria-expanded={panel === "bids"} onClick={() => toggle("bids")}>{panel === "bids" ? "Hide bid history" : "Bid history"}</button>}
+      {(lot.inspectionBooking || lot.inspectionReportPdfUrl) && <button type="button" className={inspectionSecondary} aria-expanded={panel === "report"} onClick={() => toggle("report")}>{panel === "report" ? "Hide report options" : "Inspection report"}</button>}
+    </div>
+    {panel === "bids" && <BidHistory id={lot._id} />}
+    {panel === "report" && (lot.inspectionBooking ? <DownloadInspectionReport id={lot.inspectionBooking} share /> : <LotInspectionReport id={lot._id} />)}
+  </li>;
+}
 
 function Row({ image, title, lines, badge, children }) {
   return <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
@@ -999,13 +1051,7 @@ export default function DealerAuctions({ user, eligibility }) {
     <section className={card}>
       <h2 className="text-lg font-semibold">{views.find(([key]) => key === view)[1]}</h2>
       {view === "submissions" && <List query={submissions} empty="You have not submitted a vehicle yet.">
-        {(submissions.data || []).map((lot) => <Row key={lot._id} image={lot.car?.images?.[0]} title={vehicle(lot.car)} badge={lotStates[lot.status]}
-          lines={[lot.auction && `${lot.auction.title} · ${when(lot.auction.startTime)}`, `Starting bid ${money(lot.startingBid)}`,
-            lot.status === "sold" ? `Sold for ${money(lot.finalPrice)}` : lot.bidCount > 0 && `${lot.bidCount} bids · highest ${money(lot.currentBid)}`,
-            lot.status === "rejected" && "SELLO did not approve this vehicle. Contact support for the reason."]}>
-          {["pending", "approved", "rejected"].includes(lot.status) && lot.car && eligibility?.auctionSubmissions && <Link className={inspectionSecondary} to={`/edit-auction-car/${lot.car._id}`}><FiEdit aria-hidden size={15} />Edit</Link>}
-          {["approved", "live"].includes(lot.status) && <Link className={inspectionSecondary} to={`/auctions/car-detail?id=${lot._id}`}>View</Link>}
-        </Row>)}</List>}
+        {(submissions.data || []).map((lot) => <Submission key={lot._id} lot={lot} canEdit={eligibility?.auctionSubmissions} />)}</List>}
       {view === "events" && <List query={upcoming} empty="No live or upcoming auctions right now.">
         {events.map((auction) => <Row key={auction._id} title={auction.title} badge={auction.status === "live" ? lotStates.live : ["Upcoming", "bg-sky-100 text-sky-900"]}
           lines={[auction.status === "live" ? `Ends ${when(auction.endTime)}` : `Starts ${when(auction.startTime)}`]}>
@@ -1024,6 +1070,7 @@ export default function DealerAuctions({ user, eligibility }) {
         <List query={tokens} empty="No token payments yet.">
           {(tokens.data?.payments || []).map((payment) => <Row key={payment._id} title={money(payment.amount)} badge={[paymentStates[payment.status] || payment.status, "bg-slate-200 text-slate-800"]}
             lines={[when(payment.createdAt), payment.status === "rejected" && payment.rejectionReason]} />)}</List></>}
+      {view === "fees" && <MySaleFees />}
     </section>
     {submitting && <SubmitVehicleDialog user={user} auctionOptions={events} onClose={closeDialog} />}
   </div>;

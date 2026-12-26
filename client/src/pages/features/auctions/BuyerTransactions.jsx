@@ -1,6 +1,7 @@
+import MySaleFees from "../../../components/payments/MySaleFees";
 import { motion } from "framer-motion";
 import React, { useState, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
 
 import {
@@ -78,6 +79,7 @@ const escrowColors = {
   released: "bg-emerald-100 text-emerald-700",
   refunded: "bg-slate-100 text-slate-600",
   disputed: "bg-red-100 text-red-700",
+  expired: "bg-red-100 text-red-700",
 };
 
 const txnTypeLabels = {
@@ -108,6 +110,7 @@ const tabs = [
   { id: "refunds", label: "Refunds", icon: Undo },
   { id: "tokens", label: "Token Payments", icon: Receipt },
   { id: "ledger", label: "Ledger", icon: ListIcon },
+  { id: "fees", label: "SELLO Fees", icon: Receipt },
 ];
 
 const methodColors = {
@@ -160,7 +163,9 @@ const refundTypes = [
 ];
 
 export default function BuyerTransactions() {
-  const [activeTab, setActiveTab] = useState("bids");
+  const [parameters, setParameters] = useSearchParams();
+  const activeTab = tabs.some((tab) => tab.id === parameters.get("tab")) ? parameters.get("tab") : "bids";
+  const setActiveTab = (tab) => setParameters({ tab });
   const [showDepositForm, setShowDepositForm] = useState(false);
   const [showRefundForm, setShowRefundForm] = useState(false);
   const [depositData, setDepositData] = useState({
@@ -630,7 +635,7 @@ export default function BuyerTransactions() {
                   escrow.status === "pending" && hoursLeft < 12 && !isOverdue;
                 const steps = ["pending", "in_escrow", "released"];
                 const currentStepIdx =
-                  escrow.status === "refunded" || escrow.status === "disputed"
+                  ["refunded", "disputed", "expired"].includes(escrow.status)
                     ? -1
                     : steps.indexOf(escrow.status);
                 return (
@@ -736,7 +741,9 @@ export default function BuyerTransactions() {
                           </div>
                         )}
                       </div>
-                      {escrow.status === "pending" && (
+                      {escrow.status === "expired" && <p className="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-800">The payment time ended. Nothing was taken from your wallet. Contact SELLO to discuss this purchase.</p>}
+                      {escrow.status === "pending" && escrow.failedAttempts > 0 && <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Your last payment could not be completed: {escrow.lastFailureReason} You can try again before the deadline.</p>}
+                      {escrow.status === "pending" && !isOverdue && (
                         <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
                           <p className="text-xs text-blue-700 font-medium">
                             Payment Instructions
@@ -1105,6 +1112,8 @@ export default function BuyerTransactions() {
                         <p className="text-xs text-slate-400">
                           {new Date(ref.createdAt).toLocaleString()}
                         </p>
+                        {["pending", "approved"].includes(ref.status) && <p className="text-xs text-slate-500">SELLO aims to complete it by {new Date(ref.dueAt).toLocaleString()}</p>}
+                        {ref.status === "processed" && <p className="text-xs text-slate-500">Completed {new Date(ref.processedAt).toLocaleString()}</p>}
                       </div>
                       <div className="text-right text-sm">
                         <p className="text-slate-500">
@@ -1238,8 +1247,8 @@ export default function BuyerTransactions() {
                           <span>
                             Platform fee (
                             {refundData.type === "declined_car"
-                              ? walletSettings?.refundPenaltyPercent || 10
-                              : walletSettings?.platformFeePercent || 5}
+                              ? walletSettings?.refundPenaltyPercent ?? 10
+                              : walletSettings?.platformFeePercent ?? 5}
                             %)
                           </span>
                           <span className="font-medium">
@@ -1248,8 +1257,8 @@ export default function BuyerTransactions() {
                               Math.round(
                                 Number(refundData.amount) *
                                   ((refundData.type === "declined_car"
-                                    ? walletSettings?.refundPenaltyPercent || 10
-                                    : walletSettings?.platformFeePercent || 5) /
+                                    ? walletSettings?.refundPenaltyPercent ?? 10
+                                    : walletSettings?.platformFeePercent ?? 5) /
                                     100),
                               ),
                             )}
@@ -1263,9 +1272,9 @@ export default function BuyerTransactions() {
                                 Math.round(
                                   Number(refundData.amount) *
                                     ((refundData.type === "declined_car"
-                                      ? walletSettings?.refundPenaltyPercent ||
+                                      ? walletSettings?.refundPenaltyPercent ??
                                         10
-                                      : walletSettings?.platformFeePercent ||
+                                      : walletSettings?.platformFeePercent ??
                                         5) /
                                       100),
                                 ),
@@ -1293,6 +1302,8 @@ export default function BuyerTransactions() {
             )}
           </div>
         )}
+
+        {activeTab === "fees" && <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="mb-4 text-lg font-semibold text-slate-900">SELLO fees</h3><MySaleFees /></div>}
 
         {/* ─── Token Payments ─── */}
         {activeTab === "tokens" && (

@@ -2,10 +2,11 @@ import React, { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   useGetMyCarsQuery,
+  useMarkCarAsSoldMutation,
   useRelistCarMutation,
 } from "../../../redux/services/api";
 import toast from "react-hot-toast";
-import { API_BASE_URL } from "../../../redux/config";
+import { withSaleFee } from "../../../utils/saleFee";
 import SortAndViewOptions from "../../listings/SortAndViewOptions";
 import CarCard from "../../common/CarCard";
 import FeaturedListingOffer from "./FeaturedListingOffer";
@@ -51,6 +52,7 @@ const UserListings = () => {
     },
   );
   const [updatingCars, setUpdatingCars] = useState(new Set());
+  const [markCarAsSold] = useMarkCarAsSoldMutation();
   const [relistCar, { isLoading: isRelisting }] = useRelistCarMutation();
 
   const cars = useMemo(
@@ -75,31 +77,20 @@ const UserListings = () => {
     if (
       window.confirm(
         `Are you sure you want to mark this car as ${
-          isSold ? "sold" : "available"
+          isSold ? "available" : "sold"
         }?`,
       )
     ) {
       try {
         setUpdatingCars((prev) => new Set(prev).add(car._id));
-        const token = localStorage.getItem("token");
-        const response = await fetch(`${API_BASE_URL}/cars/${car._id}/sold`, {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ isSold: !isSold }),
-        });
-        const data = await response.json();
-        if (data.success) {
+        const agreed = await withSaleFee((acceptSaleFee) => markCarAsSold({ carId: car._id, isSold: !isSold, acceptSaleFee }).unwrap());
+        if (agreed) {
           toast.success(`Car marked as ${!isSold ? "sold" : "available"}`);
           refetch();
-        } else {
-          toast.error(data.message || "Failed to update status");
         }
       } catch (_error) {
         console.error(_error);
-        toast.error("Failed to update car status");
+        toast.error(_error?.data?.message || "Failed to update car status");
       } finally {
         setUpdatingCars((prev) => {
           const newSet = new Set(prev);

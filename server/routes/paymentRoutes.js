@@ -16,6 +16,11 @@ import {
   adminGetPlatformSettings,
   adminUpdatePlatformSettings,
   adminGetAuditLog,
+  adminGetSaleFeeSettings,
+  adminSaveSaleFeeRule,
+  adminGetSaleFees,
+  adminChangeSaleFee,
+  getMySaleFees,
 } from "../controllers/paymentController.js";
 
 const router = express.Router();
@@ -85,11 +90,20 @@ router.get(
   adminGetAuditLog,
 );
 
+// Seller fees: reading needs a finance role, changing needs "manage commission".
+const readFees = [auth, authorize("admin"), hasAnyPermission("viewFinancialReports", "manageCommission")];
+const changeFees = [auth, authorize("admin"), hasPermission("manageCommission")];
+router.get("/admin/sale-fees/settings", ...readFees, adminGetSaleFeeSettings);
+router.put("/admin/sale-fees/settings/:accountType/:channel", ...changeFees, adminSaveSaleFeeRule);
+router.get("/admin/sale-fees", ...readFees, adminGetSaleFees);
+router.put("/admin/sale-fees/:id", ...changeFees, adminChangeSaleFee);
+
 // ── Authenticated User ─────────────────────────────────────────────────────
 router.get("/wallet", auth, getMyWallet);
 router.post("/deposit", auth, createDeposit);
 router.get("/deposits", auth, getMyDeposits);
 router.post("/refund-request", auth, createRefundRequest);
 router.get("/refund-requests", auth, getMyRefundRequests);
+router.get("/my-fees", auth, getMySaleFees);
 
 export default router;

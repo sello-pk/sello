@@ -1145,10 +1145,10 @@ export const api = createApi({
 
     // Mark Car as Sold/Available
     markCarAsSold: builder.mutation({
-      query: ({ carId, isSold, actualSalePrice }) => ({
+      query: ({ carId, isSold, actualSalePrice, acceptSaleFee }) => ({
         url: `/cars/${carId}/sold`,
         method: "PUT",
-        body: { isSold, actualSalePrice },
+        body: { isSold, actualSalePrice, acceptSaleFee },
       }),
       invalidatesTags: ["Cars", "User"],
     }),
@@ -1806,6 +1806,26 @@ export const api = createApi({
       providesTags: ["Auction", "Cars"],
       transformResponse: (response) => response?.data || [],
     }),
+    getLotBids: builder.query({
+      query: (id) => `/auctions/car/${id}/bids?limit=50`,
+      providesTags: ["Auction"],
+      transformResponse: (response) => response?.data || [],
+    }),
+    getLotInspectionReport: builder.query({
+      query: (id) => `/auctions/car/${id}/inspection-report`,
+      transformResponse: (response) => response?.data,
+      keepUnusedDataFor: 0,
+    }),
+    getMyInspectionReports: builder.query({
+      query: () => "/inspection-marketplace/my-reports",
+      transformResponse: (response) => response?.data || [],
+      keepUnusedDataFor: 0,
+    }),
+    getMySaleFees: builder.query({
+      query: () => "/payments/my-fees",
+      providesTags: ["Cars", "Auction"],
+      transformResponse: (response) => response?.data,
+    }),
     getMyWonAuctions: builder.query({
       query: () => "/auctions/my/won",
       providesTags: ["Auction"],
@@ -1860,11 +1880,13 @@ export const api = createApi({
     submitCarToAuction: builder.mutation({
       queryFn: async (data, _api, _extra, fetchWithBQ) => {
         const file = data?.inspectionReportFile;
-        if (file instanceof File) {
+        if (file instanceof File || data?.images?.length) {
           const form = new FormData();
-          form.append("inspectionReport", file);
+          if (file instanceof File) form.append("inspectionReport", file);
           [
             "auctionId",
+            "inspectionBookingId",
+            "acceptSaleFee",
             "carId",
             "startingBid",
             "reservePrice",
@@ -2146,6 +2168,10 @@ export const api = createApi({
 
 // ✅ Export hooks
 export const {
+  useGetLotBidsQuery,
+  useLazyGetLotInspectionReportQuery,
+  useGetMyInspectionReportsQuery,
+  useGetMySaleFeesQuery,
   useRegisterUserMutation,
   useLoginUserMutation,
   useGoogleLoginMutation,

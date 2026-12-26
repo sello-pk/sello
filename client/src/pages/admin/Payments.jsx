@@ -32,6 +32,7 @@ import {
   FiEdit2, FiTrash2, FiToggleLeft, FiToggleRight, FiDownload,
   FiDollarSign, FiSettings, FiFileText, FiSearch, FiArrowUp, FiArrowDown,
 } from "react-icons/fi";
+import SaleFeesSection from "../../components/features/admin/SaleFeesSection";
 import FeaturedOrdersSection from "../../components/features/admin/FeaturedOrdersSection";
 
 const formatPrice = (p) => `PKR ${(p || 0).toLocaleString()}`;
@@ -233,6 +234,8 @@ const mainTabs = [
   { id: "wallets", label: "Wallets", icon: FiDollarSign },
   { id: "deposits", label: "Deposits", icon: FiArrowDown },
   { id: "refunds", label: "Refunds", icon: FiArrowUp },
+  { id: "fees-user", label: "Normal User fees", icon: FiDollarSign },
+  { id: "fees-dealer", label: "Dealer fees", icon: FiDollarSign },
   { id: "settings", label: "Platform Settings", icon: FiSettings },
   { id: "audit", label: "Audit Log", icon: FiFileText },
   { id: "provider-withdrawals", label: "Provider withdrawals", icon: FiArrowUp },
@@ -286,7 +289,8 @@ const Payments = () => {
 
   const wallets = walletsData?.wallets || [];
   const deposits = depositsData || [];
-  const refunds = refundsData || [];
+  const refunds = refundsData?.data || [];
+  const refundSummary = refundsData?.summary;
   const settings = settingsData;
   const auditTransactions = auditData?.transactions || [];
   const auditPagination = auditData?.pagination || {};
@@ -359,6 +363,8 @@ const Payments = () => {
         {activeTab === "featured" && <Link className="underline" to="/admin/settings?tab=memberships&view=featured">Manage featured packages in Plans & Memberships</Link>}
         {activeTab === "featured-orders" && <FeaturedOrdersSection />}
         {activeTab === "payments" && <UnifiedTransactions key={parameters.toString()} />}
+        {activeTab === "fees-user" && <SaleFeesSection key="normal_user" accountType="normal_user" />}
+        {activeTab === "fees-dealer" && <SaleFeesSection key="dealer" accountType="dealer" />}
         {activeTab === "provider-withdrawals" && <InspectionWithdrawals />}
         {activeTab === "payments" && <div className="my-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold">
           <Link className="underline" to="/admin/settings?tab=memberships&view=members">Manage Business Membership</Link>
@@ -546,9 +552,11 @@ const Payments = () => {
         {/* ═══════════════════════ REFUNDS ═══════════════════════ */}
         {activeTab === "refunds" && (
           <div className="space-y-4">
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4 flex items-center gap-4">
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4 flex flex-wrap items-center gap-2">
+              <p className="w-full text-sm text-gray-700 dark:text-gray-300">Target: complete every eligible refund within {refundSummary?.targetHours ?? 48} hours of the request.
+                {refundSummary && <strong className={refundSummary.overdue ? "text-red-600" : ""}> {refundSummary.open} open, {refundSummary.overdue} past the target.</strong>} Outbid, rejected, withdrawn and cancelled auction money returns to the wallet at once and is listed in the Audit Log as Bid Refund.</p>
               <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Filter:</label>
-              {["all", "pending", "approved", "rejected", "processed"].map((s) => (
+              {["all", "pending", "approved", "overdue", "failed", "rejected", "processed"].map((s) => (
                 <button key={s} onClick={() => setRefundFilter(s)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${refundFilter === s ? "bg-primary-500 text-white" : "bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300"}`}>
                   {s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}
@@ -588,8 +596,12 @@ const Payments = () => {
                           <td className="px-6 py-4 text-sm font-semibold text-emerald-600">{formatPrice(ref.netRefund)}</td>
                           <td className="px-6 py-4">
                             <span className={`px-2 py-1 rounded-full text-xs font-semibold ${statusBadge(ref.status)}`}>{ref.status}</span>
+                            {ref.overdue && <span className="ml-1 rounded-full bg-red-600 px-2 py-1 text-xs font-semibold text-white">Past 48 hours</span>}
+                            {ref.lastFailure && !["processed", "rejected"].includes(ref.status) && <p className="mt-1 max-w-48 text-xs text-red-600">Failed {ref.failedAttempts}×: {ref.lastFailure} Try again.</p>}
                           </td>
-                          <td className="px-6 py-4 text-xs text-gray-500">{formatDate(ref.createdAt)}</td>
+                          <td className="px-6 py-4 text-xs text-gray-500">{formatDate(ref.createdAt)}
+                            {["pending", "approved"].includes(ref.status) && <p className="font-medium">Complete by {formatDate(ref.dueAt)}</p>}
+                            {ref.history?.map((step, index) => <p key={index}>{formatDate(step.at)}: {step.status}{step.by?.name ? ` by ${step.by.name}` : ""}{step.note && step.status !== "failed" ? ` (${step.note})` : ""}</p>)}</td>
                           <td className="px-6 py-4">
                             {ref.status === "pending" && (
                               <div className="flex gap-1">

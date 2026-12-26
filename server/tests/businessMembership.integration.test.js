@@ -694,11 +694,13 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const configured = await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: proxy.id, maxAmount: 250_000 });
     assert.equal(configured.status, 200, await configured.text());
     assert.equal(await ProxyBid.countDocuments({ auctionCar: proxy.id, bidder: automatic.id, isActive: true }), 1);
-    // A competing normal bid exercises actual proxy execution, not just configuration.
-    assert.equal((await request("/auctions/bid", legacy, "POST", { auctionCarId: proxy.id, amount: 150_000 })).status, 200);
+    // The automatic bid answers the current price at once, with the lowest amount that leads.
+    assert.equal((await AuctionCar.findById(proxy.id)).currentBid, 150_000);
+    // A competing normal bid is answered up to the maximum, never above it.
+    assert.equal((await request("/auctions/bid", legacy, "POST", { auctionCarId: proxy.id, amount: 200_000 })).status, 200);
     const proxyResult = await AuctionCar.findById(proxy.id);
     assert.equal(String(proxyResult.currentBidder), automatic.id);
-    assert.equal(proxyResult.currentBid, 200_000);
+    assert.equal(proxyResult.currentBid, 250_000);
     for (const path of ["/auctions/bid", "/auctions/proxy-bid"]) {
       assert.equal((await request(path, denied, "POST", { auctionCarId: normal.id, amount: 200_000, maxAmount: 250_000 })).status, 403);
     }

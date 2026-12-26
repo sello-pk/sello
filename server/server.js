@@ -139,7 +139,7 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
 
     // Run auction lifecycle every 2 minutes (auto-start / auto-end)
     cron.default.schedule("*/2 * * * *", () => runJob("auction lifecycle", async () =>
-      (await import("./controllers/auctionController.js")).runAuctionLifecycle()));
+      (await import("./controllers/auctionController.js")).runAuctionLifecycle({ io: app.get("io") })));
 
     // Run refresh token cleanup daily at 3 AM
     cron.default.schedule("0 3 * * *", async () => {

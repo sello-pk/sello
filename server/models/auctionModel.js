@@ -13,6 +13,8 @@ const auctionSchema = new mongoose.Schema(
     },
     startTime: { type: Date, required: true, index: true },
     endTime: { type: Date, required: true, index: true },
+    /** Days the auction stays open. When set, the end time is counted from the moment it goes live. */
+    durationDays: { type: Number, min: 1, max: 90, validate: (value) => value == null || Number.isInteger(value) },
     location: { type: String, default: "Okara Auction Yard, Punjab" },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -62,7 +64,9 @@ const auctionCarSchema = new mongoose.Schema(
       default: "pending",
       index: true,
     },
-    /** Mandatory PDF upload by dealer (Hybrid model). */
+    /** The original SELLO inspection record, when the seller attached a report from the account. */
+    inspectionBooking: { type: mongoose.Schema.Types.ObjectId, ref: "MarketplaceInspectionBooking", default: null },
+    /** Report file uploaded by the dealer when there is no SELLO report. */
     inspectionReportPdfUrl: { type: String, default: null },
     /** Optional damage photos. */
     damageImageUrls: { type: [String], default: [] },
@@ -84,6 +88,14 @@ const auctionCarSchema = new mongoose.Schema(
     },
     finalPrice: { type: Number, default: null },
     soldAt: { type: Date, default: null },
+    /** Winner who bid in the yard and has no SELLO account. Seen only by Admin. */
+    floorWinner: { name: String, phone: String },
+    /** When bidding on this vehicle was closed and its result decided. */
+    closedAt: { type: Date, default: null },
+    /** Notices already sent for this vehicle, so none is sent twice. */
+    noticesSent: { type: [String], default: undefined },
+    /** The seller fee shown to and accepted by the seller. Empty means no seller fee can be charged. */
+    saleFeeTerms: { type: { _id: false, accountType: String, model: { type: String }, percent: Number, fixedPkr: Number, acceptedAt: Date }, default: undefined },
     submittedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -117,6 +129,8 @@ const bidSchema = new mongoose.Schema(
       default: null,
     },
     bidderName: { type: String, default: "Anonymous" },
+    /** Phone of a yard bidder, for SELLO staff only. */
+    bidderPhone: { type: String, select: false },
     amount: { type: Number, required: true, min: 0 },
     bidType: {
       type: String,
@@ -257,14 +271,16 @@ const escrowSchema = new mongoose.Schema(
     buyer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      required() { return !this.floorBuyer?.name; },
     },
+    /** A winner from the yard without an account pays SELLO directly. */
+    floorBuyer: { name: String, phone: String },
     amount: { type: Number, required: true },
     tokenDeduction: { type: Number, default: 10000 },
     amountDue: { type: Number, required: true },
     status: {
       type: String,
-      enum: ["pending", "in_escrow", "released", "refunded", "disputed", "penalized"],
+      enum: ["pending", "in_escrow", "released", "refunded", "disputed", "expired", "penalized"],
       default: "pending",
       index: true,
     },
@@ -274,6 +290,12 @@ const escrowSchema = new mongoose.Schema(
     /** Buyer-initiated dispute (admin reviews in dashboard). */
     disputeReason: { type: String, default: "" },
     disputedAt: { type: Date, default: null },
+    expiredAt: { type: Date, default: null },
+    /** Wallet payments that could not be taken. */
+    failedAttempts: { type: Number, default: 0 },
+    lastFailureAt: { type: Date, default: null },
+    lastFailureReason: { type: String, default: "" },
+    noticesSent: { type: [String], default: undefined },
   },
   { timestamps: true }
 );
@@ -340,6 +362,10 @@ walletTransactionSchema.index({ "inspectionPayout.reference": 1 }, {
 const auctionSettingsSchema = new mongoose.Schema(
   {
     minBidIncrement: { type: Number, default: 5000 },
+    /** How many days a new auction stays open. Empty: the Admin enters an end time for each auction. */
+    auctionDurationDays: { type: Number, min: 1, max: 90, default: null },
+    /** Last-second extensions stay off until they are approved. */
+    antiSnipeEnabled: { type: Boolean, default: false },
     antiSnipeTriggerSeconds: { type: Number, default: 120 },
     antiSnipeExtensionSeconds: { type: Number, default: 120 },
     /** Winner must complete payment within this many hours (e.g. 72). */
