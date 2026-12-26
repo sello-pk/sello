@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useGetMeQuery } from "../../../redux/services/api";
+import { useGetMeQuery, useLazyGetLotInspectionReportQuery } from "../../../redux/services/api";
 import { inspectionInput, inspectionPrimary, inspectionSecondary, inspectionDanger, inspectionLink } from "./inspectionStyles";
 import InspectionLoading from "./InspectionLoading";
 import toast from "react-hot-toast";
@@ -84,6 +84,27 @@ export function InspectionReportPreview({ report, headingLevel = "h3" }) {
       <p className="border-t pt-3 text-sm text-slate-600">{disclaimer}</p>
     </div>
   </article>;
+}
+
+/** The report of an auction vehicle for a signed-in visitor. A file opens through a link that expires. */
+export function LotInspectionReport({ id }) {
+  const [load, { data, isFetching }] = useLazyGetLotInspectionReportQuery();
+  const [open, setOpen] = useState(false);
+  const show = async () => {
+    if (open) return setOpen(false);
+    const tab = window.open("", "_blank");
+    try {
+      const result = await load(id).unwrap();
+      if (result.kind === "file") { if (tab) { tab.opener = null; tab.location = result.url; } return; }
+      tab?.close();
+      setOpen(true);
+    } catch (error) {
+      tab?.close();
+      toast.error(error?.data?.message || "Could not open the inspection report.");
+    }
+  };
+  return <div className="space-y-3"><button type="button" aria-expanded={open} disabled={isFetching} className={inspectionPrimary} onClick={show}><FiFileText aria-hidden />{isFetching ? "Loading report…" : open ? "Hide report" : "View inspection report"}</button>
+    {open && data?.report && <InspectionReportPreview report={data.report} />}</div>;
 }
 
 export function DownloadInspectionReport({ id, admin = false, share = false }) {

@@ -10,6 +10,9 @@ import {
     useUpdateUserMutation,
     useDeleteUserMutation,
     useEraseUserPersonalDataMutation,
+    useGetAccountFileCleanupQuery,
+    useRunAccountFileCleanupMutation,
+    useAllowUserRegistrationMutation,
 } from "../../redux/services/adminApi";
 import { Spinner } from "../../components/ui/Loading";
 import { TableSkeleton } from "../../components/ui/Loading";
@@ -23,6 +26,49 @@ import toast from "react-hot-toast";
 import { FiSearch, FiEdit2, FiTrash2, FiX, FiSave, FiDownload, FiEye, FiEyeOff } from "react-icons/fi";
 import { MdBlock, MdCheckCircle } from "react-icons/md";
 import ConfirmModal from "../../components/features/admin/ConfirmModal";
+
+const fileStatusText = { waiting: "Waiting", failed: "Failed", kept: "Kept" };
+
+const AccountFileCleanup = () => {
+    const { data } = useGetAccountFileCleanupQuery();
+    const [runCleanup, { isLoading }] = useRunAccountFileCleanupMutation();
+    if (!data) return null;
+    const { counts, files, enabled } = data;
+    const pending = counts.waiting + counts.failed;
+    const handleRun = async () => {
+        try {
+            const { data: result } = await runCleanup().unwrap();
+            if (result.counts.failed) notifyError(`${result.counts.failed} files could not be deleted. You can try again.`);
+            else toast.success("File cleanup finished");
+        } catch (error) {
+            notifyActionError("clean up", "files", error);
+        }
+    };
+    return (
+        <section className="mb-6 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800" aria-label="Uploaded files of deleted accounts">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h3 className="font-semibold text-gray-900 dark:text-white">Uploaded files of deleted accounts</h3>
+                    <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
+                        {counts.waiting} waiting, {counts.failed} failed, {counts.deleted} deleted, {counts.kept} kept
+                    </p>
+                    {!enabled && <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">File cleanup is turned off, so no file is deleted yet.</p>}
+                </div>
+                {enabled && pending > 0 && <button type="button" onClick={handleRun} disabled={isLoading} className="rounded-lg bg-primary-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-50">
+                    {isLoading ? "Working..." : counts.failed ? "Try again" : "Delete waiting files"}
+                </button>}
+            </div>
+            {files.length > 0 && <ul className="mt-3 max-h-56 divide-y divide-gray-200 overflow-y-auto border-t border-gray-200 text-sm dark:divide-gray-700 dark:border-gray-700">
+                {files.map((file) => (
+                    <li key={file._id} className="flex flex-wrap justify-between gap-x-4 py-2 text-gray-800 dark:text-gray-200">
+                        <span>{file.kind} <span className="text-gray-600 dark:text-gray-400">(User ID ends {String(file.user).slice(-6)})</span></span>
+                        <span>{fileStatusText[file.status]}{file.note && `: ${file.note}`}</span>
+                    </li>
+                ))}
+            </ul>}
+        </section>
+    );
+};
 
 const Users = () => {
     const { userId } = useParams();
@@ -74,6 +120,15 @@ const Users = () => {
     const [deleteUser] = useDeleteUserMutation();
     const [eraseUser, { isLoading: isErasing }] = useEraseUserPersonalDataMutation();
     const [userToErase, setUserToErase] = useState(null);
+    const [allowRegistration] = useAllowUserRegistrationMutation();
+    const handleAllowRegistration = async (id) => {
+        try {
+            await allowRegistration(id).unwrap();
+            toast.success("This person can register again");
+        } catch (error) {
+            notifyActionError("allow registration for", "user", error);
+        }
+    };
     const handleEraseConfirm = async () => {
         try {
             await eraseUser(userToErase).unwrap();
@@ -340,6 +395,8 @@ const Users = () => {
                     </div>
                 </div>
 
+                {statusFilter === "deleted" && <AccountFileCleanup />}
+
                 {/* User Table */}
                 {isLoading ? (
                     <TableSkeleton rows={10} columns={7} />
@@ -421,6 +478,10 @@ const Users = () => {
                                                     {user.personalDataErasedAt ? "Personal data removed" : user.deletedEmail || user.email}
                                                 </div>
                                                 {user.deletedAt && <div className="text-xs text-gray-600">Deleted {formatDate(user.deletedAt)}</div>}
+                                                {user.signupBlocked && <div className="text-xs text-gray-600">
+                                                    Cannot register again (was suspended).{" "}
+                                                    <button type="button" className="font-semibold underline" onClick={() => handleAllowRegistration(user._id)}>Allow</button>
+                                                </div>}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <span className={`px-3 py-1 inline-flex text-xs font-semibold rounded-full ${
@@ -531,7 +592,7 @@ const Users = () => {
                     }}
                     onConfirm={handleDeleteConfirm}
                     title="Delete User"
-                    message="The person can no longer sign in and their ads leave the website. Listings, auctions, payments and chats are kept for Admin under Deleted. They can register again with the same email."
+                    message="The person can no longer sign in and their ads leave the website. Listings, auctions, payments and chats are kept for Admin under Deleted. They can register again with the same email, unless the account was suspended."
                     confirmText="Delete"
                     variant="danger"
                     isLoading={isDeleting}
@@ -542,7 +603,7 @@ const Users = () => {
                     onClose={() => { if (!isErasing) setUserToErase(null); }}
                     onConfirm={handleEraseConfirm}
                     title="Remove personal data"
-                    message="This removes the name, email, phone, photo, address and identity documents of this deleted account. Payments, auctions, chats and reports stay without the name. This cannot be undone, and the account cannot be reopened."
+                    message="This removes the name, email, phone, photo, address, identity documents, chat messages and uploaded files of this deleted account. Payment, auction, inspection and reported-chat records stay without the name. This cannot be undone, and the account cannot be reopened."
                     confirmText="Remove personal data"
                     variant="danger"
                     isLoading={isErasing}

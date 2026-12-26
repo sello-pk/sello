@@ -1,3 +1,4 @@
+import { withSaleFee } from "../../../utils/saleFee";
 import SellerContactActions from "../../common/SellerContactActions";
 import React, { useState, lazy, Suspense } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -85,7 +86,7 @@ const CarDetailsEtc = () => {
   const coordinates =
     car.geoLocation?.coordinates?.length === 2
       ? [car.geoLocation.coordinates[1], car.geoLocation.coordinates[0]]
-      : [25.217136, 55.284207];
+      : null;
 
   const vehicleType = car.vehicleType || "Car";
 
@@ -237,7 +238,7 @@ const CarDetailsEtc = () => {
                 <FaMapMarkerAlt className="text-primary-500" />
                 Location
               </h2>
-              <div
+              {coordinates && <div
                 className="rounded-lg overflow-hidden border border-gray-200 relative"
                 style={{ zIndex: 1 }}
               >
@@ -247,7 +248,7 @@ const CarDetailsEtc = () => {
                     carLocation={car.geoLocation}
                   />
                 </Suspense>
-              </div>
+              </div>}
               {car.location && (
                 <p className="mt-4 text-sm text-gray-600 flex items-center gap-2">
                   <FaMapMarkerAlt className="text-primary-500" size={14} />
@@ -403,10 +404,12 @@ const CarDetailsEtc = () => {
                         ) {
                           try {
                             setIsUpdatingStatus(true);
-                            await markCarAsSold({
+                            const agreed = await withSaleFee((acceptSaleFee) => markCarAsSold({
                               carId: car._id,
                               isSold: !car.isSold,
-                            }).unwrap();
+                              acceptSaleFee,
+                            }).unwrap());
+                            if (!agreed) return;
                             toast.success(
                               `Car marked as ${
                                 !car.isSold ? "sold" : "available"

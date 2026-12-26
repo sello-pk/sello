@@ -22,7 +22,7 @@ const NotificationsSection = () => {
 
   const { data: notificationsData, refetch } = useGetUserNotificationsQuery(
     { page: 1, limit: 50 },
-    { pollingInterval: 30000 }
+    { skipPollingIfUnfocused: true, pollingInterval: 30000 }
   );
 
   const [markAsRead] = useMarkNotificationAsReadMutation();

@@ -68,7 +68,7 @@ const refundRequestSchema = new mongoose.Schema(
     reason: { type: String, required: true },
     type: {
       type: String,
-      enum: ["no_bids", "lost_all", "declined_car", "partial", "other"],
+      enum: ["no_bids", "lost_all", "declined_car", "partial", "withdrawal", "other"],
       required: true,
     },
     status: {
@@ -85,6 +85,10 @@ const refundRequestSchema = new mongoose.Schema(
     adminNotes: { type: String, default: "" },
     paymentMethod: { type: String, default: "" },
     paymentReference: { type: String, default: "" },
+    /** Attempts to pay that could not be completed, and every step taken. */
+    failedAttempts: { type: Number, default: 0 },
+    lastFailure: { type: String, default: "" },
+    history: [{ _id: false, status: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, note: String }],
   },
   { timestamps: true }
 );

@@ -30,6 +30,41 @@ export const apiLimiter = rateLimit({
   },
 });
 
+const accountKey = (req) => String(req.body?.email || "").trim().toLowerCase().slice(0, 254);
+const accountLimiter = (options) => rateLimit({
+  windowMs: 15 * 60 * 1000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res, _next, { message }) => {
+    Logger.warn("Sign-in rate limit exceeded", { ip: req.ip, path: req.originalUrl.split("?")[0] });
+    res.status(429).json({ success: false, message });
+  },
+  ...options,
+});
+
+/** Failed logins only: 10 for one email from one address in 15 minutes. Successful logins never count. */
+export const loginLimiter = accountLimiter({
+  max: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${req.ip}|${accountKey(req)}`,
+  message: "Too many failed sign-in attempts. Please wait 15 minutes, or use Forgot password.",
+});
+
+/** Reset codes: 5 emails for one account in an hour, so nobody can keep asking for new codes to guess. */
+export const resetCodeLimiter = accountLimiter({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyGenerator: (req) => `code|${accountKey(req)}`,
+  message: "Too many codes were requested for this email. Please try again in an hour.",
+});
+
+/** Public tools that use a paid outside service: 30 uses in 15 minutes for one visitor. */
+export const paidToolLimiter = accountLimiter({
+  max: 30,
+  keyGenerator: (req) => `tool|${req.user?._id || req.ip}`,
+  message: "You have used this tool many times. Please try again in a few minutes.",
+});
+
 /** Auction bid rate limit – 5 bids per 10 seconds per user (when authenticated) */
 export const bidRateLimiter = rateLimit({
   windowMs: 10 * 1000,

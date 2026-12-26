@@ -1,3 +1,5 @@
+import { describeFee, feeForAccount, recordMarketplaceFee, reverseMarketplaceFee } from "../../services/saleFees.js";
+import { runInTransaction } from "../../services/auctionHolds.js";
 import Car from "../../models/carModel.js";
 import User from "../../models/userModel.js";
 import { uploadListingImagesToCloudinary } from "../../utils/cloudinary.js";
@@ -13,6 +15,7 @@ import {
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../../constants/listingUpload.js";
 import { findOpenAuctionLots } from "../../services/dealerDashboardSummary.js";
+import { userHasPermission } from "../../middlewares/permissionMiddleware.js";
 import { onListingSeoChange } from "../../utils/listingSeoNotify.js";
 import { saveSandboxListingImages } from "../../services/featuredSandboxImages.js";
 
@@ -48,6 +51,14 @@ async function uploadCarImages(files) {
     throw wrapped;
   }
 }
+
+/** The owner, or an admin whose role allows this action. */
+const mayManageCar = async (car, user, ...permissions) => {
+  if (String(car.postedBy) === String(user._id)) return true;
+  if (user.role !== "admin") return false;
+  for (const permission of permissions) if (await userHasPermission(user, permission)) return true;
+  return false;
+};
 
 const normalizeString = (str) => {
   if (!str || typeof str !== "string") return str;
@@ -104,11 +115,9 @@ const normalizeListingPhone = (v) => {
   return String(s).replace(/[\s-]/g, "").trim();
 };
 
+/** The map point a seller chose, or undefined. A vehicle without one shows its city name and no map. */
 const parseGeoLocation = (rawGeoLocation) => {
-  const defaultCoordinates = [74.3587, 31.5204]; // Lahore fallback
-  if (!rawGeoLocation) {
-    return { type: "Point", coordinates: defaultCoordinates };
-  }
+  if (!rawGeoLocation) return undefined;
 
   let parsed = rawGeoLocation;
   if (typeof rawGeoLocation === "string") {
@@ -136,12 +145,13 @@ const parseGeoLocation = (rawGeoLocation) => {
   }
 
   if (!coordinates || coordinates.some((num) => !Number.isFinite(num))) {
-    return { type: "Point", coordinates: defaultCoordinates };
+    return undefined;
   }
 
   const [lng, lat] = coordinates;
+  if (lng === 0 && lat === 0) return undefined;
   if (lng < -180 || lng > 180 || lat < -90 || lat > 90) {
-    return { type: "Point", coordinates: defaultCoordinates };
+    return undefined;
   }
 
   return { type: "Point", coordinates: [lng, lat] };
@@ -158,26 +168,18 @@ const scrubVehicleData = (vehicleType, data) => {
     ...required, 
     ...optional, 
     "title",
-    "vehicleType", 
-    "vehicleTypeCategory", 
-    "postedBy", 
-    "images", 
-    "status", 
-    "listingType", 
-    "geoLocation", 
-    "isApproved",
-    "isSold",
-    "soldAt",
-    "soldDate",
-    "autoDeleteDate",
-    "expiryDate",
-    "actualSalePrice",
-    "views"
+    "vehicleType",
+    "vehicleTypeCategory",
+    "images",
+    "geoLocation",
   ]);
+  // Owner, approval, sale, view count and featured fields are set by the server only.
+  const serverOnly = ["postedBy", "status", "listingType", "isApproved", "approvedBy", "isSold", "soldAt", "soldDate", "autoDeleteDate",
+    "expiryDate", "actualSalePrice", "views", "featured", "paidFeatured", "featuredUntil", "rejectionReason", "deletedAt", "deletedBy"];
+  for (const field of serverOnly) allowed.delete(field);
 
   const scrubbed = {};
   Object.keys(data).forEach((key) => {
-    if (key === "featured" || key === "paidFeatured" || key === "featuredUntil") return;
     if (allowed.has(key)) {
       scrubbed[key] = data[key];
     }
@@ -227,12 +229,13 @@ export const createCar = async (req, res) => {
       make: normalizeString(req.body.make),
       model: normalizeString(req.body.model),
       horsepower: normalizedHorsepower ?? 0,
-      geoLocation: normalizedGeoLocation,
       images,
       postedBy: req.user._id,
       isApproved: true,
       status: "active"
     };
+    if (normalizedGeoLocation) carData.geoLocation = normalizedGeoLocation;
+    else delete carData.geoLocation;
     if (req.body.engineCapacity !== undefined && req.body.engineCapacity !== "") {
       const normalizedEngineCapacity = parseNumericField(req.body.engineCapacity);
       if (normalizedEngineCapacity !== undefined) carData.engineCapacity = normalizedEngineCapacity;
@@ -274,7 +277,9 @@ export const createCar = async (req, res) => {
       });
     }
 
-    const car = await Car.create({ ...scrubbedData, featured: false });
+    const car = await Car.create({
+      ...scrubbedData, postedBy: req.user._id, isApproved: true, status: "active", featured: false,
+    });
     await User.findByIdAndUpdate(req.user._id, { $push: { carsPosted: car._id } });
 
     onListingSeoChange(car);
@@ -307,8 +312,14 @@ export const editCar = async (req, res) => {
     const car = await Car.findById(id);
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
-    if (car.postedBy.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    if (!(await mayManageCar(car, req.user, "editListings"))) {
       return res.status(403).json({ success: false, message: "Not authorized" });
+    }
+    if (car.status === "deleted") {
+      return res.status(400).json({ success: false, message: "This listing was deleted." });
+    }
+    if ((await findOpenAuctionLots([car._id])).length) {
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction. Change it from the auction submission, or contact SELLO." });
     }
 
     if (req.body.contactNumber !== undefined) {
@@ -362,9 +373,10 @@ export const editCar = async (req, res) => {
       price: Number.isFinite(priceNum) ? priceNum : car.price,
       mileage: Number.isFinite(mileageNum) ? mileageNum : car.mileage,
       horsepower: normalizedHorsepower !== undefined ? normalizedHorsepower : (car.horsepower ?? 0),
-      geoLocation: normalizedGeoLocation,
+      ...(normalizedGeoLocation && { geoLocation: normalizedGeoLocation }),
       images,
     };
+    if (!normalizedGeoLocation) delete updateData.geoLocation; // keep the saved map point
     if (req.body.engineCapacity !== undefined && req.body.engineCapacity !== "") {
       const normalizedEngineCapacity = parseNumericField(req.body.engineCapacity);
       updateData.engineCapacity = normalizedEngineCapacity !== undefined ? normalizedEngineCapacity : car.engineCapacity;
@@ -427,9 +439,7 @@ export const markCarAsSold = async (req, res) => {
       return res.status(404).json({ success: false, message: "Car not found" });
     }
 
-    const ownerId = car.postedBy?.toString?.() ?? String(car.postedBy);
-    const userId = req.user._id?.toString?.() ?? String(req.user._id);
-    if (ownerId !== userId && req.user.role !== "admin") {
+    if (!(await mayManageCar(car, req.user, "editListings"))) {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
@@ -441,6 +451,14 @@ export const markCarAsSold = async (req, res) => {
     const markSold = isSold === true || isSold === "true";
     if (markSold && (await findOpenAuctionLots([car._id])).length) {
       return res.status(409).json({ success: false, message: "This vehicle is in an auction, so it cannot be marked as sold here." });
+    }
+
+    // A seller fee exists only after an Admin turns one on. The seller must see it and agree before the sale is recorded.
+    const newSale = markSold && !car.isSold && req.user.role !== "admin";
+    const feeRule = newSale ? await feeForAccount(await User.findById(car.postedBy).select("role status dealerInfo").lean(), "marketplace") : null;
+    if (feeRule && req.body.acceptSaleFee !== describeFee(feeRule)) {
+      return res.status(409).json({ success: false, code: "SALE_FEE", saleFee: describeFee(feeRule),
+        message: `SELLO charges a fee of ${describeFee(feeRule)} for a completed sale. Mark this vehicle as sold and accept the fee?` });
     }
 
     if (markSold) {
@@ -470,7 +488,13 @@ export const markCarAsSold = async (req, res) => {
     }
 
     // Older listings can miss fields that are required today. Only the changed fields are checked.
-    await car.save({ validateModifiedOnly: true });
+    if (feeRule) {
+      await runInTransaction(async (session) => {
+        await car.save({ session, validateModifiedOnly: true });
+        await recordMarketplaceFee({ car, saleAmount: car.actualSalePrice, rule: feeRule }, session);
+      });
+    } else await car.save({ validateModifiedOnly: true });
+    if (!markSold) await reverseMarketplaceFee(car._id, req.user._id);
     onListingSeoChange(car, { removed: markSold });
     return res.status(200).json({ success: true, data: car });
   } catch (error) {
@@ -495,9 +519,7 @@ export const relistCar = async (req, res) => {
       return res.status(404).json({ success: false, message: "Car not found" });
     }
 
-    const ownerId = car.postedBy?.toString?.() ?? String(car.postedBy);
-    const userId = req.user._id?.toString?.() ?? String(req.user._id);
-    if (ownerId !== userId && req.user.role !== "admin") {
+    if (!(await mayManageCar(car, req.user, "editListings"))) {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 
@@ -518,6 +540,7 @@ export const relistCar = async (req, res) => {
     // car.expiryDate = new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
 
     await car.save({ validateModifiedOnly: true });
+    await reverseMarketplaceFee(car._id, req.user._id);
     onListingSeoChange(car);
     return res.status(200).json({ success: true, data: car });
   } catch (error) {
@@ -532,7 +555,7 @@ export const deleteCar = async (req, res) => {
     const car = await Car.findById(id);
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
-    if (car.postedBy.toString() !== req.user._id.toString() && req.user.role !== "admin") {
+    if (!(await mayManageCar(car, req.user, "deleteListings", "editListings"))) {
       return res.status(403).json({ success: false, message: "Not authorized" });
     }
 

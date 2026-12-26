@@ -55,7 +55,7 @@ const WhatsAppChatWidget = () => {
     refetch: refetchChats,
   } = useGetUserSupportChatsQuery(undefined, {
     skip: !isOpen,
-    pollingInterval: 5000, // Poll every 5 seconds for new chats
+    skipPollingIfUnfocused: true, pollingInterval: socketConnected ? 15000 : 5000, // Poll every 5 seconds for new chats
     refetchOnMountOrArgChange: true,
   });
 
@@ -72,7 +72,7 @@ const WhatsAppChatWidget = () => {
     refetch: refetchMessages,
   } = useGetSupportChatMessagesQuery(selectedChat, {
     skip: !selectedChat || !isOpen,
-    pollingInterval: 3000, // Poll every 3 seconds for new messages
+    skipPollingIfUnfocused: true, pollingInterval: socketConnected ? 15000 : 3000, // Poll every 3 seconds for new messages
     refetchOnMountOrArgChange: true,
   });
 

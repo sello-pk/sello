@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 import fs from "fs";
 import path from "path";
@@ -83,6 +84,14 @@ export const getAuditLogs = async (query = {}, options = {}) => {
     .skip(skip)
     .limit(limit);
 };
+
+/** Page and size for a long list. Without a page the newest 500 records are returned. */
+export const listPage = (query = {}, max = 500) => {
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  const limit = Math.min(max, Math.max(1, parseInt(query.limit, 10) || max));
+  return { page, limit, skip: (page - 1) * limit };
+};
+export const pageInfo = ({ page, limit }, total) => ({ page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) });
 
 /* -------------------------------------------------------------------------- */
 /*                              VALIDATORS UTILITY                            */
@@ -240,6 +249,93 @@ export const uploadRawToCloudinary = (fileBuffer, options = {}) => {
   });
 };
 
+const PRIVATE_LINK_SECONDS = 30 * 60;
+export const UNAVAILABLE_DOCUMENT = "/api/documents/unavailable";
+const documentType = (buffer) => {
+  if (buffer.subarray(0, 5).toString("latin1") === "%PDF-") return "pdf";
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
+  if (buffer.subarray(0, 4).toString("latin1") === "RIFF" && buffer.subarray(8, 12).toString("latin1") === "WEBP") return "webp";
+  return null;
+};
+
+/**
+ * Store an identity, licence, vehicle or payment document privately. The saved link does not open the file:
+ * signPrivateLinks turns it into a short-lived link only in responses to people allowed to see the record.
+ */
+export const uploadPrivateDocument = async (fileBuffer, { folder }) => {
+  const extension = Buffer.isBuffer(fileBuffer) ? documentType(fileBuffer) : null;
+  if (!extension) {
+    throw Object.assign(new Error("Invalid file type. Please use a JPG, PNG, WebP or PDF file."), { statusCode: 400 });
+  }
+  const resourceType = extension === "pdf" ? "raw" : "image";
+  const name = crypto.randomUUID();
+  const upload = () => new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream({
+      folder, resource_type: resourceType, type: "authenticated", timeout: 120000,
+      public_id: resourceType === "raw" ? `${name}.${extension}` : name,
+    }, (error, result) => error || !result?.public_id ? reject(error || new Error("Cloudinary returned no file")) : resolve(result));
+    stream.on("error", reject);
+    stream.end(fileBuffer);
+  });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const { public_id: id, version = 1, format } = await upload();
+      return `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/${resourceType}/authenticated/v${version}/${id}${
+        resourceType === "raw" ? "" : `.${format || extension}`}`;
+    } catch (error) {
+      if (attempt >= LISTING_UPLOAD_RETRIES || !isTransientCloudinaryError(error)) throw error;
+      await new Promise((done) => setTimeout(done, 1000 * attempt));
+    }
+  }
+};
+
+const PRIVATE_LINK = /https:\/\/res\.cloudinary\.com\/[^/"\s]+\/(image|raw)\/authenticated\/v\d+\/([\w./-]+)/g;
+
+/** Give every private document in an answer a link that works for 30 minutes. */
+export const signPrivateLinks = (req, res, next) => {
+  const sendJson = res.json.bind(res);
+  res.json = (body) => {
+    const text = body && typeof body === "object" ? JSON.stringify(body) : "";
+    if (!text?.includes("/authenticated/")) return sendJson(body);
+    res.set("Cache-Control", "no-store");
+    const expires_at = Math.floor(Date.now() / 1000) + PRIVATE_LINK_SECONDS;
+    return sendJson(JSON.parse(text.replace(PRIVATE_LINK, (_link, type, path) => {
+      const [, id, format = ""] = type === "raw" ? [path, path] : /^(.*?)(?:\.(\w+))?$/.exec(path);
+      try {
+        const url = cloudinary.utils.private_download_url(id, format, { resource_type: type, type: "authenticated", expires_at });
+        return `${url}#${path.split("/").pop()}`;
+      } catch (error) {
+        // Without storage keys the document cannot open, but the rest of the page still loads.
+        // This link opens a short message. The file name stays, so saving a form keeps the document.
+        Logger.warn("Private document link could not be signed", { message: error?.message });
+        return `${req.protocol}://${req.get("host")}${UNAVAILABLE_DOCUMENT}#${path.split("/").pop()}`;
+      }
+    })));
+  };
+  next();
+};
+
+/** Match a link a browser sends back to one of the documents already saved on the record. */
+export const keepSavedDocuments = (sent, saved) => (saved || []).filter((link) => (sent || []).some((value) => {
+  const file = String(link).split("/").pop();
+  return value === link || (file && String(value).endsWith(`#${file}`));
+}));
+
+/** Finds the stored file behind one of our own Cloudinary links. Any other link gives null. */
+export const cloudinaryAsset = (url) => {
+  const match = /^https:\/\/res\.cloudinary\.com\/([^/]+)\/(image|raw|video)\/(upload|authenticated)\/(?:.+\/)?v\d+\/([^?#]+)$/.exec(String(url || ""));
+  if (!match || match[1] !== process.env.CLOUDINARY_CLOUD_NAME) return null;
+  const path = decodeURIComponent(match[4]);
+  return { type: match[2], id: match[2] === "raw" ? path : path.replace(/\.[^./]+$/, ""),
+    ...(match[3] === "authenticated" && { delivery: "authenticated" }) };
+};
+
+export const deleteCloudinaryFile = async ({ id, type, delivery }) => {
+  const { result } = await cloudinary.uploader.destroy(id, { resource_type: type, invalidate: true, ...(delivery && { type: delivery }) });
+  if (!["ok", "not found"].includes(result)) throw new Error(`Cloudinary answered: ${result || "nothing"}`);
+};
+
 /**
  * Upload one buffer with retries (502/503/timeout).
  */
@@ -377,10 +473,11 @@ export const sendEmail = async (to, subject, html) => {
 /* -------------------------------------------------------------------------- */
 
 export const generateOtp = () =>
-  Math.floor(100000 + Math.random() * 900000).toString();
+  crypto.randomInt(100000, 1000000).toString();
 
 export const sendVerificationCode = async (phone, code) => {
-  Logger.info(`OTP for ${phone}: ${code}`);
+  // A real code must never reach production logs.
+  if (process.env.NODE_ENV !== "production") Logger.info(`OTP for ${phone}: ${code}`);
   return { success: true };
 };
 

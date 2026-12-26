@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { createHmac, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import bcrypt from "bcrypt";
 import { Writable } from "node:stream";
@@ -22,6 +23,10 @@ import { BusinessMembership, BusinessMembershipPlan } from "../models/businessMe
 import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import Car from "../models/carModel.js";
+import Banner from "../models/bannerModel.js";
+import Comment from "../models/commentModel.js";
+import Testimonial from "../models/testimonialModel.js";
+import { Blog } from "../models/blogModel.js";
 import { Auction, AuctionCar, Bid, ProxyBid, TokenPayment } from "../models/auctionModel.js";
 import { Wallet } from "../models/paymentModel.js";
 import { expireBusinessMemberships, reconcilePaidBusinessMemberships } from "../services/businessMembership.js";
@@ -124,8 +129,8 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const name = Model.collection.name;
     if (!publicFixtures.has(name)) publicFixtures.set(name, []);
     publicFixtures.get(name).push(_id);
-    await client.db().collection(name).insertOne(record.toObject());
-    return Model.hydrate(record.toObject());
+    await client.db().collection(name).insertOne(record.toObject({ transform: false }));
+    return Model.hydrate(record.toObject({ transform: false }));
   };
   const users = {};
   for (const [name, role] of Object.entries({
@@ -672,11 +677,11 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const auction = await Auction.create({ title: "Bidding regression", createdBy: users.admin.id,
       status: "live", startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day) });
     const makeLot = async () => {
-      const car = await Car.create({ postedBy: legacy.id, title: "Bidding regression Toyota Corolla", make: "Toyota",
+      const car = await Car.create({ postedBy: users.admin.id, title: "Bidding regression Toyota Corolla", make: "Toyota",
         model: "Corolla", year: 2020, condition: "Used", price: 3_500_000, city: "Okara",
         contactNumber: "+923001112223", isApproved: true, status: "active", vehicleType: "Car",
         listingType: "auction", geoLocation: { type: "Point", coordinates: [73.45, 30.81] } });
-      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: legacy.id,
+      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: users.admin.id,
         startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
     };
     const normal = await makeLot(), manual = await makeLot(), proxy = await makeLot();
@@ -689,11 +694,13 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const configured = await request("/auctions/proxy-bid", automatic, "POST", { auctionCarId: proxy.id, maxAmount: 250_000 });
     assert.equal(configured.status, 200, await configured.text());
     assert.equal(await ProxyBid.countDocuments({ auctionCar: proxy.id, bidder: automatic.id, isActive: true }), 1);
-    // A competing normal bid exercises actual proxy execution, not just configuration.
-    assert.equal((await request("/auctions/bid", legacy, "POST", { auctionCarId: proxy.id, amount: 150_000 })).status, 200);
+    // The automatic bid answers the current price at once, with the lowest amount that leads.
+    assert.equal((await AuctionCar.findById(proxy.id)).currentBid, 150_000);
+    // A competing normal bid is answered up to the maximum, never above it.
+    assert.equal((await request("/auctions/bid", legacy, "POST", { auctionCarId: proxy.id, amount: 200_000 })).status, 200);
     const proxyResult = await AuctionCar.findById(proxy.id);
     assert.equal(String(proxyResult.currentBidder), automatic.id);
-    assert.equal(proxyResult.currentBid, 200_000);
+    assert.equal(proxyResult.currentBid, 250_000);
     for (const path of ["/auctions/bid", "/auctions/proxy-bid"]) {
       assert.equal((await request(path, denied, "POST", { auctionCarId: normal.id, amount: 200_000, maxAmount: 250_000 })).status, 403);
     }
@@ -733,10 +740,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const auction = await Auction.create({ title: "Registration gate regression", createdBy: users.admin.id, status: "live",
       startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day) });
     const lot = async () => {
-      const car = await Car.create({ postedBy: old.id, title: "Registration gate Corolla", make: "Toyota", model: "Corolla", year: 2020,
+      const car = await Car.create({ postedBy: users.admin.id, title: "Registration gate Corolla", make: "Toyota", model: "Corolla", year: 2020,
         condition: "Used", price: 3_500_000, city: "Okara", contactNumber: "+923001112223", isApproved: true, status: "active", vehicleType: "Car",
         listingType: "auction", geoLocation: { type: "Point", coordinates: [73.45, 30.81] } });
-      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: old.id, startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
+      return AuctionCar.create({ auction: auction.id, car: car.id, submittedBy: users.admin.id, startingBid: 100_000, currentBid: 100_000, bidIncrement: 50_000, status: "live" });
     };
     const legacyLot = await lot(), newLot = await lot(), reviewedLot = await lot();
     const bid = (user, listing) => request("/auctions/bid", user, "POST", { auctionCarId: listing.id, amount: 150_000 });
@@ -1138,11 +1145,96 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     assert.equal(await BusinessMembership.countDocuments({ owner: owner.id }), 0);
   });
 
+  const privacy = {};
+  await t.test("Privacy: public responses never carry staff details, account emails or private listing data", async () => {
+    const secret = `private${runId}`;
+    const account = (name, role, extra) => publicFixture(User, { name, role, email: `${secret}.${role}@accounts.example`, phone: "+923119998877", password: passwordHash,
+      status: "active", isEmailVerified: true, avatar: `https://files.example/${secret}-${role}.png`, ...extra });
+    const staff = await account(`Staff ${secret}`, "admin", { adminRole: "Super Admin" });
+    const dealer = await account(`Seller ${runId}`, "dealer", { avatar: null, dealerInfo: { verified: true, businessName: `Open Motors ${runId}`, businessAddress: "Main road", city: "Okara",
+      businessPhone: "+923001112233", businessLicense: `https://files.example/${secret}-licence.pdf`, employeeCount: `${secret}-employees` } });
+    const buyer = await account(`Buyer ${secret}`, "individual");
+    const category = await publicFixture(Category, { name: `Topic ${runId}`, slug: `topic-${runId}`, type: "blog", createdBy: staff.id });
+    const blog = await publicFixture(Blog, { title: `Privacy post ${runId}`, slug: `privacy-post-${runId}`, content: "<p>Public article text.</p>", status: "published", author: staff.id, category: category.id, publishedAt: new Date() });
+    await publicFixture(Comment, { content: "Staff reply", blog: blog.id, user: staff.id, status: "approved" });
+    await publicFixture(Comment, { content: "Visitor comment", blog: blog.id, user: dealer.id, status: "approved" });
+    const banner = await publicFixture(Banner, { title: `Banner ${runId}`, image: "/banner.png", createdBy: staff.id });
+    const testimonial = await publicFixture(Testimonial, { name: "Happy customer", text: "Good service", createdBy: staff.id });
+    const listing = (postedBy, extra) => publicFixture(Car, { postedBy: postedBy.id, title: `Privacy car ${runId}`, make: `Privmake${runId}`, model: "One", year: 2022, condition: "Used", price: 1000000, vehicleType: "Car",
+      city: "Okara", bodyType: "Sedan", contactNumber: "+923001112233", geoLocation: { type: "Point", coordinates: [73, 30] }, status: "active", isApproved: true, featured: true, approvedBy: staff.id,
+      rejectionReason: `${secret}-reason`, actualSalePrice: 987654321, mileageFlagReason: `${secret}-flag`, ...extra });
+    const car = await listing(dealer), staffCar = await listing(staff);
+    const auction = await publicFixture(Auction, { title: `Privacy auction ${runId}`, status: "live", startTime: new Date(Date.now() - day), endTime: new Date(Date.now() + day), createdBy: staff.id });
+    const lot = await publicFixture(AuctionCar, { auction: auction.id, car: car.id, startingBid: 5, currentBid: 10, status: "live", submittedBy: dealer.id, winner: buyer.id, documentUrls: [`https://files.example/${secret}-papers.pdf`] });
+    await publicFixture(Bid, { auction: auction.id, auctionCar: lot.id, bidder: buyer.id, bidderName: buyer.name, amount: 10 });
+
+    const areas = {
+      categories: ["/categories", "/categories?type=blog"],
+      blogs: ["/blogs?limit=100", `/blogs/${blog.id}`, `/blogs/slug/${blog.slug}`, `/blogs/${blog.id}/comments`],
+      vehicles: [`/cars/${car.id}`, `/cars/${staffCar.id}`, `/cars?make=${car.make}`, `/cars/filter?make=${car.make}`, `/cars/compare?ids=${car.id}`],
+      similar: [`/recommendations/similar/${car.id}`, `/recommendations/similar/${staffCar.id}`],
+      related: ["/banners?limit=100", `/banners/${banner.id}`, "/testimonials?limit=100", `/testimonials/${testimonial.id}`, `/testimonials?createdBy=${staff.id}`, "/auctions", "/auctions/live", `/auctions/${auction.id}`,
+        `/auctions/${auction.id}/cars`, `/auctions/car/${lot.id}`, `/auctions/car/${lot.id}/bids`, `/auctions/live-by-car/${car.id}`, "/billing/promotions/active", "/billing/subscription-plans/active", "/billing/plans"],
+    };
+    const privateKeys = new Set(["email", "phone", "password", "createdBy", "updatedBy", "approvedBy", "approvedAt", "deletedBy", "rejectionReason", "actualSalePrice", "mileageFlagReason",
+      "submittedBy", "winner", "documentUrls", "businessLicense", "employeeCount", "subscriptionTier", "adminRole", "permissions", "deletedEmail"]);
+    const inspect = (value, path) => {
+      if (!value || typeof value !== "object") return;
+      for (const [key, child] of Object.entries(value)) {
+        assert.ok(!privateKeys.has(key), `${path} must not return ${key}`);
+        assert.notEqual(child, "admin", `${path} must not name a staff role`);
+        inspect(child, path);
+      }
+    };
+    const read = async (path, user) => { const response = await request(path, user); return { status: response.status, body: await response.json() }; };
+    // A logged-in customer must see no more than a visitor does.
+    for (const viewer of [null, users.customer]) for (const paths of Object.values(areas)) for (const path of paths) {
+      const { status, body } = await read(path, viewer), text = JSON.stringify(body);
+      assert.equal(status, 200, path);
+      assert.equal(text.includes(secret), false, `${path} exposes private account data`);
+      assert.equal(text.includes("923119998877"), false, `${path} exposes an account phone`);
+      inspect(body, path);
+    }
+    assert.equal((await request(`/recommendations/viewed/${car.id}`, users.customer, "POST")).status, 200);
+    const recommended = await read("/recommendations/recommended?limit=50", users.customer);
+    assert.equal(recommended.status, 200); assert.ok(recommended.body.data.length); inspect(recommended.body, "recommended");
+    assert.equal(JSON.stringify(recommended.body).includes(secret), false);
+
+    // The information each public page needs is still there.
+    const publicCar = (await read(`/cars/${car.id}`)).body.data;
+    assert.deepEqual([publicCar.postedBy._id, publicCar.postedBy.name, publicCar.postedBy.role, publicCar.contactNumber], [dealer.id, dealer.name, "dealer", "+923001112233"]);
+    assert.deepEqual(publicCar.postedBy.dealerInfo, { businessName: `Open Motors ${runId}`, businessAddress: "Main road", businessPhone: "+923001112233", whatsappNumber: null, city: "Okara", verified: true });
+    assert.equal((await read(`/cars/${staffCar.id}`)).body.data.postedBy.name, "SELLO");
+    const similar = (await read(`/recommendations/similar/${car.id}`)).body.data;
+    assert.deepEqual(similar.map((row) => row._id), [staffCar.id]);
+    assert.deepEqual((await read(`/blogs/${blog.id}`)).body.data.author, { name: "SELLO Editorial Team" });
+    assert.deepEqual((await read(`/blogs/${blog.id}/comments`)).body.data.comments.map((row) => row.user.name).sort(), ["SELLO", dealer.name].sort());
+    assert.ok((await read("/categories?type=blog")).body.data.some((row) => row._id === category.id));
+
+    // Admin keeps the details needed for the Admin screens.
+    const own = (rows, record) => rows.find((row) => row._id === record.id);
+    assert.equal(own((await read("/categories?type=blog", users.admin)).body.data, category).createdBy.email, staff.email);
+    assert.equal((await read(`/blogs/${blog.id}`, users.admin)).body.data.author.email, staff.email);
+    assert.equal(own((await read(`/blogs?limit=100&search=${runId}`, users.admin)).body.data.blogs, blog).author.name, staff.name);
+    assert.equal((await read(`/banners/${banner.id}`, users.admin)).body.data.createdBy.email, staff.email);
+    assert.equal((await read(`/testimonials/${testimonial.id}`, users.admin)).body.data.createdBy.email, staff.email);
+    const adminListings = await read(`/admin/listings?search=${runId}&limit=50`, users.admin);
+    assert.equal(adminListings.status, 200); assert.ok(JSON.stringify(adminListings.body).includes(dealer.email), "Admin listings still show the seller account");
+    assert.equal((await request(`/admin/listings?search=${runId}`)).status, 401);
+    assert.equal((await request(`/admin/listings?search=${runId}`, users.customer)).status, 403);
+    Object.assign(privacy, { secret, blog, car, dealer });
+  });
+
   await t.test("Playwright desktop and mobile: public policies and authenticated membership pages", async (browserTest) => {
     // The last make exercises dropdown scrolling past the form action row.
     // It is prefix-marked by this suite and removed by its normal cleanup.
     const lastMakeName = `ZZQA make ${runId}`;
-    await Category.create({ name: lastMakeName, slug: `qa-last-make-${runId}`, type: "car", subType: "make", vehicleType: "Car", isActive: true });
+    const lastMake = await Category.create({ name: lastMakeName, slug: `qa-last-make-${runId}`, type: "car", subType: "make", vehicleType: "Car", isActive: true });
+    const lastModelName = `ZZQA model ${runId}`;
+    await Category.create({ name: lastModelName, slug: `qa-last-model-${runId}`, type: "car", subType: "model", vehicleType: "Car", parentCategory: lastMake.id, isActive: true });
+    if (!await Category.exists({ type: "car", subType: "year", name: "2020", isActive: true })) {
+      await Category.create({ name: "2020", slug: `qa-year-${runId}`, type: "car", subType: "year", vehicleType: "Car", isActive: true });
+    }
     const { createServer, preview } = await import("../../client/node_modules/vite/dist/node/index.js");
     const root = fileURLToPath(new URL("../../client/", import.meta.url));
     const previousDirectory = process.cwd();
@@ -1179,8 +1271,17 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const browser = await chromium.launch({ channel: "chrome" });
     browserTest.after(() => browser.close());
     const artifacts = await mkdtemp(join(tmpdir(), "sello-playwright-"));
-    const sharp = (await import("../../client/node_modules/sharp/lib/index.js")).default;
+    const sharp = createRequire(new URL("../../client/package.json", import.meta.url))("sharp");
     const consoleErrors = [];
+    // Safepay's status API is the only server call replaced here.
+    const trackers = new Map();
+    const safepaySdk = createRequire(import.meta.url).resolve("@sfpy/node-core");
+    const { AxiosHttpClient, AxiosHttpClientResponse } = await import(pathToFileURL(join(dirname(safepaySdk), "..", "esm", "net", "AxiosHttpClient.js")).href);
+    browserTest.mock.method(AxiosHttpClient.prototype, "makeRequest", async (_host, path, method) => {
+      assert.equal(method.toUpperCase(), "GET");
+      assert.ok(path.startsWith("/reporter/api/v1/payments/"), `Unexpected Safepay call: ${path}`);
+      return new AxiosHttpClientResponse({ status: 200, headers: {}, data: { data: { tracker: trackers.get(decodeURIComponent(path.split("/").at(-1))) } } });
+    });
     const proofPdf = Buffer.from("%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n");
     for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
       const context = await browser.newContext({ viewport });
@@ -1192,6 +1293,8 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
       // Cosmetic external Google CSP telemetry can be blocked by Chrome ORB.
       // Isolate that endpoint only; app API/page exceptions remain failures.
       await context.route(/^https:\/\/csp\.withgoogle\.com\//, route => route.fulfill({ status: 204, body: "" }));
+      // External advertising and map tiles only; every SELLO request stays real.
+      await context.route(/^https:\/\/(?:pagead2\.googlesyndication\.com|[a-c]\.tile\.openstreetmap\.org)\//, route => route.fulfill({ status: 204, body: "" }));
       let expectedHttpError = false;
       page.on("console", (message) => {
         if (message.type() === "error") consoleErrors.push({
@@ -1216,7 +1319,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           try {
             await reference.goto(`${origin}${referencePath}`, { waitUntil: "domcontentloaded" });
             if (referencePath === "/dealer/dashboard") {
-              await reference.getByRole("heading", { name: "Dashboard", exact: true }).waitFor({ state: "visible" });
+              await reference.getByRole("heading", { name: "Overview", exact: true }).first().waitFor({ state: "visible" });
             } else await reference.locator("main").first().waitFor({ state: "visible" });
             await reference.locator("h1:visible, h2:visible").first().waitFor({ state: "visible" });
             for (const surface of [page, reference]) {
@@ -1256,20 +1359,58 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           await page.waitForURL((url) => url.pathname !== "/login");
           await page.goto(`${origin}${next}`, { waitUntil: "domcontentloaded" });
         };
+        // Approved booking design: Vehicle, City, Inspector, Time, Pay.
+        const bookingPanel = page.getByRole("region", { name: "Book an inspection", exact: true });
+        const progress = page.getByRole("navigation", { name: "Booking progress", exact: true });
+        const step = (heading) => bookingPanel.getByRole("heading", { name: heading, exact: true }).waitFor();
+        const problem = (text) => bookingPanel.getByRole("alert").filter({ hasText: text }).waitFor();
+        const goOn = (name = "Continue") => bookingPanel.getByRole("button", { name, exact: true }).click();
+        const pick = async (label, name) => {
+          const control = page.getByRole("combobox", { name: new RegExp(`^${label}`) });
+          await control.click();
+          await page.getByRole("option", { name: new RegExp(`^${name}$`, "i") }).click();
+          assert.match(await control.innerText(), new RegExp(name, "i"));
+        };
+        const enterVehicle = async () => {
+          await pick("Make", lastMakeName); await pick("Model", lastModelName); await pick("Year", "2020");
+        };
+        const inspectorCard = (name) => bookingPanel.getByRole("listitem").filter({ hasText: name }).getByRole("button").first();
         await page.goto(`${origin}/car-inspection`, { waitUntil: "domcontentloaded" });
+        await page.getByRole("heading", { name: "Get your vehicle checked by an expert", exact: true }).waitFor();
+        await step("Tell us about your vehicle");
+        assert.equal(await progress.getByRole("button").count(), 5);
+        await compare("marketplace", "/search-results");
+        await goOn();
+        await problem("Choose your vehicle’s make, model and year.");
+        await enterVehicle();
+        await goOn();
+        await step("Where is the vehicle?");
+        await goOn();
+        await problem("Enter your city or use your location.");
+        await page.getByRole("group", { name: "Popular cities", exact: true }).getByRole("button", { name: "Okara", exact: true }).click();
+        await goOn();
+        await step("Choose an inspector near you");
+        await goOn("Next");
+        await problem("Choose an inspector on the map or in the list.");
+        const centre = inspectorCard("Vehicle inspection centre");
+        await centre.waitFor();
+        for (let index = 1; index <= 8; index += 1) assert.match(await centre.innerText(), new RegExp(`SELLO inspection offer ${index}`));
+        await centre.click();
+        assert.equal(await centre.getAttribute("aria-pressed"), "true");
+        await page.screenshot({ path: join(artifacts, `${label}-live-offers.png`), fullPage: true });
+        await goOn("Next");
+        await step("Choose a time");
+        const offers = bookingPanel.getByRole("group", { name: "Which inspection do you want?", exact: true });
         for (let index = 1; index <= 8; index += 1) {
-          const offer = page.getByRole("listitem").filter({ hasText: `SELLO inspection offer ${index}` }).first();
+          const offer = offers.locator("label").filter({ hasText: `SELLO inspection offer ${index}` });
           await offer.getByText(`Published inspection package ${index} with a written report.`, { exact: true }).waitFor();
           assert.match(await offer.innerText(), new RegExp(`PKR ${(index * 1000).toLocaleString("en-PK")}`));
         }
-        const legacyOffer = page.getByRole("listitem").filter({ hasText: "Legacy inspection service" }).first();
-        assert.match(await legacyOffer.innerText(), /30-minute vehicle inspection/);
+        const legacyOffer = offers.locator("label").filter({ hasText: "Legacy inspection service" });
+        assert.match(await legacyOffer.innerText(), /Takes about 30 minutes/);
         assert.match(await legacyOffer.innerText(), /PKR 2,500/);
-        await page.screenshot({ path: join(artifacts, `${label}-live-offers.png`), fullPage: true });
-        await compare("marketplace", "/search-results");
-        await page.getByRole("button", { name: "Book inspection", exact: true }).first().click();
-        await page.getByText("Vehicle details", { exact: true }).waitFor();
-        await compare("booking", "/sign-up", page.getByText("Vehicle details", { exact: true }));
+        await compare("booking", "/sign-up", bookingPanel);
+        await page.evaluate(() => sessionStorage.clear());
         // Dealer request form, driven entirely through the browser. The account itself is
         // seeded because registration uploads to Cloudinary, which is not available offline.
         const country = await Category.create({ name: `QA country ${label} ${runId}`, slug: `qa-country-${label}-${runId}`, type: "location", subType: "country" });
@@ -1280,7 +1421,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         // password hashing and application endpoints use the actual local API.
         const upload = browserTest.mock.method(cloudinary.uploader, "upload_stream", (_options, callback) =>
           new Writable({ write(_chunk, _encoding, done) { done(); }, final(done) {
-            callback(null, { secure_url: `${origin}/favicon.png` }); done();
+            callback(null, { secure_url: `${origin}/favicon.png`, public_id: `${_options?.folder}/${_options?.public_id || "image"}`, version: 1 }); done();
           } }));
         try {
           await page.goto(`${origin}/sign-up`, { waitUntil: "domcontentloaded" });
@@ -1311,11 +1452,11 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         // Admin reviews registration separately from business verification.
         await User.updateOne({ _id: applicant.id }, { $set: { isEmailVerified: true, "dealerInfo.verified": true } });
         await login(applicant, "/business-membership");
+        await page.waitForURL((url) => url.pathname === "/dealer/dashboard" && url.searchParams.get("tab") === "membership");
         await page.getByText("No Membership", { exact: true }).waitFor({ state: "visible" });
         await page.getByLabel("Business name").fill(`Browser dealer ${label} ${runId}`);
         await page.getByRole("button", { name: "Request Business Membership", exact: true }).click();
-        await page.getByText("Business verification · pending", { exact: true }).waitFor({ state: "visible" });
-        await page.getByText("Verification Pending", { exact: true }).waitFor({ state: "visible" });
+        await page.getByText("Documents needed", { exact: true }).first().waitFor({ state: "visible" });
         const businessRecord = await BusinessMembership.findOne({ owner: applicant._id });
         assert.ok(businessRecord, "Applying in the browser must create a dealer membership record.");
         const evidence = page.locator("details").filter({
@@ -1340,6 +1481,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           await page.getByText("Evidence submitted. Business verification is pending Admin review.", { exact: true }).waitFor({ state: "visible" });
         };
         await submitEvidence();
+        await page.getByText("Documents under review", { exact: true }).first().waitFor({ state: "visible" });
         await page.screenshot({ path: join(artifacts, `${label}-dealer-apply-pending.png`), fullPage: true });
 
         // Admin asks for more information; the dealer sees it and resubmits in the browser.
@@ -1356,8 +1498,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         assert.equal((await request(`/admin/business-membership/${businessRecord.id}`, users.admin, "PATCH",
           { verification: "rejected", reason: "The registration proof is unreadable." })).status, 200);
         await page.reload();
-        await page.getByText("Business verification · rejected", { exact: true }).waitFor({ state: "visible" });
-        await page.getByText("The registration proof is unreadable.", { exact: true }).waitFor({ state: "visible" });
+        await page.getByText("Documents rejected: The registration proof is unreadable.", { exact: true }).waitFor({ state: "visible" });
         await page.screenshot({ path: join(artifacts, `${label}-dealer-rejected.png`), fullPage: true });
 
         // Resubmission clears the rejection and approval becomes visible.
@@ -1365,20 +1506,28 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         assert.equal((await request(`/admin/business-membership/${businessRecord.id}`, users.admin, "PATCH",
           { verification: "approved", reason: "Documents verified." })).status, 200);
         await page.reload();
-        await page.getByText("Business verification · approved", { exact: true }).waitFor({ state: "visible" });
+        // Approval alone never starts a membership, so both features stay locked.
+        await page.getByText("No Membership", { exact: true }).waitFor({ state: "visible" });
+        for (const feature of ["Auctions", "Vehicle inspections"]) {
+          await page.getByRole("listitem").filter({ hasText: `${feature} · Locked` }).waitFor();
+        }
+        assert.equal((await BusinessMembership.findById(businessRecord.id)).expiresAt, undefined);
         await page.screenshot({ path: join(artifacts, `${label}-dealer-approved.png`), fullPage: true });
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
 
         await login(users.dealerB, "/business-membership");
-        await page.getByText(/Business Membership/i).first().waitFor({ state: "visible" });
-        assert.equal(new URL(page.url()).pathname, "/business-membership");
+        await page.getByRole("heading", { name: /^Business Membership/ }).first().waitFor({ state: "visible" });
+        await page.waitForURL((url) => url.pathname === "/dealer/dashboard" && url.searchParams.get("tab") === "membership");
         assert.doesNotMatch(await page.locator("main").first().innerText(), /PKR NaN/);
         await page.screenshot({ path: join(artifacts, `${label}-dealer-membership.png`) });
         await page.goto(`${origin}/dealer/dashboard?tab=inspections`, { waitUntil: "domcontentloaded" });
-        await page.getByRole("heading", { name: "Inspection bookings", exact: true }).waitFor({ state: "visible" });
-        assert.ok(await page.getByText("Vehicle Inspections", { exact: true }).count() >= 1);
-        assert.ok(await page.getByText("Auctions", { exact: true }).count() >= 1);
+        await page.getByRole("heading", { name: "Your inspection bookings", exact: true }).waitFor({ state: "visible" });
+        // On mobile the menu is a closed drawer, so its items are read without opening it.
+        const tabs = await page.locator('nav[aria-label="Dashboard"]').locator("button").allTextContents();
+        for (const [index, tab] of ["Overview", "My Listings", "Auctions", "Vehicle Inspections", "Messages", "Analytics", "Business Membership", "Profile & Settings"].entries()) {
+          assert.ok(tabs[index]?.startsWith(tab), `Dashboard item ${index + 1} must be ${tab}`);
+        }
         await page.screenshot({ path: join(artifacts, `${label}-dealer-inspections.png`) });
         await compare("dealer-inspections", "/dealer/dashboard");
         // Deterministic presentation states only; successful workflows below use the real API.
@@ -1392,7 +1541,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.getByText("Loading bookings…", { exact: true }).waitFor();
         await compare("dealer-loading", "/dealer/dashboard");
         releaseBookings();
-        await page.getByText("No inspection bookings.", { exact: true }).waitFor();
+        await page.getByText("No bookings yet. New bookings appear here and we notify you.", { exact: true }).waitFor();
         await compare("dealer-empty", "/dealer/dashboard");
         await page.unroute("**/api/inspection-marketplace/provider/bookings");
         const uiProvider = await InspectionProvider.findOne({ owner: users.dealerB.id, kind: "dealer" });
@@ -1405,11 +1554,12 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         });
         await page.reload();
         const uiReport = page.locator("article").filter({ hasText: `UI inspection ${label}` });
-        await uiReport.locator("details").first().locator("summary").first().click();
+        // Active bookings open by themselves, so the next action is visible at once.
+        await uiReport.getByText("Being inspected", { exact: true }).first().waitFor();
         await uiReport.getByText("Complete inspection report", { exact: true }).click();
         await uiReport.getByRole("button", { name: "Submit report", exact: true }).waitFor();
         await compare("dealer-report-form", "/business-membership", uiReport.getByRole("textbox", { name: "Inspector name", exact: true }));
-        assert.match(await uiReport.innerText(), /Provider payable · Not available/);
+        assert.match(await uiReport.innerText(), /Free booking/);
         await uiReport.getByRole("button", { name: "Submit report", exact: true }).click();
         assert.equal(await uiReport.locator('input[name="inspector"]').evaluate((node) => node.validity.valueMissing), true);
         await uiReport.getByLabel("Inspector name", { exact: true }).fill("Browser inspector");
@@ -1421,19 +1571,20 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         assert.equal((await submitted).status(), 200);
         // Successful submission redirects back to the inspection tab, remounting
         // its collapsed booking row. Open the completed row as a user would.
-        const completedSummary = uiReport.locator(":scope > details > summary").filter({ hasText: "completed" });
+        const completedSummary = uiReport.locator(":scope > details > summary").filter({ hasText: "Finished" });
         await completedSummary.waitFor();
         if (!await uiReport.locator(":scope > details").evaluate(node => node.open)) await completedSummary.click();
         await uiReport.getByRole("button", { name: "View inspection report", exact: true }).waitFor();
-        await page.getByRole("button", { name: "Edit inspection services", exact: true }).click();
-        await page.getByRole("button", { name: "Save provider", exact: true }).waitFor();
-        await compare("dealer-setup", "/business-membership", page.getByText("Provider details", { exact: true }));
+        await page.getByRole("button", { name: "Change my prices and hours", exact: true }).click();
+        await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+        await compare("dealer-setup", "/business-membership", page.getByRole("heading", { name: "Your prices and hours", exact: true }));
         await page.context().clearCookies();
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.admin, "/admin/business-membership");
         await page.getByRole("combobox", { name: "Verification status", exact: true }).selectOption("all");
         await page.getByText(/Dealer B/i).first().waitFor({ state: "visible" });
-        await page.getByText(/Auctions (available|unavailable)/).first().waitFor({ state: "attached" });
+        await page.waitForURL((url) => url.pathname === "/admin/dealers" && url.searchParams.get("tab") === "verification");
+        await page.getByRole("heading", { name: "Business accounts", exact: true }).waitFor();
         await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });
         await page.goto(`${origin}/admin/inspection-marketplace`, { waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Inspection Marketplace", exact: true }).waitFor();
@@ -1449,10 +1600,10 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.getByText(`Inbox customer ${runId}`, { exact: true }).first().waitFor();
         assert.equal(await page.locator('details[class~="group/booking"]').count(), 10);
         const inboxRow = page.locator("details").filter({ hasText: `Inbox customer ${runId}` }).first();
-        await inboxRow.locator("summary").click();
+        await inboxRow.locator("summary").first().click();
         await inboxRow.getByText(`Inbox service ${runId}`, { exact: true }).waitFor();
         await page.screenshot({ path: join(artifacts, `${label}-admin-inbox.png`), fullPage: true });
-        await inboxRow.locator("summary").click();
+        await inboxRow.locator("summary").first().click();
         await page.getByRole("button", { name: "Next bookings", exact: true }).click();
         await page.getByText("Page 2 of 3 · 27 bookings", { exact: true }).waitFor();
         await page.getByRole("button", { name: "Clear filters", exact: true }).click();
@@ -1468,7 +1619,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.getByRole("heading", { name: "Incoming bookings", exact: true }).waitFor();
         await page.getByRole("button", { name: "Clear filters", exact: true }).click();
         await sections.getByRole("button", { name: "Office desk", exact: true }).click();
-        await page.getByRole("heading", { name: "Okara office inspections", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "SELLO office inspections", exact: true }).waitFor();
         await page.getByRole("combobox", { name: "Office booking status", exact: true }).selectOption("confirmed");
         await page.locator("article details summary").first().click();
         await page.getByRole("button", { name: "Start inspection", exact: true }).first().waitFor();
@@ -1487,66 +1638,101 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
         await login(users.customer, "/car-inspection");
         await page.getByText("Report ready", { exact: true }).waitFor({ state: "visible" });
-        const freeOffer = page.getByRole("article").filter({ hasText: `SELLO office ${runId}` }).first();
-        await freeOffer.getByRole("button", { name: "Book inspection", exact: true }).click();
-        const vehicleSelect = page.getByRole("combobox", { name: "Vehicle", exact: true });
+        // Each step refuses to continue until it is complete.
+        await goOn();
+        await problem("Choose your vehicle’s make, model and year.");
+        await enterVehicle();
+        const vehicleSelect = page.getByRole("combobox", { name: "Use a vehicle you added before", exact: true });
         const savedVehicle = await vehicleSelect.locator('option[value^="saved:"]').first().getAttribute("value");
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.getByRole("alert").filter({ hasText: "Choose an inspection service" }).waitFor();
-        const makeControl = page.getByRole("combobox", { name: /^Make/ });
-        await makeControl.click();
-        await page.getByRole("option", { name: new RegExp(`^${lastMakeName}$`, "i") }).click();
-        assert.match(await makeControl.innerText(), new RegExp(lastMakeName, "i"));
-        await page.locator('input[name="service"]').first().check();
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.getByRole("alert").filter({ hasText: "Select a vehicle make, model and year" }).waitFor();
         await vehicleSelect.selectOption(savedVehicle);
-        await page.locator('input[name="service"]').first().check();
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.getByRole("navigation", { name: "Booking progress" }).getByRole("button", { name: /2 Schedule/ }).waitFor();
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.getByRole("alert").filter({ hasText: "Select an available appointment" }).waitFor();
-        await page.locator('input[name="time"]').first().check();
-        const selectedTime = await page.locator('input[name="time"]:checked').locator('..').innerText();
-        await page.getByRole("button", { name: "Back", exact: true }).click();
-        assert.equal(await page.getByRole("combobox", { name: "Vehicle", exact: true }).inputValue(), savedVehicle);
-        assert.equal(await page.locator('input[name="service"]').first().isChecked(), true);
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        assert.equal(await page.locator('input[name="time"]:checked').locator('..').innerText(), selectedTime);
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.locator('input[name="mode"]').first().check();
-        await page.getByLabel("Additional notes", { exact: true }).fill("Keep this note when going back.");
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.getByRole("button", { name: "Back", exact: true }).click();
-        assert.equal(await page.getByLabel("Additional notes", { exact: true }).inputValue(), "Keep this note when going back.");
-        assert.equal(await page.locator('input[name="mode"]').first().isChecked(), true);
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        await goOn();
+        await step("Where is the vehicle?");
+        await page.getByRole("combobox", { name: "City", exact: true }).fill("Okara");
+        await goOn();
+        await step("Choose an inspector near you");
+        const office = inspectorCard(`SELLO office ${runId}`), otherInspector = inspectorCard("Vehicle inspection centre");
+        await office.click();
+        await goOn("Next");
+        await step("Choose a time");
+        await bookingPanel.getByText("Free times (Pakistan time)", { exact: true }).waitFor();
+        await goOn();
+        await problem("Choose a time to continue.");
+        const times = bookingPanel.locator('input[name="time"]'), notes = bookingPanel.getByRole("textbox", { name: "Anything the inspector should know? (optional)", exact: true });
+        await times.first().check();
+        const selectedTime = await bookingPanel.locator('input[name="time"]:checked').locator("..").innerText();
+        await notes.fill("Keep this note when going back.");
+        await goOn("Back");
+        await step("Choose an inspector near you");
+        assert.equal(await office.getAttribute("aria-pressed"), "true");
+        await goOn("Next");
+        assert.equal(await bookingPanel.locator('input[name="time"]:checked').locator("..").innerText(), selectedTime);
+        assert.equal(await notes.inputValue(), "Keep this note when going back.");
+        await bookingPanel.getByRole("button", { name: "Change vehicle", exact: true }).click();
+        await step("Tell us about your vehicle");
+        assert.equal(await vehicleSelect.inputValue(), savedVehicle);
+        await goOn(); await goOn(); await goOn("Next");
+        await goOn();
+        await step("Check your booking and pay");
         await page.getByLabel("Your name", { exact: true }).fill("Browser customer");
         await page.getByLabel("Phone number", { exact: true }).fill("+923001112223");
-        assert.equal(await page.getByRole("heading", { name: "Contact and payment", exact: true }).count(), 1);
-        assert.equal(await page.getByRole("button", { name: "Confirm free booking", exact: true }).count(), 1);
-        await compare("customer-booking", "/sign-up", page.getByText("Contact and payment", { exact: true }));
-        await page.getByRole("button", { name: "Change provider", exact: true }).click();
-        await page.getByRole("heading", { name: "Inspection providers", exact: true }).waitFor();
-        await freeOffer.getByRole("button", { name: "Book inspection", exact: true }).click();
-        assert.equal(await page.getByRole("combobox", { name: "Vehicle", exact: true }).inputValue(), savedVehicle);
-        assert.equal(await page.locator('input[name="service"]:checked').count(), 0, "Changing provider clears provider-specific selections");
-        await page.locator('input[name="service"]').first().check();
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        await page.locator('input[name="time"]').first().check();
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
-        assert.equal(await page.getByLabel("Additional notes", { exact: true }).inputValue(), "Keep this note when going back.");
-        await page.locator('input[name="mode"]').first().check();
-        await page.getByRole("button", { name: "Continue", exact: true }).click();
+        // Another inspector has other free times and prices, so the time must be chosen again.
+        await goOn("Back");
+        await bookingPanel.getByRole("button", { name: "Change inspector", exact: true }).click();
+        await otherInspector.click();
+        await goOn("Next");
+        await bookingPanel.getByText("Free times (Pakistan time)", { exact: true }).waitFor();
+        assert.equal(await bookingPanel.locator('input[name="time"]:checked').count(), 0, "Changing inspector clears the chosen time");
+        assert.equal(await notes.inputValue(), "Keep this note when going back.");
+        await bookingPanel.getByRole("button", { name: "Change inspector", exact: true }).click();
+        await office.click();
+        await goOn("Next");
+        await times.first().check();
+        await bookingPanel.locator('input[name="mode"]').first().check();
+        await goOn();
+        await step("Check your booking and pay");
         assert.equal(await page.getByLabel("Your name", { exact: true }).inputValue(), "Browser customer");
+        await bookingPanel.getByText("You pay", { exact: true }).waitFor();
+        await bookingPanel.getByText("No other charges. You pay safely on the Safepay page.", { exact: true }).waitFor();
+        await compare("customer-booking", "/sign-up", bookingPanel);
+        // Only the hosted Safepay page is replaced. The booking, its order, the signed
+        // callback and the confirmation all use the real API and database.
+        let paidBookingId;
+        await context.route("https://sandbox.api.getsafepay.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<h1>Safepay page replaced for this test</h1>" }));
+        await page.route("**/api/inspection-marketplace/bookings/*/checkout", (route) => {
+          paidBookingId = new URL(route.request().url()).pathname.split("/").at(-2);
+          return route.fulfill({ json: { success: true, data: { url: `https://sandbox.api.getsafepay.com/checkout/${paidBookingId}` } } });
+        });
         const reserved = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/inspection-marketplace/bookings"));
-        await page.getByRole("button", { name: "Confirm free booking", exact: true }).click();
+        await bookingPanel.getByRole("button", { name: "Pay PKR 3,000", exact: true }).click();
         assert.equal((await reserved).status(), 201);
+        await page.waitForURL((url) => url.hostname === "sandbox.api.getsafepay.com");
+        const heldBooking = await MarketplaceInspectionBooking.findById(paidBookingId);
+        assert.equal(heldBooking.status, "held", "An unpaid booking only holds the time.");
+        const bookingOrder = await PaymentOrder.findById(heldBooking.order);
+        assert.equal(bookingOrder.amountPaisas, 300_000);
+        const bookingTracker = `track_browser_${label}_${runId}`;
+        await PaymentOrder.updateOne({ _id: bookingOrder.id }, { $set: { status: "awaiting_payment", safepayEnvironment: "sandbox", safepayTracker: bookingTracker } });
+        const callback = JSON.stringify({ type: "payment.succeeded", token: `evt_${bookingTracker}`,
+          data: { tracker: bookingTracker, state: "TRACKER_ENDED", amount: bookingOrder.amountPaisas, currency: "PKR" } });
+        const deliver = async () => (await fetch(`${api}/billing/webhook/safepay`, { method: "POST", body: callback,
+          headers: { "Content-Type": "application/json", "X-SFPY-SIGNATURE": createHmac("sha512", secret).update(callback).digest("hex") } })).status;
+        // SELLO asks Safepay before it trusts a callback, so a signed callback alone is not enough.
+        const tracker = { token: bookingTracker, environment: "sandbox", mode: "payment", state: "TRACKER_STARTED",
+          purchase_totals: { quote_amount: { amount: bookingOrder.amountPaisas, currency: "PKR" } } };
+        trackers.set(bookingTracker, tracker);
+        assert.equal(await deliver(), 409);
+        assert.equal((await MarketplaceInspectionBooking.findById(paidBookingId)).status, "held");
+        tracker.state = "TRACKER_ENDED";
+        // Safepay may send the same callback twice.
+        assert.deepEqual([await deliver(), await deliver()], [204, 204]);
+        assert.equal((await MarketplaceInspectionBooking.findById(paidBookingId)).status, "confirmed");
+        assert.equal(await MarketplaceInspectionBooking.countDocuments({ order: bookingOrder.id }), 1);
+        await page.goto(`${origin}/car-inspection?checkout=returned&orderId=${bookingOrder.id}`, { waitUntil: "domcontentloaded" });
         await page.getByRole("heading", { name: "Booking Confirmed!", exact: true }).waitFor();
         await compare("booking-confirmation", "/business-membership", page.getByRole("heading", { name: "Booking Confirmed!", exact: true }));
         await page.getByRole("button", { name: "View inspection report", exact: true }).click();
         await page.getByText("Satisfactory", { exact: true }).waitFor({ state: "visible" });
-        await compare("customer-report", "/business-membership", page.getByRole("heading", { name: "2020 Toyota Corolla", exact: true }));
+        await compare("customer-report", "/business-membership", page.locator("header").filter({ hasText: "Vehicle inspection report" }));
         const [download] = await Promise.all([
           page.waitForEvent("download"),
           page.getByRole("button", { name: "Download PDF", exact: true }).click(),
@@ -1556,7 +1742,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.getByText(/Anyone with this link can view the vehicle details/).waitFor({ state: "visible" });
         assert.equal(await page.getByRole("checkbox", { name: "Include registration number and VIN" }).isChecked(), false);
         await page.screenshot({ path: join(artifacts, `${label}-share-notice.png`), fullPage: true });
-        await page.getByRole("button", { name: "Create share link", exact: true }).click();
+        await page.getByRole("button", { name: "Share by WhatsApp, email or link", exact: true }).click();
         const shareInput = page.getByLabel("Inspection report share link");
         await shareInput.waitFor({ state: "visible" });
         const shareUrl = await shareInput.inputValue();
@@ -1591,6 +1777,25 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         }, null, 2));
         await context.close();
       }
+    }
+    // The public pages, their hidden search data and every API answer they load stay free of private account data.
+    for (const [label, viewport] of Object.entries({ desktop: { width: 1366, height: 900 }, mobile: { width: 390, height: 844 } })) {
+      const context = await browser.newContext({ viewport }), page = await context.newPage(), answers = [];
+      page.on("response", (response) => { if (response.url().includes("/api/")) answers.push(response.text().then((text) => [response.url(), text], () => null)); });
+      try {
+        const { secret, blog, car, dealer } = privacy;
+        for (const [name, path, shown] of [
+          ["blog", `/blog/${blog.slug}`, "SELLO Editorial Team"], ["blog-list", "/blog/all", "SELLO Editorial Team"],
+          ["vehicle", `/cars/${car.id}`, dealer.dealerInfo.businessName], ["home", "/", null],
+        ]) {
+          await page.goto(`${origin}${path}`, { waitUntil: "domcontentloaded" });
+          if (shown) await page.getByText(shown).first().waitFor();
+          await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+          assert.equal((await page.content()).includes(secret), false, `${label} ${name} page shows private data`);
+          await page.screenshot({ path: join(artifacts, `privacy-${name}-${label}.png`), fullPage: true });
+        }
+        for (const answer of (await Promise.all(answers)).filter(Boolean)) assert.equal(answer[1].includes(secret), false, `${answer[0]} exposes private data`);
+      } finally { await context.close(); }
     }
     browserTest.diagnostic(`Playwright screenshots: ${artifacts}`);
     await writeFile(join(artifacts, "browser-errors.json"), JSON.stringify(consoleErrors, null, 2));

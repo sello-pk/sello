@@ -2,6 +2,8 @@ import Comment from "../models/commentModel.js";
 import { Blog } from "../models/blogModel.js";
 import mongoose from "mongoose";
 import Logger from "../utils/logger.js";
+import { escapeRegex } from "../utils/helpers.js";
+import { publicMember } from "../services/publicRecordVisibility.js";
 
 /**
  * Create a new comment
@@ -55,7 +57,7 @@ export const createComment = async (req, res) => {
         status === "pending"
           ? "Comment submitted for review."
           : "Comment posted successfully.",
-      data: populatedComment,
+      data: { ...populatedComment.toObject(), user: publicMember(populatedComment.user) },
     });
   } catch (error) {
             Logger.error("Create Comment Error:", error.message);
@@ -73,8 +75,8 @@ export const createComment = async (req, res) => {
 export const getBlogComments = async (req, res) => {
   try {
     const { blogId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 10;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 10));
     const skip = (page - 1) * limit;
 
     if (!mongoose.Types.ObjectId.isValid(blogId)) {
@@ -84,20 +86,22 @@ export const getBlogComments = async (req, res) => {
       });
     }
 
-    const query = { blog: blogId, status: { $in: ["approved", "pending"] } };
+    // Waiting comments are shown to the person who wrote them and to nobody else.
+    const query = { blog: blogId, $or: [{ status: "approved" }, ...(req.user ? [{ status: "pending", user: req.user._id }] : [])] };
 
     const comments = await Comment.find(query)
       .populate("user", "name avatar role")
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(limit);
+      .limit(limit)
+      .lean();
 
     const total = await Comment.countDocuments(query);
 
     return res.status(200).json({
       success: true,
       data: {
-        comments,
+        comments: comments.map((comment) => ({ ...comment, user: publicMember(comment.user) })),
         pagination: {
           page,
           limit,
@@ -137,7 +141,7 @@ export const getAllComments = async (req, res) => {
     }
 
     if (search) {
-      query.content = { $regex: search, $options: "i" };
+      query.content = { $regex: escapeRegex(String(search)), $options: "i" };
     }
 
     const comments = await Comment.find(query)

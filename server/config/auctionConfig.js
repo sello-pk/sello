@@ -15,9 +15,13 @@ const ANTI_SNIPE_TRIGGER_SECONDS =
   Number(process.env.AUCTION_ANTI_SNIPE_TRIGGER_SECONDS) || Number(process.env.AUCTION_ANTI_SNIPE_WINDOW_SECONDS) || 120;
 const ANTI_SNIPE_WINDOW_SECONDS = ANTI_SNIPE_TRIGGER_SECONDS;
 
-/** Escrow payment deadline in hours after win (default 72; overridden by AuctionSettings.paymentWindowHours) */
+/** The published terms give a winner at most 48 hours to pay. No setting may go above this. */
+const MAX_PAYMENT_HOURS = 48;
+/** Target for completing an eligible refund. Separate from the payment time and the auction duration. */
+const REFUND_TARGET_HOURS = 48;
+const MAX_AUCTION_DAYS = 90;
 const ESCROW_PAYMENT_DEADLINE_HOURS =
-  Number(process.env.AUCTION_ESCROW_PAYMENT_DEADLINE_HOURS) || 72;
+  Math.min(Number(process.env.AUCTION_ESCROW_PAYMENT_DEADLINE_HOURS) || MAX_PAYMENT_HOURS, MAX_PAYMENT_HOURS);
 
 /** Minutes before auction end to show "ending soon" warning (e.g. in UI) */
 const AUCTION_END_WARNING_MINUTES =
@@ -38,6 +42,9 @@ export const AUCTION_CONFIG = {
   ANTI_SNIPE_TRIGGER_SECONDS,
   ANTI_SNIPE_EXTENSION_SECONDS,
   ANTI_SNIPE_WINDOW_SECONDS,
+  MAX_PAYMENT_HOURS,
+  REFUND_TARGET_HOURS,
+  MAX_AUCTION_DAYS,
   ESCROW_PAYMENT_DEADLINE_HOURS,
   AUCTION_PAYMENT_WINDOW_HOURS,
   AUCTION_END_WARNING_MINUTES,

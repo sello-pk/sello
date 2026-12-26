@@ -150,7 +150,7 @@ export default function AuctionSchedule() {
 
   const { data: auctions = [], isLoading } = useGetAuctionsQuery(
     { status: statusFilter === "all" ? undefined : statusFilter, limit: 50 },
-    { pollingInterval: 60000 },
+    { skipPollingIfUnfocused: true, pollingInterval: 60000 },
   );
 
   const displayAuctions = auctions.filter(auction => !["hidden", "unknown"].includes(auctionDisplay(auction, now).state));

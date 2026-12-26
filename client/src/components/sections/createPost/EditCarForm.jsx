@@ -249,6 +249,7 @@ const EditCarForm = () => {
           : [],
         documents: [],
         existingInspectionReportPdfUrl: activeAuction?.inspectionReportPdfUrl || "",
+        savedInspectionReport: activeAuction?.inspectionBooking || "",
         inspectionReportFile: null,
         featuresText: Array.isArray(activeCar.features) ? activeCar.features.join(", ") : "",
         videoUrlsText: Array.isArray(activeAuction?.videoUrls)
@@ -331,13 +332,12 @@ const EditCarForm = () => {
     let parsedGeoLocation;
     try {
       parsedGeoLocation = formData.geoLocation ? JSON.parse(formData.geoLocation) : null;
-      if (
-        !parsedGeoLocation ||
+      if (parsedGeoLocation && (
         !Array.isArray(parsedGeoLocation) ||
         parsedGeoLocation.length !== 2 ||
         parsedGeoLocation[0] === 0 ||
         parsedGeoLocation[1] === 0
-      ) {
+      )) {
         toast.error("Invalid geoLocation. Please capture valid coordinates.");
         return false;
       }
@@ -404,7 +404,7 @@ const EditCarForm = () => {
     data.append("contactNumber", contactNorm);
     data.append("whatsappNumber", waNorm ?? "");
 
-    data.append("geoLocation", JSON.stringify(parsedGeoLocation));
+    if (parsedGeoLocation) data.append("geoLocation", JSON.stringify(parsedGeoLocation));
 
     data.append("newImagesFirst", formData.isNewImageCover ? "true" : "false");
 
@@ -776,9 +776,11 @@ const EditCarForm = () => {
                     View current inspection report
                   </a>
                 )}
+                {formData.savedInspectionReport && <p className="text-sm text-gray-600">SELLO inspection report attached. Report ID <span className="break-all">{formData.savedInspectionReport}</span>. Uploading a file replaces it for this auction only; the original stays in My Inspections.</p>}
                 <input
                   type="file"
-                  accept={AUCTION_DOCUMENT_ACCEPT}
+                  aria-label="Upload a new inspection report"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp"
                   onChange={(e) => {
                     const file = e.target.files?.[0] || null;
                     if (file && file.size > MAX_AUCTION_INSPECTION_REPORT_BYTES) {

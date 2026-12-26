@@ -21,12 +21,16 @@ import toast from "react-hot-toast";
 import { useSocket } from "../../contexts/SocketContext";
 import { buildCarUrl } from "../../utils/urlBuilders";
 
+const PAGE = 200;
+
 const MyChats = () => {
   const navigate = useNavigate();
   const [selectedChat, setSelectedChat] = useState(null);
   const [message, setMessage] = useState("");
   const [editingMessageId, setEditingMessageId] = useState(null);
   const [editMessageText, setEditMessageText] = useState("");
+  const [messageLimit, setMessageLimit] = useState(PAGE);
+  useEffect(() => setMessageLimit(PAGE), [selectedChat]);
   const { socket, socketConnected } = useSocket();
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -39,18 +43,18 @@ const MyChats = () => {
     isLoading: chatsLoading,
     refetch: refetchChats,
     error: chatsError,
-  } = useGetCarChatsQuery(undefined, { pollingInterval: 5000 });
+  } = useGetCarChatsQuery(undefined, { skipPollingIfUnfocused: true, pollingInterval: socketConnected ? 15000 : 5000 });
   // Use a longer polling interval - socket will handle real-time updates
   const {
     data: messages = [],
     isLoading: messagesLoading,
     refetch: refetchMessages,
     error: messagesError,
-  } = useGetCarChatMessagesQuery(selectedChat, {
+  } = useGetCarChatMessagesQuery(messageLimit > PAGE ? { chatId: selectedChat, limit: messageLimit } : selectedChat, {
     skip: !selectedChat,
     // Fetch messages even if relying on socket events for real-time updates
     // This ensures we have initial message history and fallback for socket issues
-    pollingInterval: 3000, // Reduced to 3 seconds for better responsiveness
+    skipPollingIfUnfocused: true, pollingInterval: socketConnected ? 15000 : 3000, // the live connection brings new messages at once
   });
   const [sendMessage] = useSendCarChatMessageMutation();
   const [editMessage] = useEditCarChatMessageMutation();
@@ -62,13 +66,11 @@ const MyChats = () => {
 
     // Join the chat room when socket is connected and chat is selected
     if (socketConnected) {
-      console.log("Joining chat room:", selectedChat);
       socket.emit("join-chat", selectedChat);
     }
 
     // Handle new messages
     const handleNewMessage = (data) => {
-      console.log("New message received in MyChats:", data);
       if (data.chatId === selectedChat) {
         // Refetch messages with a small delay to ensure server has processed message
         setTimeout(() => {
@@ -80,7 +82,6 @@ const MyChats = () => {
 
     // Handle message updates
     const handleMessageUpdated = (data) => {
-      console.log("Message updated in MyChats:", data);
       if (data.chatId === selectedChat) {
         refetchMessages();
       }
@@ -88,7 +89,6 @@ const MyChats = () => {
 
     // Handle message deletion
     const handleMessageDeleted = (data) => {
-      console.log("Message deleted in MyChats:", data);
       if (data.chatId === selectedChat) {
         refetchMessages();
       }
@@ -96,7 +96,6 @@ const MyChats = () => {
 
     // Handle socket reconnection
     const handleConnect = () => {
-      console.log("Socket reconnected, re-joining chat:", selectedChat);
       if (selectedChat) {
         socket.emit("join-chat", selectedChat);
       }
@@ -207,33 +206,16 @@ const MyChats = () => {
   };
 
   const handleSendMessage = async () => {
-    console.log("handleSendMessage called", {
-      message: message.trim(),
-      selectedChat,
-    });
 
     if (!message.trim() || !selectedChat) {
-      console.log("Early return - missing message or chat", {
-        hasMessage: !!message.trim(),
-        hasSelectedChat: !!selectedChat,
-      });
       return;
     }
 
     const messageText = message.trim();
     setMessage("");
 
-    console.log("Sending message:", {
-      selectedChat,
-      messageText,
-      socketConnected,
-      socketExists: !!socket,
-      socketState: socket?.connected,
-    });
-
     try {
       if (socket && socket.connected) {
-        console.log("Sending via socket");
         socket.emit("send-message", {
           chatId: selectedChat,
           message: messageText,
@@ -241,12 +223,10 @@ const MyChats = () => {
         });
         refetchChats();
       } else {
-        console.log("Sending via REST API (socket not connected)");
-        const result = await sendMessage({
+        await sendMessage({
           chatId: selectedChat,
           message: messageText,
         }).unwrap();
-        console.log("REST API result:", result);
         refetchMessages();
         refetchChats();
       }
@@ -518,7 +498,17 @@ const MyChats = () => {
                         No messages yet. Start the conversation!
                       </div>
                     ) : (
-                      messages
+                      <>
+                      {messages.length >= messageLimit && messageLimit < 1000 && (
+                        <button
+                          type="button"
+                          onClick={() => { shouldAutoScrollRef.current = false; setMessageLimit((limit) => limit + PAGE); }}
+                          className="mx-auto block rounded-full bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
+                        >
+                          Show older messages
+                        </button>
+                      )}
+                      {messages
                         .filter((msg) => !msg.isDeleted)
                         .map((msg) => {
                           const isCurrentUser =
@@ -682,7 +672,8 @@ const MyChats = () => {
                               </div>
                             </div>
                           );
-                        })
+                        })}
+                        </>
                     )}
                     <div ref={messagesEndRef} />
                   </div>

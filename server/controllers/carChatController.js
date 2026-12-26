@@ -4,6 +4,25 @@ import User from "../models/userModel.js";
 import mongoose from "mongoose";
 import Logger from "../utils/logger.js";
 
+/** The newest messages of a chat, oldest first. Ask for a larger limit to see older ones. */
+export const latestMessages = async (chatId, requested) => {
+  const limit = Math.min(1000, Math.max(1, parseInt(requested, 10) || 200));
+  const rows = await Message.find({ chat: chatId, isDeleted: false })
+    .populate("sender", "name avatar role").sort({ createdAt: -1, _id: -1 }).limit(limit + 1);
+  return { messages: rows.slice(0, limit).reverse(), hasMore: rows.length > limit };
+};
+
+/** Why this person may not write in a vehicle chat, or null. Used by the API and the live connection. */
+export const chatBlockMessage = async (chat, userId) => {
+  const others = chat.participants.filter((id) => String(id) !== String(userId));
+  const has = (user, id) => (user?.blockedUsers || []).some((blocked) => String(blocked) === String(id));
+  const [me, ...people] = await Promise.all([userId, ...others].map((id) => User.findById(id).select("blockedUsers").lean()));
+  if (people.some((person) => has(person, userId))) return "You have been blocked by this user.";
+  if (others.some((id) => has(me, id))) return "You have blocked this user. Unblock them to send messages.";
+  if (chat.car && await Car.exists({ _id: chat.car, isSold: true })) return "This car has been sold. Chat is no longer active.";
+  return null;
+};
+
 /**
  * Create or Get Car Chat (Buyer-Seller)
  */
@@ -57,7 +76,7 @@ export const createCarChat = async (req, res) => {
       chatType: "car",
       car: carId,
       participants: { $all: [buyerId, sellerId] },
-    }).populate("participants", "name email avatar role");
+    }).populate("participants", "name avatar role");
 
     if (chat) {
       // Convert Map to object for JSON serialization
@@ -89,7 +108,7 @@ export const createCarChat = async (req, res) => {
     });
 
     const populatedChat = await Chat.findById(chat._id)
-      .populate("participants", "name email avatar role")
+      .populate("participants", "name avatar role")
       .populate("car", "title make model price images isSold");
 
     // Convert Map to object for JSON serialization
@@ -139,7 +158,7 @@ export const getCarChatByCarId = async (req, res) => {
       car: carId,
       participants: { $in: [req.user._id] },
     })
-      .populate("participants", "name email avatar role")
+      .populate("participants", "name avatar role")
       .populate("car", "title make model price images isSold");
 
     if (!chat) {
@@ -186,7 +205,7 @@ export const getCarChats = async (req, res) => {
       chatType: "car",
       participants: { $in: [req.user._id] },
     })
-      .populate("participants", "name email avatar role")
+      .populate("participants", "name avatar role")
       .populate("car", "title make model price images isSold")
       .sort({ lastMessageAt: -1 });
 
@@ -244,7 +263,7 @@ export const getSellerBuyerChats = async (req, res) => {
       car: { $in: carIds },
       participants: { $in: [req.user._id] },
     })
-      .populate("participants", "name email avatar role")
+      .populate("participants", "name avatar role")
       .populate("car", "title make model price images isSold postedBy")
       .sort({ lastMessageAt: -1 });
 
@@ -316,10 +335,7 @@ export const getCarChatMessages = async (req, res) => {
       });
     }
 
-    const messages = await Message.find({ chat: chatId, isDeleted: false })
-      .populate("sender", "name email avatar role")
-      .sort({ createdAt: 1 })
-      .limit(200);
+    const { messages, hasMore } = await latestMessages(chatId, req.query.limit);
 
     // Mark messages as read for current user
     await Message.updateMany(
@@ -344,6 +360,7 @@ export const getCarChatMessages = async (req, res) => {
       success: true,
       message: "Messages retrieved successfully.",
       data: messages,
+      hasMore,
     });
   } catch (error) {
     Logger.error("Get Car Chat Messages Error:", error.message);
@@ -402,52 +419,13 @@ export const sendCarChatMessage = async (req, res) => {
       });
     }
 
-    // Check if user is blocked by the other participant
-    const otherParticipantId = chat.participants.find(
-      (p) => p.toString() !== req.user._id.toString()
-    );
-    if (otherParticipantId) {
-      const otherUser = await User.findById(otherParticipantId).select(
-        "blockedUsers"
-      );
-      if (
-        otherUser &&
-        otherUser.blockedUsers &&
-        otherUser.blockedUsers.includes(req.user._id)
-      ) {
-        return res.status(403).json({
-          success: false,
-          message: "You have been blocked by this user.",
-        });
-      }
+    const blocked = await chatBlockMessage(chat, req.user._id);
+    if (blocked) return res.status(blocked.startsWith("This car") ? 400 : 403).json({ success: false, message: blocked });
 
-      // Check if current user has blocked the other participant
-      const currentUser = await User.findById(req.user._id).select(
-        "blockedUsers"
-      );
-      if (
-        currentUser &&
-        currentUser.blockedUsers &&
-        currentUser.blockedUsers.includes(otherParticipantId)
-      ) {
-        return res.status(403).json({
-          success: false,
-          message: "You have blocked this user. Unblock them to send messages.",
-        });
-      }
-    }
-
-    // Get car and check if sold
     const car = await Car.findById(chat.car).populate(
       "postedBy",
-      "name email role"
+      "name role"
     );
-    if (car && car.isSold) {
-      return res.status(400).json({
-        success: false,
-        message: "This car has been sold. Chat is no longer active.",
-      });
-    }
 
     // Handle file uploads if any
     let uploadedAttachments = [];
@@ -497,7 +475,7 @@ export const sendCarChatMessage = async (req, res) => {
 
     const populatedMessage = await Message.findById(newMessage._id).populate(
       "sender",
-      "name email avatar role"
+      "name avatar role"
     );
 
     // Get seller info (car already populated above)
@@ -661,7 +639,7 @@ export const editCarChatMessage = async (req, res) => {
 
     const populatedMessage = await Message.findById(messageDoc._id).populate(
       "sender",
-      "name email avatar role"
+      "name avatar role"
     );
 
     // Emit via socket if available
@@ -912,7 +890,7 @@ export const getBlockedUsers = async (req, res) => {
 
     const user = await User.findById(req.user._id)
       .select("blockedUsers")
-      .populate("blockedUsers", "name email avatar role");
+      .populate("blockedUsers", "name avatar role");
 
     return res.status(200).json({
       success: true,

@@ -219,8 +219,8 @@ router.get("/subscriptions/verify-payment/:sessionId", auth, verifyPaymentSessio
 router.post("/subscriptions/boost-checkout", auth, requirePaymentsEnabled, createSubscriptionCheckout);
 
 /* ------------------------------- PROMOTIONS ------------------------------- */
-router.post("/billing/promotions/validate", validatePromoCode);
-router.post("/billing/promotions/apply", applyPromoCode);
+router.post("/billing/promotions/validate", auth, validatePromoCode);
+router.post("/billing/promotions/apply", auth, applyPromoCode);
 router.get("/billing/promotions/active", getActivePromotions);
 // Admin
 router.post("/billing/promotions", auth, authorize("admin"), hasAnyPermission("createPromotions", "managePromotions"), createPromotion);

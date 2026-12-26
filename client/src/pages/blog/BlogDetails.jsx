@@ -1,3 +1,4 @@
+import DOMPurify from "isomorphic-dompurify";
 import React, { useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
@@ -64,10 +65,30 @@ function normalizeText(value, fallback = "") {
   }
 }
 
-function enhanceBlogPostHtml(html) {
-  if (typeof window === "undefined" || !html || typeof html !== "string") {
-    return html;
+const EMBED_HOSTS = /^(?:www\.)?(?:youtube\.com|youtube-nocookie\.com|player\.vimeo\.com|google\.com|maps\.google\.com|facebook\.com|instagram\.com|tiktok\.com|dailymotion\.com)$/;
+
+/** Keep formatting, pictures, tables and videos. Remove anything that can run code. The server cleans articles the same way. */
+function cleanBlogHtml(html) {
+  const clean = DOMPurify.sanitize(html, {
+    ADD_TAGS: ["iframe"],
+    ADD_ATTR: ["target", "allow", "allowfullscreen", "frameborder", "scrolling", "loading"],
+    FORBID_TAGS: ["style", "form", "input", "button", "textarea", "select", "object", "embed", "base", "meta", "link"],
+  });
+  if (!clean.includes("<iframe")) return clean;
+  const doc = new DOMParser().parseFromString(clean, "text/html");
+  doc.querySelectorAll("iframe").forEach((frame) => {
+    let host = "";
+    try { host = new URL(frame.getAttribute("src"), window.location.origin).hostname; } catch { /* not a link */ }
+    if (!EMBED_HOSTS.test(host)) frame.remove();
+  });
+  return doc.body.innerHTML;
+}
+
+function enhanceBlogPostHtml(rawHtml) {
+  if (typeof window === "undefined" || !rawHtml || typeof rawHtml !== "string") {
+    return rawHtml;
   }
+  const html = cleanBlogHtml(rawHtml);
   try {
     const doc = new DOMParser().parseFromString(
       `<div class="blog-html-root">${html}</div>`,

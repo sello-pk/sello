@@ -1,5 +1,6 @@
 import User from "../models/userModel.js";
 import RefreshToken from "../models/refreshTokenModel.js";
+import Notification from "../models/notificationModel.js";
 import Category from "../models/categoryModel.js";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
@@ -7,7 +8,7 @@ import bcrypt from "bcrypt";
 import crypto from "crypto";
 import {
     uploadCloudinary,
-    uploadRawToCloudinary,
+    uploadPrivateDocument,
     Logger,
     sendEmail,
     generateOtp,
@@ -19,6 +20,7 @@ import {
 } from "../utils/helpers.js";
 import { getPasswordResetTemplate, getWelcomeTemplate } from "../utils/emailTemplates.js";
 import client from "../config/googleClient.js";
+import { assertSignupAllowed } from "../services/accountDeletion.js";
 import { AUCTION_REQUEST_TYPES } from "../utils/auctionAccess.js";
 
 const ACCESS_COOKIE_MAX_AGE_MS = 30 * 60 * 1000;
@@ -62,10 +64,25 @@ const uploadDealerDocument = async (file) => {
     if (!file?.buffer) return null;
     // Dealer verification files are stored as reference documents only.
     // Avoid image transformations here because they can slow or fail small PNG uploads in production.
-    return uploadRawToCloudinary(file.buffer, {
-        folder: "dealer_documents",
-        timeout: 120000,
-    });
+    return uploadPrivateDocument(file.buffer, { folder: "dealer_documents" });
+};
+
+const MAX_OTP_ATTEMPTS = 5;
+const RESET_COOKIE = "passwordReset";
+const hashToken = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
+const normalizeEmail = (email) => (typeof email === "string" ? email.toLowerCase().trim() : "");
+const sameCode = (saved, given) => {
+    const [a, b] = [saved, given].map((value) => Buffer.from(String(value ?? "")));
+    return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+/** Save a new six-digit code. It replaces any earlier code and reset permission. */
+const issueResetCode = async (user) => {
+    const otp = generateOtp();
+    await User.updateOne({ _id: user._id }, { $set: {
+        otp, otpExpiry: new Date(Date.now() + 10 * 60 * 1000), otpAttempts: 0, otpVerified: false, resetTokenHash: null,
+    } });
+    return otp;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -138,6 +155,7 @@ const AuthService = {
 
         const existing = await User.findOne({ email: normalizedEmail });
         if (existing) throw new Error("User already exists");
+        await assertSignupAllowed({ email: normalizedEmail, phone: businessPhone || mobileNumber });
 
         const avatarFile = req.file || (req.files && req.files.avatar && req.files.avatar[0]);
         if (!avatarFile) throw new Error("Avatar is required");
@@ -169,6 +187,7 @@ const AuthService = {
                 businessLicenseUrl = await uploadDealerDocument(dealerDocFile);
             } catch (uploadError) {
                 Logger.error("Dealer registration document upload failed", uploadError);
+                if (uploadError.statusCode === 400) throw uploadError;
                 throw new Error(
                     "We could not upload your business license / CNIC right now. Please try again."
                 );
@@ -240,13 +259,13 @@ const AuthService = {
     },
 
     login: async (email, password) => {
-        const user = await User.findOne({ email: email.toLowerCase() });
+        const user = await User.findOne({ email: normalizeEmail(email) }).select("+password");
         if (!user) throw new Error("Invalid email or password");
 
         if (user.status === "suspended") throw new Error("Account suspended");
         if (user.status === "inactive") throw new Error("Account inactive");
 
-        const isMatch = await bcrypt.compare(password, user.password);
+        const isMatch = await bcrypt.compare(String(password), user.password);
         if (!isMatch) throw new Error("Invalid email or password");
 
         user.lastLogin = new Date();
@@ -294,7 +313,7 @@ export const register = async (req, res) => {
                 message: message || "Please check the dealer details and try again.",
             });
         }
-        const status = error.message === "User already exists" ? 409 : 400;
+        const status = error.status || (error.message === "User already exists" ? 409 : 400);
         return res.status(status).json({ success: false, message: error.message });
     }
 };
@@ -333,11 +352,7 @@ export const forgotPassword = async (req, res) => {
         const user = await User.findOne({ email: email.toLowerCase().trim() });
         if (!user || user.status === "suspended") return res.status(200).json({ success: true, message: "If an account exists, OTP sent." });
 
-        const otp = generateOtp();
-        user.otp = otp;
-        user.otpExpiry = Date.now() + 10 * 60 * 1000;
-        user.otpVerified = false;
-        await user.save({ validateBeforeSave: false });
+        const otp = await issueResetCode(user);
 
         await sendEmail(user.email, "Password Reset Code", getPasswordResetTemplate(user.name, otp));
         return res.status(200).json({ success: true, message: "Password reset code sent." });
@@ -349,14 +364,25 @@ export const forgotPassword = async (req, res) => {
 
 export const verifyOtp = async (req, res) => {
     try {
-        const { email, otp } = req.body;
-        const user = await User.findOne({ email: email.toLowerCase().trim() });
-        if (!user || user.otp !== otp?.toString() || Date.now() > user.otpExpiry) {
-            return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
-        }
-        user.otpVerified = true;
-        await user.save({ validateBeforeSave: false });
-        return res.status(200).json({ success: true, message: "OTP verified" });
+        const email = normalizeEmail(req.body.email);
+        const refused = () => res.status(400).json({ success: false, message: "Invalid or expired OTP. Please request a new code if you tried several times." });
+        // Count the attempt before checking it, so parallel guesses cannot pass the limit.
+        const user = email && await User.findOneAndUpdate(
+            { email, otpExpiry: { $gt: new Date() }, otpAttempts: { $not: { $gte: MAX_OTP_ATTEMPTS } } },
+            { $inc: { otpAttempts: 1 } },
+            { new: true },
+        ).select("+otp");
+        if (!user || !sameCode(user.otp, req.body.otp)) return refused();
+
+        // Only the browser that entered the right code may set the new password.
+        const resetToken = crypto.randomBytes(32).toString("hex");
+        const claimed = await User.updateOne(
+            { _id: user._id, otp: user.otp },
+            { $set: { otp: null, otpVerified: true, resetTokenHash: hashToken(resetToken), otpExpiry: new Date(Date.now() + 10 * 60 * 1000) } },
+        );
+        if (!claimed.modifiedCount) return refused();
+        res.cookie(RESET_COOKIE, resetToken, { httpOnly: true, secure: isProduction, sameSite: "lax", path: "/", maxAge: 10 * 60 * 1000 });
+        return res.status(200).json({ success: true, message: "OTP verified", data: { resetToken } });
     } catch (error) {
         Logger.error("verifyOtp error", error);
         return res.status(500).json({ success: false, message: "Failed to verify OTP" });
@@ -365,25 +391,22 @@ export const verifyOtp = async (req, res) => {
 
 export const resetPassword = async (req, res) => {
     try {
-        const { email, password } = req.body;
-        if (password.length < 6) return res.status(400).json({ success: false, message: "Password too short" });
+        const { password } = req.body;
+        const email = normalizeEmail(req.body.email);
+        if (typeof password !== "string" || password.length < 6) return res.status(400).json({ success: false, message: "Password too short" });
 
-        const user = await User.findOne({ email: email.toLowerCase().trim(), otpVerified: true });
-        if (!user) return res.status(400).json({ success: false, message: "Verify OTP first" });
-        if (!user.otp || !user.otpExpiry || Date.now() > user.otpExpiry) {
-            user.otp = null;
-            user.otpExpiry = null;
-            user.otpVerified = false;
-            await user.save({ validateBeforeSave: false });
-            return res.status(400).json({ success: false, message: "OTP expired. Please request a new code." });
-        }
-
-        user.password = await bcrypt.hash(password, 12);
-        user.otp = null;
-        user.otpExpiry = null;
-        user.otpVerified = false;
+        const resetToken = req.body.resetToken || req.cookies?.[RESET_COOKIE];
+        const user = email && resetToken && await User.findOneAndUpdate(
+            { email, otpVerified: true, resetTokenHash: hashToken(resetToken), otpExpiry: { $gt: new Date() } },
+            { $set: {
+                password: await bcrypt.hash(password, 12), otp: null, otpExpiry: null, otpAttempts: 0, otpVerified: false, resetTokenHash: null,
+                // The code was sent to this email, so its owner is confirmed.
+                isEmailVerified: true,
+            } },
+        );
+        if (!user) return res.status(400).json({ success: false, message: "Your code has expired. Please request a new code." });
         await RefreshToken.deleteMany({ userId: user._id });
-        await user.save();
+        res.clearCookie(RESET_COOKIE, { httpOnly: true, secure: isProduction, sameSite: "lax", path: "/" });
 
         return res.status(200).json({ success: true, message: "Password updated" });
     } catch (error) {
@@ -564,6 +587,7 @@ export const googleLogin = async (req, res) => {
             return res.status(403).json({ success: false, message: "Use an existing SELLO account for this login check." });
         }
         if (!user) {
+            await assertSignupAllowed({ email });
             const name = typeof profile.name === "string" ? profile.name.trim().slice(0, 50) : "";
             const fallback = email.split("@")[0].slice(0, 50);
             const avatar = typeof profile.picture === "string" && profile.picture.startsWith("https://") ? profile.picture : undefined;
@@ -580,7 +604,17 @@ export const googleLogin = async (req, res) => {
             return res.status(403).json({ success: false, message: "This account is inactive or suspended." });
         }
         if (!user.isEmailVerified) {
-            await User.updateOne({ _id: user._id, email }, { $set: { isEmailVerified: true } });
+            // Nobody confirmed this email before, so a stranger may have registered it.
+            // Google has now confirmed the owner: the old password and sessions stop working.
+            await User.updateOne({ _id: user._id, email }, { $set: {
+                isEmailVerified: true, password: await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 12),
+            } });
+            await RefreshToken.deleteMany({ userId: user._id });
+            await Notification.create({
+                title: "Your Google sign-in is ready",
+                message: "For your safety, the old password on this account was switched off. Keep using Google, or choose Forgot password to set a new one.",
+                type: "info", recipient: user._id,
+            }).catch((error) => Logger.warn("Google sign-in notice failed", { message: error.message }));
         }
         const { accessToken, refreshToken, ttlDays } = await AuthService.generateTokens(user._id, user.email, req.headers["user-agent"], req.ip);
         setAuthCookies(res, accessToken, refreshToken, ttlDays);
@@ -591,6 +625,7 @@ export const googleLogin = async (req, res) => {
             token: accessToken, accessToken,
         } });
     } catch (error) {
+        if (error.status === 403) return res.status(403).json({ success: false, message: error.message });
         Logger.error("Google sign-in account or session error", { name: error.name, code: error.code });
         return res.status(503).json({ success: false, message: "SELLO could not start your session. Please try again shortly." });
     }
@@ -604,11 +639,7 @@ export const resendOtp = async (req, res) => {
         const user = await User.findOne({ email: email.toLowerCase().trim() });
         if (!user || user.status === "suspended") return res.status(200).json({ success: true, message: "If an account exists, OTP sent." });
 
-        const otp = generateOtp();
-        user.otp = otp;
-        user.otpExpiry = Date.now() + 10 * 60 * 1000;
-        user.otpVerified = false;
-        await user.save({ validateBeforeSave: false });
+        const otp = await issueResetCode(user);
 
         await sendEmail(user.email, "Verification Code", getPasswordResetTemplate(user.name, otp));
         return res.status(200).json({ success: true, message: "OTP resent successfully" });
@@ -656,8 +687,8 @@ export const verifyPhone = async (req, res) => {
         const { otp } = req.body;
         if (!otp) return res.status(400).json({ success: false, message: "OTP required" });
 
-        const user = await User.findById(req.user._id);
-        if (user.phoneVerificationCode !== otp?.toString() || Date.now() > user.phoneVerificationExpiry) {
+        const user = await User.findById(req.user._id).select("+phoneVerificationCode +phoneVerificationExpiry");
+        if (!sameCode(user.phoneVerificationCode, otp) || Date.now() > user.phoneVerificationExpiry) {
             return res.status(400).json({ success: false, message: "Invalid or expired OTP" });
         }
 

@@ -61,7 +61,7 @@ const SupportChat = () => {
         status: (shouldFetchAll || filterStatus === "all") ? undefined : filterStatus,
         search: searchQuery || undefined,
     }, {
-        pollingInterval: 5000, // Poll every 5 seconds for new chats
+        skipPollingIfUnfocused: true, pollingInterval: 5000, // Poll every 5 seconds for new chats
         refetchOnMountOrArgChange: true,
         // Refetch when chatId is in URL to ensure we have the chat
         refetchOnFocus: true
@@ -71,7 +71,7 @@ const SupportChat = () => {
         selectedChat,
         { 
             skip: !selectedChat,
-            pollingInterval: 3000, // Poll every 3 seconds for new messages
+            skipPollingIfUnfocused: true, pollingInterval: 3000, // Poll every 3 seconds for new messages
             refetchOnMountOrArgChange: true
         }
     );

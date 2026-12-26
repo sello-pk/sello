@@ -239,7 +239,9 @@ export default function AuctionResult() {
               <div className="flex items-center gap-2 text-amber-600">
                 <Clock className="w-4 h-4" />
                 <span>
-                  {escrowRecord?.paymentDeadline
+                  {escrowRecord?.status === "expired" ? "The payment time ended. Contact SELLO about this purchase."
+                    : escrowRecord?.paidAt ? `Paid on ${new Date(escrowRecord.paidAt).toLocaleString()}`
+                    : escrowRecord?.paymentDeadline
                     ? `Payment due by ${new Date(escrowRecord.paymentDeadline).toLocaleString()}`
                     : "Payment due within 48 hours of winning"}
                 </span>

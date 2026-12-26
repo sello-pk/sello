@@ -6,11 +6,13 @@ import AccountDeletionRequest from "../models/accountDeletionRequestModel.js";
 import SavedSearch from "../models/savedSearchModel.js";
 import Review from "../models/reviewModel.js";
 import Report from "../models/reportModel.js";
-import path from "path";
 import Car from "../models/carModel.js";
 import {
   uploadCloudinary,
-  uploadRawToCloudinary,
+  uploadPrivateDocument,
+  keepSavedDocuments,
+  listPage,
+  pageInfo,
   Logger,
   sendEmail,
   parseArray,
@@ -21,6 +23,7 @@ import {
 import mongoose from "mongoose";
 import { AUCTION_REQUEST_TYPES, normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
 import { closeUserAccount } from "../services/accountDeletion.js";
+import { PUBLIC_SELLER_SELECT, publicListing, publicMember, publicRecordFilter } from "../services/publicRecordVisibility.js";
 import { loadAccountFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 
 /* -------------------------------------------------------------------------- */
@@ -60,6 +63,7 @@ export const updateProfile = async (req, res) => {
     const user = await User.findById(req.user._id);
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
     if (name) user.name = name.trim();
+    const newPhone = phone !== undefined && (phone?.trim() || null) !== user.phone;
     if (phone !== undefined) user.phone = phone?.trim() || null;
     if (req.file) {
       user.avatar = await uploadCloudinary(req.file.buffer, { folder: "avatars", quality: 80 });
@@ -68,6 +72,7 @@ export const updateProfile = async (req, res) => {
     const setOps = {
       name: user.name,
       phone: user.phone,
+      ...(newPhone && { phoneVerified: false }),
     };
     if (user.avatar) {
       setOps.avatar = user.avatar;
@@ -93,16 +98,31 @@ const notificationAudience = user => ({ $or: [
   { recipient: user._id },
   { recipient: null, targetRole: { $in: [null, user.role] } },
 ] });
+// A notice to one person has one read mark. A site-wide notice keeps a list of the people who read it.
+const readFilter = (user, read) => read
+  ? { $or: [{ isRead: true }, { readBy: user._id }] }
+  : { isRead: false, readBy: { $ne: user._id } };
+const markNoticesRead = async (user, filter = {}) => {
+  const mine = await Notification.updateMany({ ...filter, recipient: user._id, isRead: false }, { isRead: true, readAt: new Date() });
+  const shared = await Notification.updateMany(
+    { ...filter, recipient: null, targetRole: { $in: [null, user.role] }, isRead: false, readBy: { $ne: user._id } },
+    { $addToSet: { readBy: user._id } },
+  );
+  return mine.modifiedCount + shared.modifiedCount;
+};
 
 export const getUserNotifications = async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const query = notificationAudience(req.user);
-    if (req.query.isRead !== undefined) query.isRead = req.query.isRead === "true";
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
+    const audience = notificationAudience(req.user);
+    const query = { $and: [audience, ...(req.query.isRead !== undefined ? [readFilter(req.user, req.query.isRead === "true")] : [])] };
 
-    const notifications = await Notification.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit);
-    const unreadCount = await Notification.countDocuments({ ...query, isRead: false });
+    const rows = await Notification.find(query).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean();
+    const notifications = rows.map(({ readBy, ...notice }) => ({
+      ...notice, isRead: notice.isRead || (readBy || []).some((id) => String(id) === String(req.user._id)),
+    }));
+    const unreadCount = await Notification.countDocuments({ $and: [audience, readFilter(req.user, false)] });
 
     return res.status(200).json({ success: true, data: { notifications, unreadCount } });
   } catch (error) {
@@ -112,9 +132,10 @@ export const getUserNotifications = async (req, res) => {
 
 export const markAsRead = async (req, res) => {
   try {
-    if (!mongoose.isObjectIdOrHexString(req.params.notificationId)) return res.status(404).json({ success: false, message: "Notification unavailable." });
-    const record = await Notification.findOneAndUpdate({ _id: req.params.notificationId, ...notificationAudience(req.user) }, { isRead: true, readAt: new Date() });
-    if (!record) return res.status(404).json({ success: false, message: "Notification unavailable." });
+    const _id = req.params.notificationId;
+    const found = mongoose.isObjectIdOrHexString(_id) && await Notification.exists({ $and: [{ _id }, notificationAudience(req.user)] });
+    if (!found) return res.status(404).json({ success: false, message: "Notification unavailable." });
+    await markNoticesRead(req.user, { _id });
     return res.status(200).json({ success: true, message: "Marked as read" });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Server error" });
@@ -123,7 +144,7 @@ export const markAsRead = async (req, res) => {
 
 export const markAllAsRead = async (req, res) => {
   try {
-    await Notification.updateMany({ ...notificationAudience(req.user), isRead: false }, { isRead: true, readAt: new Date() });
+    await markNoticesRead(req.user);
     return res.status(200).json({ success: true, message: "All marked as read" });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Server error" });
@@ -139,8 +160,8 @@ export const submitVerification = async (req, res) => {
     const { documentType } = req.body;
     if (!req.files?.frontDocument?.[0]) return res.status(400).json({ success: false, message: "Front document required" });
 
-    const frontDocUrl = await uploadCloudinary(req.files.frontDocument[0].buffer, { folder: "sello_verifications" });
-    const backDocUrl = req.files.backDocument?.[0] ? await uploadCloudinary(req.files.backDocument[0].buffer, { folder: "sello_verifications" }) : null;
+    const frontDocUrl = await uploadPrivateDocument(req.files.frontDocument[0].buffer, { folder: "sello_verifications" });
+    const backDocUrl = req.files.backDocument?.[0] ? await uploadPrivateDocument(req.files.backDocument[0].buffer, { folder: "sello_verifications" }) : null;
 
     const verification = await Verification.findOneAndUpdate(
       { user: req.user._id },
@@ -189,16 +210,10 @@ function parseMultipartJsonArray(value) {
   return [];
 }
 
-/** PDFs must use Cloudinary resource_type "raw"; images use default image pipeline */
+/** Licence, CNIC and supporting papers are private files. */
 async function uploadOneCapabilityFile(file) {
   if (!file?.buffer) throw new Error("Invalid upload file");
-  const ext = path.extname(file.originalname || "").toLowerCase();
-  const mime = (file.mimetype || "").toLowerCase();
-  const isPdf = mime === "application/pdf" || ext === ".pdf";
-  if (isPdf) {
-    return uploadRawToCloudinary(file.buffer, { folder: "sello_auction_access" });
-  }
-  return uploadCloudinary(file.buffer, { folder: "sello_auction_access" });
+  return uploadPrivateDocument(file.buffer, { folder: "sello_auction_access" });
 }
 
 const makeCapabilityDocs = async (files = []) => {
@@ -322,7 +337,10 @@ function buildDealerInfoPatchFromAccessBody(existingPlain, bodyRest, licenseUrl,
   if (licenseUrl) {
     dealerPatch.businessLicense = licenseUrl;
   } else if (bodyRest.businessLicense !== undefined && bodyRest.businessLicense !== "") {
-    dealerPatch.businessLicense = String(bodyRest.businessLicense).trim() || null;
+    // Only a document already saved on this account may be kept. New ones must be uploaded.
+    dealerPatch.businessLicense = keepSavedDocuments(
+      [String(bodyRest.businessLicense).trim()], [existingPlain?.businessLicense].filter(Boolean),
+    )[0] || existingPlain?.businessLicense || null;
   } else if (fallbackDocUrl && !dealerPatch.businessLicense) {
     dealerPatch.businessLicense = fallbackDocUrl;
   }
@@ -628,6 +646,8 @@ export const getMyAuctionAccessStatus = async (req, res) => {
 /*                           SAVED CARS & SEARCHES                            */
 /* -------------------------------------------------------------------------- */
 
+const SAVED_CAR_FIELDS = "title make model year price images city location status isSold featured condition fuelType transmission mileage postedBy createdAt views vehicleType listingType bodyType engineCapacity";
+
 export const saveCar = async (req, res) => {
   try {
     await User.findByIdAndUpdate(req.user._id, { $addToSet: { savedCars: req.params.carId } });
@@ -650,8 +670,13 @@ export const unsaveCar = async (req, res) => {
 
 export const getSavedCars = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id).populate("savedCars");
-    return res.status(200).json({ success: true, data: user.savedCars || [] });
+    const user = await User.findById(req.user._id).select("savedCars").populate({
+      path: "savedCars",
+      match: { status: { $ne: "deleted" }, isApproved: { $ne: false } },
+      select: SAVED_CAR_FIELDS,
+      populate: { path: "postedBy", select: PUBLIC_SELLER_SELECT },
+    });
+    return res.status(200).json({ success: true, data: (user.savedCars || []).map(publicListing) });
   } catch (error) {
     Logger.error("getSavedCars error", error);
     return res.status(500).json({ success: false, message: "Failed to fetch saved cars" });
@@ -689,6 +714,23 @@ export const createSavedSearch = async (req, res) => {
 /*                               REVIEWS & REPORTS                            */
 /* -------------------------------------------------------------------------- */
 
+/** Recalculate a seller's rating from the reviews that are visible now. */
+const updateSellerRating = async (targetUserId) => {
+  const [stats] = await Review.aggregate([
+    { $match: { targetUser: new mongoose.Types.ObjectId(String(targetUserId)), isApproved: true } },
+    { $group: { _id: "$targetUser", avgRating: { $avg: "$rating" }, count: { $sum: 1 } } },
+  ]);
+  await User.updateOne({ _id: targetUserId }, { sellerRating: stats?.avgRating || 0, reviewCount: stats?.count || 0 });
+};
+
+const moderate = async (req) => {
+  const review = await Review.findByIdAndUpdate(req.params.reviewId, {
+    isApproved: req.body.isApproved === true || req.body.isApproved === "true", moderatedBy: req.user._id, moderatedAt: new Date(),
+  }, { new: true });
+  if (review) await updateSellerRating(review.targetUser);
+  return review;
+};
+
 export const addReview = async (req, res) => {
   try {
     const { targetUserId, rating, comment, carId } = req.body;
@@ -709,14 +751,7 @@ export const addReview = async (req, res) => {
     }
     const review = await Review.create({ reviewer: req.user._id, targetUser: targetUserId, rating, comment: cleanComment, transaction: carId || null });
     
-    // Update Avg Rating
-    const stats = await Review.aggregate([
-      { $match: { targetUser: new mongoose.Types.ObjectId(targetUserId), isApproved: true } },
-      { $group: { _id: "$targetUser", avgRating: { $avg: "$rating" }, count: { $sum: 1 } } }
-    ]);
-    if (stats.length > 0) {
-      await User.findByIdAndUpdate(targetUserId, { sellerRating: stats[0].avgRating, reviewCount: stats[0].count });
-    }
+    await updateSellerRating(targetUserId);
     return res.status(201).json({ success: true, data: review });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ success: false, message: "You’ve already reviewed this seller for this listing." });
@@ -811,8 +846,12 @@ export const getDeletionRequestStatus = async (req, res) => {
 
 export const getAllNotifications = async (req, res) => {
   try {
-    const notifications = await Notification.find().populate("recipient", "name email").sort({ createdAt: -1 });
-    return res.status(200).json({ success: true, data: notifications });
+    const paging = listPage(req.query);
+    const [notifications, total] = await Promise.all([
+      Notification.find().select("-readBy").populate("recipient", "name email").sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit).lean(),
+      Notification.estimatedDocumentCount(),
+    ]);
+    return res.status(200).json({ success: true, data: notifications, pagination: pageInfo(paging, total) });
   } catch (error) {
     Logger.error("getAllNotifications error", error);
     return res.status(500).json({ success: false, message: "Failed to fetch notifications" });
@@ -821,7 +860,8 @@ export const getAllNotifications = async (req, res) => {
 
 export const createNotification = async (req, res) => {
   try {
-    const notification = await Notification.create({ ...req.body, createdBy: req.user._id });
+    const { readBy: _readBy, isRead: _isRead, readAt: _readAt, ...details } = req.body;
+    const notification = await Notification.create({ ...details, createdBy: req.user._id });
     return res.status(201).json({ success: true, data: notification });
   } catch (error) {
     Logger.error("createNotification error", error);
@@ -841,8 +881,12 @@ export const deleteNotification = async (req, res) => {
 
 export const getAllVerifications = async (req, res) => {
     try {
-        const verifications = await Verification.find().populate('user', 'name email role isVerified').sort({ submittedAt: -1 });
-        return res.status(200).json({ success: true, data: verifications });
+        const paging = listPage(req.query);
+        const [verifications, total] = await Promise.all([
+          Verification.find().populate('user', 'name email role isVerified').sort({ submittedAt: -1 }).skip(paging.skip).limit(paging.limit),
+          Verification.estimatedDocumentCount(),
+        ]);
+        return res.status(200).json({ success: true, data: verifications, pagination: pageInfo(paging, total) });
     } catch (error) {
         Logger.error("getAllVerifications error", error);
         return res.status(500).json({ success: false, message: "Failed to fetch verifications" });
@@ -865,18 +909,20 @@ export const getAllDeletionRequests = async (req, res) => {
     try {
         const { page = 1, limit = 20, status, search } = req.query;
         const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
-        const parsedLimit = Math.max(parseInt(limit, 10) || 20, 1);
+        const parsedLimit = Math.min(100, Math.max(parseInt(limit, 10) || 20, 1));
         const query = {};
         if (status && status !== "all") {
           query.status = status;
         }
 
-        const requests = await AccountDeletionRequest.find(query)
+        const normalizedSearch = String(search || "").trim().toLowerCase();
+        // Without a search the database returns one page. A search needs the linked account's name and email.
+        const matching = AccountDeletionRequest.find(query)
           .populate("user", "name email role +deletedEmail")
           .populate("reviewedBy", "name email")
           .sort({ createdAt: -1 });
+        const requests = await (normalizedSearch ? matching.limit(2000) : matching.skip((parsedPage - 1) * parsedLimit).limit(parsedLimit));
 
-        const normalizedSearch = String(search || "").trim().toLowerCase();
         const filteredRequests = normalizedSearch
           ? requests.filter((request) => {
               const haystack = [
@@ -895,8 +941,8 @@ export const getAllDeletionRequests = async (req, res) => {
             })
           : requests;
 
-        const total = filteredRequests.length;
-        const startIndex = (parsedPage - 1) * parsedLimit;
+        const total = normalizedSearch ? filteredRequests.length : await AccountDeletionRequest.countDocuments(query);
+        const startIndex = normalizedSearch ? (parsedPage - 1) * parsedLimit : 0;
         const paginatedRequests = filteredRequests.slice(
           startIndex,
           startIndex + parsedLimit,
@@ -939,8 +985,8 @@ export const getDeletionRequestStats = async (req, res) => {
 
 export const reviewReview = async (req, res) => {
     try {
-        const { isApproved } = req.body;
-        const review = await Review.findByIdAndUpdate(req.params.reviewId, { isApproved, moderatedBy: req.user._id, moderatedAt: new Date() }, { new: true });
+        const review = await moderate(req);
+        if (!review) return res.status(404).json({ success: false, message: "Review not found" });
         return res.status(200).json({ success: true, data: review });
     } catch (error) {
         Logger.error("reviewReview error", error);
@@ -950,8 +996,12 @@ export const reviewReview = async (req, res) => {
 
 export const getReports = async (req, res) => {
     try {
-        const reports = await Report.find().populate("reporter", "name email avatar").sort({ createdAt: -1 });
-        return res.status(200).json({ success: true, data: reports });
+        const paging = listPage(req.query);
+        const [reports, total] = await Promise.all([
+          Report.find().populate("reporter", "name email avatar").sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit),
+          Report.estimatedDocumentCount(),
+        ]);
+        return res.status(200).json({ success: true, data: reports, pagination: pageInfo(paging, total) });
     } catch (error) {
         Logger.error("getReports error", error);
         return res.status(500).json({ success: false, message: "Failed to fetch reports" });
@@ -1317,8 +1367,11 @@ export const requestDealer = async (req, res) => {
 
 export const getUserReviews = async (req, res) => {
     try {
-        const reviews = await Review.find({ targetUser: req.params.userId, isApproved: true }).populate("reviewer", "name avatar");
-        return res.status(200).json({ success: true, data: reviews });
+        if (!mongoose.isObjectIdOrHexString(req.params.userId)) return res.status(400).json({ success: false, message: "Invalid seller." });
+        const reviews = await Review.find({ targetUser: req.params.userId, isApproved: true })
+          .select("reviewer targetUser rating comment transaction createdAt updatedAt").populate("reviewer", "name avatar role")
+          .sort({ createdAt: -1 }).limit(200).lean();
+        return res.status(200).json({ success: true, data: reviews.map((review) => ({ ...review, reviewer: publicMember(review.reviewer) })) });
     } catch (error) {
         Logger.error("getUserReviews error", error);
         return res.status(500).json({ success: false, message: "Failed to fetch reviews" });
@@ -1327,8 +1380,8 @@ export const getUserReviews = async (req, res) => {
 
 export const moderateReview = async (req, res) => {
     try {
-        const { isApproved } = req.body;
-        const review = await Review.findByIdAndUpdate(req.params.reviewId, { isApproved, moderatedBy: req.user._id, moderatedAt: new Date() }, { new: true });
+        const review = await moderate(req);
+        if (!review) return res.status(404).json({ success: false, message: "Review not found" });
         return res.status(200).json({ success: true, data: review });
     } catch (error) {
         Logger.error("moderateReview error", error);
@@ -1348,8 +1401,12 @@ export const reportReview = async (req, res) => {
 
 export const getAllReviews = async (req, res) => {
     try {
-        const reviews = await Review.find().populate("reviewer", "name email").populate("targetUser", "name email").sort({ createdAt: -1 });
-        return res.status(200).json({ success: true, data: reviews });
+        const paging = listPage(req.query);
+        const [reviews, total] = await Promise.all([
+          Review.find().populate("reviewer", "name email").populate("targetUser", "name email").sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit),
+          Review.estimatedDocumentCount(),
+        ]);
+        return res.status(200).json({ success: true, data: reviews, pagination: pageInfo(paging, total) });
     } catch (error) {
         Logger.error("getAllReviews error", error);
         return res.status(500).json({ success: false, message: "Failed to fetch reviews" });
@@ -1422,8 +1479,9 @@ export const executeSavedSearch = async (req, res) => {
         const search = await ownSearch(req);
         if (!search) return res.status(404).json({ success: false, message: "Saved search not found" });
         const { filter } = buildCarQuery(search.searchCriteria);
-        const cars = await Car.find(filter).limit(20).lean();
-        return res.status(200).json({ success: true, data: { cars } });
+        const cars = await Car.find({ $and: [filter, publicRecordFilter(), { status: "active", isApproved: { $ne: false } }] })
+          .select(SAVED_CAR_FIELDS).populate("postedBy", PUBLIC_SELLER_SELECT).sort({ createdAt: -1 }).limit(20).lean();
+        return res.status(200).json({ success: true, data: { cars: cars.map(publicListing) } });
     } catch (error) {
         Logger.error("executeSavedSearch error", error);
         return res.status(500).json({ success: false, message: "Failed to execute saved search" });

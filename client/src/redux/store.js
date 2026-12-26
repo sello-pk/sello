@@ -1,4 +1,5 @@
 import { configureStore } from '@reduxjs/toolkit'
+import { setupListeners } from '@reduxjs/toolkit/query';
 import { api } from './services/api';
 import { adminApi } from './services/adminApi';
 
@@ -13,3 +14,5 @@ export const store = configureStore({
     }
 });
 
+// Lets queries stop refreshing while the browser tab is hidden.
+if (typeof window !== "undefined") setupListeners(store.dispatch);

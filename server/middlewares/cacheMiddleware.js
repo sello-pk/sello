@@ -81,6 +81,23 @@ export const invalidateCache = async (pattern) => {
 };
 
 /**
+ * Clear saved listing pages after a change is stored, just before the answer is sent.
+ * Clearing earlier would let another visitor save the old data again.
+ */
+export const refreshListingCache = (_req, res, next) => {
+  const sendJson = res.json.bind(res);
+  res.json = (body) => {
+    res.json = sendJson;
+    if (res.statusCode >= 400) return sendJson(body);
+    invalidateCache("cache:cars:*")
+      .catch((error) => Logger.error("Listing cache refresh failed", error))
+      .finally(() => sendJson(body));
+    return res;
+  };
+  next();
+};
+
+/**
  * Cache key generators
  */
 export const cacheKeys = {

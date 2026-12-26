@@ -18,7 +18,8 @@ import {
 } from "../utils/emailTemplates.js";
 import { normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
 import { invalidateCache } from "../middlewares/cacheMiddleware.js";
-import { closeUserAccount, erasePersonalData, reopenUserAccount } from "../services/accountDeletion.js";
+import { allowSignupAgain, cleanDeletedAccountFiles, closeUserAccount, erasePersonalData, reopenUserAccount } from "../services/accountDeletion.js";
+import { AccountFileCleanup } from "../models/accountDeletionRequestModel.js";
 import { findOpenAuctionLots } from "../services/dealerDashboardSummary.js";
 import { onListingSeoChange } from "../utils/listingSeoNotify.js";
 
@@ -425,8 +426,9 @@ export const updateUser = async (req, res) => {
 
     if (targetUser.deletedAt) {
       if (updateData.status !== "active") return res.status(409).json({ success: false, message: "This account is deleted. Reopen it before changing it." });
-      await reopenUserAccount(targetUser._id);
+      const reopenedAs = await reopenUserAccount(targetUser._id);
       await createAuditLog(req.user, "sensitive_action", { operation: "account_reopened", user: targetUser.id }, null, req);
+      if (reopenedAs === "suspended") return res.status(200).json({ success: true, data: await User.findById(targetUser._id).select(privateUserFields), message: "Account reopened. It is still suspended." });
     }
 
     const user = await AdminService.updateUser(req.params.userId, updateData);
@@ -448,6 +450,47 @@ export const eraseUserPersonalData = async (req, res) => {
     if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     Logger.error("eraseUserPersonalData error", error);
     return res.status(500).json({ success: false, message: "Failed to remove personal data" });
+  }
+};
+
+/** Files of accounts whose personal data was removed: what waits, what failed and what was kept. */
+export const getAccountFileCleanup = async (req, res) => {
+  try {
+    const [groups, files] = await Promise.all([
+      AccountFileCleanup.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+      AccountFileCleanup.find({ status: { $ne: "deleted" } }).select("user kind status attempts note lastTriedAt").sort({ updatedAt: -1 }).limit(100).lean(),
+    ]);
+    return res.status(200).json({ success: true, data: {
+      enabled: process.env.ACCOUNT_FILE_CLEANUP_ENABLED === "true",
+      counts: { waiting: 0, failed: 0, kept: 0, deleted: 0, ...Object.fromEntries(groups.map(({ _id, count }) => [_id, count])) }, files,
+    } });
+  } catch (error) {
+    Logger.error("getAccountFileCleanup error", error);
+    return res.status(500).json({ success: false, message: "Failed to load the file cleanup list" });
+  }
+};
+
+export const runAccountFileCleanup = async (req, res) => {
+  try {
+    await cleanDeletedAccountFiles({ retry: true });
+    await createAuditLog(req.user, "sensitive_action", { operation: "account_file_cleanup_run" }, null, req);
+    return getAccountFileCleanup(req, res);
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    Logger.error("runAccountFileCleanup error", error);
+    return res.status(500).json({ success: false, message: "Failed to clean up files" });
+  }
+};
+
+export const allowUserSignup = async (req, res) => {
+  try {
+    await allowSignupAgain(req.params.userId);
+    await createAuditLog(req.user, "sensitive_action", { operation: "account_signup_allowed", user: req.params.userId }, null, req);
+    return res.status(200).json({ success: true, message: "This person can register again" });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    Logger.error("allowUserSignup error", error);
+    return res.status(500).json({ success: false, message: "Failed to allow registration" });
   }
 };
 
@@ -490,7 +533,7 @@ export const getAllCars = async (req, res) => {
     // Search and Brand
     if (brand && brand !== "all") query.make = brand;
     if (search) {
-      const regex = new RegExp(search, "i");
+      const regex = new RegExp(escapeRegex(String(search)), "i");
       query.$or = [{ title: regex }, { make: regex }, { model: regex }];
     }
 
@@ -819,7 +862,8 @@ export const verifyUser = async (req, res) => {
       req.params.userId,
       { isVerified: true },
       { new: true },
-    );
+    ).select(privateUserFields);
+    if (!user) return res.status(404).json({ success: false, message: "User not found" });
     return res.status(200).json({ success: true, data: user });
   } catch (error) {
     Logger.error("verifyUser error", error);

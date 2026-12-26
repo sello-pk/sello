@@ -45,13 +45,16 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Sign-in secrets are never loaded unless a query asks for them by name.
     phoneVerificationCode: {
       type: String,
       default: null,
+      select: false,
     },
     phoneVerificationExpiry: {
       type: Date,
       default: null,
+      select: false,
     },
     email: {
       type: String,
@@ -65,18 +68,32 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       minlength: [6, "Password must be at least 6 characters"],
+      select: false,
     },
     otp: {
       type: String,
       default: null,
+      select: false,
     },
     otpExpiry: {
       type: Date,
       default: null,
+      select: false,
+    },
+    otpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
     },
     otpVerified: {
       type: Boolean,
       default: false,
+      select: false,
+    },
+    resetTokenHash: {
+      type: String,
+      default: null,
+      select: false,
     },
     verified: {
       type: Boolean,
@@ -112,6 +129,10 @@ const userSchema = new mongoose.Schema(
     // Its email moves to deletedEmail, so the person can register again. Only Admin screens read it.
     deletedEmail: { type: String, default: null, select: false },
     personalDataErasedAt: { type: Date, default: null },
+    // Set when a suspended account is deleted, so the same person cannot simply register again.
+    statusBeforeDeletion: { type: String, default: undefined },
+    signupBlocked: { type: Boolean, default: undefined },
+    signupBlockKeys: { type: [String], default: undefined, select: false },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     role: {
@@ -324,9 +345,19 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+// A second guard: even a fully loaded user never sends sign-in secrets to a browser.
+const SECRET_FIELDS = ["password", "otp", "otpExpiry", "otpAttempts", "otpVerified", "resetTokenHash", "phoneVerificationCode", "phoneVerificationExpiry"];
+const hideSecrets = (_doc, data) => {
+  for (const field of SECRET_FIELDS) delete data[field];
+  return data;
+};
+userSchema.set("toJSON", { transform: hideSecrets });
+userSchema.set("toObject", { transform: hideSecrets });
+
 // Indexes for faster queries
 // Note: email already has an index from unique: true
 userSchema.index({ status: 1 });
+userSchema.index({ signupBlockKeys: 1 }, { sparse: true });
 userSchema.index({ role: 1 });
 userSchema.index({ roleId: 1 }); // Index for role-based user count queries
 userSchema.index({ role: 1, status: 1 }); // Compound index for common admin queries

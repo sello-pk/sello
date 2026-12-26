@@ -1,3 +1,4 @@
+import { LotInspectionReport } from "../../../components/features/CarInspection/InspectionReport";
 import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
 import useAuctionClock from "../../../hooks/useAuctionClock";
 import SellerContactActions from "../../../components/common/SellerContactActions";
@@ -181,7 +182,7 @@ export default function CarDetail() {
     : bidderStatus === "approved" || dealerStatus === "approved";
   const { data: detail, refetch } = useGetAuctionCarDetailQuery(auctionCarId, {
     skip: !auctionCarId,
-    pollingInterval: 10000,
+    skipPollingIfUnfocused: true, pollingInterval: 10000,
   });
   const [placeBidMut, { isLoading: bidding }] = usePlaceBidMutation();
   const [setProxyBidMut] = useSetProxyBidMutation();
@@ -199,7 +200,7 @@ export default function CarDetail() {
   const bids = detail?.bids || [];
   const currentHigh = detail?.currentBid || detail?.startingBid || 0;
   const minIncrement = detail?.bidIncrement || 50000;
-  const minimumBid = detail?.minimumNextBid ?? currentHigh + minIncrement;
+  const minimumBid = detail?.minimumNextBid ?? currentHigh + (detail?.currentBid ? minIncrement : 0);
   const quickBidSuggestions = Array.isArray(detail?.quickBidSuggestions)
     ? detail.quickBidSuggestions
     : [
@@ -247,8 +248,8 @@ export default function CarDetail() {
   }, [detail, auctionCarId, detail?.car?._id]);
 
   useEffect(() => {
-    setBidAmount(currentHigh + minIncrement);
-  }, [currentHigh, minIncrement]);
+    setBidAmount(minimumBid);
+  }, [minimumBid]);
   useEffect(() => {
     setProxyMax(currentHigh + 200000);
   }, [currentHigh]);
@@ -676,16 +677,11 @@ export default function CarDetail() {
 
               {activeTab === "inspection" && (
                 <div id="inspection" className="p-4 sm:p-6">
-                  {detail?.inspectionReportPdfUrl && (
-                    <a
-                      href={detail.inspectionReportPdfUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-4 py-2 mb-4 bg-amber-50 text-amber-800 rounded-lg hover:bg-amber-100 font-medium"
-                    >
-                      <FileText className="w-4 h-4" />
-                      Download inspection report (PDF)
-                    </a>
+                  {detail?.inspectionReportType && (
+                    <div className="mb-4">
+                      {isLoggedIn ? <LotInspectionReport id={detail._id} />
+                        : <p className="text-sm text-slate-600">This vehicle has an inspection report. <Link className="font-semibold underline" to="/login">Sign in</Link> to read it.</p>}
+                    </div>
                   )}
                   {Object.keys(inspection).some(
                     (k) => k !== "notes" && inspection[k],
@@ -724,7 +720,7 @@ export default function CarDetail() {
                         </div>
                       )}
                     </>
-                  ) : (
+                  ) : !detail?.inspectionReportType && (
                     <div className="text-sm text-slate-500">
                       Inspection report not available.
                     </div>

@@ -1,7 +1,17 @@
 import { Wallet, Deposit, RefundRequest, PlatformSettings } from "../models/paymentModel.js";
-import { WalletTransaction, Bid, TokenPayment } from "../models/auctionModel.js";
+import { WalletTransaction, Bid } from "../models/auctionModel.js";
 import Notification from "../models/notificationModel.js";
+import {
+  changeWalletBalance, logWalletTxn, parseMoney, refuse, runInTransaction,
+  syncVerifiedTokenCredits as syncVerifiedTokenCreditsToWallet,
+} from "../services/auctionHolds.js";
+import { getOpenPaymentMethods } from "../services/auctionEngine.js";
+import { AUCTION_CONFIG } from "../config/auctionConfig.js";
+import { SaleFee, FEE_ACCOUNT_TYPES, FEE_CHANNELS } from "../models/saleFeeModel.js";
+import { activeFeeRule, changeFeeStatus, describeFee, feeAccountType, getFeeSettings, saveFeeRule } from "../services/saleFees.js";
+import User from "../models/userModel.js";
 import Logger from "../utils/logger.js";
+import { listPage, pageInfo } from "../utils/helpers.js";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -13,11 +23,15 @@ async function getOrCreateWallet(userId) {
   return wallet;
 }
 
-async function logTransaction({ user, type, amount, reference, referenceModel, description, status = "completed" }) {
-  const wallet = await Wallet.findOne({ user });
-  const balance = wallet ? wallet.balance : 0;
-  return WalletTransaction.create({ user, type, amount, balance, reference, referenceModel, description, status });
-}
+/** Show the real reason for an expected refusal, and a general message for anything else. */
+const sendPaymentError = (res, error, name, message) => {
+  if (error?.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+  Logger.error(`${name} error`, error);
+  return res.status(500).json({ success: false, message });
+};
+
+/** A failed notice must never undo or hide a finished money action. */
+const notify = (notice) => Notification.create(notice).catch((error) => Logger.error("Wallet notification error", error));
 
 async function getSettings() {
   let settings = await PlatformSettings.findOne();
@@ -32,165 +46,6 @@ async function getSettings() {
     });
   }
   return settings;
-}
-
-async function creditVerifiedTokenPaymentToWallet(paymentId, userId) {
-  const existingCreditTxn = await WalletTransaction.findOne({
-    user: userId,
-    type: "token_deposit",
-    reference: paymentId,
-    referenceModel: "TokenPayment",
-    amount: { $gt: 0 },
-  })
-    .sort({ createdAt: -1 })
-    .lean();
-
-  if (existingCreditTxn) {
-    await TokenPayment.updateOne(
-      { _id: paymentId, walletCreditedAt: null },
-      {
-        $set: {
-          walletCreditedAt: existingCreditTxn.createdAt || new Date(),
-          walletTransactionId: existingCreditTxn._id,
-          walletCreditError: "",
-        },
-      },
-    );
-    Logger.info("Token payment already had wallet credit ledger entry", {
-      paymentId: String(paymentId),
-      userId: String(userId),
-      walletTransactionId: existingCreditTxn._id,
-    });
-    return Wallet.findOne({ user: userId }).lean();
-  }
-
-  const claimedAt = new Date();
-  const payment = await TokenPayment.findOneAndUpdate(
-    {
-      _id: paymentId,
-      user: userId,
-      status: "verified",
-      walletCreditedAt: null,
-    },
-    {
-      $set: {
-        walletCreditedAt: claimedAt,
-        walletCreditError: "",
-      },
-    },
-    { new: true },
-  );
-
-  if (!payment) {
-    return Wallet.findOne({ user: userId }).lean();
-  }
-
-  const amount = Number(payment.amount || 0);
-  Logger.info("Crediting verified token payment to wallet", {
-    paymentId: payment._id,
-    userId: String(userId),
-    amount,
-  });
-
-  const wallet = await Wallet.findOneAndUpdate(
-    { user: userId },
-    {
-      $setOnInsert: { user: userId },
-      $inc: {
-        balance: amount,
-        totalDeposited: amount,
-      },
-      $set: { lastTransactionAt: claimedAt },
-    },
-    {
-      upsert: true,
-      new: true,
-      setDefaultsOnInsert: true,
-    },
-  );
-
-  try {
-    const txn = await WalletTransaction.create({
-      user: userId,
-      type: "token_deposit",
-      amount,
-      balance: wallet.balance || 0,
-      reference: payment._id,
-      referenceModel: "TokenPayment",
-      description: "Verified token deposit credited to wallet",
-      status: "completed",
-    });
-
-    await TokenPayment.updateOne(
-      { _id: payment._id },
-      {
-        $set: {
-          walletTransactionId: txn._id,
-          walletCreditError: "",
-        },
-      },
-    );
-
-    Logger.info("Verified token payment credited successfully", {
-      paymentId: payment._id,
-      walletId: wallet._id,
-      walletBalance: wallet.balance || 0,
-      walletTransactionId: txn._id,
-    });
-    return wallet;
-  } catch (error) {
-    await Wallet.updateOne(
-      { user: userId },
-      {
-        $inc: {
-          balance: -amount,
-          totalDeposited: -amount,
-        },
-        $set: { lastTransactionAt: new Date() },
-      },
-    );
-    await TokenPayment.updateOne(
-      { _id: payment._id },
-      {
-        $set: {
-          walletCreditedAt: null,
-          walletTransactionId: null,
-          walletCreditError: error?.message || "Wallet ledger write failed",
-        },
-      },
-    );
-    Logger.error("Failed to log wallet credit for verified token payment", {
-      paymentId: payment._id,
-      userId: String(userId),
-      error: error?.message || error,
-    });
-    throw new Error("Wallet credit failed after payment verification");
-  }
-}
-
-async function syncVerifiedTokenCreditsToWallet(userId) {
-  const verifiedPayments = await TokenPayment.find({
-    user: userId,
-    status: "verified",
-    walletCreditedAt: null,
-  })
-    .select("_id user")
-    .sort({ createdAt: 1 })
-    .lean();
-
-  if (!verifiedPayments.length) {
-    return Wallet.findOne({ user: userId }).lean();
-  }
-
-  let lastWallet = null;
-  for (const payment of verifiedPayments) {
-    lastWallet = await creditVerifiedTokenPaymentToWallet(
-      payment._id,
-      payment.user || userId,
-    );
-  }
-
-  return lastWallet;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -221,7 +76,8 @@ export const getMyWallet = async (req, res) => {
       data: {
         wallet: {
           ...wallet.toObject?.() || wallet,
-          availableBalance: Math.max(0, (wallet.balance || 0) - (wallet.totalBidHeld || 0)),
+          // Held bid money has already left the balance, so it is not subtracted again.
+          availableBalance: Math.max(0, wallet.balance || 0),
           lockedTokens: wallet.totalBidHeld || 0,
         },
         activeBids,
@@ -232,6 +88,7 @@ export const getMyWallet = async (req, res) => {
           maxDeposit: settings.maxDeposit,
           minDepositPercent: settings.minDepositPercent,
           platformFeePercent: settings.platformFeePercent,
+          refundPenaltyPercent: settings.refundPenaltyPercent,
           depositTiers: settings.depositTiers,
           isWalletSystemEnabled: settings.isWalletSystemEnabled,
         },
@@ -247,11 +104,31 @@ export const getMyWallet = async (req, res) => {
 // USER  –  Deposits
 // ═══════════════════════════════════════════════════════════════════════════
 
+/** Another deposit that is not rejected already uses this transaction ID. */
+const depositTransactionInUse = (transactionId, exceptId = null) => Deposit.exists({
+  transactionId: new RegExp(`^${transactionId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+  status: { $ne: "rejected" },
+  ...(exceptId ? { _id: { $ne: exceptId } } : {}),
+});
+
 export const createDeposit = async (req, res) => {
   try {
-    const { amount, method, transactionId, notes } = req.body;
+    const { method, notes } = req.body;
+    const amount = parseMoney(req.body.amount);
+    const transactionId = String(req.body.transactionId || "").trim();
     if (!amount || !method) {
-      return res.status(400).json({ success: false, message: "Amount and payment method are required" });
+      return res.status(400).json({ success: false, message: "A valid amount in PKR and a payment method are required" });
+    }
+    if (method !== "cash_office") {
+      if (!(await getOpenPaymentMethods()).some(({ id }) => id === method)) {
+        return res.status(400).json({ success: false, message: "This payment method is not available right now" });
+      }
+      if (transactionId.length < 4 || transactionId.length > 64) {
+        return res.status(400).json({ success: false, message: "Enter the transaction ID from your payment (4 to 64 characters)" });
+      }
+      if (await depositTransactionInUse(transactionId)) {
+        return res.status(400).json({ success: false, message: "This transaction ID has already been submitted" });
+      }
     }
 
     const settings = await getSettings();
@@ -271,8 +148,9 @@ export const createDeposit = async (req, res) => {
       user: req.user._id,
       amount,
       method,
-      transactionId: transactionId || "",
-      notes: notes || "",
+      transactionId,
+      receiptUrl: /^https:\/\/\S{4,2000}$/.test(req.body.receiptUrl || "") ? req.body.receiptUrl : "",
+      notes: String(notes || "").slice(0, 1000),
     });
 
     res.status(201).json({ success: true, data: deposit, message: "Deposit submitted for approval" });
@@ -298,11 +176,27 @@ export const getMyDeposits = async (req, res) => {
 // USER  –  Refund Requests
 // ═══════════════════════════════════════════════════════════════════════════
 
+const OPEN_REFUNDS = ["pending", "approved"];
+const refundTargetMs = AUCTION_CONFIG.REFUND_TARGET_HOURS * 3600000;
+/** Adds the 48-hour target. It is only a target for SELLO: missing it never changes any money. */
+const withRefundTarget = ({ history, lastFailure, failedAttempts, ...refund }, admin = false) => {
+  const dueAt = new Date(+new Date(refund.createdAt) + refundTargetMs);
+  const open = OPEN_REFUNDS.includes(refund.status);
+  return { ...refund, dueAt, overdue: open && dueAt < new Date(),
+    ...(refund.status === "processed" && { withinTarget: new Date(refund.processedAt) <= dueAt }),
+    history: (history || []).map(({ status, at, by, note }) => admin ? { status, at, by, note } : { status, at }),
+    ...(admin && { failedAttempts: failedAttempts || 0, lastFailure: lastFailure || "" }) };
+};
+
 export const createRefundRequest = async (req, res) => {
   try {
-    const { amount, reason, type } = req.body;
+    const { reason, type } = req.body;
+    const amount = parseMoney(req.body.amount);
     if (!amount || !reason || !type) {
-      return res.status(400).json({ success: false, message: "Amount, reason, and type are required" });
+      return res.status(400).json({ success: false, message: "A valid amount in PKR, reason, and type are required" });
+    }
+    if (!RefundRequest.schema.path("type").enumValues.includes(type)) {
+      return res.status(400).json({ success: false, message: "Choose a valid refund reason" });
     }
 
     const wallet = await getOrCreateWallet(req.user._id);
@@ -310,7 +204,7 @@ export const createRefundRequest = async (req, res) => {
       return res.status(400).json({ success: false, message: "Refund amount exceeds your available balance" });
     }
 
-    const pendingRefund = await RefundRequest.findOne({ user: req.user._id, status: "pending" });
+    const pendingRefund = await RefundRequest.findOne({ user: req.user._id, status: { $in: ["pending", "approved"] } });
     if (pendingRefund) {
       return res.status(400).json({ success: false, message: "You already have a pending refund request" });
     }
@@ -321,6 +215,7 @@ export const createRefundRequest = async (req, res) => {
     const net = amount - fee;
 
     const refund = await RefundRequest.create({
+      history: [{ status: "pending", at: new Date(), by: req.user._id, note: "Requested" }],
       user: req.user._id,
       amount,
       reason,
@@ -330,7 +225,13 @@ export const createRefundRequest = async (req, res) => {
       netRefund: net,
     });
 
-    res.status(201).json({ success: true, data: refund, message: "Refund request submitted for review" });
+    await Notification.create({
+      targetRole: "admin", title: "New refund request", type: "info",
+      message: `A refund of PKR ${amount.toLocaleString()} was requested. Complete it within ${AUCTION_CONFIG.REFUND_TARGET_HOURS} hours.`,
+      actionUrl: "/admin/payments?tab=refunds", actionText: "Refunds", metadata: { emailPending: true, emailPermission: "managePayments" },
+    }).catch((error) => Logger.error("Refund notice failed", error));
+
+    res.status(201).json({ success: true, data: withRefundTarget(refund.toObject()), message: "Refund request submitted for review" });
   } catch (error) {
     Logger.error("createRefundRequest error", error);
     res.status(500).json({ success: false, message: "Failed to submit refund request" });
@@ -342,7 +243,7 @@ export const getMyRefundRequests = async (req, res) => {
     const refunds = await RefundRequest.find({ user: req.user._id })
       .sort({ createdAt: -1 })
       .lean();
-    res.json({ success: true, data: refunds });
+    res.json({ success: true, data: refunds.map((refund) => withRefundTarget(refund)) });
   } catch (error) {
     Logger.error("getMyRefundRequests error", error);
     res.status(500).json({ success: false, message: "Failed to fetch refund requests" });
@@ -388,37 +289,29 @@ export const adminUpdateWalletBalance = async (req, res) => {
       });
     }
 
-    if (!amount || !type) {
-      return res.status(400).json({ success: false, message: "Amount and type (credit/debit) are required" });
+    const numAmount = parseMoney(amount);
+    if (!numAmount || !["credit", "debit"].includes(type)) {
+      throw refuse("A valid amount in PKR and a type (credit or debit) are required");
     }
-    const numAmount = Number(amount);
-
-    if (type === "credit") {
-      wallet.balance += numAmount;
-      wallet.totalDeposited += numAmount;
-    } else if (type === "debit") {
-      if (wallet.balance < numAmount) {
-        return res.status(400).json({ success: false, message: "Insufficient wallet balance" });
-      }
-      wallet.balance -= numAmount;
-      wallet.totalWithdrawn += numAmount;
-    } else {
-      return res.status(400).json({ success: false, message: "Type must be 'credit' or 'debit'" });
-    }
-
-    wallet.lastTransactionAt = new Date();
-    await wallet.save();
-
-    await logTransaction({
-      user: userId,
-      type: type === "credit" ? "admin_credit" : "admin_debit",
-      amount: type === "credit" ? numAmount : -numAmount,
-      reference: wallet._id,
-      referenceModel: "Wallet",
-      description: notes || `Admin ${type} by ${req.user.name}`,
+    const updatedWallet = await runInTransaction(async (session) => {
+      const changed = type === "credit"
+        ? await changeWalletBalance(userId, numAmount, { totals: { totalDeposited: numAmount }, session })
+        : await changeWalletBalance(userId, -numAmount, {
+          totals: { totalWithdrawn: numAmount }, session, message: "Insufficient wallet balance",
+        });
+      await logWalletTxn({
+        user: userId,
+        type: type === "credit" ? "admin_credit" : "admin_debit",
+        amount: type === "credit" ? numAmount : -numAmount,
+        reference: changed._id,
+        referenceModel: "Wallet",
+        description: notes || `Admin ${type} by ${req.user.name}`,
+        session,
+      });
+      return changed;
     });
 
-    await Notification.create({
+    await notify({
       title: type === "credit" ? "Wallet Credited" : "Wallet Debited",
       message: `Your wallet has been ${type === "credit" ? "credited with" : "debited by"} PKR ${numAmount.toLocaleString()}.${notes ? ` Note: ${notes}` : ""}`,
       type: type === "credit" ? "success" : "warning",
@@ -426,10 +319,9 @@ export const adminUpdateWalletBalance = async (req, res) => {
       actionUrl: "/auctions/transactions",
     });
 
-    res.json({ success: true, data: wallet, message: `Wallet ${type}ed successfully` });
+    res.json({ success: true, data: updatedWallet, message: `Wallet ${type}ed successfully` });
   } catch (error) {
-    Logger.error("adminUpdateWalletBalance error", error);
-    res.status(500).json({ success: false, message: "Failed to update wallet" });
+    sendPaymentError(res, error, "adminUpdateWalletBalance", "Failed to update wallet");
   }
 };
 
@@ -443,13 +335,19 @@ export const adminGetAllDeposits = async (req, res) => {
     const filter = {};
     if (status && status !== "all") filter.status = status;
 
-    const deposits = await Deposit.find(filter)
-      .populate("user", "name email phone")
-      .populate("processedBy", "name")
-      .sort({ createdAt: -1 })
-      .lean();
+    const paging = listPage(req.query);
+    const [deposits, total] = await Promise.all([
+      Deposit.find(filter)
+        .populate("user", "name email phone")
+        .populate("processedBy", "name")
+        .sort({ createdAt: -1 })
+        .skip(paging.skip)
+        .limit(paging.limit)
+        .lean(),
+      Deposit.countDocuments(filter),
+    ]);
 
-    res.json({ success: true, data: deposits });
+    res.json({ success: true, data: deposits, pagination: pageInfo(paging, total) });
   } catch (error) {
     Logger.error("adminGetAllDeposits error", error);
     res.status(500).json({ success: false, message: "Failed to fetch deposits" });
@@ -459,58 +357,57 @@ export const adminGetAllDeposits = async (req, res) => {
 export const adminProcessDeposit = async (req, res) => {
   try {
     const { action, rejectionReason } = req.body;
-    const deposit = await Deposit.findById(req.params.id).populate("user", "name email");
-    if (!deposit) return res.status(404).json({ success: false, message: "Deposit not found" });
-    if (deposit.status !== "pending") {
-      return res.status(400).json({ success: false, message: `Deposit already ${deposit.status}` });
+    if (!["approve", "reject"].includes(action)) throw refuse("Invalid action. Use 'approve' or 'reject'.");
+    const current = await Deposit.findById(req.params.id);
+    if (!current) throw refuse("Deposit not found", 404);
+    if (action === "approve" && current.transactionId && await depositTransactionInUse(current.transactionId, current._id)) {
+      throw refuse("This transaction ID is already used by another deposit. Check the payments before approving.");
     }
 
-    deposit.processedBy = req.user._id;
-    deposit.processedAt = new Date();
+    const deposit = await runInTransaction(async (session) => {
+      const claimed = await Deposit.findOneAndUpdate(
+        { _id: current._id, status: "pending" },
+        { $set: {
+          status: action === "approve" ? "approved" : "rejected",
+          rejectionReason: action === "reject" ? String(rejectionReason || "") : "",
+          processedBy: req.user._id,
+          processedAt: new Date(),
+        } },
+        { new: true, session },
+      );
+      if (!claimed) throw refuse(`Deposit already ${current.status === "pending" ? "processed" : current.status}`);
+      if (action === "approve") {
+        await changeWalletBalance(claimed.user, claimed.amount, { totals: { totalDeposited: claimed.amount }, session });
+        await logWalletTxn({
+          user: claimed.user,
+          type: "deposit",
+          amount: claimed.amount,
+          reference: claimed._id,
+          referenceModel: "Deposit",
+          description: `Deposit approved (${claimed.method})`,
+          session,
+        });
+      }
+      return claimed;
+    });
 
-    if (action === "approve") {
-      deposit.status = "approved";
-
-      const wallet = await getOrCreateWallet(deposit.user._id || deposit.user);
-      wallet.balance += deposit.amount;
-      wallet.totalDeposited += deposit.amount;
-      wallet.lastTransactionAt = new Date();
-      await wallet.save();
-
-      await logTransaction({
-        user: deposit.user._id || deposit.user,
-        type: "deposit",
-        amount: deposit.amount,
-        reference: deposit._id,
-        referenceModel: "Deposit",
-        description: `Deposit approved (${deposit.method})`,
-      });
-
-      await Notification.create({
-        title: "Deposit Approved",
-        message: `Your deposit of PKR ${deposit.amount.toLocaleString()} has been approved and added to your wallet.`,
-        type: "success",
-        recipient: deposit.user._id || deposit.user,
-        actionUrl: "/auctions/transactions",
-      });
-    } else if (action === "reject") {
-      deposit.status = "rejected";
-      deposit.rejectionReason = rejectionReason || "";
-
-      await Notification.create({
-        title: "Deposit Rejected",
-        message: `Your deposit of PKR ${deposit.amount.toLocaleString()} was rejected.${rejectionReason ? ` Reason: ${rejectionReason}` : ""}`,
-        type: "error",
-        recipient: deposit.user._id || deposit.user,
-        actionUrl: "/auctions/transactions",
-      });
-    }
-
-    await deposit.save();
-    res.json({ success: true, data: deposit, message: `Deposit ${action}d` });
+    await notify(action === "approve" ? {
+      title: "Deposit Approved",
+      message: `Your deposit of PKR ${deposit.amount.toLocaleString()} has been approved and added to your wallet.`,
+      type: "success",
+      recipient: deposit.user,
+      actionUrl: "/auctions/transactions",
+    } : {
+      title: "Deposit Rejected",
+      message: `Your deposit of PKR ${deposit.amount.toLocaleString()} was rejected.${rejectionReason ? ` Reason: ${rejectionReason}` : ""}`,
+      type: "error",
+      recipient: deposit.user,
+      actionUrl: "/auctions/transactions",
+    });
+    await deposit.populate("user", "name email");
+    res.json({ success: true, data: deposit, message: `Deposit ${action === "approve" ? "approved" : "rejected"}` });
   } catch (error) {
-    Logger.error("adminProcessDeposit error", error);
-    res.status(500).json({ success: false, message: "Failed to process deposit" });
+    sendPaymentError(res, error, "adminProcessDeposit", "Failed to process deposit");
   }
 };
 
@@ -522,15 +419,29 @@ export const adminGetAllRefunds = async (req, res) => {
   try {
     const { status } = req.query;
     const filter = {};
-    if (status && status !== "all") filter.status = status;
+    const overdue = { status: { $in: OPEN_REFUNDS }, createdAt: { $lt: new Date(Date.now() - refundTargetMs) } };
+    if (status === "overdue") Object.assign(filter, overdue);
+    else if (status === "failed") Object.assign(filter, { status: { $in: OPEN_REFUNDS }, failedAttempts: { $gt: 0 } });
+    else if (status && status !== "all") filter.status = status;
 
-    const refunds = await RefundRequest.find(filter)
-      .populate("user", "name email phone")
-      .populate("processedBy", "name")
-      .sort({ createdAt: -1 })
-      .lean();
+    const paging = listPage(req.query);
+    const [refunds, total] = await Promise.all([
+      RefundRequest.find(filter)
+        .populate("user", "name email phone")
+        .populate("processedBy", "name")
+        .populate("history.by", "name")
+        .sort({ createdAt: -1 })
+        .skip(paging.skip)
+        .limit(paging.limit)
+        .lean(),
+      RefundRequest.countDocuments(filter),
+    ]);
+    const [openCount, overdueCount] = await Promise.all([
+      RefundRequest.countDocuments({ status: { $in: OPEN_REFUNDS } }), RefundRequest.countDocuments(overdue),
+    ]);
 
-    res.json({ success: true, data: refunds });
+    res.json({ success: true, data: refunds.map((refund) => withRefundTarget(refund, true)), pagination: pageInfo(paging, total),
+      summary: { open: openCount, overdue: overdueCount, targetHours: AUCTION_CONFIG.REFUND_TARGET_HOURS } });
   } catch (error) {
     Logger.error("adminGetAllRefunds error", error);
     res.status(500).json({ success: false, message: "Failed to fetch refunds" });
@@ -540,87 +451,64 @@ export const adminGetAllRefunds = async (req, res) => {
 export const adminProcessRefund = async (req, res) => {
   try {
     const { action, adminNotes, paymentMethod, paymentReference } = req.body;
-    const refund = await RefundRequest.findById(req.params.id).populate("user", "name email");
-    if (!refund) return res.status(404).json({ success: false, message: "Refund not found" });
-    if (!["pending", "approved"].includes(refund.status)) {
-      return res.status(400).json({ success: false, message: `Cannot process a ${refund.status} refund` });
-    }
+    const nextStatus = { approve: "approved", reject: "rejected", process: "processed" }[action];
+    if (!nextStatus) throw refuse("Invalid action. Use 'approve', 'reject' or 'process'.");
 
-    refund.processedBy = req.user._id;
-    refund.processedAt = new Date();
-    if (adminNotes) refund.adminNotes = adminNotes;
-    if (paymentMethod) refund.paymentMethod = paymentMethod;
-    if (paymentReference) refund.paymentReference = paymentReference;
-
-    const userId = refund.user._id || refund.user;
-
-    if (action === "approve") {
-      refund.status = "approved";
-
-      await Notification.create({
-        title: "Refund Approved",
-        message: `Your refund request of PKR ${refund.amount.toLocaleString()} has been approved. Net refund: PKR ${refund.netRefund.toLocaleString()} (fee: PKR ${refund.platformFee.toLocaleString()}).`,
-        type: "success",
-        recipient: userId,
-        actionUrl: "/auctions/transactions",
-      });
-    } else if (action === "reject") {
-      refund.status = "rejected";
-
-      await Notification.create({
-        title: "Refund Rejected",
-        message: `Your refund request of PKR ${refund.amount.toLocaleString()} was rejected.${adminNotes ? ` Note: ${adminNotes}` : ""}`,
-        type: "error",
-        recipient: userId,
-        actionUrl: "/auctions/transactions",
-      });
-    } else if (action === "process") {
-      refund.status = "processed";
-
-      const wallet = await getOrCreateWallet(userId);
-      if (wallet.balance < refund.amount) {
-        return res.status(400).json({ success: false, message: "User has insufficient balance for this refund" });
+    const refund = await runInTransaction(async (session) => {
+      const claimed = await RefundRequest.findOneAndUpdate(
+        { _id: req.params.id, status: { $in: action === "approve" ? ["pending"] : ["pending", "approved"] } },
+        { $set: {
+          status: nextStatus,
+          processedBy: req.user._id,
+          processedAt: new Date(),
+          ...(adminNotes ? { adminNotes } : {}),
+          ...(paymentMethod ? { paymentMethod } : {}),
+          ...(paymentReference ? { paymentReference } : {}),
+        }, $push: { history: { status: nextStatus, at: new Date(), by: req.user._id, note: String(paymentReference || adminNotes || "").slice(0, 300) } } },
+        { new: true, session },
+      );
+      if (!claimed) {
+        const current = await RefundRequest.findById(req.params.id).session(session);
+        throw current ? refuse(`Cannot process a ${current.status} refund`) : refuse("Refund not found", 404);
       }
-
-      wallet.balance -= refund.amount;
-      wallet.totalWithdrawn += refund.netRefund;
-      wallet.lastTransactionAt = new Date();
-      await wallet.save();
-
-      await logTransaction({
-        user: userId,
-        type: "refund",
-        amount: -refund.amount,
-        reference: refund._id,
-        referenceModel: "RefundRequest",
-        description: `Refund processed – net PKR ${refund.netRefund.toLocaleString()} (fee ${refund.platformFeePercent}%)`,
-      });
-
-      if (refund.platformFee > 0) {
-        await logTransaction({
-          user: userId,
-          type: "platform_fee",
-          amount: -refund.platformFee,
-          reference: refund._id,
+      if (action === "process") {
+        // One entry for the whole amount. The fee is part of it, so it is never deducted twice.
+        await changeWalletBalance(claimed.user, -claimed.amount, {
+          totals: { totalWithdrawn: claimed.netRefund }, session,
+          message: "User has insufficient balance for this refund",
+        });
+        await logWalletTxn({
+          user: claimed.user,
+          type: "refund",
+          amount: -claimed.amount,
+          reference: claimed._id,
           referenceModel: "RefundRequest",
-          description: `Platform fee on refund (${refund.platformFeePercent}%)`,
+          description: `Refund processed – net PKR ${claimed.netRefund.toLocaleString()}, includes fee PKR ${claimed.platformFee.toLocaleString()} (${claimed.platformFeePercent}%)`,
+          session,
         });
       }
+      return claimed;
+    });
 
-      await Notification.create({
-        title: "Refund Processed",
-        message: `Your refund of PKR ${refund.netRefund.toLocaleString()} has been processed.`,
-        type: "success",
-        recipient: userId,
-        actionUrl: "/auctions/transactions",
-      });
-    }
-
-    await refund.save();
-    res.json({ success: true, data: refund, message: `Refund ${action}${action === "process" ? "ed" : "d"}` });
+    const notices = {
+      approve: ["Refund Approved", "success", `Your refund request of PKR ${refund.amount.toLocaleString()} has been approved. Net refund: PKR ${refund.netRefund.toLocaleString()} (fee: PKR ${refund.platformFee.toLocaleString()}).`],
+      reject: ["Refund Rejected", "error", `Your refund request of PKR ${refund.amount.toLocaleString()} was rejected.${adminNotes ? ` Note: ${adminNotes}` : ""}`],
+      process: ["Refund Processed", "success", `Your refund of PKR ${refund.netRefund.toLocaleString()} has been processed.`],
+    };
+    const [title, type, message] = notices[action];
+    await notify({ title, type, message, recipient: refund.user, actionUrl: "/auctions/transactions" });
+    await refund.populate("user", "name email");
+    res.json({ success: true, data: refund, message: `Refund ${nextStatus}` });
   } catch (error) {
-    Logger.error("adminProcessRefund error", error);
-    res.status(500).json({ success: false, message: "Failed to process refund" });
+    // The whole step was undone, so the request stays open and can be tried again. Only the failure is recorded.
+    if (req.body?.action === "process" && !/^Cannot process/.test(error?.message || "")) {
+      const reason = error?.statusCode ? error.message : "The refund could not be completed. No money moved.";
+      await RefundRequest.updateOne({ _id: req.params.id, status: { $in: OPEN_REFUNDS } }, {
+        $inc: { failedAttempts: 1 }, $set: { lastFailure: reason },
+        $push: { history: { status: "failed", at: new Date(), by: req.user._id, note: reason } },
+      }).catch(() => {});
+    }
+    sendPaymentError(res, error, "adminProcessRefund", "Failed to process refund");
   }
 };
 
@@ -686,5 +574,78 @@ export const adminGetAuditLog = async (req, res) => {
   } catch (error) {
     Logger.error("adminGetAuditLog error", error);
     res.status(500).json({ success: false, message: "Failed to fetch audit log" });
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SELLER FEES  –  Normal Users and Dealers have separate settings and ledgers
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const adminGetSaleFeeSettings = async (_req, res) => {
+  try {
+    res.json({ success: true, data: await getFeeSettings() });
+  } catch (error) {
+    sendPaymentError(res, error, "adminGetSaleFeeSettings", "Failed to load the fee settings");
+  }
+};
+
+export const adminSaveSaleFeeRule = async (req, res) => {
+  try {
+    const data = await saveFeeRule(req.params.accountType, req.params.channel, req.body, req.user._id);
+    res.json({ success: true, data, message: "Fee saved" });
+  } catch (error) {
+    sendPaymentError(res, error, "adminSaveSaleFeeRule", "Failed to save the fee");
+  }
+};
+
+export const adminGetSaleFees = async (req, res) => {
+  try {
+    const { accountType, channel, status, search } = req.query;
+    if (!FEE_ACCOUNT_TYPES.includes(accountType)) throw refuse("Choose Normal User or Dealer fees");
+    const filter = { accountType };
+    if (FEE_CHANNELS.includes(channel)) filter.channel = channel;
+    if (["pending", "payable", "paid", "waived", "reversed"].includes(status)) filter.status = status;
+    if (typeof search === "string" && search.trim()) {
+      const pattern = new RegExp(search.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      filter.account = { $in: await User.find({ $or: [{ name: pattern }, { email: pattern }] }).limit(500).distinct("_id") };
+    }
+    const paging = listPage(req.query, 100);
+    const [rows, total, totals] = await Promise.all([
+      SaleFee.find(filter).populate("account", "name email phone role").populate("history.by", "name")
+        .sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit).lean(),
+      SaleFee.countDocuments(filter),
+      SaleFee.aggregate([{ $match: { accountType } }, { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $ifNull: ["$amount", 0] } } } }]),
+    ]);
+    res.json({ success: true, data: { rows, totals: Object.fromEntries(totals.map((row) => [row._id, { count: row.count, amount: row.amount }])) }, pagination: pageInfo(paging, total) });
+  } catch (error) {
+    sendPaymentError(res, error, "adminGetSaleFees", "Failed to load the fee records");
+  }
+};
+
+export const adminChangeSaleFee = async (req, res) => {
+  try {
+    const fee = await changeFeeStatus(req.params.id, req.body, req.user._id);
+    if (["payable", "waived", "reversed"].includes(fee.status)) await notify({
+      recipient: fee.account, type: "info", title: "SELLO fee updated",
+      message: fee.status === "payable" ? `A SELLO fee of PKR ${fee.amount.toLocaleString()} is payable for ${fee.vehicle}.`
+        : `The SELLO fee for ${fee.vehicle} was ${fee.status === "waived" ? "waived" : "cancelled"}. You do not owe it.`,
+      actionUrl: "/auctions/transactions?tab=fees", actionText: "SELLO fees",
+    });
+    res.json({ success: true, data: fee, message: `Fee is now ${fee.status}` });
+  } catch (error) {
+    if (error.name === "CastError") error.statusCode = 404;
+    sendPaymentError(res, error, "adminChangeSaleFee", "Failed to update the fee");
+  }
+};
+
+/** Only this account's own charges, and only the fees that are switched on for its own account type. */
+export const getMySaleFees = async (req, res) => {
+  try {
+    const accountType = await feeAccountType(req.user);
+    const rules = await Promise.all(FEE_CHANNELS.map((channel) => activeFeeRule(accountType, channel)));
+    const rows = await SaleFee.find({ account: req.user._id }).select("-saleKey -history.by -history.note").sort({ createdAt: -1 }).limit(500).lean();
+    res.json({ success: true, data: { accountType, current: rules.filter(Boolean).map((rule) => ({ channel: rule.channel, fee: describeFee(rule) })), rows } });
+  } catch (error) {
+    sendPaymentError(res, error, "getMySaleFees", "Failed to load your fees");
   }
 };

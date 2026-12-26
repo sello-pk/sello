@@ -16,7 +16,6 @@ import {
   FaUserShield,
   FaEye,
   FaUserTimes,
-  FaKey,
   FaSpinner,
   FaTimes,
   FaCopy,
@@ -438,12 +437,6 @@ const UserRolesTab = () => {
       setShowDeleteUserModal(false);
       setUserToDelete(null);
     }
-  };
-
-  const handleResetPassword = (user) => {
-    toast.info(`Reset password for ${user.name} - Feature coming soon`);
-    setOpenDropdown(null);
-    // You can implement this functionality
   };
 
   // Handler functions for invitations
@@ -1316,16 +1309,6 @@ const UserRolesTab = () => {
               >
                 <FaEdit size={14} />
                 Edit Role
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleResetPassword(user);
-                }}
-                className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center gap-2 transition-colors"
-              >
-                <FaKey size={14} />
-                Reset Password
               </button>
               <hr className="my-1 border-gray-200 dark:border-gray-700" />
               <button

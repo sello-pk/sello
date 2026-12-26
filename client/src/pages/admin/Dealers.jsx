@@ -34,6 +34,7 @@ import {
 
 const getDocType = (url) => {
   if (!url) return "unknown";
+  if (url.includes("/api/documents/unavailable")) return "unavailable";
   if (/\.(jpg|jpeg|png|gif|webp|bmp|svg)/i.test(url)) return "image";
   if (/\.pdf/i.test(url)) return "pdf";
   return "other";
@@ -805,7 +806,11 @@ const Dealers = () => {
                           </p>
                           {dealerDetails.dealerInfo?.businessLicense ? (
                             <div className="space-y-3">
-                              {(getDocType(dealerDetails.dealerInfo.businessLicense) === "image") ? (
+                              {getDocType(dealerDetails.dealerInfo.businessLicense) === "unavailable" ? (
+                                <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                  This document cannot be opened right now because document storage is not available. It is safe. Please try again later.
+                                </p>
+                              ) : (getDocType(dealerDetails.dealerInfo.businessLicense) === "image") ? (
                                 <img
                                   src={dealerDetails.dealerInfo.businessLicense}
                                   alt="Business License"
@@ -833,7 +838,7 @@ const Dealers = () => {
                                 </div>
                               )}
                               <p className="text-xs text-gray-400">
-                                {dealerDetails.dealerInfo.businessLicense.split("/").pop()}
+                                {dealerDetails.dealerInfo.businessLicense.split(/[/#]/).pop()}
                               </p>
                             </div>
                           ) : (

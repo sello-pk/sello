@@ -177,9 +177,6 @@ const BlogCreateEnhanced = lazyImport(
 );
 const BlogEdit = lazyImport(() => import("../pages/admin/BlogEdit.jsx"));
 const BlogComments = lazyImport(() => import("../pages/admin/BlogComments.jsx"));
-const BlogMediaLibrary = lazyImport(
-  () => import("../pages/admin/BlogMediaLibrary.jsx"),
-);
 
 // Google OAuth provider — lazy-loaded to prevent gsi/client (97 KiB) from loading on every page
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -325,7 +322,7 @@ const AppRouter = () => {
           <Route path="/admin/blogs/:id/edit" element={<BlogEdit />} />
           <Route path="/admin/blogs/comments" element={<BlogComments />} />
           <Route path="/admin/blog-comments" element={<BlogComments />} />
-          <Route path="/admin/blogs/media" element={<BlogMediaLibrary />} />
+          <Route path="/admin/blogs/media" element={<Navigate to="/admin/blogs" replace />} />
           <Route path="/admin/promotions" element={<AdminPromotions />} />
           <Route path="/admin/notifications" element={<AdminNotifications />} />
           <Route path="/admin/payments" element={<AdminPayments />} />

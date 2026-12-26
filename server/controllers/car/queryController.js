@@ -1,6 +1,6 @@
 import { findOpenAuctionLots, listingState, listingStateFilters } from "../../services/dealerDashboardSummary.js";
 import { publicAuctionMatch } from "../../services/publicAuctionView.js";
-import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
+import { PUBLIC_SELLER_SELECT, publicListing, publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
 import { AuctionCar, Auction } from "../../models/auctionModel.js";
 import { buildCarQuery } from "../../utils/parseArray.js";
@@ -13,7 +13,7 @@ import { hasPaidFeatured } from "../../services/featuredPlacement.js";
 export const getAllCars = async (req, res) => {
   try {
     const page = Math.max(1, parseInt(req.query.page) || 1);
-    const limit = Math.max(1, parseInt(req.query.limit) || 12);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 12));
     const skip = (page - 1) * limit;
     const now = new Date();
 
@@ -98,10 +98,10 @@ export const getAllCars = async (req, res) => {
         { $limit: limit },
         { $project: projection },
       ]);
-      await Car.populate(carsDocuments, { path: "postedBy", select: "name role sellerRating isVerified profileIdentityVerified dealerInfo.businessName dealerInfo.businessPhone dealerInfo.whatsappNumber dealerInfo.verified dealerInfo.city" });
+      await Car.populate(carsDocuments, { path: "postedBy", select: PUBLIC_SELLER_SELECT });
     } else {
       carsDocuments = await Car.find(query).select(fields).skip(skip).limit(limit)
-        .populate("postedBy", "name role sellerRating isVerified profileIdentityVerified dealerInfo.businessName dealerInfo.businessPhone dealerInfo.whatsappNumber dealerInfo.verified dealerInfo.city")
+        .populate("postedBy", PUBLIC_SELLER_SELECT)
         .sort({ featured: -1, status: 1, createdAt: -1 }).lean();
     }
 
@@ -137,7 +137,7 @@ export const getAllCars = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: { total, page, pages: Math.ceil(total / limit), cars },
+      data: { total, page, pages: Math.ceil(total / limit), cars: cars.map(publicListing) },
     });
   } catch (error) {
     Logger.error("Get Cars Error", error);
@@ -174,7 +174,7 @@ export const getSingleCar = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid ID" });
     }
 
-    const car = await Car.findOne({ $and: [{ _id: id, status: { $ne: "deleted" } }, publicRecordFilter(["title"])] }).populate("postedBy", "name email role avatar dealerInfo sellerRating reviewCount isVerified profileIdentityVerified createdAt");
+    const car = await Car.findOne({ $and: [{ _id: id, status: { $ne: "deleted" } }, publicRecordFilter(["title"])] }).populate("postedBy", PUBLIC_SELLER_SELECT);
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
     // AI Price Analysis
@@ -190,7 +190,7 @@ export const getSingleCar = async (req, res) => {
     const viewed = await Car.findByIdAndUpdate(car._id, { $inc: { views: 1 } }, { new: true }).select("views");
     car.views = viewed?.views ?? car.views;
 
-    const carData = car.toObject();
+    const carData = publicListing(car);
     const paidFeatured = hasPaidFeatured(carData);
     if (paidFeatured) res.locals.cacheExpiresAt = carData.paidFeatured.expiresAt;
     carData.featured = carData.featured || paidFeatured;
@@ -307,8 +307,8 @@ export const getMyCars = async (req, res) => {
   try {
     if (!req.user) return res.status(401).json({ success: false, message: "Unauthorized" });
     
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 24;
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(200, Math.max(1, parseInt(req.query.limit) || 24));
     const skip = (page - 1) * limit;
 
     // Search runs over every listing of this account, not only the loaded page.

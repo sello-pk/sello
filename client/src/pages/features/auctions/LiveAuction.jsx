@@ -270,13 +270,13 @@ export default function LiveAuction() {
   const [viewMode, setViewMode] = useState("grid");
   const [filters, setFilters] = useState(defaultFilters);
   const { data: liveAuction, isLoading: auctionLoading, refetch: refetchAuction } =
-    useGetLiveAuctionQuery(undefined, { pollingInterval: 30000 });
+    useGetLiveAuctionQuery(undefined, { skipPollingIfUnfocused: true, pollingInterval: 30000 });
 
   const auctionId = liveAuction?._id;
 
   const { data: carsResponse, refetch: refetchCars } = useGetAuctionCarsQuery(
     { auctionId, search: searchQuery, ...filters },
-    { skip: !auctionId, pollingInterval: 15000 },
+    { skip: !auctionId, skipPollingIfUnfocused: true, pollingInterval: 15000 },
   );
 
   const { data: upcomingList = [] } = useGetAuctionsQuery(

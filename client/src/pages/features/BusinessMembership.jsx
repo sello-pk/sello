@@ -6,7 +6,7 @@ import { businessMembershipApi } from "../../redux/services/businessMembershipAp
 
 export function PublicBusinessMembership() {
   const { id } = useParams();
-  const { data, isLoading, isError } = businessMembershipApi.usePublicBusinessMembershipQuery(id, { refetchOnMountOrArgChange: true, pollingInterval: 30000 });
+  const { data, isLoading, isError } = businessMembershipApi.usePublicBusinessMembershipQuery(id, { refetchOnMountOrArgChange: true, skipPollingIfUnfocused: true, pollingInterval: 30000 });
   return <main className="mx-auto max-w-4xl space-y-4 px-4 py-8">
     {isLoading && <p role="status">Loading business profile…</p>}
     {isError && <p role="alert">Business profile unavailable.</p>}

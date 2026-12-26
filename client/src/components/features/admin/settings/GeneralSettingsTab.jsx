@@ -48,7 +48,6 @@ const GeneralSettingsTab = () => {
     siteLogo: "", // URL - Site logo
     businessLogo: "", // URL - Keep for backward compatibility
     maxListingsPerDealer: 50,
-    commissionRate: 5,
 
     // Security
     allowRegistration: true,
@@ -209,16 +208,6 @@ const GeneralSettingsTab = () => {
       }
     }
 
-    // Commission rate validation
-    if (settings.commissionRate !== undefined) {
-      const commission = Number(settings.commissionRate);
-      if (isNaN(commission) || commission < 0) {
-        errors.push("Commission rate cannot be negative");
-      } else if (commission > 100) {
-        errors.push("Commission rate cannot exceed 100%");
-      }
-    }
-
     // Logo URL validation (if provided)
     if (settings.siteLogo && settings.siteLogo.trim()) {
       try {
@@ -277,12 +266,6 @@ const GeneralSettingsTab = () => {
           key: "maxListingsPerDealer",
           value: settings.maxListingsPerDealer || 50,
           category: "general",
-          type: "number",
-        },
-        {
-          key: "commissionRate",
-          value: settings.commissionRate || 5,
-          category: "payment",
           type: "number",
         },
         {
@@ -549,19 +532,7 @@ const GeneralSettingsTab = () => {
               className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none dark:bg-gray-700 dark:text-white"
             />
           </div>
-          <div>
-            <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1">
-              Commission Rate (%)
-            </label>
-            <input
-              type="number"
-              value={settings.commissionRate}
-              onChange={(e) =>
-                handleChange("commissionRate", Number(e.target.value))
-              }
-              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none dark:bg-gray-700 dark:text-white"
-            />
-          </div>
+          <p className="self-center text-sm text-gray-600 dark:text-gray-300">Seller fees have their own screens for Normal Users and Dealers in <a className="font-semibold underline" href="/admin/payments?tab=fees-user">Payments</a>.</p>
         </div>
       </div>
 

@@ -48,13 +48,6 @@ export const getAllSettings = async (req, res) => {
           description: "Max listings per dealer",
         },
         {
-          key: "commissionRate",
-          value: 5,
-          type: "number",
-          category: "payment",
-          description: "Commission rate",
-        },
-        {
           key: "allowRegistration",
           value: true,
           type: "boolean",

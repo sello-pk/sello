@@ -296,9 +296,6 @@ const CreatePostForm = ({ initialPrefill = null }) => {
       }
     }
 
-    if (!parsedGeoLocation) {
-      parsedGeoLocation = [73.4948311, 30.8303661]; // [longitude, latitude] for Okara, Pakistan
-    }
 
     const data = new FormData();
 
@@ -351,10 +348,9 @@ const CreatePostForm = ({ initialPrefill = null }) => {
     }
 
     fieldsToAppend.forEach((key) => {
-      // Special handling for geoLocation - always append (will use default if not provided)
+      // Without a chosen map point nothing is sent, so the ad never shows a wrong place.
       if (key === "geoLocation") {
-        // Always append geoLocation (parsedGeoLocation is guaranteed to have a value - either from form or default)
-        data.append(key, JSON.stringify(parsedGeoLocation));
+        if (parsedGeoLocation) data.append(key, JSON.stringify(parsedGeoLocation));
       } else {
         // Check if field should be sent based on visibility
         let shouldSend = true;

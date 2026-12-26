@@ -73,4 +73,17 @@ const AccountDeletionRequest = mongoose.model(
   accountDeletionRequestSchema
 );
 
+// One row per uploaded file of an account whose personal data was removed.
+const accountFileCleanupSchema = new mongoose.Schema({
+  user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  url: { type: String, required: true, unique: true },
+  kind: { type: String, required: true },
+  status: { type: String, enum: ["waiting", "deleted", "kept", "failed"], default: "waiting", index: true },
+  attempts: { type: Number, default: 0 },
+  note: { type: String, default: "" },
+  lastTriedAt: Date,
+}, { timestamps: true });
+
+export const AccountFileCleanup = mongoose.model("AccountFileCleanup", accountFileCleanupSchema);
+
 export default AccountDeletionRequest;

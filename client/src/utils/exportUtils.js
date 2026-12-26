@@ -1,7 +1,6 @@
 /**
  * Export Utilities
- * Functions to export data to CSV/Excel formats
- * (xlsx is loaded on demand only — keeps CSV-only pages off the SheetJS graph.)
+ * Functions to export data to CSV
  */
 
 /**
@@ -107,76 +106,6 @@ export const exportToCSV = (data, headers, filename) => {
 };
 
 /**
- * Export data to Excel (XLSX) using SheetJS library (dynamic import).
- */
-export const exportToExcel = async (
-  data,
-  headers,
-  filename,
-  sheetName = "Sheet1",
-) => {
-  try {
-    if (!data || data.length === 0) {
-      throw new Error("No data to export");
-    }
-
-    const XLSXmod = await import("xlsx");
-    const XLSX = XLSXmod.default ?? XLSXmod;
-
-    // Prepare headers
-    const excelHeaders = headers || Object.keys(data[0]);
-
-    // Prepare data rows
-    const rows = data.map((row) => {
-      return excelHeaders.map((header) => {
-        let value = "";
-        if (typeof header === "object" && header.accessor) {
-          value =
-            typeof header.accessor === "function"
-              ? header.accessor(row)
-              : getNestedValue(row, header.accessor);
-        } else if (typeof header === "string") {
-          value = getNestedValue(row, header);
-        } else {
-          value = row[header];
-        }
-
-        // Format value
-        if (value === null || value === undefined) {
-          value = "";
-        } else if (value instanceof Date) {
-          value = value.toLocaleDateString();
-        } else if (typeof value === "object") {
-          value = JSON.stringify(value);
-        }
-
-        return value;
-      });
-    });
-
-    // Create worksheet
-    const worksheet = XLSX.utils.aoa_to_sheet([
-      excelHeaders.map((h) => (typeof h === "object" ? h.label : h)),
-      ...rows,
-    ]);
-
-    // Create workbook
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
-
-    // Generate file and download
-    XLSX.writeFile(workbook, `${filename || "export"}.xlsx`);
-  } catch {
-    // Excel export error
-    // Fallback to CSV if Excel library not available
-    exportToCSV(data, headers, filename);
-    throw new Error(
-      "Excel export failed. CSV export used instead. Please install xlsx library for Excel support.",
-    );
-  }
-};
-
-/**
  * Format date for export
  */
 export const formatDateForExport = (date) => {
@@ -204,7 +133,6 @@ export const formatCurrencyForExport = (amount, currency = "USD") => {
 export default {
   convertToCSV,
   exportToCSV,
-  exportToExcel,
   downloadCSV,
   formatDateForExport,
   formatCurrencyForExport,

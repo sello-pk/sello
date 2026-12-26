@@ -22,7 +22,7 @@ export const expireBusinessMemberships = (now = new Date(), membershipIds) => Bu
     history: { $concatArrays: [{ $ifNull: ["$history", []] }, [{ action: "membership_expired", at: now }]] },
     __v: { $add: [{ $ifNull: ["$__v", 0] }, 1] },
   },
-}]);
+}], { updatePipeline: true });
 
 export const fulfillBusinessMembership = async (id) => mongoose.connection.transaction(async (session) => {
   const pendingFulfillment = { ...pendingBusinessFulfillment, _id: id };

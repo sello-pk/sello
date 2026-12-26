@@ -58,8 +58,13 @@ import {
   updateAuctionSettingsHandler,
   extendAuction,
   getAuctionStats,
+  getTokenPaymentReceipt,
   getDealerAuctionAnalytics,
   adminGetAuctionExtensions,
+  adminGetAuctions,
+  adminGetAuctionResults,
+  adminGetLotBids,
+  getLotInspectionReport,
   adminGetSecurityEvents,
   getInspectionTimeSlots,
   bookInspection,
@@ -91,12 +96,22 @@ router.get(
   hasAnyPermission("viewAuctions", "viewListings"),
   getAllAuctionCars,
 );
+router.get("/admin/list", auth, authorize("admin"), hasAnyPermission("viewAuctions", "manageAuctions"), adminGetAuctions);
+router.get("/admin/results", auth, authorize("admin"), hasAnyPermission("viewAuctions", "manageAuctions"), adminGetAuctionResults);
+router.get("/admin/car/:id/bids", auth, authorize("admin"), hasAnyPermission("viewAuctions", "manageAuctions"), adminGetLotBids);
 router.get(
   "/admin/token-payments",
   auth,
   authorize("admin"),
   hasAnyPermission("viewFinancialReports", "managePayments"),
   getAllTokenPayments,
+);
+router.get(
+  "/admin/token-payments/:id/receipt",
+  auth,
+  authorize("admin"),
+  hasAnyPermission("viewFinancialReports", "managePayments"),
+  getTokenPaymentReceipt,
 );
 router.put(
   "/admin/token-payments/:id",
@@ -314,6 +329,7 @@ router.get("/live", getLiveAuction);
 router.get("/live-by-car/:carId", getLiveAuctionByCarId);
 router.get("/car/:id", getAuctionCarDetail);
 router.get("/car/:auctionCarId/bids", getBidsForCar);
+router.get("/car/:id/inspection-report", auth, getLotInspectionReport);
 router.get("/", getAuctions);
 router.get("/:auctionId/cars", getAuctionCars);
 router.get("/:auctionId/stats", getAuctionStats);

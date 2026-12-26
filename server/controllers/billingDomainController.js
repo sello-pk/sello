@@ -349,8 +349,9 @@ export const getAllPromotions = async (req, res) => {
 
 export const validatePromoCode = async (req, res) => {
   try {
-    const { promoCode, amount } = req.body;
-    const promotion = await Promotion.findOne({ promoCode: promoCode.toUpperCase() });
+    const { amount } = req.body;
+    const promoCode = String(req.body.promoCode || "").trim().toUpperCase();
+    const promotion = promoCode && await Promotion.findOne({ promoCode });
     if (!promotion || !promotion.canBeUsed()) return res.status(400).json({ success: false, message: "Invalid/Expired code" });
     const discount = promotion.calculateDiscount(amount || 0);
     return res.status(200).json({ success: true, data: { discount } });
@@ -361,7 +362,7 @@ export const validatePromoCode = async (req, res) => {
 
 export const getActivePromotions = async (req, res) => {
   try {
-    const promos = await Promotion.find({ status: "active", endDate: { $gte: new Date() } });
+    const promos = await Promotion.find({ status: "active", endDate: { $gte: new Date() } }).select("title description discountType discountValue startDate endDate targetAudience status minPurchaseAmount maxDiscountAmount");
     return res.status(200).json({ success: true, data: promos });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Server error" });
@@ -370,12 +371,13 @@ export const getActivePromotions = async (req, res) => {
 
 export const applyPromoCode = async (req, res) => {
   try {
-    const { promoCode, amount } = req.body;
-    const promotion = await Promotion.findOne({ promoCode: promoCode.toUpperCase() });
+    const { amount } = req.body;
+    const promoCode = String(req.body.promoCode || "").trim().toUpperCase();
+    const promotion = promoCode && await Promotion.findOne({ promoCode });
     if (!promotion || !promotion.canBeUsed()) return res.status(400).json({ success: false, message: "Invalid code" });
-    const discount = promotion.calculateDiscount(amount);
-    await Promotion.findByIdAndUpdate(promotion._id, { $inc: { usedCount: 1 } });
-    return res.status(200).json({ success: true, data: { discount, finalAmount: amount - discount } });
+    // This only works out the price. A use must be counted when a payment is confirmed, never here.
+    const discount = promotion.calculateDiscount(Number(amount) || 0);
+    return res.status(200).json({ success: true, data: { discount, finalAmount: (Number(amount) || 0) - discount } });
   } catch (error) {
     return res.status(500).json({ success: false, message: "Server error" });
   }
@@ -423,7 +425,7 @@ export const getAllSubscriptionPlans = async (req, res) => {
 
 export const getActiveSubscriptionPlans = async (req, res) => {
   try {
-    const plans = await SubscriptionPlan.find({ isActive: true }).sort({ order: 1 });
+    const plans = await SubscriptionPlan.find({ isActive: true }).select("-createdBy -updatedBy").sort({ order: 1 });
     return res.status(200).json({ success: true, data: plans });
   } catch (error) { return res.status(500).json({ success: false }); }
 };

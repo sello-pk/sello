@@ -14,69 +14,37 @@ import Logger from "../utils/logger.js";
 
 dotenv.config();
 
+/** Expire old subscriptions. Uses the open connection and never stops the process, so the server can call it. */
 const runSubscriptionExpiration = async () => {
-    try {
-        if (!process.env.MONGO_URI) {
-            Logger.error("MONGO_URI is not set in environment variables.");
-            process.exit(1);
-        }
-
-        await mongoose.connect(process.env.MONGO_URI);
-        Logger.info("Connected to MongoDB for subscription expiration job");
-
-        const now = new Date();
-
-        // Find expired subscriptions
-        const expiredSubscriptions = await User.find({
+    const now = new Date();
+    const result = await User.updateMany(
+        {
             "subscription.isActive": true,
-            "subscription.endDate": { $lt: now }
-        }).select('_id name email subscription');
-
-        if (expiredSubscriptions.length === 0) {
-            Logger.info("No expired subscriptions found.");
-            await mongoose.connection.close();
-            process.exit(0);
-        }
-
-        Logger.info(`Found ${expiredSubscriptions.length} expired subscriptions to process`);
-
-        // Update expired subscriptions
-        const result = await User.updateMany(
-            {
-                "subscription.isActive": true,
-                "subscription.endDate": { $lt: now }
-            },
-            {
-                $set: {
-                    "subscription.isActive": false,
-                    "subscription.plan": "free"
-                }
+            "subscription.endDate": { $ne: null, $lt: now }
+        },
+        {
+            $set: {
+                "subscription.isActive": false,
+                "subscription.plan": "free"
             }
-        );
-
-        Logger.info(`Successfully expired ${result.modifiedCount} subscriptions`);
-
-        // Send notifications to users (optional)
-        // You can add notification logic here
-
-        await mongoose.connection.close();
-        Logger.info("MongoDB connection closed");
-        process.exit(0);
-    } catch (error) {
-        Logger.error("Error running subscription expiration script", error);
-        try {
-            await mongoose.connection.close();
-        } catch {
-            // ignore
         }
-        process.exit(1);
-    }
+    );
+    Logger.info(`Expired ${result.modifiedCount || 0} subscriptions`);
+    return result.modifiedCount || 0;
 };
 
 export default runSubscriptionExpiration;
 
-// Run if called directly
-if (import.meta.url === `file://${process.argv[1]}`) {
-    runSubscriptionExpiration();
+// Run once from the command line: connect, run, close.
+if (process.argv[1]?.endsWith("subscriptionExpirationJob.js")) {
+    try {
+        if (!process.env.MONGO_URI) throw new Error("MONGO_URI is not set in environment variables.");
+        await mongoose.connect(process.env.MONGO_URI);
+        await runSubscriptionExpiration();
+    } catch (error) {
+        Logger.error("Error running subscription expiration script", error);
+        process.exitCode = 1;
+    } finally {
+        await mongoose.disconnect().catch(() => {});
+    }
 }
-

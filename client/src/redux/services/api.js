@@ -293,6 +293,7 @@ export const api = createApi({
       const cooldown = isRead && readCooldown.get(args, revision);
       if (cooldown) return rateLimitedResult(cooldown);
 
+      const hadToken = Boolean(getAccessToken());
       let baseResult = await fetchBaseQuery({
         baseUrl,
         credentials: "include",
@@ -317,7 +318,9 @@ export const api = createApi({
       if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
 
       // Handle 401 errors - try to refresh token
-      if (baseResult.error && baseResult.error.status === 401) {
+      // A visitor who never signed in has nothing to refresh or clear. Doing so would reset
+      // every loaded query and send all of them again, without end.
+      if (baseResult.error && baseResult.error.status === 401 && hadToken) {
         const url = typeof args === "string" ? args : args?.url || "";
 
         // Try to refresh token (stored in httpOnly cookie) if this isn't an auth endpoint
@@ -1040,7 +1043,7 @@ export const api = createApi({
       transformResponse: (response) => response?.data || response,
     }),
     getSupportChatMessages: builder.query({
-      query: (chatId) => `/support-chat/${chatId}/messages`,
+      query: (arg) => typeof arg === "object" ? `/support-chat/${arg.chatId}/messages?limit=${arg.limit}` : `/support-chat/${arg}/messages`,
       providesTags: ["SupportChat"],
       transformResponse: (response) => {
         // Handle response format: { success, message, data: [...] }
@@ -1103,7 +1106,8 @@ export const api = createApi({
       },
     }),
     getCarChatMessages: builder.query({
-      query: (chatId) => `/car-chat/${chatId}/messages`,
+      // Pass a chat ID, or { chatId, limit } to read further back.
+      query: (arg) => typeof arg === "object" ? `/car-chat/${arg.chatId}/messages?limit=${arg.limit}` : `/car-chat/${arg}/messages`,
       providesTags: ["CarChat"],
       transformResponse: (response) => {
         if (response?.data && Array.isArray(response.data)) {
@@ -1141,10 +1145,10 @@ export const api = createApi({
 
     // Mark Car as Sold/Available
     markCarAsSold: builder.mutation({
-      query: ({ carId, isSold, actualSalePrice }) => ({
+      query: ({ carId, isSold, actualSalePrice, acceptSaleFee }) => ({
         url: `/cars/${carId}/sold`,
         method: "PUT",
-        body: { isSold, actualSalePrice },
+        body: { isSold, actualSalePrice, acceptSaleFee },
       }),
       invalidatesTags: ["Cars", "User"],
     }),
@@ -1802,6 +1806,26 @@ export const api = createApi({
       providesTags: ["Auction", "Cars"],
       transformResponse: (response) => response?.data || [],
     }),
+    getLotBids: builder.query({
+      query: (id) => `/auctions/car/${id}/bids?limit=50`,
+      providesTags: ["Auction"],
+      transformResponse: (response) => response?.data || [],
+    }),
+    getLotInspectionReport: builder.query({
+      query: (id) => `/auctions/car/${id}/inspection-report`,
+      transformResponse: (response) => response?.data,
+      keepUnusedDataFor: 0,
+    }),
+    getMyInspectionReports: builder.query({
+      query: () => "/inspection-marketplace/my-reports",
+      transformResponse: (response) => response?.data || [],
+      keepUnusedDataFor: 0,
+    }),
+    getMySaleFees: builder.query({
+      query: () => "/payments/my-fees",
+      providesTags: ["Cars", "Auction"],
+      transformResponse: (response) => response?.data,
+    }),
     getMyWonAuctions: builder.query({
       query: () => "/auctions/my/won",
       providesTags: ["Auction"],
@@ -1856,11 +1880,13 @@ export const api = createApi({
     submitCarToAuction: builder.mutation({
       queryFn: async (data, _api, _extra, fetchWithBQ) => {
         const file = data?.inspectionReportFile;
-        if (file instanceof File) {
+        if (file instanceof File || data?.images?.length) {
           const form = new FormData();
-          form.append("inspectionReport", file);
+          if (file instanceof File) form.append("inspectionReport", file);
           [
             "auctionId",
+            "inspectionBookingId",
+            "acceptSaleFee",
             "carId",
             "startingBid",
             "reservePrice",
@@ -2142,6 +2168,10 @@ export const api = createApi({
 
 // ✅ Export hooks
 export const {
+  useGetLotBidsQuery,
+  useLazyGetLotInspectionReportQuery,
+  useGetMyInspectionReportsQuery,
+  useGetMySaleFeesQuery,
   useRegisterUserMutation,
   useLoginUserMutation,
   useGoogleLoginMutation,

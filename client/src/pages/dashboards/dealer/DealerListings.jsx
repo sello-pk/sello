@@ -1,3 +1,4 @@
+import { withSaleFee } from "../../../utils/saleFee";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -65,7 +66,10 @@ function ActionDialog({ action, car, onClose }) {
     event.preventDefault();
     setError("");
     try {
-      if (action === "sold") await markSold({ carId: car._id, isSold: true, ...(price && { actualSalePrice: Number(price) }) }).unwrap();
+      if (action === "sold") {
+        const agreed = await withSaleFee((acceptSaleFee) => markSold({ carId: car._id, isSold: true, acceptSaleFee, ...(price && { actualSalePrice: Number(price) }) }).unwrap());
+        if (!agreed) return;
+      }
       else if (action === "delete") await remove(car._id).unwrap();
       else await relist(car._id).unwrap();
       toast.success(copy[action].done);

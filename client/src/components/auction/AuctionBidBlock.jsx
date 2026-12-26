@@ -35,7 +35,7 @@ export default function AuctionBidBlock({ auctionCarId, className = "" }) {
 
   const { data: detail, refetch } = useGetAuctionCarDetailQuery(auctionCarId, {
     skip: !auctionCarId,
-    pollingInterval: 10000,
+    skipPollingIfUnfocused: true, pollingInterval: 10000,
   });
   const [placeBid, { isLoading: bidding }] = usePlaceBidMutation();
 
@@ -43,7 +43,7 @@ export default function AuctionBidBlock({ auctionCarId, className = "" }) {
   const bids = detail?.bids || [];
   const currentHigh = detail?.currentBid || detail?.startingBid || 0;
   const minIncrement = detail?.bidIncrement || 50000;
-  const minimumBid = currentHigh + minIncrement;
+  const minimumBid = detail?.minimumNextBid ?? currentHigh + (detail?.currentBid ? minIncrement : 0);
   const canPlaceBid = hasVerifiedToken;
   const isLive = auction?.status === "live";
   const isEnded =

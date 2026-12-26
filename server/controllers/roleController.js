@@ -10,6 +10,9 @@ import crypto from "crypto";
 import mongoose from "mongoose";
 import Logger from "../utils/logger.js";
 import {
+  staffRoleRefusal,
+  isFullAccessRoleName,
+  hasAdminFullAccess,
   CANONICAL_ROLE_PRESETS,
   LEGACY_ROLE_NAME_MAP,
   PERMISSION_KEYS,
@@ -21,6 +24,13 @@ import {
 
 const ROLE_PRESETS = CANONICAL_ROLE_PRESETS;
 const hasAdminActor = (user) => Boolean(user && user.role === "admin");
+
+/** Refuse a role change this admin may not make. Returns true when the request was answered. */
+const refuseRoleChange = (req, res, change) => {
+  const message = staffRoleRefusal(req.user, change);
+  if (message) res.status(403).json({ success: false, message });
+  return Boolean(message);
+};
 
 const normalizeRoleLabel = (value = "") =>
   resolveCanonicalRoleName(String(value || "").trim());
@@ -165,6 +175,8 @@ export const createRole = async (req, res) => {
       });
     }
 
+    if (refuseRoleChange(req, res, { roleNames: [name, displayName], permissions })) return;
+
     // Check if role name already exists (only check active roles)
     const existingRole = await Role.findOne({ name, isActive: true });
     if (existingRole) {
@@ -251,6 +263,11 @@ export const updateRole = async (req, res) => {
       });
     }
 
+    if (refuseRoleChange(req, res, { roleNames: [role.name, role.displayName, name, displayName].filter(Boolean), permissions })) return;
+    if (String(req.user.roleId || "") === String(role._id) && !hasAdminFullAccess(req.user)) {
+      return res.status(403).json({ success: false, message: "You cannot change your own role. Ask the Owner." });
+    }
+
     // Update role with independent permissions
     if (name) role.name = name;
     if (displayName) role.displayName = displayName;
@@ -334,6 +351,7 @@ export const deleteRole = async (req, res) => {
         message: "Role not found.",
       });
     }
+    if (refuseRoleChange(req, res, { roleNames: [role.name, role.displayName] })) return;
 
     // Prevent deleting preset roles
     if (role.isPreset) {
@@ -575,6 +593,10 @@ export const inviteUser = async (req, res) => {
     const existingUser = await User.findOne({
       email: email.toLowerCase(),
     });
+
+    if (refuseRoleChange(req, res, {
+      target: existingUser, roleNames: [role, finalRole, roleData?.name].filter(Boolean), permissions: rolePermissions,
+    })) return;
 
     if (existingUser) {
       if (existingUser.status === "active") {
@@ -1015,6 +1037,12 @@ export const updateInvite = async (req, res) => {
       });
     }
 
+    const requestedRole = roleId ? await Role.findById(roleId).select("name displayName permissions").lean() : null;
+    if (refuseRoleChange(req, res, {
+      roleNames: [invite.role, role, requestedRole?.name, requestedRole?.displayName].filter(Boolean),
+      permissions: { ...requestedRole?.permissions, ...permissions },
+    })) return;
+
     // Update invite fields
     if (fullName) invite.fullName = fullName;
     if (phone !== undefined) invite.phone = phone;
@@ -1091,6 +1119,10 @@ export const assignUserRole = async (req, res) => {
         message: "Role not found or inactive.",
       });
     }
+
+    if (refuseRoleChange(req, res, {
+      target: user, roleNames: [role.name, role.displayName], permissions: { ...role.permissions, ...permissions },
+    })) return;
 
     const explicitOverrides = sanitizePermissionsInput(permissions || {});
 
@@ -1233,6 +1265,8 @@ export const resendInvite = async (req, res) => {
         message: "Invite not found.",
       });
     }
+
+    if (refuseRoleChange(req, res, { roleNames: [invite.role] })) return;
 
     // Only resend pending or expired invites
     if (invite.status !== "pending" && invite.status !== "expired") {
@@ -1449,7 +1483,12 @@ export const getAllInvites = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Invites retrieved successfully.",
-      data: invites,
+      // The link of an Owner invitation is shown to the Owner only.
+      data: invites.map((invite) => {
+        const row = invite.toObject();
+        if (isFullAccessRoleName(row.role) && !hasAdminFullAccess(req.user)) delete row.token;
+        return row;
+      }),
     });
   } catch (error) {
     Logger.error("Get All Invites Error", error, { userId: req.user?._id });
@@ -1717,9 +1756,7 @@ export const getInviteByToken = async (req, res) => {
       },
     });
   } catch (error) {
-    Logger.error("Get Invite By Token Error", error, {
-      token: req.params.token,
-    });
+    Logger.error("Get Invite By Token Error", error);
     return res.status(500).json({
       success: false,
       message: "Server error. Please try again later.",
@@ -1790,6 +1827,11 @@ export const acceptInvite = async (req, res) => {
     const existingUser = await User.findOne({
       email: invite.email.toLowerCase(),
     });
+    const inviter = await User.findById(invite.invitedBy).select("role adminRole roleId permissions status").lean();
+    const invitedByOwner = inviter?.status === "active" && hasAdminFullAccess(inviter);
+    if (!invitedByOwner && (isFullAccessRoleName(invite.role) || existingUser?.status === "suspended")) {
+      return res.status(403).json({ success: false, message: "This invitation needs the Owner's approval. Please ask for a new one." });
+    }
     if (existingUser) {
       if (existingUser.status === "active") {
         return res.status(400).json({
@@ -1925,7 +1967,7 @@ export const acceptInvite = async (req, res) => {
       },
     });
   } catch (error) {
-    Logger.error("Accept Invite Error", error, { token: req.params.token });
+    Logger.error("Accept Invite Error", error);
 
     // Handle duplicate email error
     if (error.code === 11000) {

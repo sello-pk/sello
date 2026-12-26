@@ -159,18 +159,19 @@ const carSchema = new mongoose.Schema(
         message: "WhatsApp number must be 9-15 digits",
       },
     },
+    // Optional: a vehicle without a chosen map point has no geoLocation at all.
     geoLocation: {
       type: {
         type: String,
         enum: ["Point"],
-        default: "Point",
       },
       coordinates: {
         type: [Number],
-        required: true,
+        default: undefined,
         validate: {
           // [longitude, latitude]
           validator: (coords) => {
+            if (coords === undefined || coords === null) return true;
             if (!Array.isArray(coords) || coords.length !== 2) return false;
             const [long, lat] = coords;
             return (

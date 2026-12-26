@@ -38,6 +38,7 @@ export const adminApi = createApi({
   baseQuery: async (args, api, extraOptions) => {
     const revision = getAuthSessionRevision();
     try {
+      const hadToken = Boolean(getAccessToken());
       const baseResult = await fetchBaseQuery({
         baseUrl: API_BASE_URL,
         credentials: "include",
@@ -59,7 +60,7 @@ export const adminApi = createApi({
       if (getAuthSessionRevision() !== revision) return authSessionChangedResult();
 
       // Handle 401 errors - try to refresh token
-      if (baseResult.error && baseResult.error.status === 401) {
+      if (baseResult.error && baseResult.error.status === 401 && hadToken) {
         const url = typeof args === "string" ? args : args?.url || "";
 
         // Try to refresh token (stored in httpOnly cookie) if this isn't an auth endpoint
@@ -208,6 +209,7 @@ export const adminApi = createApi({
     "FeaturedPaymentMethods",
     "Valuations",
     "Auctions",
+    "SaleFees",
     "AuditLogs",
     "Comments",
     "Payments",
@@ -266,6 +268,19 @@ export const adminApi = createApi({
         method: "POST",
         body: { confirmation: "ERASE" },
       }),
+      invalidatesTags: ["Users"],
+    }),
+    getAccountFileCleanup: builder.query({
+      query: () => "/admin/account-file-cleanup",
+      providesTags: ["Users"],
+      transformResponse: (response) => response?.data || response,
+    }),
+    runAccountFileCleanup: builder.mutation({
+      query: () => ({ url: "/admin/account-file-cleanup", method: "POST" }),
+      invalidatesTags: ["Users"],
+    }),
+    allowUserRegistration: builder.mutation({
+      query: (userId) => ({ url: `/admin/users/${userId}/allow-registration`, method: "POST" }),
       invalidatesTags: ["Users"],
     }),
     deleteUser: builder.mutation({
@@ -1193,6 +1208,37 @@ export const adminApi = createApi({
 
     // ═══════════════════════════ Admin Auction Endpoints ═══════════════════
 
+    adminGetAuctions: builder.query({
+      query: ({ status } = {}) => ({ url: "/auctions/admin/list", params: { limit: 200, ...(status && status !== "all" && { status }) } }),
+      providesTags: ["Auctions"],
+      transformResponse: (response) => response?.data || [],
+    }),
+    adminGetAuctionResults: builder.query({
+      query: (params) => ({ url: "/auctions/admin/results", params }),
+      providesTags: ["Auctions"],
+    }),
+    adminGetLotBids: builder.query({
+      query: (id) => `/auctions/admin/car/${id}/bids`,
+      providesTags: ["Auctions"],
+      transformResponse: (response) => response?.data || [],
+    }),
+    adminGetSaleFeeSettings: builder.query({
+      query: () => "/payments/admin/sale-fees/settings",
+      providesTags: ["SaleFees"],
+      transformResponse: (response) => response?.data,
+    }),
+    adminSaveSaleFee: builder.mutation({
+      query: ({ accountType, channel, ...body }) => ({ url: `/payments/admin/sale-fees/settings/${accountType}/${channel}`, method: "PUT", body }),
+      invalidatesTags: ["SaleFees"],
+    }),
+    adminGetSaleFees: builder.query({
+      query: (params) => ({ url: "/payments/admin/sale-fees", params }),
+      providesTags: ["SaleFees"],
+    }),
+    adminChangeSaleFee: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/payments/admin/sale-fees/${id}`, method: "PUT", body }),
+      invalidatesTags: ["SaleFees"],
+    }),
     getAuctionDashboard: builder.query({
       query: () => "/auctions/admin/dashboard",
       providesTags: ["Auctions"],
@@ -1307,6 +1353,11 @@ export const adminApi = createApi({
         body,
       }),
       invalidatesTags: ["Auctions"],
+    }),
+    adminOpenTokenReceipt: builder.query({
+      query: (id) => `/auctions/admin/token-payments/${id}/receipt`,
+      transformResponse: (response) => response?.data?.receiptUrl || "",
+      keepUnusedDataFor: 0,
     }),
     adminDeleteAuctionCar: builder.mutation({
       query: (id) => ({
@@ -1449,7 +1500,6 @@ export const adminApi = createApi({
         return `/payments/admin/refunds?${searchParams.toString()}`;
       },
       providesTags: ["Auctions"],
-      transformResponse: (response) => response?.data || response,
     }),
     adminProcessRefund: builder.mutation({
       query: ({ id, ...data }) => ({
@@ -1494,6 +1544,9 @@ export const {
   useUpdateUserMutation,
   useDeleteUserMutation,
   useEraseUserPersonalDataMutation,
+  useGetAccountFileCleanupQuery,
+  useRunAccountFileCleanupMutation,
+  useAllowUserRegistrationMutation,
   useGetAllListingsQuery,
   useApproveCarMutation,
   useFeatureCarMutation,
@@ -1615,6 +1668,7 @@ export const {
   useAdminGetAllAuctionCarsQuery,
   useAdminUpdateAuctionCarMutation,
   useAdminDeleteAuctionCarMutation,
+  useLazyAdminOpenTokenReceiptQuery,
   useAdminUpdateInspectionMutation,
   useAdminAddCarToAuctionMutation,
   useAdminGetAllEscrowsQuery,
@@ -1622,6 +1676,13 @@ export const {
   useAdminRefundTokenMutation,
   useAdminBulkRefundTokensMutation,
   useGetPaymentStatsQuery,
+  useAdminGetAuctionsQuery,
+  useAdminGetAuctionResultsQuery,
+  useAdminGetLotBidsQuery,
+  useAdminGetSaleFeeSettingsQuery,
+  useAdminSaveSaleFeeMutation,
+  useAdminGetSaleFeesQuery,
+  useAdminChangeSaleFeeMutation,
   useGetAuctionSettingsQuery,
   useUpdateAuctionSettingsMutation,
   useGetInspectionBookingsQuery,

@@ -159,7 +159,7 @@ const BlogPosts = ({ search = "", category = "", sortBy = "newest", tag = "" }) 
                         )}
                         <div>
                           <p className="text-sm font-medium text-gray-900" aria-hidden="true">
-                            {blog.author?.name || "Admin"}
+                            {blog.author?.name || "SELLO Editorial Team"}
                           </p>
                           <p className="text-xs text-gray-500" aria-hidden="true">
                             {formatDate(blog.publishedAt || blog.createdAt)}

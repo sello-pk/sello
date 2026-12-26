@@ -14,7 +14,7 @@ const CarDetailsHeroSection = () => {
     refetchOnMountOrArgChange: true,
   });
   const { currentData: businessBadge, isError: badgeError } = businessMembershipApi.usePublicBusinessBadgeQuery(car?.postedBy?._id, {
-    skip: !car?.postedBy?._id, refetchOnMountOrArgChange: true, pollingInterval: 30000,
+    skip: !car?.postedBy?._id, refetchOnMountOrArgChange: true, skipPollingIfUnfocused: true, pollingInterval: 30000,
   });
 
   if (isLoading || !car) {

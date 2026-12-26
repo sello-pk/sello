@@ -80,7 +80,7 @@ export default function FuelPrices() {
   const [openFaqIndex, setOpenFaqIndex] = useState(null);
   const { data, isFetching, isError, fulfilledTimeStamp, refetch } =
     useGetFuelPricesQuery(undefined, {
-      pollingInterval: 300000,
+      skipPollingIfUnfocused: true, pollingInterval: 300000,
       refetchOnMountOrArgChange: 300,
       refetchOnFocus: true,
       refetchOnReconnect: true,

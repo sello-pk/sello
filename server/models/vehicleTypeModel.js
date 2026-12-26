@@ -26,11 +26,10 @@ const vehicleTypeSchema = new mongoose.Schema({
 });
 
 // Middleware to auto-generate slug from name if not provided
-vehicleTypeSchema.pre('save', function (next) {
+vehicleTypeSchema.pre('save', function () {
     if (this.isModified('name') && !this.slug) {
         this.slug = this.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     }
-    next();
 });
 
 const VehicleType = mongoose.model('VehicleType', vehicleTypeSchema);

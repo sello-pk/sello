@@ -93,33 +93,19 @@ export default function TokenPayment() {
   const { data: tokenData, isLoading } = useGetMyTokenPaymentsQuery(
     undefined,
     {
-      pollingInterval: 15000,
+      skipPollingIfUnfocused: true, pollingInterval: 15000,
       refetchOnMountOrArgChange: true,
     },
   );
   const { data: auctionAccess } = useGetMyAuctionAccessStatusQuery();
-  const { data: tokenMeta } = useGetTokenPaymentMetaQuery();
+  const { data: tokenMeta, isLoading: metaLoading } = useGetTokenPaymentMetaQuery();
   const [submitPayment, { isLoading: submitting }] = useSubmitTokenPaymentMutation();
 
   const tokenDepositAmount = tokenMeta?.tokenDepositAmount || tokenData?.tokenDepositAmount || 10000;
   const paymentWindowHours = tokenMeta?.paymentWindowHours || tokenData?.paymentWindowHours || 48;
 
   const methods = useMemo(() => {
-    const fallback = [
-      { id: "jazzcash", name: "JazzCash", accountName: "Okara Auto Auction", accountLabel: "Send to", accountValue: "0300-1234567" },
-      { id: "easypaisa", name: "EasyPaisa", accountName: "Okara Auto Auction", accountLabel: "Send to", accountValue: "0300-7654321" },
-      {
-        id: "bank_transfer",
-        name: "Bank Transfer",
-        accountName: "SELLO",
-        accountLabel: "UBL Account",
-        accountValue: "A/C: 349170949 | IBAN: PK95UNIL0109000349170949",
-      },
-    ];
-
-    if (!Array.isArray(tokenMeta?.methods) || tokenMeta.methods.length === 0) {
-      return fallback;
-    }
+    if (!Array.isArray(tokenMeta?.methods)) return [];
 
     const normalized = tokenMeta.methods
       .map((m) => {
@@ -130,7 +116,7 @@ export default function TokenPayment() {
           .replace(/\s+/g, "_")
           .replace(/[^a-z0-9_]/g, "");
         const accountName = String(
-          m?.accountName || m?.receiverName || m?.beneficiary || "Okara Auto Auction",
+          m?.accountName || m?.receiverName || m?.beneficiary || "",
         ).trim();
         const accountLabel = String(
           m?.accountLabel || m?.label || "Account/Number",
@@ -143,7 +129,7 @@ export default function TokenPayment() {
       })
       .filter((m) => m.id && m.name && m.accountValue);
 
-    return normalized.length > 0 ? normalized : fallback;
+    return normalized;
   }, [tokenMeta]);
 
   const selectedMethodData = methods.find((m) => m.id === selectedMethod) || null;
@@ -158,7 +144,7 @@ export default function TokenPayment() {
     .filter(Boolean);
 
   useEffect(() => {
-    if (methods.length === 0) return;
+    if (methods.length === 0) { setSelectedMethod(""); return; }
     const stillValid = methods.some((m) => m.id === selectedMethod);
     if (!stillValid) {
       setSelectedMethod(methods[0].id);
@@ -311,6 +297,11 @@ export default function TokenPayment() {
 
                 <div className="p-4">
                   <h3 className="text-lg font-semibold text-slate-900 mb-3">Select Payment Method</h3>
+                  {methods.length === 0 && (
+                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                      {metaLoading ? "Loading payment methods..." : "Token payments are paused while SELLO confirms its payment account details. Please do not send money to any account shown earlier. Contact support for help."}
+                    </p>
+                  )}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                   {methods.map((method) => {
                     const Icon = iconByMethod[method.id] || Card;
@@ -359,7 +350,7 @@ export default function TokenPayment() {
                   </div>
                 </div>
 
-                <div className="p-4">
+                {methods.length > 0 && <div className="p-4">
                   <h3 className="text-lg font-semibold text-slate-900 mb-3">Payment Instructions</h3>
                   <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 mb-3">
                     <div className="space-y-3">
@@ -450,7 +441,7 @@ export default function TokenPayment() {
                   >
                     {submitting ? "Submitting..." : "Confirm Payment"}
                   </Button>
-                </div>
+                </div>}
               </div>
             </motion.div>
 
