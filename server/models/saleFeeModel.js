@@ -16,11 +16,12 @@ const saleFeeSettingSchema = new mongoose.Schema({
     percent: { type: Number, min: 0, max: 100 },
     fixedPkr: wholePkr,
     approvalReference: { type: String, trim: true, maxlength: 200 },
+    effectiveFrom: Date,
     updatedAt: Date,
   }],
   history: [{
     _id: false, at: Date, by: { type: ObjectId, ref: "User" }, channel: String, enabled: Boolean, model: String,
-    percent: Number, fixedPkr: Number, approvalReference: String,
+    percent: Number, fixedPkr: Number, approvalReference: String, effectiveFrom: Date,
   }],
 }, { timestamps: true, optimisticConcurrency: true });
 

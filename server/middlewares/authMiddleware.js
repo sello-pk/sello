@@ -1,3 +1,4 @@
+import { activeBlock, blockMessage } from "../services/auctionFinance.js";
 import jwt from 'jsonwebtoken';
 import User from '../models/userModel.js';
 import Logger from '../utils/logger.js';
@@ -186,6 +187,8 @@ export const requireAuctionBidAccess = async (req, res, next) => {
             });
         }
 
+        const block = await activeBlock(req.user._id);
+        if (block) return res.status(403).json({ success: false, code: "AUCTION_BLOCKED", message: blockMessage(block) });
         const eligibility = await loadAccountFeatureEligibility(req.user);
         if (eligibility) {
             if (!eligibility.auctions) return res.status(403).json({

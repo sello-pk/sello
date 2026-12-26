@@ -158,6 +158,7 @@ const ActivityLog = lazyImport(() => import("../pages/admin/ActivityLog.jsx"));
 const AccountDeletionRequests = lazyImport(
   () => import("../pages/admin/AccountDeletionRequests.jsx"),
 );
+const AuctionFinancialSettings = lazyImport(() => import("../pages/admin/AuctionFinancialSettings.jsx"));
 const Settings = lazyImport(() => import("../pages/admin/Settings.jsx"));
 const SupportChat = lazyImport(() => import("../pages/admin/SupportChat.jsx"));
 const CustomerRequests = lazyImport(
@@ -349,6 +350,7 @@ const AppRouter = () => {
           <Route path="/admin/testimonials" element={<Testimonials />} />
           <Route path="/admin/auctions" element={<AuctionManagement />} />
           <Route path="/admin/settings" element={<Settings />} />
+          <Route path="/admin/auction-financial-settings" element={<AuctionFinancialSettings />} />
 
           {/* Add other admin routes as needed */}
         </Route>

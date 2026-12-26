@@ -124,20 +124,22 @@ export async function sendPaymentReminders(io, now = new Date()) {
   }
 }
 
-/** The payment time ended. Nobody is charged and no money moves; Admin decides what happens next. */
-export async function sendExpiredPaymentNotices(escrow, io) {
+/** The payment time ended. Says exactly what was taken from the deposit, if anything. */
+export async function sendExpiredPaymentNotices(escrow, io, penalty = null) {
   const lot = await loadLot(escrow.auctionCar);
   if (!lot) return;
   const name = lotName(lot);
   if (escrow.buyer) await sendOnce(Escrow, escrow._id, "expired", [{
     recipient: escrow.buyer, title: "Auction payment time ended", type: "warning",
-    message: `${pkr(escrow.amountDue)} for ${name} was not paid within ${AUCTION_CONFIG.MAX_PAYMENT_HOURS} hours. Nothing was taken from your wallet. Contact SELLO to discuss this purchase.`,
+    message: `${pkr(escrow.amountDue)} for ${name} was not paid within ${AUCTION_CONFIG.MAX_PAYMENT_HOURS} hours. ${penalty?.deducted
+      ? `As you accepted before bidding, ${pkr(penalty.deducted)} was taken from your security deposit.${penalty.remainingReturned ? ` The rest, ${pkr(penalty.remaining)}, is back in your wallet.` : penalty.remaining ? " SELLO will review the rest." : ""}`
+      : "Nothing was taken from your wallet."} Contact SELLO to discuss this purchase.`,
     actionUrl: "/auctions/transactions?tab=escrow", actionText: "Transactions", metadata: { emailPending: true },
   }], io);
   await tellSellerAndAdmin(lot, "payment-expired", {
     title: "Winner did not pay in time", type: "warning", adminTab: "escrows",
-    message: `The winner of ${name} did not pay within the time allowed. SELLO will contact you about the next step.`,
-    adminMessage: `The winner of ${name} did not pay ${pkr(escrow.amountDue)} in time. No penalty was applied. Decide whether to accept a late payment or close the sale.`,
+    message: `The winner of ${name} did not pay within the time allowed.${penalty?.dealerShare ? ` ${pkr(penalty.dealerShare)} was added to your wallet as compensation.` : ""} SELLO will contact you about the next step.`,
+    adminMessage: `The winner of ${name} did not pay ${pkr(escrow.amountDue)} in time. ${penalty ? `Penalty ${pkr(penalty.amount)}, taken ${pkr(penalty.deducted)}, outstanding ${pkr(penalty.outstanding)}.` : "No penalty applies to this auction."} Decide whether to accept a late payment or close the sale.`,
   }, io);
 }
 

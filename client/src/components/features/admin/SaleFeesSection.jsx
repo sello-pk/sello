@@ -1,7 +1,7 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
 import {
-  useAdminChangeSaleFeeMutation, useAdminGetSaleFeeSettingsQuery, useAdminGetSaleFeesQuery, useAdminSaveSaleFeeMutation,
+  useAdminChangeSaleFeeMutation, useAdminGetSaleFeesQuery,
 } from "../../../redux/services/adminApi";
 import { feeChannels, feeStates } from "../../../utils/saleFee";
 
@@ -12,35 +12,6 @@ const box = "rounded-xl border border-slate-200 bg-white p-4 text-slate-900 shad
 const money = (value) => value == null ? "Not set" : `PKR ${Number(value).toLocaleString("en-PK")}`;
 const time = (value) => value ? new Date(value).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" }) : "";
 const amountOf = (rule) => rule.model === "percent" && rule.percent ? `${rule.percent}%` : rule.model === "fixed" && rule.fixedPkr ? money(rule.fixedPkr) : "No amount entered";
-const hints = {
-  marketplace: "For a vehicle sold from a normal listing. SELLO advertises 0% commission here, so do not turn this on without CEO approval.",
-  auction: "For a vehicle sold through a SELLO Auction, when the money is released to the seller.",
-};
-
-function RuleForm({ accountType, rule }) {
-  const [draft, setDraft] = useState({ enabled: rule.enabled, model: rule.model || "", percent: rule.percent ?? "", fixedPkr: rule.fixedPkr ?? "", approvalReference: rule.approvalReference || "" });
-  const [save, { isLoading }] = useAdminSaveSaleFeeMutation();
-  const set = (change) => setDraft((current) => ({ ...current, ...change }));
-  const submit = async (event) => {
-    event.preventDefault();
-    if (draft.enabled && !rule.enabled && !window.confirm(`Turn on this fee for ${accountType === "dealer" ? "Dealers" : "Normal Users"}? New ${feeChannels[rule.channel].toLowerCase()}s will be charged. The CEO must have approved it.`)) return;
-    try { await save({ accountType, channel: rule.channel, ...draft, model: draft.model || null }).unwrap(); toast.success("Fee saved"); }
-    catch (error) { toast.error(error?.data?.message || "Could not save the fee"); }
-  };
-  return <form onSubmit={submit} className={`${box} space-y-3`}>
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">{feeChannels[rule.channel]}</h3>
-      <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${rule.enabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-800"}`}>{rule.enabled ? `On: ${amountOf(rule)}` : "Off"}</span></div>
-    <p className="text-sm text-slate-600 dark:text-slate-300">{hints[rule.channel]}</p>
-    <label className="block text-sm font-medium">Fee type<select className={field} value={draft.model} onChange={(event) => set({ model: event.target.value })}>
-      <option value="">Not chosen</option><option value="percent">Percentage of the sale price</option><option value="fixed">Fixed amount in PKR</option></select></label>
-    {draft.model === "percent" && <label className="block text-sm font-medium">Percentage<input className={field} type="number" min="0.01" max="100" step="0.01" value={draft.percent} onChange={(event) => set({ percent: event.target.value })} /></label>}
-    {draft.model === "fixed" && <label className="block text-sm font-medium">Amount in PKR<input className={field} type="number" min="1" step="1" value={draft.fixedPkr} onChange={(event) => set({ fixedPkr: event.target.value })} /></label>}
-    <label className="block text-sm font-medium">CEO approval (who and when)<input className={field} maxLength={200} value={draft.approvalReference} onChange={(event) => set({ approvalReference: event.target.value })} placeholder="Needed before the fee can be turned on" /></label>
-    <label className="flex min-h-11 items-center gap-2 text-sm font-medium"><input type="checkbox" className="size-5" checked={draft.enabled} onChange={(event) => set({ enabled: event.target.checked })} />Charge this fee</label>
-    <button className={main} disabled={isLoading}>{isLoading ? "Saving…" : "Save"}</button>
-  </form>;
-}
-
 const steps = { pending: [["payable", "Confirm amount"], ["waived", "Waive"], ["reversed", "Cancel"]], payable: [["paid", "Mark paid"], ["waived", "Waive"], ["reversed", "Cancel"]], paid: [["reversed", "Reverse"]], waived: [["reversed", "Cancel"]], reversed: [] };
 
 function FeeAction({ row, status, close }) {
@@ -61,17 +32,13 @@ function FeeAction({ row, status, close }) {
 /** One account type at a time: its own settings, its own ledger and its own totals. */
 export default function SaleFeesSection({ accountType }) {
   const label = accountType === "dealer" ? "Dealer" : "Normal User";
-  const settings = useAdminGetSaleFeeSettingsQuery();
   const [filters, setFilters] = useState({ status: "", channel: "", search: "", page: 1 });
   const [action, setAction] = useState(null);
   const ledger = useAdminGetSaleFeesQuery({ accountType, limit: 25, ...filters });
   const { rows = [], totals = {} } = ledger.data?.data || {}, pages = ledger.data?.pagination?.pages || 1;
-  const setting = settings.data?.[accountType];
   return <section className="space-y-5">
     <div><h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{label} fees</h2>
-      <p className="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">These settings apply only to {accountType === "dealer" ? "approved Dealers" : "Normal Users, and to dealers who are not approved yet"}. A fee is recorded as money owed. It is never taken from a wallet, a deposit or a payout. Each sale is charged once: a vehicle sold in an auction follows the auction fee only.</p></div>
-    {settings.isError && <p role="alert" className={box}>Could not load the fee settings. <button type="button" className="underline" onClick={settings.refetch}>Try again</button></p>}
-    {setting && <div className="grid gap-4 lg:grid-cols-2">{setting.rules.map((rule) => <RuleForm key={`${accountType}${rule.channel}${rule.updatedAt || ""}`} accountType={accountType} rule={rule} />)}</div>}
+      <p className="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">These records are only for {accountType === "dealer" ? "approved Dealers" : "Normal Users, and to dealers who are not approved yet"}. A fee is recorded as money owed. It is never taken from a wallet, a deposit or a payout. Each sale is charged once: a vehicle sold in an auction follows the auction fee only. Only the Super Admin can set the fees, in Auction Financial Settings.</p></div>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{Object.entries(feeStates).map(([key, [name]]) => <div key={key} className={box}><p className="text-sm text-slate-600 dark:text-slate-300">{name}</p>
       <p className="mt-1 text-lg font-semibold tabular-nums">{money(totals[key]?.amount || 0)}</p><p className="text-xs text-slate-500 dark:text-slate-400">{totals[key]?.count || 0} records</p></div>)}</div>
     <div className={`${box} space-y-4`}>
@@ -97,7 +64,5 @@ export default function SaleFeesSection({ accountType }) {
         </li>)}</ul>}
       {pages > 1 && <div className="flex items-center justify-center gap-3"><button type="button" className={plain} disabled={filters.page === 1} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}>Previous</button><span className="text-sm">Page {filters.page} of {pages}</span><button type="button" className={plain} disabled={filters.page >= pages} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button></div>}
     </div>
-    {setting?.history.length > 0 && <div className={box}><h3 className="font-semibold">Changes to {label} fee settings</h3>
-      <ol className="mt-2 space-y-1 text-sm text-slate-600 dark:text-slate-300">{setting.history.map((step, index) => <li key={index}>{time(step.at)} · {feeChannels[step.channel]}: {step.enabled ? `on, ${amountOf(step)}` : "off"}{step.by?.name ? ` · ${step.by.name}` : ""}{step.approvalReference ? ` · ${step.approvalReference}` : ""}</li>)}</ol></div>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import MyAuctionMoney from "../../../components/payments/MyAuctionMoney";
 import MySaleFees from "../../../components/payments/MySaleFees";
 import { motion } from "framer-motion";
 import React, { useState, useMemo } from "react";
@@ -27,6 +28,7 @@ import {
   useGetMyWonAuctionsQuery,
   useGetMyEscrowsQuery,
   usePayEscrowMutation,
+  usePayBuyerFeeMutation,
   useRaiseEscrowDisputeMutation,
   useGetMyTokenPaymentsQuery,
   useGetMyWalletTransactionsQuery,
@@ -100,6 +102,13 @@ const txnTypeLabels = {
   penalty: "Penalty",
   dealer_commission: "Dealer Commission",
   inspection_fee: "Inspection Fee",
+  security_deposit: "Security Deposit",
+  security_deposit_return: "Security Deposit Returned",
+  buyer_fee: "Buyer Fee",
+  buyer_fee_refund: "Buyer Fee Returned",
+  unpaid_win_penalty: "Penalty for an Unpaid Win",
+  penalty_reversal: "Penalty Reversed",
+  dealer_compensation: "Dealer Compensation",
 };
 
 const tabs = [
@@ -110,6 +119,7 @@ const tabs = [
   { id: "refunds", label: "Refunds", icon: Undo },
   { id: "tokens", label: "Token Payments", icon: Receipt },
   { id: "ledger", label: "Ledger", icon: ListIcon },
+  { id: "auction-money", label: "Auction Money", icon: ShieldCheck },
   { id: "fees", label: "SELLO Fees", icon: Receipt },
 ];
 
@@ -137,17 +147,17 @@ const refundTypes = [
   {
     id: "no_bids",
     label: "Never placed any bid",
-    desc: "Full refund minus platform fee",
+    desc: "Refund of your wallet balance",
   },
   {
     id: "lost_all",
     label: "Lost all auctions",
-    desc: "Full refund minus platform fee",
+    desc: "Refund of your wallet balance",
   },
   {
     id: "declined_car",
     label: "Won but declined the car",
-    desc: "Refund with penalty fee",
+    desc: "SELLO reviews this request",
   },
   {
     id: "partial",
@@ -187,6 +197,7 @@ export default function BuyerTransactions() {
   const { data: escrows = [], isLoading: escrowLoading, refetch: refetchEscrows } =
     useGetMyEscrowsQuery();
   const [payEscrow, { isLoading: payingEscrow }] = usePayEscrowMutation();
+  const [payBuyerFee, { isLoading: payingBuyerFee }] = usePayBuyerFeeMutation();
   const [raiseEscrowDispute, { isLoading: raisingDispute }] =
     useRaiseEscrowDisputeMutation();
   const { data: tokenData, isLoading: tokenLoading } =
@@ -286,6 +297,9 @@ export default function BuyerTransactions() {
     }
   };
 
+  // Zero unless the Super Admin has approved a deduction.
+  const refundPercent = (refundData.type === "declined_car" ? walletSettings?.refundPenaltyPercent : walletSettings?.platformFeePercent) ?? 0;
+  const refundFee = Math.round(Number(refundData.amount) * refundPercent / 100);
   const handleSubmitRefund = async () => {
     if (!refundData.amount || !refundData.type || !refundData.reason) {
       return toast.error("Fill all required fields");
@@ -295,6 +309,8 @@ export default function BuyerTransactions() {
         amount: Number(refundData.amount),
         type: refundData.type,
         reason: refundData.reason,
+        // The exact deduction shown in the breakdown above. The server refuses any other amount.
+        acceptDeduction: refundFee,
       }).unwrap();
       toast.success("Refund request submitted for review");
       setShowRefundForm(false);
@@ -628,6 +644,8 @@ export default function BuyerTransactions() {
                     (new Date(escrow.paymentDeadline) - new Date()) / 3600000,
                   ),
                 );
+                const feeDue = escrow.buyerFee?.status === "payable" ? escrow.buyerFee.amount : 0;
+                const toPay = Number(escrow.amountDue || 0) + feeDue;
                 const isOverdue =
                   escrow.status === "pending" &&
                   new Date(escrow.paymentDeadline) < new Date();
@@ -724,6 +742,13 @@ export default function BuyerTransactions() {
                             {new Date(escrow.paymentDeadline).toLocaleString()}
                           </p>
                         </div>
+                        {escrow.buyerFee && (
+                          <div className="bg-slate-50 rounded-lg p-3">
+                            <p className="text-slate-500">SELLO buyer fee</p>
+                            <p className="font-semibold text-slate-900">{formatPrice(escrow.buyerFee.amount)}</p>
+                            <p className="text-xs text-slate-600">{{ payable: "To pay", paid: "Paid", cancelled: "Cancelled", refunded: "Returned" }[escrow.buyerFee.status]}</p>
+                          </div>
+                        )}
                         {escrow.paidAt && (
                           <div className="bg-emerald-50 rounded-lg p-3">
                             <p className="text-slate-500">Paid At</p>
@@ -741,7 +766,7 @@ export default function BuyerTransactions() {
                           </div>
                         )}
                       </div>
-                      {escrow.status === "expired" && <p className="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-800">The payment time ended. Nothing was taken from your wallet. Contact SELLO to discuss this purchase.</p>}
+                      {escrow.status === "expired" && <p className="mt-4 rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-800">The payment time ended. Open Auction Money to see what happened to your deposit. Contact SELLO to discuss this purchase.</p>}
                       {escrow.status === "pending" && escrow.failedAttempts > 0 && <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Your last payment could not be completed: {escrow.lastFailureReason} You can try again before the deadline.</p>}
                       {escrow.status === "pending" && !isOverdue && (
                         <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
@@ -749,13 +774,13 @@ export default function BuyerTransactions() {
                             Payment Instructions
                           </p>
                           <p className="text-xs text-blue-600 mt-1">
-                            {escrow.amountDue > 0
-                              ? `Please pay the remaining balance of ${formatPrice(escrow.amountDue)} before the deadline. You can pay from your wallet below.`
+                            {toPay > 0
+                              ? `Please pay the remaining balance of ${formatPrice(escrow.amountDue)}${feeDue ? ` and the SELLO buyer fee of ${formatPrice(feeDue)}` : ""} before the deadline. You can pay from your wallet below. A security deposit held for this vehicle returns to your wallet first.`
                               : "No balance due. Mark as paid to continue."}
                           </p>
                           <Button
                             className="mt-3"
-                            disabled={payingEscrow || (escrow.amountDue > 0 && (wallet?.balance ?? 0) < escrow.amountDue)}
+                            disabled={payingEscrow || (toPay > 0 && (wallet?.balance ?? 0) + (wallet?.totalDepositHeld ?? 0) < toPay)}
                             onClick={async () => {
                               try {
                                 await payEscrow({ escrowId: escrow._id }).unwrap();
@@ -766,10 +791,14 @@ export default function BuyerTransactions() {
                               }
                             }}
                           >
-                            {payingEscrow ? "Processing..." : escrow.amountDue > 0 ? `Pay ${formatPrice(escrow.amountDue)} from wallet` : "Mark as paid"}
+                            {payingEscrow ? "Processing..." : toPay > 0 ? `Pay ${formatPrice(toPay)} from wallet` : "Mark as paid"}
                           </Button>
                         </div>
                       )}
+                      {feeDue > 0 && ["in_escrow", "released", "disputed"].includes(escrow.status) && <Button className="mt-4" disabled={payingBuyerFee} onClick={async () => {
+                        try { await payBuyerFee(escrow._id).unwrap(); toast.success("Buyer fee paid"); refetchEscrows(); }
+                        catch (e) { toast.error(e?.data?.message || "Payment failed"); }
+                      }}>{payingBuyerFee ? "Processing..." : `Pay the SELLO buyer fee, ${formatPrice(feeDue)}`}</Button>}
                       {(escrow.status === "pending" || escrow.status === "in_escrow") && (
                         <div className="mt-3 p-3 bg-red-50 rounded-lg border border-red-100">
                           <p className="text-xs text-red-700 font-medium">
@@ -1116,13 +1145,10 @@ export default function BuyerTransactions() {
                         {ref.status === "processed" && <p className="text-xs text-slate-500">Completed {new Date(ref.processedAt).toLocaleString()}</p>}
                       </div>
                       <div className="text-right text-sm">
-                        <p className="text-slate-500">
-                          Platform fee:{" "}
-                          <span className="font-medium text-red-500">
-                            {formatPrice(ref.platformFee)} (
-                            {ref.platformFeePercent}%)
-                          </span>
-                        </p>
+                        {ref.platformFee > 0 && <p className="text-slate-500">
+                          Deduction:{" "}
+                          <span className="font-medium text-red-500">{formatPrice(ref.platformFee)} ({ref.platformFeePercent}%)</span>
+                        </p>}
                         <p className="text-emerald-600 font-semibold">
                           Net refund: {formatPrice(ref.netRefund)}
                         </p>
@@ -1131,6 +1157,7 @@ export default function BuyerTransactions() {
                     <p className="text-sm text-slate-600 bg-slate-50 rounded-lg p-3">
                       {ref.reason}
                     </p>
+                    {ref.delayedAt && ["pending", "approved"].includes(ref.status) && <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">This refund is delayed: {ref.delayNote} It is still in progress.</p>}
                     {ref.adminNotes && (
                       <p className="text-xs text-blue-600 mt-2">
                         Admin: {ref.adminNotes}
@@ -1243,44 +1270,15 @@ export default function BuyerTransactions() {
                             {formatPrice(Number(refundData.amount))}
                           </span>
                         </div>
-                        <div className="flex justify-between text-red-500">
-                          <span>
-                            Platform fee (
-                            {refundData.type === "declined_car"
-                              ? walletSettings?.refundPenaltyPercent ?? 10
-                              : walletSettings?.platformFeePercent ?? 5}
-                            %)
-                          </span>
-                          <span className="font-medium">
-                            -{" "}
-                            {formatPrice(
-                              Math.round(
-                                Number(refundData.amount) *
-                                  ((refundData.type === "declined_car"
-                                    ? walletSettings?.refundPenaltyPercent ?? 10
-                                    : walletSettings?.platformFeePercent ?? 5) /
-                                    100),
-                              ),
-                            )}
-                          </span>
-                        </div>
+                        {refundFee > 0 && <div className="flex justify-between text-red-500">
+                          <span>Deduction ({refundPercent}%)</span>
+                          <span className="font-medium">- {formatPrice(refundFee)}</span>
+                        </div>}
                         <div className="flex justify-between border-t border-slate-200 mt-2 pt-2 text-emerald-600 font-semibold">
-                          <span>Net refund</span>
-                          <span>
-                            {formatPrice(
-                              Number(refundData.amount) -
-                                Math.round(
-                                  Number(refundData.amount) *
-                                    ((refundData.type === "declined_car"
-                                      ? walletSettings?.refundPenaltyPercent ??
-                                        10
-                                      : walletSettings?.platformFeePercent ??
-                                        5) /
-                                      100),
-                                ),
-                            )}
-                          </span>
+                          <span>You receive</span>
+                          <span>{formatPrice(Number(refundData.amount) - refundFee)}</span>
                         </div>
+                        {refundFee > 0 && <p className="mt-2 text-slate-700">By sending this request you accept the deduction shown here.</p>}
                       </div>
                     )}
                     <Button
@@ -1303,13 +1301,14 @@ export default function BuyerTransactions() {
           </div>
         )}
 
+        {activeTab === "auction-money" && <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="mb-4 text-lg font-semibold text-slate-900">Auction money</h3><MyAuctionMoney /></div>}
         {activeTab === "fees" && <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h3 className="mb-4 text-lg font-semibold text-slate-900">SELLO fees</h3><MySaleFees /></div>}
 
         {/* ─── Token Payments ─── */}
         {activeTab === "tokens" && (
           <div className="space-y-4">
             <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-              Verified token payments are credited to your auction wallet after admin approval. Once an auction ends, losing bidders keep the refundable token balance in their wallet and only the participation fee is deducted automatically.
+              Verified token payments are credited to your auction wallet after admin approval. Once an auction ends, losing bidders keep the refundable token balance in their wallet and any deduction is shown on the vehicle page before you bid.
             </div>
             <div className="grid md:grid-cols-2 gap-3">
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">

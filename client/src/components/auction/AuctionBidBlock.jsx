@@ -10,6 +10,7 @@ import {
 } from "../../redux/services/api";
 import { useSocket } from "../../contexts/SocketContext";
 import CountdownTimer from "./CountdownTimer";
+import { useAuctionTerms } from "./AuctionTerms";
 
 const formatPrice = (p) => `PKR ${(p ?? 0).toLocaleString()}`;
 
@@ -44,7 +45,9 @@ export default function AuctionBidBlock({ auctionCarId, className = "" }) {
   const currentHigh = detail?.currentBid || detail?.startingBid || 0;
   const minIncrement = detail?.bidIncrement || 50000;
   const minimumBid = detail?.minimumNextBid ?? currentHigh + (detail?.currentBid ? minIncrement : 0);
-  const canPlaceBid = hasVerifiedToken;
+  // A security deposit for this vehicle is taken from the wallet, so it counts instead of the token.
+  const canPlaceBid = hasVerifiedToken || detail?.bidderTerms?.deposit > 0;
+  const { withTerms, termsDialog } = useAuctionTerms();
   const isLive = auction?.status === "live";
   const isEnded =
     detail?.status === "sold" ||
@@ -75,7 +78,7 @@ export default function AuctionBidBlock({ auctionCarId, className = "" }) {
 
   const handlePlaceBid = async () => {
     try {
-      await placeBid({ auctionCarId, amount: bidAmount }).unwrap();
+      if (!await withTerms((acceptTerms) => placeBid({ auctionCarId, amount: bidAmount, acceptTerms }).unwrap())) return;
       toast.success("Bid placed!");
       refetch();
     } catch (err) {
@@ -87,6 +90,7 @@ export default function AuctionBidBlock({ auctionCarId, className = "" }) {
 
   return (
     <div className={`bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden ${className}`}>
+      {termsDialog}
       <div className="bg-gray-900 px-4 py-3 flex items-center justify-between">
         <span className="text-sm font-medium text-gray-300">Live Auction</span>
         <Link

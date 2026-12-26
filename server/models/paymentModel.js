@@ -15,6 +15,8 @@ const walletSchema = new mongoose.Schema(
     totalDeposited: { type: Number, default: 0 },
     totalWithdrawn: { type: Number, default: 0 },
     totalBidHeld: { type: Number, default: 0 },
+    /** Security deposits held for auctions. This money has already left the balance. */
+    totalDepositHeld: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true },
     lastTransactionAt: { type: Date, default: null },
   },
@@ -85,6 +87,9 @@ const refundRequestSchema = new mongoose.Schema(
     adminNotes: { type: String, default: "" },
     paymentMethod: { type: String, default: "" },
     paymentReference: { type: String, default: "" },
+    /** Set when the bank or payment company is late, so the customer sees the real status. */
+    delayedAt: { type: Date, default: null },
+    delayNote: { type: String, default: "" },
     /** Attempts to pay that could not be completed, and every step taken. */
     failedAttempts: { type: Number, default: 0 },
     lastFailure: { type: String, default: "" },

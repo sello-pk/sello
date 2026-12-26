@@ -35,6 +35,11 @@ export const isSuperAdmin = (user) => {
   return FULL_ACCESS_ROLE_NAMES.includes(adminRole);
 };
 
+const FINANCE_PATH = "/admin/auction-financial-settings";
+/** Auction money settings are for the Super Admin only. An old Admin account without a role does not count. The server checks this too. */
+export const canChangeAuctionFinance = (user) =>
+  user?.role === "admin" && FULL_ACCESS_ROLE_NAMES.includes(normalizeRoleName(user.adminRole || ""));
+
 export const hasRolePermission = (user, permission) =>
   Boolean(user && user.role === "admin" && (isSuperAdmin(user) || user.permissions?.[permission]));
 
@@ -50,6 +55,7 @@ export const getAllowedMenuPaths = (user) => {
 
 export const canAccessMenu = (user, rawPath) => {
   if (!user || user.role !== "admin") return false;
+  if (rawPath === FINANCE_PATH) return canChangeAuctionFinance(user);
   if (isSuperAdmin(user)) return true;
 
   const path = resolvePathAlias(rawPath);

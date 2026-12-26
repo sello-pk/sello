@@ -210,6 +210,8 @@ export const adminApi = createApi({
     "Valuations",
     "Auctions",
     "SaleFees",
+    "AuctionFinance",
+    "AuctionMoney",
     "AuditLogs",
     "Comments",
     "Payments",
@@ -1222,14 +1224,39 @@ export const adminApi = createApi({
       providesTags: ["Auctions"],
       transformResponse: (response) => response?.data || [],
     }),
-    adminGetSaleFeeSettings: builder.query({
-      query: () => "/payments/admin/sale-fees/settings",
-      providesTags: ["SaleFees"],
+    // Auction Financial Settings: the server answers only the Super Admin.
+    getAuctionFinance: builder.query({
+      query: () => "/payments/admin/auction-finance",
+      providesTags: ["AuctionFinance"],
       transformResponse: (response) => response?.data,
     }),
-    adminSaveSaleFee: builder.mutation({
-      query: ({ accountType, channel, ...body }) => ({ url: `/payments/admin/sale-fees/settings/${accountType}/${channel}`, method: "PUT", body }),
-      invalidatesTags: ["SaleFees"],
+    saveAuctionFinance: builder.mutation({
+      query: ({ section, ...body }) => ({ url: `/payments/admin/auction-finance/${section}`, method: "PUT", body }),
+      invalidatesTags: ["AuctionFinance"],
+    }),
+    previewAuctionFinance: builder.mutation({
+      query: (body) => ({ url: "/payments/admin/auction-finance/preview", method: "POST", body }),
+    }),
+    decideAuctionPenalty: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/payments/admin/auction-finance/penalties/${id}`, method: "PUT", body }),
+      invalidatesTags: ["AuctionMoney"],
+    }),
+    getAuctionMoney: builder.query({
+      query: () => "/payments/admin/auction-money",
+      providesTags: ["AuctionMoney"],
+      transformResponse: (response) => response?.data,
+    }),
+    recordBuyerFee: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/payments/admin/auction-money/buyer-fee/${id}`, method: "PUT", body }),
+      invalidatesTags: ["AuctionMoney"],
+    }),
+    blockBidder: builder.mutation({
+      query: (body) => ({ url: "/payments/admin/auction-blocks", method: "POST", body }),
+      invalidatesTags: ["AuctionMoney"],
+    }),
+    unblockBidder: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/payments/admin/auction-blocks/${id}/lift`, method: "PUT", body }),
+      invalidatesTags: ["AuctionMoney"],
     }),
     adminGetSaleFees: builder.query({
       query: (params) => ({ url: "/payments/admin/sale-fees", params }),
@@ -1509,19 +1536,6 @@ export const adminApi = createApi({
       }),
       invalidatesTags: ["Auctions"],
     }),
-    adminGetPlatformSettings: builder.query({
-      query: () => "/payments/admin/settings",
-      providesTags: ["Auctions"],
-      transformResponse: (response) => response?.data || response,
-    }),
-    adminUpdatePlatformSettings: builder.mutation({
-      query: (data) => ({
-        url: "/payments/admin/settings",
-        method: "PUT",
-        body: data,
-      }),
-      invalidatesTags: ["Auctions"],
-    }),
     adminGetAuditLog: builder.query({
       query: (params = {}) => {
         const searchParams = new URLSearchParams();
@@ -1679,8 +1693,14 @@ export const {
   useAdminGetAuctionsQuery,
   useAdminGetAuctionResultsQuery,
   useAdminGetLotBidsQuery,
-  useAdminGetSaleFeeSettingsQuery,
-  useAdminSaveSaleFeeMutation,
+  useGetAuctionFinanceQuery,
+  useSaveAuctionFinanceMutation,
+  usePreviewAuctionFinanceMutation,
+  useDecideAuctionPenaltyMutation,
+  useGetAuctionMoneyQuery,
+  useRecordBuyerFeeMutation,
+  useBlockBidderMutation,
+  useUnblockBidderMutation,
   useAdminGetSaleFeesQuery,
   useAdminChangeSaleFeeMutation,
   useGetAuctionSettingsQuery,
@@ -1695,8 +1715,6 @@ export const {
   useAdminProcessDepositMutation,
   useAdminGetAllRefundsQuery,
   useAdminProcessRefundMutation,
-  useAdminGetPlatformSettingsQuery,
-  useAdminUpdatePlatformSettingsMutation,
   useAdminGetAuditLogQuery,
 } = adminApi;
 

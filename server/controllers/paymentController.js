@@ -8,7 +8,8 @@ import {
 import { getOpenPaymentMethods } from "../services/auctionEngine.js";
 import { AUCTION_CONFIG } from "../config/auctionConfig.js";
 import { SaleFee, FEE_ACCOUNT_TYPES, FEE_CHANNELS } from "../models/saleFeeModel.js";
-import { activeFeeRule, changeFeeStatus, describeFee, feeAccountType, getFeeSettings, saveFeeRule } from "../services/saleFees.js";
+import { activeFeeRule, changeFeeStatus, describeFee, feeAccountType } from "../services/saleFees.js";
+import { refundDeductionPercent } from "../services/auctionFinance.js";
 import User from "../models/userModel.js";
 import Logger from "../utils/logger.js";
 import { listPage, pageInfo } from "../utils/helpers.js";
@@ -78,7 +79,7 @@ export const getMyWallet = async (req, res) => {
           ...wallet.toObject?.() || wallet,
           // Held bid money has already left the balance, so it is not subtracted again.
           availableBalance: Math.max(0, wallet.balance || 0),
-          lockedTokens: wallet.totalBidHeld || 0,
+          lockedTokens: (wallet.totalBidHeld || 0) + (wallet.totalDepositHeld || 0),
         },
         activeBids,
         maxBidLimit,
@@ -87,8 +88,8 @@ export const getMyWallet = async (req, res) => {
           minDeposit: settings.minDeposit,
           maxDeposit: settings.maxDeposit,
           minDepositPercent: settings.minDepositPercent,
-          platformFeePercent: settings.platformFeePercent,
-          refundPenaltyPercent: settings.refundPenaltyPercent,
+          platformFeePercent: await refundDeductionPercent("other"),
+          refundPenaltyPercent: await refundDeductionPercent("declined_car"),
           depositTiers: settings.depositTiers,
           isWalletSystemEnabled: settings.isWalletSystemEnabled,
         },
@@ -209,9 +210,13 @@ export const createRefundRequest = async (req, res) => {
       return res.status(400).json({ success: false, message: "You already have a pending refund request" });
     }
 
-    const settings = await getSettings();
-    const feePercent = type === "declined_car" ? settings.refundPenaltyPercent : settings.platformFeePercent;
+    // No deduction exists until the Super Admin approves one, and the customer must have seen this exact amount.
+    const feePercent = await refundDeductionPercent(type);
     const fee = Math.round(amount * (feePercent / 100));
+    if (fee > 0 && Number(req.body.acceptDeduction) !== fee) {
+      return res.status(409).json({ success: false, code: "REFUND_DEDUCTION", deduction: fee,
+        message: `PKR ${fee.toLocaleString()} (${feePercent}%) will be deducted, so you will receive PKR ${(amount - fee).toLocaleString()}. Do you accept?` });
+    }
     const net = amount - fee;
 
     const refund = await RefundRequest.create({
@@ -448,9 +453,26 @@ export const adminGetAllRefunds = async (req, res) => {
   }
 };
 
+/** The bank or payment company is late. The request stays open and the customer sees why. */
+const markRefundDelayed = async (req, res) => {
+  const note = String(req.body.adminNotes || "").trim().slice(0, 300);
+  if (note.length < 5) throw refuse("Write what is causing the delay");
+  const refund = await RefundRequest.findOneAndUpdate({ _id: req.params.id, status: { $in: OPEN_REFUNDS } }, {
+    $set: { delayedAt: new Date(), delayNote: note }, $push: { history: { status: "delayed", at: new Date(), by: req.user._id, note } },
+  }, { new: true }).populate("user", "name email");
+  if (!refund) throw refuse("This refund is no longer open", 409);
+  await notify({ title: "Refund delayed", type: "warning", recipient: refund.user, actionUrl: "/auctions/transactions?tab=refunds",
+    message: `Your refund of PKR ${refund.netRefund.toLocaleString()} is still in progress. ${note}` });
+  return res.json({ success: true, data: refund, message: "The customer now sees that this refund is delayed" });
+};
+
 export const adminProcessRefund = async (req, res) => {
   try {
     const { action, adminNotes, paymentMethod, paymentReference } = req.body;
+    if (action === "delay") return await markRefundDelayed(req, res);
+    if (action === "process" && paymentMethod !== "cash" && String(paymentReference || "").trim().length < 3) {
+      throw refuse("Enter the payment reference. A refund is complete only after the money has been sent.");
+    }
     const nextStatus = { approve: "approved", reject: "rejected", process: "processed" }[action];
     if (!nextStatus) throw refuse("Invalid action. Use 'approve', 'reject' or 'process'.");
 
@@ -459,6 +481,7 @@ export const adminProcessRefund = async (req, res) => {
         { _id: req.params.id, status: { $in: action === "approve" ? ["pending"] : ["pending", "approved"] } },
         { $set: {
           status: nextStatus,
+          delayedAt: null,
           processedBy: req.user._id,
           processedAt: new Date(),
           ...(adminNotes ? { adminNotes } : {}),
@@ -513,40 +536,6 @@ export const adminProcessRefund = async (req, res) => {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
-// ADMIN  –  Platform Settings
-// ═══════════════════════════════════════════════════════════════════════════
-
-export const adminGetPlatformSettings = async (req, res) => {
-  try {
-    const settings = await getSettings();
-    res.json({ success: true, data: settings });
-  } catch (error) {
-    Logger.error("adminGetPlatformSettings error", error);
-    res.status(500).json({ success: false, message: "Failed to fetch settings" });
-  }
-};
-
-export const adminUpdatePlatformSettings = async (req, res) => {
-  try {
-    const updates = req.body;
-    updates.updatedBy = req.user._id;
-    let settings = await PlatformSettings.findOne();
-    if (!settings) settings = new PlatformSettings();
-
-    const allowed = ["platformFeePercent", "platformFeeFixed", "minDeposit", "maxDeposit", "minDepositPercent", "depositTiers", "refundPenaltyPercent", "isWalletSystemEnabled", "updatedBy"];
-    allowed.forEach((key) => {
-      if (updates[key] !== undefined) settings[key] = updates[key];
-    });
-
-    await settings.save();
-    res.json({ success: true, data: settings, message: "Settings updated" });
-  } catch (error) {
-    Logger.error("adminUpdatePlatformSettings error", error);
-    res.status(500).json({ success: false, message: "Failed to update settings" });
-  }
-};
-
-// ═══════════════════════════════════════════════════════════════════════════
 // ADMIN  –  Audit Log
 // ═══════════════════════════════════════════════════════════════════════════
 
@@ -580,23 +569,6 @@ export const adminGetAuditLog = async (req, res) => {
 // ═══════════════════════════════════════════════════════════════════════════
 // SELLER FEES  –  Normal Users and Dealers have separate settings and ledgers
 // ═══════════════════════════════════════════════════════════════════════════
-
-export const adminGetSaleFeeSettings = async (_req, res) => {
-  try {
-    res.json({ success: true, data: await getFeeSettings() });
-  } catch (error) {
-    sendPaymentError(res, error, "adminGetSaleFeeSettings", "Failed to load the fee settings");
-  }
-};
-
-export const adminSaveSaleFeeRule = async (req, res) => {
-  try {
-    const data = await saveFeeRule(req.params.accountType, req.params.channel, req.body, req.user._id);
-    res.json({ success: true, data, message: "Fee saved" });
-  } catch (error) {
-    sendPaymentError(res, error, "adminSaveSaleFeeRule", "Failed to save the fee");
-  }
-};
 
 export const adminGetSaleFees = async (req, res) => {
   try {

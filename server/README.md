@@ -225,6 +225,26 @@ All errors are JSON with a `message` field. Common status codes:
 
 ---
 
+## Background Jobs
+
+`ENABLE_CRON_JOBS=true` starts the background jobs inside the server. Any other value, or no value, keeps every job off.
+
+These jobs open scheduled auctions, close auctions at their end time, select winners, send the 48-hour and 24-hour reminders, mark unpaid wins as expired after 48 hours, apply the penalty that the winner accepted, return security deposits, expire memberships and send saved search alerts. Without them none of this happens by itself: an Admin must end each auction by hand, and unpaid wins stay pending.
+
+- Turn it on in staging first. Set it in production only after the CEO approves the release.
+- The database must be a MongoDB replica set, because money moves inside transactions.
+- The auction job runs every two minutes, so an auction closes at most about two minutes after its end time. Bids sent after the end time are always refused.
+- A retry, a restart or a second server cannot charge, refund or credit twice. Each money step first claims its record in the same transaction. One server with the setting on is still enough.
+- To check it, look for "Cron jobs" in the server log after a start, then open and close a test auction in staging.
+
+## Auction Financial Settings
+
+Deposits, penalties, buyer and seller fees, refund deductions, last-second extensions, the auction token, wallet limits and payment accounts are changed only in Admin Panel > Auction Financial Settings. The account must have the role `Owner` or `Super Admin`. An old Admin account without a role cannot open the page. Give the CEO's account that role before the release.
+
+Everything new is off after installation. An auction copies the rules when it opens, so a change reaches only auctions that open later.
+
+---
+
 ## Email Configuration (SMTP)
 
 To enable OTP and email notifications, configure SMTP settings in your `.env` file:

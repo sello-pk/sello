@@ -1,3 +1,4 @@
+import { AuctionTermsList, useAuctionTerms } from "../../../components/auction/AuctionTerms";
 import { LotInspectionReport } from "../../../components/features/CarInspection/InspectionReport";
 import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
 import useAuctionClock from "../../../hooks/useAuctionClock";
@@ -213,7 +214,9 @@ export default function CarDetail() {
   const buyNowPrice =
     detail?.buyNowPrice != null ? Number(detail.buyNowPrice) : null;
   const walletBalance = walletData?.wallet?.balance || 0;
-  const canPlaceBid = hasVerifiedToken;
+  // A security deposit for this vehicle is taken from the wallet, so it counts instead of the token.
+  const depositNeeded = detail?.bidderTerms?.deposit || 0;
+  const canPlaceBid = hasVerifiedToken || depositNeeded > 0;
   const isAuctionEnded =
     detail?.status === "sold" ||
     (auction?.endTime && new Date(auction.endTime) <= new Date());
@@ -222,8 +225,8 @@ export default function CarDetail() {
     buyNowPrice > 0 &&
     detail?.status !== "sold" &&
     hasAuctionAccess &&
-    hasVerifiedToken &&
-    walletBalance >= buyNowPrice;
+    canPlaceBid &&
+    walletBalance >= buyNowPrice + depositNeeded;
   const pageTitle =
     car?.make && car?.model
       ? `${car.make || ""} ${car.model || ""} ${car.year || ""}${car.condition ? " " + car.condition : ""} for sale${car.city ? " in " + car.city : ""} | Sello`
@@ -325,9 +328,10 @@ export default function CarDetail() {
     handleWon,
   ]);
 
+  const { withTerms, termsDialog } = useAuctionTerms();
   const handleBuyNow = async () => {
     try {
-      await buyNowMut({ auctionCarId }).unwrap();
+      if (!await withTerms((acceptTerms) => buyNowMut({ auctionCarId, acceptTerms }).unwrap())) return;
       toast.success("Buy now successful! You have won this lot.");
       navigate(`/auctions/result?car_id=${auctionCarId}`, { replace: true });
     } catch (err) {
@@ -337,7 +341,7 @@ export default function CarDetail() {
 
   const handlePlaceBid = async () => {
     try {
-      await placeBidMut({ auctionCarId, amount: bidAmount }).unwrap();
+      if (!await withTerms((acceptTerms) => placeBidMut({ auctionCarId, amount: bidAmount, acceptTerms }).unwrap())) return;
       toast.success("Bid placed successfully!");
       refetch();
     } catch (err) {
@@ -347,7 +351,7 @@ export default function CarDetail() {
 
   const handleProxyBid = async () => {
     try {
-      await setProxyBidMut({ auctionCarId, maxAmount: proxyMax }).unwrap();
+      if (!await withTerms((acceptTerms) => setProxyBidMut({ auctionCarId, maxAmount: proxyMax, acceptTerms }).unwrap())) return;
       toast.success("Proxy bid set!");
       setShowProxyBidForm(false);
     } catch (err) {
@@ -1027,6 +1031,7 @@ export default function CarDetail() {
                 </div>
               </div>
               {/* ✅ End Merged Panel */}
+              {detail?.bidderTerms && <div className="mt-4"><AuctionTermsList terms={detail.bidderTerms} /></div>}
               <SellerContactActions car={car} lookupListingId={car?._id} className="mt-4" />
 
               {/* Buy Now */}
@@ -1097,6 +1102,7 @@ export default function CarDetail() {
       </div>
 
       {/* Proxy Bid Modal */}
+      {termsDialog}
       {showProxyBidForm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <motion.div

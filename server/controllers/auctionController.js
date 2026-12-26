@@ -2,6 +2,8 @@ import Settings from "../models/settingsModel.js";
 import { publicContactSettings } from "../services/publicSiteSettings.js";
 import { publicAuctionCar, publicRecordFilter } from "../services/publicRecordVisibility.js";
 import { describeLots, noticeReserveReached, sendPaymentReminders } from "../services/auctionNotices.js";
+import { AuctionBuyerFee } from "../models/auctionFinanceModel.js";
+import { cancelBuyerFee, collectBuyerFee, describeTerms, joinAuction, lotTerms, recordBuyerFee, returnDeposits } from "../services/auctionFinance.js";
 import { describeFee, feeForAccount, recordAuctionFee } from "../services/saleFees.js";
 import { attachableReport, sameVehicle, sharedReportView } from "../services/inspectionReportPhoto.js";
 import { publicAuctionMatch } from "../services/publicAuctionView.js";
@@ -135,7 +137,9 @@ const tokenTransactionInUse = (transactionId, exceptId = null) => TokenPayment.e
   ...(exceptId ? { _id: { $ne: exceptId } } : {}),
 });
 
-const requireVerifiedBidToken = async (userId) => {
+/** A security deposit held for this vehicle is money SELLO has already checked, so it also counts as the token. */
+const requireVerifiedBidToken = async (userId, lot) => {
+  if ((await lotTerms(lot))?.deposit > 0) return true;
   const verifiedToken = await TokenPayment.findOne({
     user: userId,
     status: "verified",
@@ -160,7 +164,8 @@ const reverseTokenCreditFromWallet = async (payment, session) => {
 
 /** Show the real reason for an expected refusal, and a general message for anything else. */
 const sendAuctionError = (res, error, name, message) => {
-  if (error?.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
+  if (error?.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message,
+    ...(error.code === "AUCTION_TERMS" && { code: error.code, terms: error.terms }) });
   Logger.error(`${name} error`, error);
   return res.status(500).json({ success: false, message });
 };
@@ -577,6 +582,7 @@ export const getAuctionCarDetail = async (req, res) => {
       success: true,
       data: {
         ...publicAuctionCar(ac),
+        bidderTerms: describeTerms(await lotTerms(ac)),
         bidIncrement,
         minimumNextBid,
         quickBidSuggestions,
@@ -635,7 +641,7 @@ export const placeBid = async (req, res) => {
         message: "Your wallet is frozen. Contact support to resolve.",
       });
     }
-    const hasVerifiedToken = await requireVerifiedBidToken(userId);
+    const hasVerifiedToken = await requireVerifiedBidToken(userId, ac);
     if (!hasVerifiedToken) {
       return res.status(403).json({
         success: false,
@@ -643,7 +649,8 @@ export const placeBid = async (req, res) => {
           "Your token payment is still pending admin verification. You can place bids only after it is verified.",
       });
     }
-    const hasWallet = wallet && wallet.balance >= amount;
+    await joinAuction(ac, userId, req.body.acceptTerms);
+    const hasWallet = Number((await Wallet.findOne({ user: userId }).select("balance").lean())?.balance || 0) >= amount;
 
     // Check bid limit based on deposit tier only when the bidder is actually using wallet funds
     if (hasWallet) {
@@ -692,7 +699,7 @@ export const placeBid = async (req, res) => {
           .populate("bidder", "email name")
           .session(session);
 
-        const ext = extendAuctionIfNeeded(liveAuctionCar.auction, settings);
+        const ext = await extendAuctionIfNeeded(liveAuctionCar.auction, session);
         if (ext.extended && ext.newEndTime) {
           await Auction.findByIdAndUpdate(
             liveAuctionCar.auction._id,
@@ -915,7 +922,7 @@ export const setProxyBid = async (req, res) => {
         message: `Proxy bid cannot exceed PKR ${MAX_PROXY_BID.toLocaleString()}`,
       });
 
-    const hasVerifiedToken = await requireVerifiedBidToken(userId);
+    const hasVerifiedToken = await requireVerifiedBidToken(userId, ac);
     if (!hasVerifiedToken) {
       return res.status(403).json({
         success: false,
@@ -924,6 +931,7 @@ export const setProxyBid = async (req, res) => {
       });
     }
 
+    await joinAuction(ac, userId, req.body.acceptTerms);
     const proxy = await ProxyBid.findOneAndUpdate(
       { auctionCar: auctionCarId, bidder: userId },
       { maxAmount, isActive: true },
@@ -940,10 +948,7 @@ export const setProxyBid = async (req, res) => {
 
     res.json({ success: true, data: proxy, message: "Proxy bid set" });
   } catch (error) {
-    Logger.error("setProxyBid error", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Failed to set proxy bid" });
+    sendAuctionError(res, error, "setProxyBid", "Failed to set proxy bid");
   }
 };
 
@@ -982,8 +987,7 @@ export const buyNow = async (req, res) => {
       return res.status(403).json({ success: false, message: "You cannot buy your own vehicle" });
     }
 
-    const wallet = await Wallet.findOne({ user: userId });
-    const hasVerifiedToken = await requireVerifiedBidToken(userId);
+    const hasVerifiedToken = await requireVerifiedBidToken(userId, ac);
     if (!hasVerifiedToken) {
       return res.status(403).json({
         success: false,
@@ -991,6 +995,8 @@ export const buyNow = async (req, res) => {
           "Your token payment is still pending admin verification. You can use buy now only after it is verified.",
       });
     }
+    await joinAuction(ac, userId, req.body.acceptTerms);
+    const wallet = await Wallet.findOne({ user: userId });
     const hasWallet = wallet && wallet.balance >= buyNowPrice;
     if (!hasWallet)
       return res.status(403).json({
@@ -1110,6 +1116,8 @@ export const buyNow = async (req, res) => {
           { session },
         );
 
+        await recordBuyerFee(liveAuctionCar, escrow, session);
+        await returnDeposits(liveAuctionCar._id, session);
         await Wallet.updateOne({ _id: buyingWallet._id }, { $inc: { totalBidHeld: -buyNowPrice } }, { session });
         await logWalletTxn({
           user: userId,
@@ -1206,6 +1214,12 @@ export const placeOfflineBid = async (req, res) => {
     const amount = parseMoney(req.body.amount);
     if (!amount) return res.status(400).json({ success: false, message: "Enter a valid bid amount in PKR" });
     const { minBidIncrement } = await engineGetAuctionSettings();
+    const target = await AuctionCar.findById(auctionCarId);
+    const terms = target && describeTerms(await lotTerms(target));
+    const termsAccepted = Boolean(terms) && req.body.acceptTerms === terms.key;
+    if (terms?.buyerFee && !termsAccepted) {
+      throw Object.assign(refuse("Read these terms to the yard bidder and confirm that they accept them", 409), { code: "AUCTION_TERMS", terms });
+    }
 
     const { bid, lot, outbid } = await runInTransaction(async (session) => {
       const lot = await AuctionCar.findById(auctionCarId).populate("auction").session(session);
@@ -1221,6 +1235,7 @@ export const placeOfflineBid = async (req, res) => {
         bidder: null,
         bidderName,
         ...(bidderPhone && { bidderPhone }),
+        ...(termsAccepted && { floorTermsAccepted: true }),
         amount,
         bidType: "offline",
         isWinning: true,
@@ -1597,7 +1612,8 @@ export const getMyEscrows = async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    res.json({ success: true, data: escrows });
+    const fees = await AuctionBuyerFee.find({ escrow: { $in: escrows.map((row) => row._id) } }).select("escrow amount status paidAt").lean();
+    res.json({ success: true, data: escrows.map((row) => ({ ...row, buyerFee: fees.find((fee) => String(fee.escrow) === String(row._id)) || null })) });
   } catch (error) {
     Logger.error("getMyEscrows error", error);
     res
@@ -1646,7 +1662,7 @@ export const payEscrow = async (req, res) => {
         .status(400)
         .json({ success: false, message: "escrowId required" });
 
-    const { escrow, paid } = await runInTransaction(async (session) => {
+    const { escrow, paid, fee } = await runInTransaction(async (session) => {
       const current = await Escrow.findById(escrowId).session(session);
       if (!current) throw refuse("Escrow not found", 404);
       if (String(current.buyer) !== String(req.user._id)) throw refuse("Not authorized to pay this escrow", 403);
@@ -1659,6 +1675,8 @@ export const payEscrow = async (req, res) => {
         throw refuse("The payment time for this purchase has ended. Contact SELLO before paying.");
       }
       const due = Math.max(0, Number(current.amountDue || 0));
+      // The winner's own deposit returns first, so it can be used for this payment.
+      await returnDeposits(current.auctionCar, session, { only: req.user._id });
       if (due > 0) {
         await changeWalletBalance(req.user._id, -due, {
           session, message: `Insufficient balance. You need PKR ${due.toLocaleString()}.`,
@@ -1673,10 +1691,11 @@ export const payEscrow = async (req, res) => {
           session,
         });
       }
+      const fee = await collectBuyerFee(current._id, session);
       current.status = "in_escrow";
       current.paidAt = new Date();
       await current.save({ session });
-      return { escrow: current, paid: due };
+      return { escrow: current, paid: due + fee, fee };
     });
     if (!paid) {
       return res.json({ success: true, data: escrow, message: "No balance due. Escrow marked as paid." });
@@ -1684,7 +1703,7 @@ export const payEscrow = async (req, res) => {
 
     await Notification.create({
       title: "Escrow Payment Received",
-      message: `Your payment of PKR ${paid.toLocaleString()} has been received. The seller will be notified when funds are released.`,
+      message: `Your payment of PKR ${paid.toLocaleString()} has been received${fee ? `, including the SELLO buyer fee of PKR ${fee.toLocaleString()}` : ""}. The seller will be notified when funds are released.`,
       type: "success",
       recipient: req.user._id,
       actionUrl: "/auctions/transactions",
@@ -1701,6 +1720,22 @@ export const payEscrow = async (req, res) => {
       $inc: { failedAttempts: 1 }, $set: { lastFailureAt: new Date(), lastFailureReason: error?.statusCode ? error.message : "Payment could not be completed" },
     }).catch(() => {});
     sendAuctionError(res, error, "payEscrow", "Failed to process escrow payment");
+  }
+};
+
+/** POST /api/escrow/:id/buyer-fee – the winning amount was already covered, so only the buyer fee is left. */
+export const payBuyerFee = async (req, res) => {
+  try {
+    const paid = await runInTransaction(async (session) => {
+      const escrow = await Escrow.findOne({ _id: req.params.id, buyer: req.user._id, status: { $in: ["in_escrow", "released", "disputed"] } }).session(session);
+      if (!escrow) throw refuse("Pay the winning amount first. The buyer fee is paid with it.", 404);
+      return collectBuyerFee(escrow._id, session);
+    });
+    if (!paid) throw refuse("This buyer fee is already settled", 409);
+    res.json({ success: true, data: { paid }, message: `Buyer fee of PKR ${paid.toLocaleString()} paid` });
+  } catch (error) {
+    if (error.name === "CastError") error.statusCode = 404;
+    sendAuctionError(res, error, "payBuyerFee", "Failed to pay the buyer fee");
   }
 };
 
@@ -3298,7 +3333,6 @@ const ESCROW_TRANSITIONS = {
 export const adminUpdateEscrowStatus = async (req, res) => {
   try {
     const { status: newStatus, notes } = req.body;
-    const settings = await getAuctionSettings();
 
     const { escrow, prev } = await runInTransaction(async (session) => {
       const escrow = await Escrow.findById(req.params.id)
@@ -3327,6 +3361,10 @@ export const adminUpdateEscrowStatus = async (req, res) => {
 
       if (newStatus === "in_escrow" && !escrow.paidAt) {
         escrow.paidAt = new Date();
+        if (buyerId) await returnDeposits(escrow.auctionCar?._id, session, { only: buyerId });
+        // A late payment was accepted, so the sale and its buyer fee are active again.
+        if (prev === "expired") await AuctionBuyerFee.updateOne({ escrow: escrow._id, status: "cancelled" }, { $set: { status: "payable" },
+          $push: { history: { status: "payable", at: new Date(), by: req.user._id, note: "Late payment accepted" } } }, { session });
         // Paid outside the wallet, so the wallet balance does not change.
         if (due && buyerId) await logWalletTxn({
           ...entry, user: buyerId, type: "escrow_payment", amount: -due,
@@ -3341,37 +3379,20 @@ export const adminUpdateEscrowStatus = async (req, res) => {
 
         const ac = escrow.auctionCar;
         const finalPrice = escrow.amount || 0;
-        const listingFee = settings?.listingFee ?? 0;
-        const sellerSuccessFeePercent =
-          settings?.sellerSuccessFeePercent ??
-          settings?.sellerCommissionPercent ??
-          0;
-        const inspectionFee = settings?.inspectionFee ?? 0;
-        const dealerCommissionPercent = settings?.dealerCommissionPercent ?? 0;
-        const dealerCommissionFixed = settings?.dealerCommissionFixed ?? 0;
-        const dealerCommission = dealerCommissionPercent
-          ? Math.round(finalPrice * (dealerCommissionPercent / 100))
-          : dealerCommissionFixed;
-        // One fee per sale: when the new seller fee applies, the older percentage and listing fee are not taken as well.
-        // The new fee is only recorded as owed. It is not taken out of this payout.
-        const saleFee = await recordAuctionFee({ lot: ac, escrow }, session);
-        const platformCut = saleFee ? 0 :
-          Math.round(finalPrice * (sellerSuccessFeePercent / 100)) + listingFee;
-        const sellerAmount = Math.max(
-          0,
-          finalPrice - platformCut - inspectionFee - dealerCommission,
-        );
-        const dealerId = ac?.submittedBy?._id || ac?.submittedBy;
+        // The whole price goes to the seller. A seller fee, when one applies, is recorded separately and never taken here.
+        await recordAuctionFee({ lot: ac, escrow }, session);
         const sellerId = ac?.car?.postedBy;
-        if (dealerId && inspectionFee > 0) await credit(dealerId, inspectionFee, "inspection_fee", "Inspection fee (auction sale)");
-        if (dealerId && dealerCommission > 0) await credit(dealerId, dealerCommission, "dealer_commission", "Dealer commission (auction sale)");
-        if (sellerId && sellerAmount > 0) await credit(sellerId, sellerAmount, "seller_payout", "Seller payout (auction sale)");
+        if (sellerId && finalPrice > 0) await credit(sellerId, finalPrice, "seller_payout", "Seller payout (auction sale)");
       } else if (newStatus === "refunded" && buyerId) {
         // Return exactly what SELLO holds: the token or bid money, plus the rest if it was paid.
         const paid = Math.max(0, Number(escrow.amount || 0) - due) + (escrow.paidAt ? due : 0);
         if (paid > 0) await credit(buyerId, paid, "escrow_refund", "Escrow refunded to buyer");
       }
 
+      if (newStatus === "refunded") {
+        if (buyerId) await returnDeposits(escrow.auctionCar?._id, session, { only: buyerId });
+        await cancelBuyerFee(escrow._id, session, req.user._id);
+      }
       escrow.status = newStatus;
       await escrow.save({ session });
       return { escrow, prev };
@@ -3694,10 +3715,13 @@ export const runAuctionLifecycle = async ({ io } = {}) => {
 // ADMIN  –  Auction Settings (DB-backed, editable via UI)
 // ═══════════════════════════════════════════════════════════════════════════
 
+const OPERATIONAL_SETTINGS = ["minBidIncrement", "maxProxyBid", "activeBidderWindowMinutes", "auctionDurationDays"];
+
 export const getAuctionSettingsHandler = async (req, res) => {
   try {
     const settings = await getAuctionSettings();
-    res.json({ success: true, data: settings });
+    // Money settings are left out. They belong to Auction Financial Settings, for the Super Admin only.
+    res.json({ success: true, data: Object.fromEntries(OPERATIONAL_SETTINGS.map((key) => [key, settings[key] ?? null])) });
   } catch (error) {
     Logger.error("getAuctionSettings error", error);
     res
@@ -3709,55 +3733,15 @@ export const getAuctionSettingsHandler = async (req, res) => {
 export const updateAuctionSettingsHandler = async (req, res) => {
   try {
     const body = req.body || {};
-    const updatable = [
-      "minBidIncrement",
-      "antiSnipeTriggerSeconds",
-      "antiSnipeExtensionSeconds",
-      "paymentWindowHours",
-      "tokenDepositPercent",
-      "maxProxyBid",
-      "activeBidderWindowMinutes",
-      "listingFee",
-      "buyerFeePercent",
-      "sellerCommissionPercent",
-      "sellerSuccessFeePercent",
-      "auctionDepositAmount",
-      "auctionEntryFee",
-      "dealerSubscriptionFee",
-      "tokenDeposit",
-      "inspectionFee",
-      "dealerCommissionPercent",
-      "dealerCommissionFixed",
-    ];
+    // Deposits, fees, penalties, extensions and payment accounts are refused here, whatever a request contains.
+    const updatable = OPERATIONAL_SETTINGS.filter((key) => key !== "auctionDurationDays");
     const update = {};
     for (const k of updatable) {
       if (body[k] === undefined) continue;
       update[k] = Number(body[k]);
       if (!Number.isFinite(update[k]) || update[k] < 0) throw refuse(`${k} must be zero or a positive number`);
     }
-    if (update.paymentWindowHours !== undefined && !(update.paymentWindowHours >= 1 && update.paymentWindowHours <= 48)) {
-      throw refuse("The payment time must be between 1 and 48 hours, as our published terms say");
-    }
     if (body.auctionDurationDays !== undefined) update.auctionDurationDays = parseAuctionDays(body.auctionDurationDays);
-    if (body.antiSnipeEnabled !== undefined) {
-      if (typeof body.antiSnipeEnabled !== "boolean") throw refuse("Choose whether last-second extensions are on or off");
-      update.antiSnipeEnabled = body.antiSnipeEnabled;
-    }
-    if (body.paymentAccounts !== undefined) {
-      const methods = ["jazzcash", "easypaisa", "bank_transfer"];
-      const accounts = Array.isArray(body.paymentAccounts) ? body.paymentAccounts : [];
-      update.paymentAccounts = methods.flatMap((method) => {
-        const row = accounts.find((account) => account?.method === method);
-        if (!row) return [];
-        const accountName = String(row.accountName || "").trim().slice(0, 100);
-        const accountValue = String(row.accountValue || "").trim().slice(0, 200);
-        const enabled = row.enabled === true;
-        if (enabled && (!accountName || !accountValue)) {
-          throw refuse("Enter the account title and account number before showing a payment method to customers");
-        }
-        return [{ method, accountName, accountValue, enabled }];
-      });
-    }
     if (Object.keys(update).length === 0) {
       return res
         .status(400)
@@ -3770,7 +3754,7 @@ export const updateAuctionSettingsHandler = async (req, res) => {
       { upsert: true, new: true },
     ).lean();
     invalidateAuctionSettingsCache();
-    const { updatedBy, createdAt, updatedAt, __v, _id, ...data } = doc;
+    const data = Object.fromEntries(OPERATIONAL_SETTINGS.map((key) => [key, doc[key] ?? null]));
     res.json({ success: true, data, message: "Auction settings updated" });
   } catch (error) {
     sendAuctionError(res, error, "updateAuctionSettings", "Failed to update auction settings");

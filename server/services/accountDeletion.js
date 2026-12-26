@@ -1,3 +1,4 @@
+import { AuctionParticipation } from "../models/auctionFinanceModel.js";
 import { createHash, randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import User from "../models/userModel.js";
@@ -73,6 +74,9 @@ export async function closeUserAccount(userId, actor) {
     const soldLots = await AuctionCar.find({ submittedBy: user._id, status: "sold" }).distinct("_id").session(session);
     if (await Escrow.exists({ $or: [{ buyer: user._id }, { auctionCar: { $in: soldLots } }], status: { $in: ["pending", "in_escrow", "disputed", "expired"] } }).session(session)) {
       refuse("This account has an unfinished auction payment. Settle it before deleting the account.");
+    }
+    if (await AuctionParticipation.exists({ user: user._id, depositStatus: { $in: ["held", "review"] } }).session(session)) {
+      refuse("This account has a security deposit held for an auction. Settle it before deleting the account.");
     }
     const providers = await InspectionProvider.find({ owner: user._id }).distinct("_id").session(session);
     if (await MarketplaceInspectionBooking.exists({ $or: [{ customer: user._id }, { provider: { $in: providers } }], $and: [{ $or: [

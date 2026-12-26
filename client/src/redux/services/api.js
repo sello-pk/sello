@@ -1821,6 +1821,15 @@ export const api = createApi({
       transformResponse: (response) => response?.data || [],
       keepUnusedDataFor: 0,
     }),
+    getMyAuctionMoney: builder.query({
+      query: () => "/payments/my-auction-money",
+      providesTags: ["Auction"],
+      transformResponse: (response) => response?.data,
+    }),
+    payBuyerFee: builder.mutation({
+      query: (escrowId) => ({ url: `/escrow/${escrowId}/buyer-fee`, method: "POST" }),
+      invalidatesTags: ["Auction"],
+    }),
     getMySaleFees: builder.query({
       query: () => "/payments/my-fees",
       providesTags: ["Cars", "Auction"],
@@ -2171,6 +2180,8 @@ export const {
   useGetLotBidsQuery,
   useLazyGetLotInspectionReportQuery,
   useGetMyInspectionReportsQuery,
+  useGetMyAuctionMoneyQuery,
+  usePayBuyerFeeMutation,
   useGetMySaleFeesQuery,
   useRegisterUserMutation,
   useLoginUserMutation,

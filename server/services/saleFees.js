@@ -18,7 +18,7 @@ export async function feeAccountType(user, session = null) {
 
 /** A complete, switched-on rule or null. An incomplete rule never charges anyone. */
 export const usableRule = (rule) => {
-  if (!rule?.enabled || !rule.approvalReference) return null;
+  if (!rule?.enabled || !rule.approvalReference || (rule.effectiveFrom && new Date(rule.effectiveFrom) > new Date())) return null;
   if (rule.model === "percent") return rule.percent > 0 && rule.percent <= 100 ? rule : null;
   return rule.model === "fixed" && rule.fixedPkr > 0 ? rule : null;
 };
@@ -89,7 +89,7 @@ export const reverseMarketplaceFee = (car, by, session = null) => SaleFee.update
   { $set: { status: "reversed" }, $unset: { saleKey: 1 },
     $push: { history: { status: "reversed", at: new Date(), by, note: "The vehicle was put back on sale" } } }, { session });
 
-const emptyRule = (channel) => ({ channel, enabled: false, model: null, percent: null, fixedPkr: null, approvalReference: "" });
+const emptyRule = (channel) => ({ channel, enabled: false, model: null, percent: null, fixedPkr: null, approvalReference: "", effectiveFrom: null });
 export async function getFeeSettings() {
   const saved = await SaleFeeSetting.find().populate("history.by", "name").lean();
   return Object.fromEntries(FEE_ACCOUNT_TYPES.map((accountType) => {
@@ -118,6 +118,10 @@ export async function saveFeeRule(accountType, channel, body, by) {
   if (given(body.fixedPkr)) {
     rule.fixedPkr = parseMoney(body.fixedPkr);
     if (!rule.fixedPkr) throw refuse("The fixed fee must be a whole amount in PKR");
+  }
+  if (given(body.effectiveFrom)) {
+    rule.effectiveFrom = new Date(body.effectiveFrom);
+    if (Number.isNaN(+rule.effectiveFrom)) throw refuse("Enter a valid start date");
   }
   if (enabled) {
     if (!rule.model || (rule.model === "percent" ? !rule.percent : !rule.fixedPkr)) throw refuse("Enter the fee before turning it on");

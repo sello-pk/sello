@@ -466,7 +466,7 @@ export default function TokenPayment() {
                 <div className="p-4">
                   <h4 className="font-semibold text-slate-900 text-sm mb-1.5">Refund Policy</h4>
                   <ul className="space-y-1 text-xs text-slate-600">
-                    <li className="flex items-start gap-2"><CheckCircle className="w-3.5 h-3.5 text-emerald-500 mt-0.5" /> Losing bidders keep the refundable balance after a PKR 500 participation fee</li>
+                    <li className="flex items-start gap-2"><CheckCircle className="w-3.5 h-3.5 text-emerald-500 mt-0.5" /> Losing bidders keep their balance. Any deduction is shown on the vehicle page before you bid</li>
                     <li className="flex items-start gap-2"><CheckCircle className="w-3.5 h-3.5 text-emerald-500 mt-0.5" /> Winner token is handled separately as part of the winning payment flow</li>
                     <li className="flex items-start gap-2"><Info className="w-3.5 h-3.5 text-primary mt-0.5" /> Wallet and token history update automatically after settlement</li>
                     <li className="flex items-start gap-2"><Info className="w-3.5 h-3.5 text-primary mt-0.5" /> Winner pays remaining amount within {paymentWindowHours} hours</li>

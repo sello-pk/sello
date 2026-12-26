@@ -116,7 +116,7 @@ const FAQs = () => {
       question:
         "If I don't win the auction, will my token deposit be returned?",
       answer:
-        "Yes. If you do not win a vehicle in an auction your token deposit will be returned to you. We'll get back to you within 5-7 business days which also will be through the original means of payment.",
+        "Yes. If you do not win a vehicle in an auction your token deposit will be returned to you. SELLO aims to complete the refund within 48 hours, through the original means of payment.",
     },
     {
       question:
@@ -144,7 +144,7 @@ const FAQs = () => {
     {
       question: "Is your deposit safe and refundable?",
       answer:
-        "Yes. Your funds are secure and we will return them in full if you do not win any auctions. For those that do win, the deposit will go towards your total due. We process refunds within 5-7 business days back to the same payment method you used.",
+        "Yes. Your funds are secure and we will return them in full if you do not win any auctions. For those that do win, the deposit will go towards your total due. SELLO aims to complete refunds within 48 hours, back to the same payment method you used.",
     },
     
     // Tools & Features
@@ -190,7 +190,7 @@ const FAQs = () => {
     {
       question: "How long do you wait for a refund?",
       answer:
-        "Refunds are issued within 5 to 10 workdays after approval.",
+        "SELLO aims to complete refunds within 48 hours. If a bank or payment company is late, your account shows that the refund is still in progress.",
     },
   ];
 

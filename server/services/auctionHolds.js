@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { AuctionCar, Bid, ProxyBid, TokenPayment, WalletTransaction } from "../models/auctionModel.js";
 import { Wallet } from "../models/paymentModel.js";
+import { returnDeposits } from "./auctionFinance.js";
 
 /** Run one money action completely or not at all. */
 export async function runInTransaction(work) {
@@ -99,6 +100,7 @@ export async function closeLotWithoutSale(lotId, status, { from, description }) 
     if (!lot) return null;
     const leading = await Bid.findOne({ auctionCar: lot._id, isWinning: true }).session(session);
     await releaseBidHold(leading, { logWalletTxn, description, session });
+    await returnDeposits(lot._id, session);
     await ProxyBid.updateMany({ auctionCar: lot._id }, { $set: { isActive: false } }, { session });
     return lot;
   });

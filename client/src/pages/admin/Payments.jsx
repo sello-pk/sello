@@ -20,8 +20,6 @@ import {
   useAdminProcessDepositMutation,
   useAdminGetAllRefundsQuery,
   useAdminProcessRefundMutation,
-  useAdminGetPlatformSettingsQuery,
-  useAdminUpdatePlatformSettingsMutation,
   useAdminGetAuditLogQuery,
 } from "../../redux/services/adminApi";
 import { Spinner } from "../../components/ui/Loading";
@@ -227,6 +225,8 @@ const txnTypeLabels = {
   escrow_payment: "Escrow Payment", escrow_release: "Escrow Released", escrow_refund: "Escrow Refund",
   platform_fee: "Platform Fee", deposit: "Deposit", bid_hold: "Bid Hold", bid_refund: "Bid Refund",
   withdrawal: "Withdrawal", refund: "Refund", admin_credit: "Admin Credit", admin_debit: "Admin Debit",
+  security_deposit: "Security Deposit", security_deposit_return: "Security Deposit Returned", buyer_fee: "Buyer Fee", buyer_fee_refund: "Buyer Fee Returned",
+  unpaid_win_penalty: "Unpaid Win Penalty", penalty_reversal: "Penalty Reversed", dealer_compensation: "Dealer Compensation",
 };
 
 const mainTabs = [
@@ -236,7 +236,6 @@ const mainTabs = [
   { id: "refunds", label: "Refunds", icon: FiArrowUp },
   { id: "fees-user", label: "Normal User fees", icon: FiDollarSign },
   { id: "fees-dealer", label: "Dealer fees", icon: FiDollarSign },
-  { id: "settings", label: "Platform Settings", icon: FiSettings },
   { id: "audit", label: "Audit Log", icon: FiFileText },
   { id: "provider-withdrawals", label: "Provider withdrawals", icon: FiArrowUp },
   { id: "featured", label: "Featured Packages", icon: FiSettings },
@@ -261,9 +260,6 @@ const Payments = () => {
   const [showRefundActionModal, setShowRefundActionModal] = useState(null);
   const [refundActionData, setRefundActionData] = useState({ action: "", adminNotes: "", paymentMethod: "", paymentReference: "" });
 
-  // ── Settings State ──
-  const [editSettings, setEditSettings] = useState(null);
-
   // ── Audit State ──
   const [auditPage, setAuditPage] = useState(1);
   const [auditTypeFilter, setAuditTypeFilter] = useState("all");
@@ -280,10 +276,6 @@ const Payments = () => {
   const { data: refundsData, isLoading: refundsLoading, refetch: refetchRefunds } = useAdminGetAllRefundsQuery({ status: refundFilter === "all" ? undefined : refundFilter });
   const [processRefund] = useAdminProcessRefundMutation();
 
-  // ── Settings Queries ──
-  const { data: settingsData, isLoading: settingsLoading, refetch: refetchSettings } = useAdminGetPlatformSettingsQuery();
-  const [updateSettings, { isLoading: savingSettings }] = useAdminUpdatePlatformSettingsMutation();
-
   // ── Audit Queries ──
   const { data: auditData, isLoading: auditLoading } = useAdminGetAuditLogQuery({ page: auditPage, limit: 50, type: auditTypeFilter === "all" ? undefined : auditTypeFilter });
 
@@ -291,7 +283,6 @@ const Payments = () => {
   const deposits = depositsData || [];
   const refunds = refundsData?.data || [];
   const refundSummary = refundsData?.summary;
-  const settings = settingsData;
   const auditTransactions = auditData?.transactions || [];
   const auditPagination = auditData?.pagination || {};
 
@@ -323,19 +314,10 @@ const Payments = () => {
     if (!showRefundActionModal || !refundActionData.action) return;
     try {
       await processRefund({ id: showRefundActionModal, ...refundActionData }).unwrap();
-      toast.success(`Refund ${refundActionData.action === "process" ? "processed" : refundActionData.action + "d"}`);
+      toast.success(`Refund ${{ process: "processed", delay: "marked as delayed" }[refundActionData.action] || `${refundActionData.action}d`}`);
       setShowRefundActionModal(null);
       setRefundActionData({ action: "", adminNotes: "", paymentMethod: "", paymentReference: "" });
       refetchRefunds();
-    } catch (err) { toast.error(err?.data?.message || "Failed"); }
-  };
-
-  const handleSaveSettings = async () => {
-    if (!editSettings) return;
-    try {
-      await updateSettings(editSettings).unwrap();
-      toast.success("Settings saved");
-      refetchSettings();
     } catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
 
@@ -597,6 +579,7 @@ const Payments = () => {
                           <td className="px-6 py-4">
                             <span className={`px-2 py-1 rounded-full text-xs font-semibold ${statusBadge(ref.status)}`}>{ref.status}</span>
                             {ref.overdue && <span className="ml-1 rounded-full bg-red-600 px-2 py-1 text-xs font-semibold text-white">Past 48 hours</span>}
+                            {ref.delayedAt && ["pending", "approved"].includes(ref.status) && <p className="mt-1 max-w-48 text-xs text-amber-800 dark:text-amber-300">Delayed: {ref.delayNote}</p>}
                             {ref.lastFailure && !["processed", "rejected"].includes(ref.status) && <p className="mt-1 max-w-48 text-xs text-red-600">Failed {ref.failedAttempts}×: {ref.lastFailure} Try again.</p>}
                           </td>
                           <td className="px-6 py-4 text-xs text-gray-500">{formatDate(ref.createdAt)}
@@ -614,6 +597,10 @@ const Payments = () => {
                             {ref.status === "approved" && (
                               <button onClick={() => { setShowRefundActionModal(ref._id); setRefundActionData({ action: "process", adminNotes: "", paymentMethod: "", paymentReference: "" }); }}
                                 className="px-2 py-1 text-xs bg-blue-100 text-blue-700 rounded hover:bg-blue-200 font-medium">Process Payment</button>
+                            )}
+                            {["pending", "approved"].includes(ref.status) && (
+                              <button onClick={() => { setShowRefundActionModal(ref._id); setRefundActionData({ action: "delay", adminNotes: "", paymentMethod: "", paymentReference: "" }); }}
+                                className="mt-1 px-2 py-1 text-xs bg-amber-100 text-amber-900 rounded hover:bg-amber-200 font-medium">Mark delayed</button>
                             )}
                             {!["pending", "approved"].includes(ref.status) && ref.processedBy?.name && (
                               <span className="text-xs text-gray-400">by {ref.processedBy.name}</span>
@@ -652,7 +639,7 @@ const Payments = () => {
                           <input value={refundActionData.paymentReference}
                             onChange={(e) => setRefundActionData({ ...refundActionData, paymentReference: e.target.value })}
                             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
-                            placeholder="Transaction ID / Reference" />
+                            placeholder="Transaction ID / Reference (needed unless paid in cash)" />
                         </div>
                       </>
                     )}
@@ -661,7 +648,7 @@ const Payments = () => {
                       <textarea rows="2" value={refundActionData.adminNotes}
                         onChange={(e) => setRefundActionData({ ...refundActionData, adminNotes: e.target.value })}
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white"
-                        placeholder="Optional notes" />
+                        placeholder={refundActionData.action === "delay" ? "What is causing the delay? The customer sees this." : "Optional notes"} />
                     </div>
                     <div className="flex gap-3 justify-end pt-2">
                       <button onClick={() => setShowRefundActionModal(null)}
@@ -672,164 +659,6 @@ const Payments = () => {
                   </div>
                 </div>
               </div>
-            )}
-          </div>
-        )}
-
-        {/* ═══════════════════════ PLATFORM SETTINGS ═══════════════════════ */}
-        {activeTab === "settings" && (
-          <div className="space-y-6">
-            {settingsLoading ? (
-              <div className="flex justify-center items-center h-64 bg-white rounded-lg border border-gray-200"><Spinner fullScreen={false} /></div>
-            ) : !settings ? (
-              <div className="p-12 text-center bg-white rounded-lg border border-gray-200"><p className="text-gray-500">No settings found</p></div>
-            ) : (
-              <>
-                {!editSettings ? (
-                  <div className="space-y-6">
-                    {/* Fees */}
-                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
-                        <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Fee Configuration</h3>
-                        <button onClick={() => setEditSettings({ ...settings })}
-                          className="px-3 py-1.5 text-sm bg-primary-500 text-white rounded-lg hover:opacity-90 flex items-center gap-1">
-                          <FiEdit2 size={14} />Edit Settings
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                        <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                          <p className="text-xs text-gray-500 dark:text-gray-400">Platform Fee</p>
-                          <p className="text-2xl font-bold text-gray-900 dark:text-white">{settings.platformFeePercent}%</p>
-                          {settings.platformFeeFixed > 0 && <p className="text-xs text-gray-500">+ {formatPrice(settings.platformFeeFixed)} fixed</p>}
-                        </div>
-                        <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                          <p className="text-xs text-gray-500 dark:text-gray-400">Refund Penalty</p>
-                          <p className="text-2xl font-bold text-red-600">{settings.refundPenaltyPercent}%</p>
-                          <p className="text-xs text-gray-500">For declined cars</p>
-                        </div>
-                        <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                          <p className="text-xs text-gray-500 dark:text-gray-400">Min Deposit</p>
-                          <p className="text-xl font-bold text-gray-900 dark:text-white">{formatPrice(settings.minDeposit)}</p>
-                        </div>
-                        <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                          <p className="text-xs text-gray-500 dark:text-gray-400">Max Deposit</p>
-                          <p className="text-xl font-bold text-gray-900 dark:text-white">{formatPrice(settings.maxDeposit)}</p>
-                        </div>
-                      </div>
-                      <div className="mt-4 flex items-center gap-2">
-                        <span className={`w-3 h-3 rounded-full ${settings.isWalletSystemEnabled ? "bg-green-500" : "bg-red-500"}`}></span>
-                        <span className="text-sm text-gray-600 dark:text-gray-400">Wallet System: {settings.isWalletSystemEnabled ? "Enabled" : "Disabled"}</span>
-                      </div>
-                    </div>
-
-                    {/* Deposit Tiers */}
-                    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                      <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Deposit Tiers (Bid Limits)</h3>
-                      {settings.depositTiers?.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                          {settings.depositTiers.map((tier, i) => (
-                            <div key={i} className="bg-gradient-to-br from-amber-50 to-amber-100 dark:from-gray-700 dark:to-gray-600 rounded-lg p-4 border border-amber-200 dark:border-gray-600">
-                              <p className="text-sm font-bold text-gray-900 dark:text-white">{tier.label || `Tier ${i + 1}`}</p>
-                              <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">Min deposit: {formatPrice(tier.minDeposit)}</p>
-                              <p className="text-xs text-amber-700 dark:text-amber-400 font-semibold">Max bid: {formatPrice(tier.maxBidLimit)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-gray-500">No deposit tiers configured</p>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  /* Edit Settings Form */
-                  <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-6">Edit Platform Settings</h3>
-                    <div className="space-y-6">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Platform Fee (%)</label>
-                          <input type="number" min="0" max="100" step="0.1" value={editSettings.platformFeePercent}
-                            onChange={(e) => setEditSettings({ ...editSettings, platformFeePercent: Number(e.target.value) })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white" />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Fixed Fee (PKR)</label>
-                          <input type="number" min="0" value={editSettings.platformFeeFixed}
-                            onChange={(e) => setEditSettings({ ...editSettings, platformFeeFixed: Number(e.target.value) })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white" />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Refund Penalty (%)</label>
-                          <input type="number" min="0" max="100" step="0.1" value={editSettings.refundPenaltyPercent}
-                            onChange={(e) => setEditSettings({ ...editSettings, refundPenaltyPercent: Number(e.target.value) })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white" />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Min Deposit (PKR)</label>
-                          <input type="number" min="0" value={editSettings.minDeposit}
-                            onChange={(e) => setEditSettings({ ...editSettings, minDeposit: Number(e.target.value) })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white" />
-                        </div>
-                        <div>
-                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Max Deposit (PKR)</label>
-                          <input type="number" min="0" value={editSettings.maxDeposit}
-                            onChange={(e) => setEditSettings({ ...editSettings, maxDeposit: Number(e.target.value) })}
-                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white" />
-                        </div>
-                        <div className="flex items-end">
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" checked={editSettings.isWalletSystemEnabled}
-                              onChange={(e) => setEditSettings({ ...editSettings, isWalletSystemEnabled: e.target.checked })}
-                              className="w-5 h-5 text-primary-500 rounded" />
-                            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Wallet System Enabled</span>
-                          </label>
-                        </div>
-                      </div>
-
-                      {/* Editable Deposit Tiers */}
-                      <div>
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-3">
-                          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Deposit Tiers</label>
-                          <button type="button" onClick={() => setEditSettings({ ...editSettings, depositTiers: [...(editSettings.depositTiers || []), { minDeposit: 0, maxBidLimit: 0, label: "" }] })}
-                            className="text-sm text-primary-500 hover:text-primary-500 font-medium self-start sm:self-auto">+ Add Tier</button>
-                        </div>
-                        <div className="space-y-3">
-                          {(editSettings.depositTiers || []).map((tier, i) => (
-                            <div key={i} className="flex flex-col sm:flex-row sm:items-center gap-3 bg-gray-50 dark:bg-gray-700 p-3 rounded-lg">
-                              <input placeholder="Label" value={tier.label}
-                                onChange={(e) => { const tiers = [...editSettings.depositTiers]; tiers[i] = { ...tiers[i], label: e.target.value }; setEditSettings({ ...editSettings, depositTiers: tiers }); }}
-                                className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-600 dark:text-white" />
-                              <div className="flex items-center gap-1">
-                                <span className="text-xs text-gray-500">Min:</span>
-                                <input type="number" value={tier.minDeposit}
-                                  onChange={(e) => { const tiers = [...editSettings.depositTiers]; tiers[i] = { ...tiers[i], minDeposit: Number(e.target.value) }; setEditSettings({ ...editSettings, depositTiers: tiers }); }}
-                                  className="w-28 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-600 dark:text-white" />
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <span className="text-xs text-gray-500">Max Bid:</span>
-                                <input type="number" value={tier.maxBidLimit}
-                                  onChange={(e) => { const tiers = [...editSettings.depositTiers]; tiers[i] = { ...tiers[i], maxBidLimit: Number(e.target.value) }; setEditSettings({ ...editSettings, depositTiers: tiers }); }}
-                                  className="w-28 px-2 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm dark:bg-gray-600 dark:text-white" />
-                              </div>
-                              <button onClick={() => { const tiers = editSettings.depositTiers.filter((_, idx) => idx !== i); setEditSettings({ ...editSettings, depositTiers: tiers }); }}
-                                className="p-2 text-red-500 hover:bg-red-50 rounded-lg"><FiTrash2 size={16} /></button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3 justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
-                        <button onClick={() => setEditSettings(null)}
-                          className="px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 dark:border-gray-600 dark:hover:bg-gray-700 dark:text-gray-300">Cancel</button>
-                        <button onClick={handleSaveSettings} disabled={savingSettings}
-                          className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:opacity-90 disabled:opacity-50">
-                          {savingSettings ? "Saving..." : "Save Settings"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </>
             )}
           </div>
         )}

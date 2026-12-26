@@ -1,3 +1,5 @@
+import AuctionMoneySection from "../../components/features/admin/AuctionMoneySection";
+import { useAuctionTerms } from "../../components/auction/AuctionTerms";
 import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import AdminLayout from "../../components/features/admin/AdminLayout";
@@ -145,6 +147,7 @@ const tabs = [
   { id: "results", label: "Results", icon: Check },
   { id: "payments", label: "Token Payments", icon: Wallet },
   { id: "escrows", label: "Escrow", icon: ShieldCheck },
+  { id: "money", label: "Deposits, Fees & Blocks", icon: Wallet },
   { id: "inspections", label: "Inspection Bookings", icon: CalendarDays },
   { id: "extensions", label: "Auction Extensions", icon: ExtensionPuzzle },
   { id: "risk", label: "Risk Monitor", icon: ShieldAlert },
@@ -213,20 +216,8 @@ export default function AuctionManagement() {
   const [settingsForm, setSettingsForm] = useState({
     minBidIncrement: 50000,
     auctionDurationDays: "",
-    antiSnipeEnabled: false,
-    antiSnipeTriggerSeconds: 120,
-    antiSnipeExtensionSeconds: 120,
-    paymentWindowHours: 48,
-    tokenDepositPercent: 0,
     maxProxyBid: 100000000,
     activeBidderWindowMinutes: 15,
-    listingFee: 0,
-    buyerFeePercent: 0,
-    sellerCommissionPercent: 0,
-    auctionDepositAmount: 0,
-    auctionEntryFee: 0,
-    dealerSubscriptionFee: 0,
-    tokenDeposit: 10000,
   });
 
   useEffect(() => {
@@ -391,11 +382,13 @@ export default function AuctionManagement() {
     } catch (err) { toast.error(err?.data?.message || "Failed to process bulk refund"); }
   };
 
+  const { withTerms, termsDialog } = useAuctionTerms({ staff: true });
   const handleOfflineBid = async () => {
     if (!selectedAuctionCar || !offlineBidAmount) return toast.error("Enter the bid amount");
     if (!offlineBidderName.trim() || !offlineBidderPhone.trim()) return toast.error("Enter the bidder's name and phone. They are needed if this bid wins.");
     try {
-      await placeOfflineBid({ auctionCarId: selectedAuctionCar, amount: Number(offlineBidAmount), bidderName: offlineBidderName, bidderPhone: offlineBidderPhone }).unwrap().then((result) => toast.success(result?.message || "Yard bid placed"));
+      const placed = await withTerms((acceptTerms) => placeOfflineBid({ auctionCarId: selectedAuctionCar, amount: Number(offlineBidAmount), bidderName: offlineBidderName, bidderPhone: offlineBidderPhone, acceptTerms }).unwrap().then((result) => toast.success(result?.message || "Yard bid placed")));
+      if (!placed) return;
       setShowOfflineBidModal(false);
       setOfflineBidAmount("");
       setOfflineBidderName("");
@@ -408,6 +401,7 @@ export default function AuctionManagement() {
 
   return (
     <AdminLayout>
+      {termsDialog}
     <div className="p-6 overflow-x-hidden min-w-0 max-w-full">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
@@ -769,6 +763,8 @@ export default function AuctionManagement() {
         </div>
       )}
 
+      {activeTab === "money" && <AuctionMoneySection />}
+
       {activeTab === "inspections" && (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
           <table className="w-full text-sm text-slate-800 dark:text-slate-200">
@@ -861,36 +857,13 @@ export default function AuctionManagement() {
                 <input type="number" min="1" max="90" step="1" className="mt-1 block w-full max-w-40 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950" value={settingsForm.auctionDurationDays ?? ""} onChange={(e) => setSettingsForm((s) => ({ ...s, auctionDurationDays: e.target.value }))} placeholder="Days" /></label>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Any whole number from 1 to 90. The clock starts when the auction goes live and bidding closes by itself at the end. Auctions already created keep their own duration. This is separate from the winner&apos;s payment time and the refund target.</p>
             </div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Last-second extensions</h3>
-            <label className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-200"><input type="checkbox" className="mt-0.5 size-5" checked={settingsForm.antiSnipeEnabled === true} onChange={(e) => setSettingsForm((s) => ({ ...s, antiSnipeEnabled: e.target.checked }))} />
-              Extend an auction when a bid arrives near the end. Keep this off unless the CEO approves it. While it is off, every auction closes exactly at its scheduled time.</label>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Other auction settings</h3>
-            {["minBidIncrement", "antiSnipeTriggerSeconds", "antiSnipeExtensionSeconds", "paymentWindowHours", "tokenDepositPercent", "maxProxyBid", "activeBidderWindowMinutes", "listingFee", "buyerFeePercent", "sellerCommissionPercent", "auctionDepositAmount", "auctionEntryFee", "dealerSubscriptionFee", "tokenDeposit"].map((key) => (
-              <div key={key}>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())}</label>
-                <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={settingsForm[key] ?? ""} onChange={(e) => setSettingsForm((s) => ({ ...s, [key]: Number(e.target.value) }))} />
-              </div>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Bidding rules</h3>
+            {[["minBidIncrement", "Smallest bid step (PKR)"], ["maxProxyBid", "Highest automatic bid (PKR)"], ["activeBidderWindowMinutes", "Minutes a bidder counts as active"]].map(([key, label]) => (
+              <label key={key} className="block text-sm font-medium text-slate-700 dark:text-slate-200">{label}
+                <input type="number" min="1" className="mt-1 w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={settingsForm[key] ?? ""} onChange={(e) => setSettingsForm((s) => ({ ...s, [key]: Number(e.target.value) }))} />
+              </label>
             ))}
-            <fieldset className="space-y-3 border-t border-slate-200 dark:border-slate-700 pt-4">
-              <legend className="text-base font-semibold text-slate-900 dark:text-slate-100">Payment accounts</legend>
-              <p className="text-sm text-slate-500 dark:text-slate-300">Customers send tokens and deposits to these accounts. A method stays hidden until you enter its details and tick the box. Check every number before saving.</p>
-              {[["jazzcash", "JazzCash"], ["easypaisa", "EasyPaisa"], ["bank_transfer", "Bank Transfer"]].map(([method, label]) => {
-                const account = settingsForm.paymentAccounts?.find((row) => row.method === method) || { method, accountName: "", accountValue: "", enabled: false };
-                const change = (value) => setSettingsForm((s) => ({ ...s, paymentAccounts: [...(s.paymentAccounts || []).filter((row) => row.method !== method), { ...account, ...value }] }));
-                const field = "w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100";
-                return (
-                  <div key={method} className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 space-y-2">
-                    <p className="font-medium text-slate-900 dark:text-slate-100">{label}</p>
-                    <input aria-label={`${label} account title`} placeholder="Account title" className={field} value={account.accountName} onChange={(e) => change({ accountName: e.target.value })} />
-                    <input aria-label={`${label} account number`} placeholder={method === "bank_transfer" ? "Bank, account number and IBAN" : "Account number"} className={field} value={account.accountValue} onChange={(e) => change({ accountValue: e.target.value })} />
-                    <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-                      <input type="checkbox" checked={account.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
-                      Show to customers
-                    </label>
-                  </div>
-                );
-              })}
-            </fieldset>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Deposits, penalties, fees, last-second extensions and payment accounts are in Auction Financial Settings. Only the Super Admin can open it.</p>
             <Button disabled={savingSettings} onClick={async () => {
               try { await updateAuctionSettings(settingsForm).unwrap(); toast.success("Settings saved"); refetchSettings(); }
               catch (e) { toast.error(e?.data?.message || "Failed"); }

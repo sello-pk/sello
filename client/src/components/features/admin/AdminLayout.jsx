@@ -19,6 +19,7 @@ import {
   FiSettings,
   FiGrid,
   FiCreditCard,
+  FiDollarSign,
   FiStar,
   FiMail,
   FiActivity,
@@ -138,6 +139,7 @@ const AdminLayout = ({ children }) => {
     { path: "/admin/payments", icon: FiCreditCard, label: "Payments" },
     { path: "/admin/notifications", icon: FiBell, label: "Notifications" },
     { path: "/admin/auctions", icon: FiActivity, label: "Auction Management" },
+    { path: "/admin/auction-financial-settings", icon: FiDollarSign, label: "Auction Financial Settings" },
     { path: "/admin/inspection-marketplace", icon: FiTool, label: "Vehicle Inspections" },
     { path: "/admin/settings", icon: FiSettings, label: "Settings" },
   ];

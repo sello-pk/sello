@@ -29,7 +29,8 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       ["inspectionproviders", { owner: { $in: users } }], ["businessmemberships", { owner: { $in: users } }],
       ["auditlogs", { actor: { $in: users } }], ["bids", { bidder: { $in: users } }], ["bidauditlogs", { bidder: { $in: users } }], ["proxybids", { user: { $in: users } }],
       ["escrows", { buyer: { $in: users } }], ["wallettransactions", { user: { $in: users } }], ["wallets", { user: { $in: users } }], ["deposits", { user: { $in: users } }], ["refundrequests", { user: { $in: users } }], ["refreshtokens", { userId: { $in: users } }],
-      ["salefees", { account: { $in: users } }], ["bids", { placedBy: { $in: users } }], ["escrows", { "floorBuyer.phone": "+923001112299" }],
+      ["salefees", { account: { $in: users } }], ["auctionfinancechanges", { by: { $in: users } }], ["auctionparticipations", { user: { $in: users } }], ["auctionpenalties", { account: { $in: users } }], ["auctionblocks", { user: { $in: users } }],
+      ["auctionbuyerfees", { $or: [{ account: { $in: users } }, { "floorBuyer.phone": "+923001112299" }] }], ["bids", { placedBy: { $in: users } }], ["escrows", { "floorBuyer.phone": "+923001112299" }],
       ["auctioncars", { submittedBy: { $in: users } }], ["auctions", { createdBy: { $in: users } }], ["cars", { postedBy: { $in: users } }],
       ["notifications", { $or: [{ actionText: { $in: ["Auction Management", "Refunds"] } }, { "metadata.auctionCar": { $exists: true } }] }],
       ["notifications", { $or: [{ recipient: { $in: users } }, { "metadata.businessOwner": { $in: users.map(String) } }] }],
@@ -187,7 +188,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     // Issue 22: a refund takes the requested amount once, with the fee inside it.
     const base = (await wallet(four)).balance, asked = await call("/payments/refund-request", four, "POST", { amount: 100000, reason: "QA", type: "declined_car" });
     assert.equal(asked.status, 201, JSON.stringify(asked.body)); const refundId = asked.body.data._id;
-    const processed = await Promise.all([1, 2, 3].map(() => call(`/payments/admin/refund/${refundId}`, admin, "PUT", { action: "process" })));
+    const processed = await Promise.all([1, 2, 3].map(() => call(`/payments/admin/refund/${refundId}`, admin, "PUT", { action: "process", paymentReference: "QA-1" })));
     assert.equal(processed.filter((r) => r.status === 200).length, 1); assert.equal((await wallet(four)).balance, base - 100000);
     const entries = await db.collection("wallettransactions").find({ user: four._id, reference: new mongoose.Types.ObjectId(refundId) }).toArray();
     assert.deepEqual(entries.map((entry) => [entry.amount, entry.balance]), [[-100000, base - 100000]]);
@@ -322,7 +323,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       await db.collection("bids").updateOne({ auctionCar: first._id }, { $set: { createdAt: at(-9 * DAY) } });
       await db.collection("auctions").updateOne({ _id: early._id }, { $set: { endTime: at(-1) } }); await cycle();
       assert.equal(String((await get("auctioncars", first._id)).winner), a.id);
-      assert.deepEqual([(await get("auctioncars", low._id)).status, await wallet(c)], ["unsold", [9999000, 0]], "All held money returns; only the existing PKR 500 participation fee of two auctions is kept");
+      assert.deepEqual([(await get("auctioncars", low._id)).status, await wallet(c)], ["unsold", [10000000, 0]], "All held money returns and nothing is deducted");
       assert.deepEqual([await titles(low, seller), await titles(none, seller)], [["Auction ended: reserve price not reached"], ["Auction ended without bids"]]);
 
       // The yard bidder wins without an account. SELLO records who it is, for Admin only.
@@ -362,11 +363,11 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       assert.equal(new Date(asked.dueAt) - new Date(asked.createdAt), 48 * HOUR); assert.equal(asked.overdue, false);
       await db.collection("refundrequests").updateOne({ _id: new mongoose.Types.ObjectId(asked._id) }, { $set: { createdAt: at(-49 * HOUR) } });
       await db.collection("wallets").updateOne({ user: a._id }, { $set: { balance: 5 } });
-      await refused(400, /insufficient/i, `/payments/admin/refund/${asked._id}`, finance, "PUT", { action: "process", paymentReference: "R1" });
+      await refused(400, /insufficient/i, `/payments/admin/refund/${asked._id}`, finance, "PUT", { action: "process", paymentReference: "REF-1" });
       const late = (await call("/payments/admin/refunds?status=overdue", finance)).body, failedRow = late.data.find((row) => row._id === asked._id);
       assert.deepEqual([failedRow.status, failedRow.overdue, failedRow.failedAttempts, failedRow.history.map((step) => step.status)], ["pending", true, 1, ["pending", "failed"]]); assert.ok(late.summary.overdue >= 1);
       await db.collection("wallets").updateOne({ user: a._id }, { $set: { balance: 7000000 } });
-      const tries = await Promise.all([1, 2, 3].map(() => call(`/payments/admin/refund/${asked._id}`, finance, "PUT", { action: "process", paymentReference: "R2" })));
+      const tries = await Promise.all([1, 2, 3].map(() => call(`/payments/admin/refund/${asked._id}`, finance, "PUT", { action: "process", paymentReference: "REF-2" })));
       assert.equal(tries.filter((r) => r.status === 200).length, 1); assert.equal((await wallet(a))[0], 0);
       assert.equal(await db.collection("wallettransactions").countDocuments({ user: a._id, type: "refund" }), 1);
       const shownRefund = (await ok("/payments/refund-requests", a))[0]; assert.equal(shownRefund.withinTarget, false); assert.equal("lastFailure" in shownRefund, false);
@@ -393,15 +394,15 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       await ok(`/inspection-marketplace/bookings/${mineReport.id}/share`, seller, "DELETE"); assert.equal((await call(`/inspection-marketplace/inspection-share/${token}`, null)).status, 404);
 
       // Part 6: nothing is charged at the start. The two account types are separate.
-      const settings = await ok("/payments/admin/sale-fees/settings", finance);
+      const settings = await ok("/payments/admin/auction-finance", owner).then((data) => data.sellerFees);
       if (!savedFees.length) for (const type of ["normal_user", "dealer"]) assert.ok(settings[type].rules.every((rule) => !rule.enabled && !rule.model && !rule.percent && !rule.fixedPkr));
-      const rule = (type, channel, body, who = finance) => call(`/payments/admin/sale-fees/settings/${type}/${channel}`, who, "PUT", body), approval = { approvalReference: "QA approval 26 Dec" };
+      const rule = (type, channel, body, who = owner) => call(`/payments/admin/auction-finance/seller-fees/${type}/${channel}`, who, "PUT", { reason: "QA check", ...body }), approval = { approvalReference: "QA approval 26 Dec" };
       for (const type of ["normal_user", "dealer"]) for (const channel of ["marketplace", "auction"]) assert.equal((await rule(type, channel, { enabled: false })).status, 200);
       const fees = (row) => db.collection("salefees").find({ account: row._id }).sort({ createdAt: 1 }).toArray(), sell = (row, item, extra = {}) => call(`/cars/${item.id}/sold`, row, "PUT", { isSold: true, actualSalePrice: 1999999, ...extra });
       const free = await car(); assert.equal((await sell(seller, free)).status, 200); assert.equal((await fees(seller)).length, 0, "No fee while it is off");
       assert.equal((await rule("dealer", "marketplace", { enabled: true, ...approval })).status, 400); assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 2 })).status, 400);
       for (const percent of [0, -1, 101, 1.234]) assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent, ...approval })).status, 400);
-      assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 2 }, writer)).status, 403); assert.equal((await call("/payments/admin/sale-fees/settings", seller)).status, 403);
+      assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 2 }, writer)).status, 403); assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 2, ...approval }, finance)).status, 403); assert.equal((await call("/payments/admin/auction-finance", seller)).status, 403);
       assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "percent", percent: 1.5, ...approval })).status, 200);
       const private1 = await person("private-seller", "individual"), house = await car({ postedBy: private1._id }), shop = await car();
       assert.equal((await sell(private1, house)).status, 200); assert.equal((await fees(private1)).length, 0, "The dealer fee never reaches a Normal User");
@@ -422,7 +423,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       assert.equal((await call(`/cars/${flat.id}/sold`, private1, "PUT", { isSold: false })).status, 200); assert.equal((await fees(private1))[0].status, "reversed");
       assert.equal((await sell(private1, flat, { acceptSaleFee: feeText })).status, 200); assert.deepEqual((await fees(private1)).map((row) => row.status), ["reversed", "pending"]);
       assert.equal((await rule("dealer", "marketplace", { enabled: false })).status, 200);
-      const after = await ok("/payments/admin/sale-fees/settings", finance); assert.deepEqual([after.normal_user.rules[0].enabled, after.normal_user.rules[0].fixedPkr, after.dealer.rules[0].enabled], [true, 750, false]);
+      const { sellerFees: after } = await ok("/payments/admin/auction-finance", owner); assert.deepEqual([after.normal_user.rules[0].enabled, after.normal_user.rules[0].fixedPkr, after.dealer.rules[0].enabled], [true, 750, false]);
       const own = await ok("/payments/my-fees", private1); assert.deepEqual([own.accountType, own.current, own.rows.length], ["normal_user", [{ channel: "marketplace", fee: "PKR 750" }], 2]); assert.doesNotMatch(JSON.stringify(own), /approval|QA approval/);
       assert.equal((await ok("/payments/my-fees", c)).rows.length, 0); assert.equal((await call("/payments/my-fees", null)).status, 401);
       const unapproved = await person("new-dealer", "dealer"); assert.equal((await ok("/payments/my-fees", unapproved)).accountType, "normal_user", "A dealer is a Dealer only after approval");
@@ -440,7 +441,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       assert.equal((await release(charged)).filter((r) => r.status === 200).length, 1); assert.deepEqual(await paidOut(), [3000000]);
       const auctionFee = (await fees(seller)).filter((row) => row.channel === "auction"); assert.deepEqual(auctionFee.map((row) => [row.amount, row.status, String(row.auctionCar)]), [[60000, "payable", charged._id]]);
       assert.equal((await release(entered)).filter((r) => r.status === 200).length, 1); assert.equal((await fees(seller)).filter((row) => row.channel === "auction").length, 1, "A seller who never saw the fee is not charged");
-      assert.deepEqual(await paidOut(), [3000000, 2850000]);
+      assert.deepEqual(await paidOut(), [3000000, 3000000], "The old hidden percentage is never taken from a payout");
       assert.equal((await rule("dealer", "marketplace", { enabled: true, model: "fixed", fixedPkr: 999, ...approval })).status, 200);
       assert.equal((await sell(seller, second, { acceptSaleFee: "PKR 999" })).status, 200); assert.equal((await fees(seller)).filter((row) => String(row.car) === second.id).length, 1, "An auction sale is not charged again as a listing sale");
       const ledger = await ok("/payments/admin/sale-fees?accountType=dealer", finance); assert.ok(ledger.rows.every((row) => row.accountType === "dealer")); assert.ok(ledger.totals.payable.amount >= 60000);
@@ -457,6 +458,156 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       await db.collection("auctionsettings").deleteMany(savedSettings ? { _id: { $ne: savedSettings._id } } : {});
       if (savedSettings) await db.collection("auctionsettings").replaceOne({ _id: savedSettings._id }, savedSettings, { upsert: true });
       await db.collection("salefeesettings").deleteMany({}); if (savedFees.length) await db.collection("salefeesettings").insertMany(savedFees);
+      engine.invalidateAuctionSettingsCache();
+    }
+  });
+
+  await t.test("Auction Financial Settings: Super Admin only, locked terms, deposits, penalties, buyer fee, blocks and refund deductions", async () => {
+    const engine = await import("../services/auctionEngine.js"), { runAuctionLifecycle } = await import("../controllers/auctionController.js"), { default: AccountUser } = await import("../models/userModel.js");
+    const HOUR = 3600000, at = (ms) => new Date(Date.now() + ms), base = "/payments/admin/auction-finance", reason = "QA test, approved by nobody";
+    const call = async (path, account, method = "GET", body) => { const r = await request(path, account, method, body), text = await r.text(); return { status: r.status, text, body: JSON.parse(text) }; };
+    const ok = async (...args) => { const answer = await call(...args); assert.ok(answer.status < 300, `${args[0]}: ${answer.status} ${answer.text.slice(0, 300)}`); return answer.body.data; };
+    const refused = async (status, pattern, ...args) => { const answer = await call(...args); assert.equal(answer.status, status, `${args[0]}: ${answer.text.slice(0, 300)}`); assert.match(answer.text, pattern); return answer.body; };
+    const all = (name, query) => db.collection(name).find(query).toArray();
+    const person = async (key, role, extra = {}) => { const row = await user(key, role); await db.collection("users").updateOne({ _id: row._id }, { $set: extra }); return row; };
+    const owner = await person("ceo", "admin", { adminRole: "Super Admin" });
+    const staff = await Promise.all([["Admin Manager", { manageAuctions: true, viewAuctions: true }], ["Finance Manager", { managePayments: true, manageCommission: true, managePlatformSettings: true, viewFinancialReports: true }], ["Content Writer", { viewBlogs: true }]]
+      .map(([adminRole, permissions], index) => person(`staff${index}`, "admin", { adminRole, permissions })));
+    const [manager, finance, writer] = staff, seller = await person("money-dealer", "dealer");
+    const bidder = async (key, balance = 10000000) => { const row = await person(key, "individual", { auctionCapabilities: { auctionBidder: { status: "approved" } } }); await insert("wallets", { user: row._id, balance, totalBidHeld: 0, totalDeposited: balance, isActive: true }); return row; };
+    const wallet = async (row) => { const w = await db.collection("wallets").findOne({ user: row._id }); return [w.balance, w.totalBidHeld || 0, w.totalDepositHeld || 0]; };
+    const saved = Object.fromEntries(await Promise.all(["auctionfinancesettings", "auctionsettings", "platformsettings", "salefeesettings"].map(async (name) => [name, await all(name, {})])));
+    await db.collection("auctionfinancesettings").deleteMany({});
+    const io = { to: () => ({ emit() {} }), emit() {} }, cycle = () => runAuctionLifecycle({ io });
+    const save = (section, body, who = owner) => call(`${base}/${section}`, who, "PUT", { reason, ...body });
+    const set = async (section, body) => { const answer = await save(section, body); assert.equal(answer.status, 200, answer.text.slice(0, 300)); return answer.body.data; };
+    const open = async (lots, type = "Car") => {
+      const auction = await insert("auctions", { title: `Money ${prefix}`, status: "scheduled", startTime: at(-1000), endTime: at(24 * HOUR), durationDays: 1, createdBy: owner._id, totalBids: 0, isActive: true }, true), rows = [];
+      for (const extra of lots) rows.push(await insert("auctioncars", { auction: auction._id, car: (await insert("cars", { postedBy: seller._id, title: "Truck", make: "Hino", model: "300", year: 2020, price: 2000000, city: "Okara", vehicleType: type, status: "active", isApproved: true }, true))._id,
+        startingBid: 1000000, currentBid: 0, bidIncrement: 10000, bidCount: 0, status: "approved", submittedBy: seller._id, ...extra }, true));
+      await ok(`/auctions/admin/${auction.id}/go-live`, owner, "PUT"); return [auction, ...rows];
+    };
+    const bid = (who, lot, amount, acceptTerms) => call("/auctions/bid", who, "POST", { auctionCarId: lot.id, amount, acceptTerms });
+    const agree = async (who, lot, amount) => { const asked = await bid(who, lot, amount); assert.deepEqual([asked.status, asked.body.code], [409, "AUCTION_TERMS"], asked.text); return bid(who, lot, amount, asked.body.terms.key); };
+    const finish = async (auction) => { await db.collection("auctions").updateOne({ _id: auction._id }, { $set: { endTime: at(-1) } }); await cycle(); };
+    const escrowOf = (lot) => db.collection("escrows").findOne({ auctionCar: lot._id });
+    const expire = async (lot) => { await db.collection("escrows").updateOne({ auctionCar: lot._id }, { $set: { paymentDeadline: at(-1) } }); await Promise.all([cycle(), cycle(), cycle()]); await cycle(); };
+    const ledger = async (row, type) => (await all("wallettransactions", { user: row._id, type })).map((entry) => entry.amount);
+    try {
+      // Only the Super Admin: page data, every section, seller fees, preview and penalty decisions. An old Admin without a role does not count.
+      const sections = { deposit: { enabled: false }, penalty: { enabled: false }, buyerFee: { enabled: false }, deductions: { losingBidderEnabled: false, refundEnabled: false, declinedEnabled: false }, extension: { enabled: false }, wallet: { tokenDeposit: 10000, minDeposit: 1000, maxDeposit: 10000000, isWalletSystemEnabled: true }, paymentAccounts: { accounts: [] }, "seller-fees/dealer/auction": { enabled: false } };
+      for (const who of [admin, manager, finance, writer, seller, ordinary, null]) {
+        const status = who ? 403 : 401; assert.equal((await call(base, who)).status, status);
+        for (const [section, body] of Object.entries(sections)) assert.equal((await save(section, body, who)).status, status, `${section} ${who?.email}`);
+        assert.equal((await call(`${base}/preview`, who, "POST", {})).status, status); assert.equal((await call(`${base}/penalties/${owner.id}`, who, "PUT", { action: "reverse", reason })).status, status);
+      }
+      for (const path of ["/payments/admin/settings", "/payments/admin/sale-fees/settings"]) assert.ok((await call(path, finance)).status >= 400, "The old settings addresses are closed");
+      const finances = await import("../services/auctionFinance.js"); await assert.rejects(finances.saveFinanceSection("deposit", { enabled: false, reason }, { _id: finance._id, role: "admin", adminRole: "Owner", status: "active" }), /Only the Super Admin/, "The service itself checks the database");
+      for (const key of ["tokenDeposit", "paymentAccounts", "antiSnipeEnabled", "listingFee", "sellerSuccessFeePercent"]) assert.equal((await call("/auctions/admin/auction-settings", manager, "PUT", { [key]: key === "paymentAccounts" ? [] : 5 })).status, 400);
+      assert.doesNotMatch((await call("/auctions/admin/auction-settings", manager)).text, /tokenDeposit|paymentAccounts|antiSnipe|Fee|ommission/);
+
+      // Nothing is on at the start. Wrong values, missing reasons and a penalty without a deposit are refused.
+      const start = await ok(base, owner);
+      assert.ok(["deposit", "penalty", "buyerFee", "extension"].every((key) => !start[key].enabled) && !start.deductions.refundEnabled && !start.deductions.losingBidderEnabled); assert.equal(start.buyerFee.amountPkr, 2000); assert.equal(start.paymentHours, 48);
+      const [plain, free] = await open([{}]), one = await bidder("money-one"), two = await bidder("money-two");
+      const freeTerms = (await call(`/auctions/car/${free.id}`, null)).body.data.bidderTerms; assert.match(freeTerms.lines.join(" "), /No penalty is taken/); assert.equal(freeTerms.deposit, 0);
+      await refused(400, /reason/, `${base}/deposit`, owner, "PUT", { enabled: true, mode: "fixed", fixedPkr: 50000 });
+      for (const body of [{ enabled: true }, { enabled: true, mode: "fixed", fixedPkr: -5 }, { enabled: true, mode: "percent", percent: 101 }, { enabled: true, mode: "fixed", fixedPkr: 5, minPkr: 10, maxPkr: 5 }, { enabled: "yes", mode: "fixed", fixedPkr: 5 }]) assert.equal((await save("deposit", body)).status, 400);
+      assert.match((await save("penalty", { enabled: true, mode: "full", selloSharePercent: 50 })).text, /security deposit first/); assert.equal((await save("buyerFee", { enabled: true })).status, 400);
+
+      // Deposit 5% of the reserve, at least 50,000 and at most 200,000, trucks 300,000 (capped at 200,000). The change is recorded.
+      const rule = { enabled: true, mode: "percent", percent: 5, minPkr: 50000, maxPkr: 200000, categories: [{ category: "Truck", fixedPkr: 300000 }] };
+      const seen = await ok(`${base}/preview`, owner, "POST", { vehicleValue: 2000000, category: "Car", deposit: rule, penalty: { mode: "fixed", fixedPkr: 150000, selloSharePercent: 60 } });
+      assert.deepEqual([seen.deposit, seen.penalty], [100000, { amount: 150000, deducted: 100000, outstanding: 50000, remaining: 0, selloShare: 60000, dealerShare: 40000 }]); assert.equal((await ok(base, owner)).deposit.enabled, false, "A preview saves nothing");
+      const changed = await set("deposit", rule), entry = changed.changes[0]; assert.deepEqual([entry.section, String(entry.by._id), entry.reason, entry.before.enabled ?? false, entry.after.enabled, entry.after.percent], ["deposit", owner.id, reason, false, true, 5]); assert.ok(Date.now() - new Date(entry.at) < 60000);
+      await set("penalty", { enabled: true, mode: "percent", percent: 3, percentOf: "winning_bid", refundRemaining: true, selloSharePercent: 60 }); await set("buyerFee", { enabled: true, amountPkr: 2000 });
+      assert.match((await save("deposit", { ...rule, enabled: false })).text, /Turn off the unpaid winner penalty/);
+
+      // Locked terms: the open auction keeps "no deposit", a new one gets the new rule, and a later change does not reach it.
+      const [sale, car1, low] = await open([{ reservePrice: 2000000 }, { reservePrice: 500000, startingBid: 400000 }]), [, truck] = await open([{ reservePrice: 9000000 }], "Truck");
+      await set("deposit", { ...rule, percent: 9, minPkr: 60000 }); await set("extension", { enabled: true, triggerSeconds: 3600, extendSeconds: 600 });
+      const terms = async (lot) => (await call(`/auctions/car/${lot.id}`, null)).body.data.bidderTerms;
+      assert.deepEqual([(await terms(free)).deposit, (await terms(car1)).deposit, (await terms(low)).deposit, (await terms(truck)).deposit], [0, 100000, 50000, 200000]);
+      const publicCar = await call(`/auctions/car/${car1.id}`, null); assert.doesNotMatch(publicCar.text, /selloShare|financeTerms|financePolicy/); assert.match(publicCar.text, /3% of the winning bid/); assert.match(publicCar.text, /PKR 2,000/);
+
+      // Acceptance and one deposit: no bid without the exact terms, two requests hold one deposit, a poor bidder is refused.
+      assert.equal((await bid(one, car1, 2000000, "wrong")).status, 409); assert.deepEqual(await wallet(one), [10000000, 0, 0]);
+      const key = (await terms(car1)).key, twice = await Promise.all([1, 2, 3].map(() => bid(one, car1, 2000000, key))); assert.equal(twice.filter((r) => r.status === 200).length, 1, twice.map((r) => r.text.slice(0, 90)).join());
+      assert.deepEqual(await wallet(one), [7900000, 2000000, 100000]); assert.deepEqual(await ledger(one, "security_deposit"), [-100000]);
+      const poor = await bidder("money-poor", 1000); assert.match((await bid(poor, car1, 2100000, key)).text, /security deposit of PKR 100,000/); assert.deepEqual(await wallet(poor), [1000, 0, 0]);
+      assert.equal((await call("/auctions/proxy-bid", two, "POST", { auctionCarId: car1.id, maxAmount: 2500000 })).status, 409);
+      await ok("/auctions/proxy-bid", two, "POST", { auctionCarId: car1.id, maxAmount: 2500000, acceptTerms: key }); assert.deepEqual(await wallet(one), [9900000, 0, 100000], "Outbid: the bid returns, the deposit stays");
+      const yardAsk = await call("/auctions/admin/offline-bid", owner, "POST", { auctionCarId: low.id, amount: 600000, bidderName: "Yard", bidderPhone: "+923001112299" }); assert.equal(yardAsk.body.code, "AUCTION_TERMS");
+      await ok("/auctions/admin/offline-bid", owner, "POST", { auctionCarId: low.id, amount: 600000, bidderName: "Yard", bidderPhone: "+923001112299", acceptTerms: yardAsk.body.terms.key });
+
+      // Winner covered by the wallet: every deposit returns, the fee is charged once and never touches the seller.
+      const endBefore = (await db.collection("auctions").findOne({ _id: sale._id })).endTime; await finish(sale); await engine.completeAuction(sale, { logWalletTxn: (await import("../services/auctionHolds.js")).logWalletTxn });
+      assert.ok(endBefore); assert.deepEqual([(await wallet(one)), (await wallet(two))[1], (await wallet(two))[2]], [[10000000, 0, 0], 0, 0]);
+      const win = await escrowOf(car1), feePath = `/escrow/${win._id}/buyer-fee`; assert.equal(win.status, "in_escrow"); assert.equal((await call(feePath, one, "POST")).status, 404, "Only the winner pays");
+      const before2 = (await wallet(two))[0], paid = await Promise.all([1, 2, 3].map(() => call(feePath, two, "POST"))); assert.equal(paid.filter((r) => r.status === 200).length, 1); assert.equal((await wallet(two))[0], before2 - 2000); assert.deepEqual(await ledger(two, "buyer_fee"), [-2000]); assert.equal((await all("auctionbuyerfees", { escrow: win._id })).length, 1);
+      const yardFee = (await all("auctionbuyerfees", { "floorBuyer.phone": "+923001112299" }))[0]; assert.equal(yardFee.status, "payable");
+      const mark = (body, who = finance) => call(`/payments/admin/auction-money/buyer-fee/${yardFee._id}`, who, "PUT", body); assert.equal((await mark({ status: "paid" })).status, 400); assert.equal((await mark({ status: "paid", reference: "BANK-9" }, manager)).status, 403);
+      assert.deepEqual((await Promise.all([1, 2].map(() => mark({ status: "paid", reference: "BANK-9" })))).map((r) => r.status).sort(), [200, 409]);
+
+      // Paying in time: the deposit comes back first, then price and fee are taken together, once.
+      const unfunded = async (lots, amount = 2000000) => { const [auction, ...rows] = await open(lots), who = await bidder(`late${seq}`, 200000); for (const row of rows) assert.equal((await agree(who, row, amount)).status, 200); await finish(auction); return [who, ...rows]; };
+      const calm = await bidder("money-calm"); await insert("tokenpayments", { user: calm._id, amount: 10000, paymentMethod: "jazzcash", transactionId: `${prefix}calm`, status: "verified", walletCreditedAt: new Date() });
+      const [payer, payLot] = await unfunded([{ reservePrice: 1000000 }], 1000000), debt = await escrowOf(payLot); assert.deepEqual([debt.status, debt.amountDue, await wallet(payer)], ["pending", 1000000, [110000, 0, 90000]]);
+      assert.match((await call("/escrow/pay", payer, "POST", { escrowId: String(debt._id) })).text, /Insufficient/); assert.deepEqual(await wallet(payer), [110000, 0, 90000], "A failed payment changes nothing");
+      await db.collection("wallets").updateOne({ user: payer._id }, { $set: { balance: 912000 } }); assert.deepEqual((await Promise.all([1, 2, 3].map(() => call("/escrow/pay", payer, "POST", { escrowId: String(debt._id) })))).filter((r) => r.status === 200).length, 1); assert.deepEqual(await wallet(payer), [0, 0, 0]);
+      await ok(`/auctions/admin/escrow/${debt._id}`, owner, "PUT", { status: "refunded" }); assert.deepEqual([await wallet(payer), await ledger(payer, "buyer_fee_refund")], [[1002000, 0, 0], [2000]], "A returned sale returns the fee");
+
+      // Not paying: 3% of 2,000,000 is 60,000 from a 180,000 deposit, the rest returns, shares 36,000 and 24,000, even with several servers at once.
+      const sellerBase = (await db.collection("wallets").findOne({ user: seller._id }))?.balance || 0, [late, lateLot] = await unfunded([{ reservePrice: 2000000 }]); assert.deepEqual(await wallet(late), [20000, 0, 180000]);
+      await expire(lateLot); const penalty = (await all("auctionpenalties", { account: late._id }))[0];
+      assert.deepEqual([(await escrowOf(lateLot)).status, await wallet(late), penalty.deducted, penalty.outstanding, penalty.remaining, penalty.remainingReturned, penalty.selloShare, penalty.dealerShare, penalty.status], ["expired", [140000, 0, 0], 60000, 0, 120000, true, 36000, 24000, "applied"]);
+      assert.deepEqual([(await wallet(seller))[0] - sellerBase, await ledger(late, "unpaid_win_penalty"), (await all("auctionpenalties", { account: late._id })).length, (await all("auctionbuyerfees", { account: late._id })).map((row) => row.status)], [24000, [-60000], 1, ["cancelled"]]);
+      const told = await all("notifications", { recipient: late._id, title: "Auction payment time ended" }); assert.equal(told.length, 1); assert.match(told[0].message, /PKR 60,000/);
+      const mine = await ok("/payments/my-auction-money", late), his = await ok("/payments/my-auction-money", seller); assert.deepEqual([mine.participations[0].depositStatus, mine.penalties[0].deducted, "selloShare" in mine.penalties[0], his.compensation[0].dealerShare], ["used", 60000, false, 24000]);
+
+      // The penalty follows the accepted terms, not today's setting: full forfeiture, a kept rest, and more than the deposit.
+      await set("penalty", { enabled: true, mode: "full", refundRemaining: true, selloSharePercent: 100 }); const [gone, goneLot] = await unfunded([{ reservePrice: 1000000 }], 1000000);
+      await set("penalty", { enabled: true, mode: "fixed", fixedPkr: 500000, selloSharePercent: 0 }); const [short, shortLot] = await unfunded([{ reservePrice: 1000000 }], 1000000);
+      await set("penalty", { enabled: true, mode: "percent", percent: 50, percentOf: "deposit", refundRemaining: false, selloSharePercent: 33.33 }); const [kept, keptLot] = await unfunded([{ reservePrice: 1000000 }], 1000000);
+      await expire(goneLot); await expire(shortLot); await expire(keptLot); const of = async (who) => (await all("auctionpenalties", { account: who._id }))[0], view = (row) => [row.amount, row.deducted, row.outstanding, row.remaining, row.selloShare, row.dealerShare, row.status];
+      assert.deepEqual([view(await of(gone)), await wallet(gone)], [[90000, 90000, 0, 0, 90000, 0, "applied"], [110000, 0, 0]]); assert.deepEqual([view(await of(short)), await wallet(short)], [[500000, 90000, 410000, 0, 0, 90000, "review"], [110000, 0, 0]], "Never more than the deposit");
+      assert.deepEqual([view(await of(kept)), await wallet(kept)], [[45000, 45000, 0, 45000, 14999, 30001, "review"], [110000, 0, 45000]]);
+
+      // Exceptional cases: a reason is needed, each decision works once, and a reversal undoes both shares.
+      const decide = async (who, body) => call(`${base}/penalties/${(await of(who))._id}`, owner, "PUT", body); assert.equal((await decide(kept, { action: "return_rest" })).status, 400);
+      assert.deepEqual((await Promise.all([1, 2].map(() => decide(kept, { action: "return_rest", reason })))).filter((r) => r.status === 200).length, 1); assert.deepEqual(await wallet(kept), [155000, 0, 0]);
+      const sellerNow = (await wallet(seller))[0]; assert.equal((await Promise.all([1, 2].map(() => decide(kept, { action: "reverse", reason })))).filter((r) => r.status === 200).length, 1); assert.deepEqual([await wallet(kept), (await wallet(seller))[0]], [[200000, 0, 0], sellerNow - 30001]);
+      assert.equal((await decide(short, { action: "close_outstanding", reason })).status, 200); assert.deepEqual([(await of(short)).status, (await of(short)).history.at(-1).note], ["closed", reason]);
+
+      // Blocks: a reason is needed, bidding stops at once, and a block ends by date or by staff. Removing it needs a reason too.
+      const blocks = "/payments/admin/auction-blocks"; assert.equal((await call(blocks, writer, "POST", { user: gone.id, kind: "permanent", reason })).status, 403); assert.equal((await call(blocks, manager, "POST", { user: gone.id, kind: "temporary", days: 7 })).status, 400);
+      const block = await ok(blocks, manager, "POST", { user: gone.id, kind: "temporary", days: 7, reason }); await refused(409, /already blocked/, blocks, manager, "POST", { user: gone.id, kind: "permanent", reason });
+      await refused(403, /cannot bid/, "/auctions/bid", gone, "POST", { auctionCarId: truck.id, amount: 1000000 }); assert.match((await ok("/payments/my-auction-money", gone)).block.message, /until/);
+      assert.equal((await call(`${blocks}/${block._id}/lift`, manager, "PUT", {})).status, 400); await ok(`${blocks}/${block._id}/lift`, manager, "PUT", { reason }); assert.equal((await bid(gone, truck, 1000000)).status, 409, "Allowed again: only the terms are asked");
+      await ok(blocks, manager, "POST", { user: gone.id, kind: "temporary", days: 1, reason }); await db.collection("auctionblocks").updateOne({ user: gone._id, liftedAt: null }, { $set: { until: at(-1) } }); assert.equal((await bid(gone, truck, 1000000)).status, 409);
+      const watched = await ok("/payments/admin/auction-money", manager); assert.ok(watched.unpaidWinners.some((row) => String(row._id) === gone.id) && watched.penalties.length >= 4 && watched.blocks.find((row) => row._id === block._id).liftReason === reason); assert.equal((await call("/payments/admin/auction-money", writer)).status, 403);
+
+      // Extension: a running auction kept its end; a new auction follows the rule that was on when it opened.
+      const still = await open([{}]); const [quick, quickLot] = still; await set("extension", { enabled: false }); await db.collection("auctions").updateOne({ _id: quick._id }, { $set: { endTime: at(60000) } }); const near = (await db.collection("auctions").findOne({ _id: quick._id })).endTime;
+      assert.equal((await agree(calm, quickLot, 1000000)).status, 200); assert.equal((await db.collection("auctions").findOne({ _id: quick._id })).endTime - near, 600000); await db.collection("auctions").updateOne({ _id: plain._id }, { $set: { endTime: at(60000) } }); const old = (await db.collection("auctions").findOne({ _id: plain._id })).endTime;
+      assert.equal((await agree(calm, free, 1000000)).status, 200); assert.equal(+(await db.collection("auctions").findOne({ _id: plain._id })).endTime, +old);
+      await ok(`/auctions/admin/${quick.id}/cancel`, owner, "PUT", {}); assert.equal((await wallet(calm))[2], 0, "A cancelled auction returns deposits");
+
+      // Refund deductions: none by default. When on, the exact amount must be accepted. Losing bidders pay only what they accepted.
+      const ask = (extra = {}, type = "withdrawal", who = kept) => call("/payments/refund-request", who, "POST", { amount: 10000, reason: "QA", type, ...extra }); const whole = await ask(); assert.deepEqual([whole.status, whole.body.data.platformFee, whole.body.data.netRefund], [201, 0, 10000]); const whole2 = await ask({}, "declined_car", gone); assert.equal(whole2.body.data?.platformFee, 0, whole2.text);
+      await refused(400, /payment reference/, `/payments/admin/refund/${whole.body.data._id}`, finance, "PUT", { action: "process" }); await refused(400, /delay/, `/payments/admin/refund/${whole.body.data._id}`, finance, "PUT", { action: "delay" });
+      await ok(`/payments/admin/refund/${whole.body.data._id}`, finance, "PUT", { action: "delay", adminNotes: "The bank is closed today." }); const shown = (await ok("/payments/refund-requests", kept))[0]; assert.deepEqual([shown.status, shown.delayNote, Boolean(shown.delayedAt)], ["pending", "The bank is closed today.", true]);
+      await set("deductions", { losingBidderEnabled: true, losingBidderPkr: 700, refundEnabled: true, refundPercent: 5, declinedEnabled: false }); assert.deepEqual([(await ask({}, "withdrawal", late)).body.code, (await ask({ acceptDeduction: 1 }, "withdrawal", late)).status, (await ask({ acceptDeduction: 500 }, "withdrawal", late)).body.data.netRefund], ["REFUND_DEDUCTION", 409, 9500]);
+      const [round, roundLot] = await open([{}]), x = await bidder("round-x"), y = await bidder("round-y"); for (const [who, amount] of [[x, 1000000], [y, 1100000]]) { await insert("tokenpayments", { user: who._id, amount: 10000, paymentMethod: "jazzcash", transactionId: `${prefix}${who.id}`, status: "verified", walletCreditedAt: new Date() }); assert.equal((await agree(who, roundLot, amount)).status, 200); }
+      await finish(round); await cycle(); assert.deepEqual([await wallet(x), (await wallet(y))[2]], [[9999300, 0, 0], 0]); assert.deepEqual(await wallet(calm), [9000000, 1000000, 0], "Terms accepted before the change stay free of it");
+
+      // A seller fee with a later start date is not charged yet. Account numbers are never written to the history.
+      const later = await set("seller-fees/dealer/auction", { enabled: true, model: "percent", percent: 2, approvalReference: "QA approval", effectiveFrom: at(48 * HOUR) }); assert.equal(later.changes[0].section, "sellerFee.dealer.auction"); const { feeForAccount } = await import("../services/saleFees.js");
+      const sellerDoc = await AccountUser.findById(seller._id); assert.equal((await feeForAccount(sellerDoc, "auction"))?.rule ?? null, null); await set("seller-fees/dealer/auction", { enabled: false });
+      const secret = await set("paymentAccounts", { accounts: [{ method: "jazzcash", accountName: "QA", accountValue: "TESTVALUE9876", enabled: false }] }); assert.doesNotMatch(JSON.stringify(secret.changes), /TESTVALUE9876/); assert.match(JSON.stringify(secret.changes[0]), /…9876/);
+    } finally {
+      await db.collection("auctions").updateMany({ title: `Money ${prefix}` }, { $set: { status: "cancelled" } });
+      for (const [name, rows] of Object.entries(saved)) { await db.collection(name).deleteMany({}); if (rows.length) await db.collection(name).insertMany(rows); }
       engine.invalidateAuctionSettingsCache();
     }
   });

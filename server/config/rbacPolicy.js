@@ -143,6 +143,10 @@ export const hasAdminFullAccess = (user) => {
   return !hasScopedRole;
 };
 
+/** The Super Admin only: an account whose role is Owner (shown as Super Admin). An old Admin account without a role does not count. */
+export const isSuperAdmin = (user) => user?.role === "admin" && user.status === "active" &&
+  SYSTEM_FULL_ACCESS_ROLE_NAMES.includes(resolveCanonicalRoleName(user.adminRole || ""));
+
 export const isFullAccessRoleName = (roleName = "") =>
   SYSTEM_FULL_ACCESS_ROLE_NAMES.some((name) => name.toLowerCase() === String(roleName).trim().toLowerCase());
 
