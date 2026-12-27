@@ -1558,17 +1558,24 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await uiReport.getByText("Being inspected", { exact: true }).first().waitFor();
         const finishButton = uiReport.getByRole("button", { name: "Finish and make the report", exact: true });
         await finishButton.waitFor();
-        await compare("dealer-report-form", "/business-membership", uiReport.getByRole("textbox", { name: "Inspector name", exact: true }));
+        await compare("dealer-report-form", "/business-membership", uiReport.getByRole("textbox", { name: "Inspector Name", exact: true }));
         assert.match(await uiReport.innerText(), /Free booking/);
         await finishButton.click();
-        assert.equal(await uiReport.getByLabel("Inspector name", { exact: true }).evaluate((node) => node.validity.valueMissing), true);
-        await uiReport.getByLabel("Inspector name", { exact: true }).fill("Browser inspector");
-        await uiReport.getByLabel("Summary", { exact: true }).fill("Inspected in browser");
+        assert.equal(await uiReport.getByLabel("Inspector Name", { exact: true }).evaluate((node) => node.validity.valueMissing), true);
+        await uiReport.getByLabel("Inspector Name", { exact: true }).fill("Browser inspector");
+        await uiReport.getByLabel("Overall Vehicle Condition / Inspection Summary", { exact: true }).fill("Inspected in browser");
         // The shared SELLO form: conditions, body panels, documents and the overall result.
         for (const field of await uiReport.locator("form select[required]").all()) {
           const values = await field.locator("option").evaluateAll((options) => options.map((option) => option.value));
-          await field.selectOption(["good", "original", "yes", "ok"].find((value) => values.includes(value)));
+          await field.selectOption(["good", "original", "yes", "ok", "none"].find((value) => values.includes(value)));
         }
+        await finishButton.click();
+        await uiReport.getByText("Add the Inspector Signature.", { exact: true }).waitFor();
+        const pad = uiReport.getByRole("img", { name: "Inspector Signature", exact: true });
+        await pad.scrollIntoViewIfNeeded();
+        const area = await pad.boundingBox();
+        await page.mouse.move(area.x + 20, area.y + 60); await page.mouse.down(); await page.mouse.move(area.x + 90, area.y + 30, { steps: 6 }); await page.mouse.up();
+        await uiReport.getByText("Signed", { exact: true }).waitFor();
         const submitted = page.waitForResponse((response) => response.request().method() === "PUT" && /\/report$/.test(response.url()));
         await finishButton.click();
         assert.equal((await submitted).status(), 200);

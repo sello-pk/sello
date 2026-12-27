@@ -248,7 +248,7 @@ export const updateUser = async (req, res) => {
 /** Staff accounts are managed under Settings & Staff, Staff and roles. The Users list never deletes, erases or verifies them. */
 const refuseStaffTarget = async (req, res) => {
   const staff = await User.exists({ _id: req.params.userId, role: "admin" });
-  if (staff) res.status(403).json({ success: false, message: "This is a staff account. Suspend it under Settings & Staff, Staff and roles." });
+  if (staff) res.status(403).json({ success: false, message: "This is a staff account. Change it under Settings & Staff, Staff and roles." });
   return Boolean(staff);
 };
 

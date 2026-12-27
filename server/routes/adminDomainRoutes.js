@@ -8,7 +8,7 @@ import {
   getDashboardStats, getAllUsers, getUserById, updateUser, deleteUser, eraseUserPersonalData, getAccountFileCleanup, runAccountFileCleanup, allowUserSignup, approveCar, deleteCar, getAllCars, featureCar, getAllDealers, verifyUser, verifyDealer, getListingHistory, getAuditLogsController, getAnalyticsSummary, trackAnalyticsEvent, getAuctionAccessRequests, reviewAuctionAccessRequest
 } from "../controllers/adminController.js";
 import {
-  getAllRoles, getRoleById, createRole, updateRole, deleteRole, inviteUser, getAllInvites, updateInvite, deleteInvite, resendInvite, cancelInvite, getPermissionMatrix, getInviteByToken, acceptInvite, assignUserRole, fixCustomRoles, getStaff, setStaffStatus
+  getAllRoles, getRoleById, createRole, updateRole, deleteRole, inviteUser, getAllInvites, updateInvite, deleteInvite, resendInvite, cancelInvite, getPermissionMatrix, getInviteByToken, acceptInvite, assignUserRole, fixCustomRoles, getStaff, setStaffStatus, deleteStaff
 } from "../controllers/roleController.js";
 import {
   getAllSettings, getSetting, upsertSetting, deleteSetting
@@ -99,6 +99,7 @@ router.get("/roles/invites/all", hasPermission("manageUsers"), getAllInvites);
 
 router.get("/roles/staff", hasPermission("manageUsers"), getStaff);
 router.put("/roles/staff/:userId/status", hasPermission("manageUsers"), setStaffStatus);
+router.delete("/roles/staff/:userId", hasPermission("manageUsers"), deleteStaff);
 
 // Roles CRUD
 router.post("/roles", hasPermission("createRoles"), createRole);

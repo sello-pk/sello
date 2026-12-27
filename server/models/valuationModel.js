@@ -61,7 +61,7 @@ const valuationSchema = new mongoose.Schema(
         dataSource: { type: String },
         baselineSource: {
           type: String,
-          enum: ["similar_listings", "make_broader", "static_year_table", "market_prices"],
+          enum: ["similar_listings", "make_broader", "static_year_table", "market_prices", "ai_market"],
         },
       },
       isAIPowered: { type: Boolean, default: false },

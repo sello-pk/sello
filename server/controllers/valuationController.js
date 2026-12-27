@@ -411,15 +411,18 @@ export const getPriceTrends = async (req, res) => {
         message: "Make, model, and year are required",
       });
     }
+    // Cars are asked without a category, as before.
+    const category = typeof req.query.category === "string" && Object.hasOwn(VALUATION_CATEGORIES, req.query.category) ? req.query.category : "Car";
+    const word = category === "Car" ? (value) => new RegExp(value, "i") : (value) => new RegExp(`^${escapeRegex(String(value))}$`, "i");
 
     // Query valuations for this make/model/year (±2 years range)
     const yearNum = parseInt(year);
 
     const query = {
-      "vehicleData.make": { $regex: new RegExp(make, 'i') },
-      "vehicleData.model": { $regex: new RegExp(model, 'i') },
+      "vehicleData.make": { $regex: word(make) },
+      "vehicleData.model": { $regex: word(model) },
       "vehicleData.year": { $gte: yearNum - 2, $lte: yearNum + 2 },
-      "vehicleData.category": { $in: [null, "Car"] },
+      "vehicleData.category": category === "Car" ? { $in: [null, "Car"] } : category,
       status: "active",
     };
 

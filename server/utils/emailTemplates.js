@@ -3,6 +3,8 @@
  * Uses brand colors: Primary #FFA602 (orange/yellow)
  */
 
+import { SOCIAL_LINKS } from "../../client/src/config/socialLinks.js";
+
 export const getEmailStyles = () => `
   <style>
     * {
@@ -116,20 +118,6 @@ export const getEmailStyles = () => `
       margin: 20px 0;
     }
     
-    .social-link {
-      display: inline-block;
-      width: 36px;
-      height: 36px;
-      background: #FFA602;
-      color: #ffffff;
-      border-radius: 50%;
-      text-align: center;
-      line-height: 36px;
-      margin: 0 8px;
-      text-decoration: none;
-      font-weight: 600;
-    }
-    
     .warning-box {
       background: #fff3cd;
       border-left: 4px solid #FFA602;
@@ -172,6 +160,22 @@ export const getEmailStyles = () => `
   </style>
 `;
 
+const site = () => (process.env.CLIENT_URL || process.env.FRONTEND_URL || "https://sello.pk").split(",")[0].trim().replace(/\/$/, "");
+/** The same links as the website footer. The pictures are files of the website (client/public/email), because mail apps do not show SVG icons. */
+const socialNames = { facebook: "Facebook", instagram: "Instagram", x: "X", youtube: "YouTube", tiktok: "TikTok" };
+const emailFooter = () => `<div class="footer">
+        <a href="${site()}" target="_blank" rel="noopener"><img src="${site()}/email/sello.png" alt="SELLO" width="120" height="50" style="display:inline-block;border:0;" /></a>
+        <div class="social-links">
+          ${Object.entries(socialNames).map(([key, name]) => `<a href="${SOCIAL_LINKS[key]}" target="_blank" rel="noopener" style="display:inline-block;margin:0 5px;text-decoration:none;color:#666666;font-size:12px;"><img src="${site()}/email/${key}.png" alt="${name}" title="${name}" width="36" height="36" style="display:inline-block;border:0;" /></a>`).join("\n          ")}
+        </div>
+        <div class="footer-text">
+          © ${new Date().getFullYear()} SELLO. All rights reserved.
+        </div>
+        <div style="font-size: 12px; color: #666; margin-top: 20px;">
+          This is an automated message. Please do not reply to this email.
+        </div>
+      </div>`;
+
 /**
  * Password Reset OTP Email Template
  */
@@ -180,7 +184,8 @@ export const getStaffCodeTemplate = (userName, code) => getPasswordResetTemplate
   .replace("<title>Password Reset - SELLO</title>", "<title>Admin sign-in code - SELLO</title>")
   .replace("Password Reset Request", "Admin sign-in code")
   .replace(/we received a request to reset your password for your SELLO account\.\s*Use the verification code below to proceed\./, "use this code to finish signing in to the SELLO Admin Panel. Never share it with anyone.")
-  .replace(/If you didn't request this password reset, Please ignore this email\.\s*Your account remains secure\./, "If you did not just sign in, somebody knows your password. Change it now and tell the Super Admin.");
+  .replace(/If you didn't request this password reset, Please ignore this email\.\s*Your account remains secure\./, "If you did not just sign in, somebody knows your password. Change it now and tell the Super Admin.")
+  .replace(/If you need a new code,\s*you can request another password reset\./, "If you need a new code, sign in again.");
 
 export const getPasswordResetTemplate = (userName, otp, expiryMinutes = 10) => `
   <!DOCTYPE html>
@@ -228,20 +233,7 @@ export const getPasswordResetTemplate = (userName, otp, expiryMinutes = 10) => `
         </p>
       </div>
       
-      <div class="footer">
-        <div class="footer-text">
-          © ${new Date().getFullYear()} SELLO. All rights reserved.
-        </div>
-        <div class="social-links">
-          <a href="#" class="social-link">f</a>
-          <a href="#" class="social-link">t</a>
-          <a href="#" class="social-link">in</a>
-          <a href="#" class="social-link">ig</a>
-        </div>
-        <div style="font-size: 12px; color: #999; margin-top: 20px;">
-          This is an automated message. Please do not reply to this email.
-        </div>
-      </div>
+      ${emailFooter()}
     </div>
   </body>
   </html>
@@ -303,20 +295,7 @@ export const getWelcomeTemplate = (userName) => `
         </p>
       </div>
       
-      <div class="footer">
-        <div class="footer-text">
-          © ${new Date().getFullYear()} SELLO. All rights reserved.
-        </div>
-        <div class="social-links">
-          <a href="#" class="social-link">f</a>
-          <a href="#" class="social-link">t</a>
-          <a href="#" class="social-link">in</a>
-          <a href="#" class="social-link">ig</a>
-        </div>
-        <div style="font-size: 12px; color: #999; margin-top: 20px;">
-          This is an automated message. Please do not reply to this email.
-        </div>
-      </div>
+      ${emailFooter()}
     </div>
   </body>
   </html>
@@ -370,20 +349,7 @@ export const getEmailVerificationTemplate = (userName, verificationLink) => `
         </p>
       </div>
       
-      <div class="footer">
-        <div class="footer-text">
-          © ${new Date().getFullYear()} SELLO. All rights reserved.
-        </div>
-        <div class="social-links">
-          <a href="#" class="social-link">f</a>
-          <a href="#" class="social-link">t</a>
-          <a href="#" class="social-link">in</a>
-          <a href="#" class="social-link">ig</a>
-        </div>
-        <div style="font-size: 12px; color: #999; margin-top: 20px;">
-          This is an automated message. Please do not reply to this email.
-        </div>
-      </div>
+      ${emailFooter()}
     </div>
   </body>
   </html>
@@ -450,20 +416,7 @@ export const getCarApprovedTemplate = (userName, carTitle, carId) => `
         </p>
       </div>
       
-      <div class="footer">
-        <div class="footer-text">
-          © ${new Date().getFullYear()} SELLO. All rights reserved.
-        </div>
-        <div class="social-links">
-          <a href="#" class="social-link">f</a>
-          <a href="#" class="social-link">t</a>
-          <a href="#" class="social-link">in</a>
-          <a href="#" class="social-link">ig</a>
-        </div>
-        <div style="font-size: 12px; color: #999; margin-top: 20px;">
-          This is an automated message. Please do not reply to this email.
-        </div>
-      </div>
+      ${emailFooter()}
     </div>
   </body>
   </html>
@@ -539,20 +492,7 @@ export const getCarRejectedTemplate = (userName, carTitle, rejectionReason) => `
         </p>
       </div>
       
-      <div class="footer">
-        <div class="footer-text">
-          © ${new Date().getFullYear()} SELLO. All rights reserved.
-        </div>
-        <div class="social-links">
-          <a href="#" class="social-link">f</a>
-          <a href="#" class="social-link">t</a>
-          <a href="#" class="social-link">in</a>
-          <a href="#" class="social-link">ig</a>
-        </div>
-        <div style="font-size: 12px; color: #999; margin-top: 20px;">
-          This is an automated message. Please do not reply to this email.
-        </div>
-      </div>
+      ${emailFooter()}
     </div>
   </body>
   </html>
@@ -610,20 +550,7 @@ export const getAccountDeletionApprovedTemplate = (userName) => `
         </p>
       </div>
       
-      <div class="footer">
-        <div class="footer-text">
-          © ${new Date().getFullYear()} SELLO. All rights reserved.
-        </div>
-        <div class="social-links">
-          <a href="#" class="social-link">f</a>
-          <a href="#" class="social-link">t</a>
-          <a href="#" class="social-link">in</a>
-          <a href="#" class="social-link">ig</a>
-        </div>
-        <div style="font-size: 12px; color: #999; margin-top: 20px;">
-          This is an automated message. Please do not reply to this email.
-        </div>
-      </div>
+      ${emailFooter()}
     </div>
   </body>
   </html>
@@ -697,20 +624,7 @@ export const getAccountDeletionRejectedTemplate = (userName, reviewNotes) => `
         </p>
       </div>
       
-      <div class="footer">
-        <div class="footer-text">
-          © ${new Date().getFullYear()} SELLO. All rights reserved.
-        </div>
-        <div class="social-links">
-          <a href="#" class="social-link">f</a>
-          <a href="#" class="social-link">t</a>
-          <a href="#" class="social-link">in</a>
-          <a href="#" class="social-link">ig</a>
-        </div>
-        <div style="font-size: 12px; color: #999; margin-top: 20px;">
-          This is an automated message. Please do not reply to this email.
-        </div>
-      </div>
+      ${emailFooter()}
     </div>
   </body>
   </html>

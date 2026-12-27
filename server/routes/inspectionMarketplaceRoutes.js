@@ -3,7 +3,7 @@ import { closeCase, openCase } from "../services/customerCases.js";
 import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
 import express from "express";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import multer from "multer";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
@@ -16,7 +16,7 @@ import PaymentOrder from "../models/paymentOrderModel.js";
 import { Wallet } from "../models/paymentModel.js";
 import { AuctionCar, WalletTransaction } from "../models/auctionModel.js";
 import { InspectionProvider, InspectionReportPhoto, MarketplaceInspectionBooking as Booking } from "../models/inspectionMarketplaceModel.js";
-import { getInspectionReportPhotoType, reportPhotos, sharedReportView } from "../services/inspectionReportPhoto.js";
+import { getInspectionReportPhotoType, reportPhotos, reportSignature, sharedReportView } from "../services/inspectionReportPhoto.js";
 import { hasInspectionCapacity, inspectionWindow, listInspectionSlots } from "../services/inspectionAvailability.js";
 import Settings from "../models/settingsModel.js";
 import { inspectionCommission, inspectionPrice, inspectionServiceRule, inspectionSettingsKey, inspectionVehicleTypes,
@@ -618,20 +618,35 @@ router.patch("/admin/inspection-marketplace/withdrawals/:id", ...adminPayout, ha
 /* -------------------------- DEALER DIRECT INSPECTIONS --------------------------
  * A vehicle brought straight to the garage. It uses the same form, report, photos and sharing as a SELLO booking,
  * but it has no SELLO customer, price, commission or appointment, and it always says "Dealer Direct". */
+/** A free membership counts only when Admin gave it to this account by hand. The bulk dealer migration does not count. */
+const grantedByAdmin = (business) => Boolean(business.complimentaryGrant?.grantedBy && isFreeTerm(business) &&
+  (!business.migratedAt || +new Date(business.complimentaryGrant.grantedAt) !== +new Date(business.migratedAt)));
+/** Who may start an inspection without a booking. Prices, hours and bookings are not needed for it. */
 const directAccess = async (user) => {
+  if (user.role === "admin") return await userHasPermission(user, "managePlatformSettings") ? { office: true } : { reason: "Your staff role does not include inspections." };
   if (!["dealer", "individual"].includes(user.role)) return { reason: "Only a dealer or garage account can do this." };
   const business = await BusinessMembership.findOne({ owner: user._id }).lean();
   if (!business || business.verification !== "approved") return { reason: "SELLO must approve your business documents first." };
-  if (!hasActiveBusinessMembership(business)) return { reason: "This needs an active paid Business Membership." };
-  if (business.noExpiry || isFreeTerm(business)) return { reason: "This is part of the paid Business Membership. Your membership is free, so ask SELLO about the paid plan." };
+  if (!hasActiveBusinessMembership(business)) return { reason: "This needs an active Business Membership, or free access from SELLO." };
+  if ((business.noExpiry || isFreeTerm(business)) && !grantedByAdmin(business)) return { reason: "This needs a paid Business Membership, or free access from SELLO. Contact SELLO to ask for it." };
   if (!getBusinessFeatureEligibility(user, business).inspections) return { reason: "Inspections are switched off for your account." };
-  const provider = await InspectionProvider.findOne({ owner: user._id, status: "approved" });
-  if (!provider) return { reason: "Set your inspection address and hours first." };
-  return { provider, business };
+  const paused = await InspectionProvider.exists({ owner: user._id, kind: business.kind === "garage" ? "garage" : "dealer", status: { $in: ["suspended", "revoked"] } });
+  return paused ? { reason: "SELLO has paused your inspections." } : { business };
 };
+/** The profile that a new inspection belongs to. It is made on first use and stays closed for bookings until prices and hours are set. */
+const directProvider = async (user, office) => {
+  if (!office) return ensureDealerInspectionProvider(user);
+  const found = await InspectionProvider.find({ kind: "okara_office", status: { $nin: ["suspended", "revoked"] } }).sort({ createdAt: 1, _id: 1 }).lean();
+  if (found.length) return found.find((row) => row.status === "approved") || found[0];
+  return InspectionProvider.findOneAndUpdate({ _id: createHash("sha256").update("sello.office.inspection").digest("hex").slice(0, 24) },
+    { $setOnInsert: { kind: "okara_office", name: "SELLO", city: "", address: "", status: "pending", setupComplete: false, hours: [], services: [] } }, { upsert: true, new: true, runValidators: false });
+};
+/** The inspections without a booking that this person may change. */
+const directScope = async (user, office) => ({ source: "direct", provider: { $in: await InspectionProvider.find(office ? { kind: "okara_office" } : { owner: user._id }).distinct("_id") } });
 router.get("/inspection-marketplace/direct/access", auth, handle(async (req, res) => {
-  const { reason } = await directAccess(req.user);
-  send(res, { allowed: !reason, reason: reason || null, categories: inspectionVehicleTypes });
+  const { reason, business } = await directAccess(req.user);
+  send(res, { allowed: !reason, reason: reason || null, categories: inspectionVehicleTypes,
+    me: { name: business?.name || req.user.dealerInfo?.businessName || req.user.name || "", phone: business?.profile?.contact || req.user.dealerInfo?.businessPhone || req.user.phone || "", email: req.user.email || "" } });
 }));
 
 const directDetails = (body = {}) => {
@@ -640,20 +655,22 @@ const directDetails = (body = {}) => {
   const customer = { name: trim(body.customer?.name, 80), phone: trim(body.customer?.phone, 20), email: trim(body.customer?.email, 120).toLowerCase() };
   const vehicle = { category: trim(body.vehicle?.category, 20) || "Car", ...Object.fromEntries([["make", 80], ["model", 80], ["variant", 100], ["registration", 40], ["vin", 40]].map(([key, max]) => [key, trim(body.vehicle?.[key], max)])),
     year: number(body.vehicle?.year), mileage: number(body.vehicle?.mileage) };
-  if (customer.name.length < 2) fail(400, "Write the customer's name.");
-  if (customer.phone.replace(/\D/g, "").length < 7) fail(400, "Write the customer's phone number.");
-  if (customer.email && !/^\S+@\S+\.\S+$/.test(customer.email)) fail(400, "Check the customer's email, or leave it empty.");
+  if (customer.name.length < 2) fail(400, "Write the name of the customer or vehicle owner.");
+  if (customer.phone.replace(/\D/g, "").length < 7) fail(400, "Write the contact number of the customer or vehicle owner.");
+  if (customer.email && !/^\S+@\S+\.\S+$/.test(customer.email)) fail(400, "Check the email address, or leave it empty.");
   if (!inspectionVehicleTypes.includes(vehicle.category)) fail(400, "Choose a vehicle type.");
   if (!vehicle.make || !vehicle.model || !Number.isInteger(vehicle.year) || vehicle.year < 1900 || vehicle.year > new Date().getFullYear() + 1) fail(400, "Write the make, model and year of the vehicle.");
-  if (vehicle.mileage != null && (!Number.isSafeInteger(vehicle.mileage) || vehicle.mileage > 9_999_999)) fail(400, "Mileage must be a number up to 9,999,999.");
+  if (vehicle.mileage != null && (!Number.isSafeInteger(vehicle.mileage) || vehicle.mileage > 9_999_999)) fail(400, `${vehicle.category === "Farm" ? "Working hours" : "Mileage"} must be a number up to 9,999,999.`);
   return { customer, vehicle };
 };
 router.post("/inspection-marketplace/direct", auth, handle(async (req, res) => {
-  const { provider, reason } = await directAccess(req.user);
+  const { reason, office } = await directAccess(req.user);
   if (reason) fail(403, reason);
   const key = req.get("Idempotency-Key");
   if (!key || key.length > 100) fail(400, "Reload the page and try again.");
   const { customer, vehicle } = directDetails(req.body);
+  const provider = await directProvider(req.user, office);
+  if (!provider) fail(403, "Inspections are switched off for your account.");
   const now = new Date();
   const lookup = { provider: provider._id, source: "direct", idempotencyKey: `direct:${provider._id}:${key}` };
   const existing = await Booking.findOne(lookup);
@@ -664,18 +681,18 @@ router.post("/inspection-marketplace/direct", auth, handle(async (req, res) => {
 }));
 router.put("/inspection-marketplace/direct/:id", auth, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid inspection.");
-  const { provider, reason } = await directAccess(req.user);
+  const { reason, office } = await directAccess(req.user);
   if (reason) fail(403, reason);
   const { customer, vehicle } = directDetails(req.body);
-  const row = await Booking.findOneAndUpdate({ _id: req.params.id, provider: provider._id, source: "direct", status: "in_progress" }, { $set: { directCustomer: customer, vehicle } });
+  const row = await Booking.findOneAndUpdate({ _id: req.params.id, ...await directScope(req.user, office), status: "in_progress" }, { $set: { directCustomer: customer, vehicle } });
   if (!row) fail(409, "This inspection is finished, so its details cannot be changed.");
   send(res, { id: row.id });
 }));
 router.delete("/inspection-marketplace/direct/:id", auth, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid inspection.");
-  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  const office = req.user.role === "admin" && await userHasPermission(req.user, "managePlatformSettings");
   // An unfinished direct inspection is cancelled, never erased. A finished report always stays.
-  const row = await Booking.findOneAndUpdate({ _id: req.params.id, provider: { $in: providers }, source: "direct", status: "in_progress" },
+  const row = await Booking.findOneAndUpdate({ _id: req.params.id, ...await directScope(req.user, office), status: "in_progress" },
     { $set: { status: "cancelled", cancellation: { at: new Date(), by: "provider", reason: "Stopped by the dealer", refundRequired: false } } });
   if (!row) fail(409, "Only an unfinished inspection can be stopped.");
   send(res, { status: "cancelled" });
@@ -683,8 +700,10 @@ router.delete("/inspection-marketplace/direct/:id", auth, handle(async (req, res
 
 router.get("/inspection-marketplace/provider/bookings", auth, handle(async (req, res) => {
   const providers = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).distinct("_id");
-  const bookings = await Booking.find({ provider: { $in: providers }, status: { $nin: ["held", "needs_reschedule"] } })
+  // Two separate lists, so many inspections without a booking never push a customer's booking out of view.
+  const latest = (source) => Booking.find({ provider: { $in: providers }, source, status: { $nin: ["held", "needs_reschedule"] } })
     .populate("customer", "name email").populate("provider", "reportTemplate").sort({ startsAt: -1 }).limit(100).lean();
+  const bookings = (await Promise.all([latest({ $ne: "direct" }), latest("direct")])).flat();
   send(res, bookings.map((booking) => {
     if (!["pending", "rejected"].includes(booking.providerDecision?.status)) return booking;
     const { listing, make, model, year } = booking.vehicle || {};
@@ -806,8 +825,18 @@ router.get("/inspection-marketplace/provider/bookings/:id/report-draft", auth, h
   const record = await Booking.findOne(await reportDraftScope(req)).select("+reportDraft").lean();
   if (!record) fail(404, "Inspection draft unavailable.");
   const draft = record.reportDraft || {};
-  send(res, draft.version === 2 ? { ...inspectionFormValues(draft), checklist: draft.checklist } : draft);
+  const photos = await draftPhotos(record._id);
+  send(res, { ...(draft.version === 2 ? { ...inspectionFormValues(draft), checklist: draft.checklist } : draft), photos: photos.map(photoView) });
 }));
+/** Photos are kept with the unfinished inspection as soon as they are chosen, so nothing is lost before it is finished. */
+const MAX_REPORT_PHOTOS = 5;
+const draftPhotos = (booking) => InspectionReportPhoto.find({ booking }).select("contentType +bytes").sort({ createdAt: 1, _id: 1 }).limit(MAX_REPORT_PHOTOS);
+const photoView = (photo) => ({ id: photo._id, contentType: photo.contentType, base64: photo.bytes.toString("base64") });
+const readPhotos = (files) => (files || []).map((file) => {
+  const contentType = getInspectionReportPhotoType(file.buffer);
+  if (!contentType || file.mimetype !== contentType) fail(400, "Upload valid JPG or PNG inspection photos.");
+  return { contentType, bytes: file.buffer };
+});
 const checklistAnswers = ["ok", "attention", "not_checked"];
 /** The provider's own extra checks, in the order that was saved with the booking. */
 const readChecklist = (items = [], answers = []) => (items || []).slice(0, 60).map((_item, index) => checklistAnswers.includes(answers?.[index]) ? answers[index] : "");
@@ -843,23 +872,38 @@ router.put("/inspection-marketplace/provider/bookings/:id/report-draft", auth, h
   send(res, draft);
 }));
 
-const uploadPhotos = multer({ limits: { fileSize: 2 * 1024 * 1024, files: 5, fields: 1, fieldSize: 32 * 1024 } }).array("photos", 5);
-router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, res, next) => {
-  uploadPhotos(req, res, (error) => error
-    ? res.status(400).json({ success: false, message: "Upload up to five JPG or PNG photos, each up to 2 MB." })
-    : next());
-}, handle(async (req, res) => {
+// One text field with the form and its signature, and up to five photos.
+const uploadPhotos = multer({ limits: { fileSize: 2 * 1024 * 1024, files: MAX_REPORT_PHOTOS, fields: 1, fieldSize: 256 * 1024 } }).array("photos", MAX_REPORT_PHOTOS);
+const receivePhotos = (req, res, next) => uploadPhotos(req, res, (error) => error
+  ? res.status(400).json({ success: false, message: "Upload up to five JPG or PNG photos, each up to 2 MB." })
+  : next());
+router.post("/inspection-marketplace/provider/bookings/:id/report-photos", auth, receivePhotos, handle(async (req, res) => {
+  const scope = await reportDraftScope(req), added = readPhotos(req.files);
+  if (!added.length) fail(400, "Choose a photo.");
+  if (!await Booking.exists(scope)) fail(404, "This inspection is unavailable or already completed.");
+  await InspectionReportPhoto.init();
+  await mongoose.connection.transaction(async (session) => {
+    // The write on the inspection makes two uploads at the same moment wait for each other.
+    if (!(await Booking.updateOne(scope, { $inc: { __v: 1 } }, { session })).matchedCount) fail(409, "This inspection has already changed.");
+    if (await InspectionReportPhoto.countDocuments({ booking: req.params.id }).session(session) + added.length > MAX_REPORT_PHOTOS) fail(409, "An inspection can have up to five photos.");
+    await InspectionReportPhoto.create(added.map((photo) => ({ ...photo, booking: req.params.id })), { session, ordered: true });
+  });
+  send(res, (await draftPhotos(req.params.id)).map(photoView), 201);
+}));
+router.delete("/inspection-marketplace/provider/bookings/:id/report-photos/:photo", auth, handle(async (req, res) => {
+  const scope = await reportDraftScope(req);
+  if (!objectId(req.params.photo) || !await Booking.exists(scope)) fail(404, "This inspection is unavailable or already completed.");
+  await InspectionReportPhoto.deleteOne({ _id: req.params.photo, booking: req.params.id });
+  send(res, (await draftPhotos(req.params.id)).map(photoView));
+}));
+router.put("/inspection-marketplace/provider/bookings/:id/report", auth, receivePhotos, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   let input = req.body ?? {};
   if (req.is("multipart/form-data")) {
     try { input = JSON.parse(input.report); } catch { fail(400, "Invalid inspection report."); }
   }
   if (!input || typeof input !== "object" || Array.isArray(input)) fail(400, "Invalid inspection report.");
-  const photos = (req.files || []).map((file) => {
-    const contentType = getInspectionReportPhotoType(file.buffer);
-    if (!contentType || file.mimetype !== contentType) fail(400, "Upload valid JPG or PNG inspection photos.");
-    return { contentType, bytes: file.buffer };
-  });
+  const photos = readPhotos(req.files);
   const report = {};
   const modern = input.version === 2;
   if (!modern) for (const field of reportTextFields) {
@@ -881,17 +925,26 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
   const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: candidates.map((p) => p._id) }, status: "in_progress" }).select("+reportDraft");
   if (!booking) fail(409, "This inspection is unavailable or already completed.");
   const provider = candidates.find((candidate) => candidate._id.equals(booking.provider));
+  const kept = (await InspectionReportPhoto.find({ booking: booking._id }).select("_id").sort({ createdAt: 1, _id: 1 }).lean()).map((photo) => photo._id);
+  if (kept.length + photos.length > MAX_REPORT_PHOTOS) fail(400, "An inspection can have up to five photos.");
+  let signature = null, vehicle = null;
   if (modern) {
     const { report: form, problem } = readInspectionForm(input, { category: booking.vehicle?.category, finish: true });
     if (problem) fail(400, problem);
-    Object.assign(report, form);
+    const { signature: drawn, vehicle: missing, ...answers } = form;
+    Object.assign(report, answers);
+    const bytes = Buffer.from(drawn.slice(drawn.indexOf(",") + 1), "base64");
+    if (getInspectionReportPhotoType(bytes) !== "image/png") fail(400, "Sign the report again.");
+    signature = { contentType: "image/png", bytes };
+    // Details that the booking did not have. What the customer wrote is never replaced.
+    vehicle = Object.fromEntries(Object.entries(missing).filter(([key, value]) => value !== "" && value != null && (booking.vehicle?.[key] == null || booking.vehicle[key] === "")).map(([key, value]) => [`vehicle.${key}`, value]));
     // The three checks that older screens and shared links read. "Not Checked" stays empty there.
     for (const [old, key] of [["biometricVerification", "biometric"], ["smartCardAvailable", "smartCard"], ["tokenTaxPaid", "tokenTax"]]) if (form.papers[key] !== "not_checked") report.documentation[old] = form.papers[key] === "yes";
     const [business, owner] = provider.owner ? await Promise.all([BusinessMembership.findOne({ owner: provider.owner }).select("garageMedia.logo profile.contact").lean(), User.findById(provider.owner).select("phone avatar dealerInfo.businessPhone").lean()]) : [];
     report.provider = { name: provider.name, address: provider.address, city: provider.city, phone: business?.profile?.contact || owner?.dealerInfo?.businessPhone || owner?.phone || "",
       logo: business?.garageMedia?.logo || (/^https:/.test(owner?.avatar || "") && !/ui-avatars\.com/.test(owner.avatar) ? owner.avatar : "") };
   }
-  if (provider.reportTemplate?.requirePhotos && !photos.length) fail(400, "This report requires at least one inspection photo.");
+  if (provider.reportTemplate?.requirePhotos && !photos.length && !kept.length) fail(400, "This report requires at least one inspection photo.");
   if (booking.checklist?.length) {
     report.checklist = booking.checklist.map((item, index) => {
       if (!["ok", "attention", "not_checked"].includes(checklistInput[index])) fail(400, "Complete every checklist item.");
@@ -901,7 +954,7 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
   report.providerName = provider.name;
   report.template = provider.reportTemplate;
   report.completedAt = new Date();
-  if (photos.length) await InspectionReportPhoto.init();
+  if (photos.length || signature) await InspectionReportPhoto.init();
   await mongoose.connection.transaction(async (session) => {
     const current = await Booking.findOne({ _id: booking._id, status: "in_progress" }).session(session);
     if (!current) fail(409, "This inspection has already changed.");
@@ -913,13 +966,15 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
     if (mileage != null && (!Number.isSafeInteger(mileage) || mileage < 0 || mileage > 9_999_999)) {
       fail(400, "The report requires mileage between 0 and 9,999,999 km if provided.");
     }
-    if (photos.length) {
-      const stored = await InspectionReportPhoto.create(photos.map((photo) => ({ ...photo, booking: booking._id })), { session, ordered: true });
-      report.photos = stored.map((photo) => photo._id);
-    }
+    const stored = photos.length ? await InspectionReportPhoto.create(photos.map((photo) => ({ ...photo, booking: booking._id })), { session, ordered: true }) : [];
+    // Only photos that still exist, in the order they were added.
+    const present = kept.length ? await InspectionReportPhoto.find({ _id: { $in: kept } }).session(session).distinct("_id") : [];
+    const all = [...kept.filter((id) => present.some((other) => other.equals(id))), ...stored.map((photo) => photo._id)];
+    if (all.length) report.photos = all;
+    if (signature) report.signature = (await InspectionReportPhoto.create([{ ...signature, booking: booking._id }], { session }))[0]._id;
     const credited = await creditInspectionWallet(current, req.user._id, session);
     const result = await Booking.updateOne({ _id: booking._id, status: "in_progress" }, { $set: {
-      status: "completed", report, ...(credited ? { walletCredit: { owner: req.user._id, creditedAt: report.completedAt } } : {}),
+      status: "completed", report, ...vehicle, ...(credited ? { walletCredit: { owner: req.user._id, creditedAt: report.completedAt } } : {}),
     }, $unset: { reportDraft: 1 } }, { session });
     if (!result.modifiedCount) fail(409, "This inspection has already changed.");
     if (booking.source !== "direct") await notifyInspection(booking, "Inspection report ready", "Download your report from My Inspections.", session);
@@ -929,7 +984,7 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
   send(res, { id: booking.id, status: "completed" });
 }));
 
-const reportPayload = async (booking) => ({ id: booking._id, source: booking.source || "booking", vehicle: booking.vehicle, ...booking.report, photos: await reportPhotos(booking),
+const reportPayload = async (booking) => ({ id: booking._id, source: booking.source || "booking", vehicle: booking.vehicle, ...booking.report, photos: await reportPhotos(booking), signature: await reportSignature(booking),
   customer: booking.source === "direct" ? booking.directCustomer : { name: booking.contact?.name || booking.customer?.name, phone: booking.contact?.phone || booking.customer?.phone, email: booking.customer?.email } });
 const sendReport = async (req, res, scope) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
@@ -947,7 +1002,7 @@ const shareLinkDays = 30;
 const shareTokenPattern = /^[A-Za-z0-9_-]{32,64}$/;
 const shareView = (token, expiresAt) => ({ token, expiresAt, path: `/inspection-report/${token}` });
 /** Who may share a report: the customer who booked it, or the dealer who made a direct inspection. */
-const shareScope = async (user) => ({ $or: [{ customer: user._id }, { source: "direct", provider: { $in: await InspectionProvider.find({ owner: user._id }).distinct("_id") } }] });
+const shareScope = async (user) => ({ $or: [{ customer: user._id }, await directScope(user, user.role === "admin" && await userHasPermission(user, "managePlatformSettings"))] });
 router.post("/inspection-marketplace/bookings/:id/share", auth, handle(async (req, res) => {
   if (req.body?.includeIdentifiers != null && typeof req.body.includeIdentifiers !== "boolean") fail(400, "Choose whether to share vehicle identifiers.");
   const includeIdentifiers = req.body?.includeIdentifiers === true;
@@ -1032,7 +1087,8 @@ router.get("/admin/inspection-marketplace", ...adminFinance, handle(async (req, 
     filter.$or = ["contact.name", "contact.phone", "vehicle.make", "vehicle.model", "vehicle.registration", "serviceName", "directCustomer.name", "directCustomer.phone"]
       .map((field) => ({ [field]: match }));
     filter.$or.push({ customer: { $in: customers } });
-    if (objectId(query)) filter.$or.push({ _id: query });
+    const reference = query.replace(/^SI-/i, "");
+    if (objectId(reference)) filter.$or.push({ _id: reference });
   }
   const count = (test) => ({ $sum: { $cond: [test, 1, 0] } });
   const [providers, bookings, totalBookings, openComplaints, performance] = await Promise.all([

@@ -1,6 +1,7 @@
 import RefreshToken from "../models/refreshTokenModel.js";
 import { getUserPermissions } from "../middlewares/permissionMiddleware.js";
 import { endLiveConnections, staffLoginCodeOn } from "../services/staffControls.js";
+import { closeUserAccount } from "../services/accountDeletion.js";
 import Role from "../models/roleModel.js";
 import User from "../models/userModel.js";
 import Invite from "../models/inviteModel.js";
@@ -130,6 +131,27 @@ export const setStaffStatus = async (req, res) => {
   } catch (error) {
     Logger.error("Set Staff Status Error", error);
     return res.status(500).json({ success: false, message: "Failed to update the staff account." });
+  }
+};
+
+/** Remove a staff member. Nobody can sign in with the account any more, and its past work stays on record. */
+export const deleteStaff = async (req, res) => {
+  try {
+    const reason = String(req.body?.reason || "").trim().slice(0, 300);
+    if (reason.length < 5) return res.status(400).json({ success: false, message: "Write the reason (at least 5 characters)." });
+    const user = mongoose.isValidObjectId(req.params.userId) && await User.findOne({ _id: req.params.userId, role: "admin", deletedAt: null });
+    if (!user) return res.status(404).json({ success: false, message: "Staff account not found." });
+    if (refuseRoleChange(req, res, { target: user, permissions: await getUserPermissions(user) })) return;
+    // Suspending already makes sure that one active Owner is left.
+    if (hasAdminFullAccess(user) && user.status === "active") return res.status(409).json({ success: false, message: "Suspend this Owner first. Then the account can be deleted." });
+    await closeUserAccount(user._id, req.user, { staff: true });
+    endLiveConnections(req, user._id);
+    await createAuditLog(req.user, "staff_deleted", { staff: user.email, name: user.name, role: user.adminRole || null, previous: user.status, reason }, user._id, req);
+    return res.json({ success: true, message: "Staff account deleted. Its past work stays on record." });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    Logger.error("Delete Staff Error", error);
+    return res.status(500).json({ success: false, message: "Failed to delete the staff account." });
   }
 };
 
@@ -1178,6 +1200,9 @@ export const assignUserRole = async (req, res) => {
   try {
     const { userId } = req.params;
     const { roleId } = req.body;
+    // The Edit window can also correct the name.
+    const name = req.body.name === undefined ? null : String(req.body.name).trim();
+    if (name !== null && (name.length < 2 || name.length > 80)) return res.status(400).json({ success: false, message: "Write a name of 2 to 80 characters." });
 
     if (!roleId || !mongoose.Types.ObjectId.isValid(roleId)) {
       return res.status(400).json({
@@ -1212,12 +1237,13 @@ export const assignUserRole = async (req, res) => {
     if (await isLastOwner(user) && !isFullAccessRoleName(role.name)) {
       return res.status(409).json({ success: false, message: "This is the only active Owner. Name another Owner first." });
     }
-    const previousRole = user.adminRole || null, wasOwner = user.role === "admin" && hasAdminFullAccess(user);
-    const before = { role: user.role, adminRole: user.adminRole, roleId: user.roleId, permissions: user.permissions };
+    const previousName = user.name, previousRole = user.adminRole || null, wasOwner = user.role === "admin" && hasAdminFullAccess(user);
+    const before = { name: user.name, role: user.role, adminRole: user.adminRole, roleId: user.roleId, permissions: user.permissions };
 
     user.role = "admin";
     user.adminRole = normalizeRoleLabel(role.displayName || role.name);
     user.roleId = role._id;
+    if (name) user.name = name;
     // The role decides. Nothing extra is saved on the account.
     user.permissions = {};
     await user.save();
@@ -1235,6 +1261,7 @@ export const assignUserRole = async (req, res) => {
         roleId: role._id,
         roleName: role.displayName || role.name,
         previousRole,
+        ...(name && name !== previousName && { previousName, name }),
         reason: String(req.body.reason || "").slice(0, 300) || undefined,
       },
       user._id,
@@ -1243,7 +1270,7 @@ export const assignUserRole = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Role assigned successfully.",
+      message: name ? "Staff account updated." : "Role assigned successfully.",
       data: {
         userId: user._id,
         roleId: role._id,

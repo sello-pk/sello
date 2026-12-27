@@ -99,8 +99,8 @@ function AccountDecision({ business, canDecide, canGrant, run, busy }) {
   const registered = business.verification === "approved" || (pending && business.kind === "dealer" && business.owner?.dealerInfo?.verified);
   const options = [
     canDecide && pending && sent && ["approve", "Approve documents only", "Membership stays as it is. The business still needs a paid or free membership."],
-    canDecide && canGrant && business.canGrantFree && pending && sent && ["approve_free", "Approve documents and grant free membership", "Documents are approved and the free membership starts now."],
-    canGrant && business.canGrantFree && registered && ["free", business.free ? "Change free membership" : "Grant free membership", business.free ? "Sets a new length from today." : "Starts now. No plan or payment is needed."],
+    canDecide && canGrant && business.canGrantFree && pending && sent && ["approve_free", "Approve documents and grant free membership", "Documents are approved and the free membership starts now. The account can create vehicle inspections."],
+    canGrant && business.canGrantFree && registered && ["free", business.free ? "Change free membership" : "Grant free membership", business.free ? "Sets a new length from today." : "Starts now. No plan or payment is needed. The account can create vehicle inspections."],
     canDecide && pending && sent && ["request", "Request more documents", "Membership does not change."],
     canDecide && pending && ["reject", "Reject", "The business can send documents again. Membership does not change."],
   ].filter(Boolean);

@@ -136,7 +136,7 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
   const [cancel, { isLoading: cancelling }] = inspectionApi.useCancelInspectionAsProviderMutation();
   return (
     <div className="space-y-5">
-    {!office && <DirectInspections rows={(all || []).filter((row) => row.source === "direct")} />}
+    <DirectInspections office={office} rows={(all || []).filter((row) => row.source === "direct")} />
     <section className={inspectionCard}>
       <h2 className="text-lg font-semibold">{office ? "SELLO office inspections" : "Your inspection bookings"}</h2>
       {dealerSetup && <DealerInspectionSetup />}
