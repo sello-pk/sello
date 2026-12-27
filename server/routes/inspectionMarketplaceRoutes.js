@@ -4,6 +4,8 @@ import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
 import express from "express";
 import { createHash, randomBytes } from "node:crypto";
+import jwt from "jsonwebtoken";
+import { inspectionPdf } from "../services/inspectionPdf.js";
 import mongoose from "mongoose";
 import multer from "multer";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
@@ -29,7 +31,7 @@ import { eligibleInspectionOwnerIds, isEligibleInspectionProvider as isEligible 
 import { creditInspectionWallet } from "../services/inspectionWallet.js";
 import { getBusinessFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { ensureDealerInspectionProvider, eligibleDealerInspectionGaps, inspectionSetupComplete } from "../services/dealerInspectionProvisioning.js";
-import { inspectionFormValues, readInspectionForm } from "../../client/src/utils/inspectionForm.js";
+import { inspectionFormValues, inspectionReference, readInspectionForm } from "../../client/src/utils/inspectionForm.js";
 import { hasActiveBusinessMembership, isFreeTerm } from "../services/businessMembershipRules.js";
 import { publicRecordFilter } from "../services/publicRecordVisibility.js";
 
@@ -986,15 +988,39 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, receive
 
 const reportPayload = async (booking) => ({ id: booking._id, source: booking.source || "booking", vehicle: booking.vehicle, ...booking.report, photos: await reportPhotos(booking), signature: await reportSignature(booking),
   customer: booking.source === "direct" ? booking.directCustomer : { name: booking.contact?.name || booking.customer?.name, phone: booking.contact?.phone || booking.customer?.phone, email: booking.customer?.email } });
-const sendReport = async (req, res, scope) => {
-  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
-  const booking = await Booking.findOne({ _id: req.params.id, status: "completed", ...scope }).select("source vehicle report contact directCustomer customer").populate("customer", "name email phone").lean();
+const finishedReport = async (id, scope) => {
+  if (!objectId(id)) fail(400, "Invalid booking.");
+  const booking = await Booking.findOne({ _id: id, status: "completed", ...scope }).select("source vehicle report contact directCustomer customer").populate("customer", "name email phone").lean();
   if (!booking?.report?.completedAt) fail(404, "Report unavailable.");
-  send(res, await reportPayload(booking));
+  return reportPayload(booking);
 };
+const sendReport = async (req, res, scope) => send(res, await finishedReport(req.params.id, scope));
 router.get("/inspection-marketplace/bookings/:id/report", auth, handle(async (req, res) => {
   const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
   await sendReport(req, res, { $or: [{ customer: req.user._id }, { provider: { $in: providers } }] });
+}));
+/** The PDF of a finished report, as a file that any browser or app can open. */
+const sendPdf = async (req, res, report) => {
+  const file = await inspectionPdf(report);
+  res.removeHeader("Content-Security-Policy"); // It is a file, not a page. Some PDF viewers stop at page rules.
+  res.set({ "Content-Type": "application/pdf", "Content-Length": file.length, "X-Robots-Tag": "noindex",
+    "Content-Disposition": `${req.query.download === "1" ? "attachment" : "inline"}; filename="SELLO-inspection-${inspectionReference(report.id)}.pdf"` });
+  res.end(file);
+};
+const pdfPurpose = { audience: "inspection-report-pdf" };
+// The address works for 15 minutes and opens this one report only. The rights are checked when it is made.
+router.post("/inspection-marketplace/bookings/:id/report-pdf", auth, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const staff = req.user.role === "admin" && await userHasPermission(req.user, "managePlatformSettings");
+  const scope = staff ? {} : { $or: [{ customer: req.user._id }, { provider: { $in: await InspectionProvider.find({ owner: req.user._id }).distinct("_id") } }] };
+  if (!await Booking.exists({ _id: req.params.id, status: "completed", "report.completedAt": { $exists: true }, ...scope })) fail(404, "Report unavailable.");
+  const token = jwt.sign({ report: req.params.id }, process.env.JWT_SECRET, { ...pdfPurpose, expiresIn: "15m" });
+  send(res, { path: `/inspection-marketplace/report-pdf/${token}` }, 201);
+}));
+router.get("/inspection-marketplace/report-pdf/:token", handle(async (req, res) => {
+  let id;
+  try { id = jwt.verify(req.params.token, process.env.JWT_SECRET, pdfPurpose).report; } catch { fail(404, "This PDF address has expired. Go back to SELLO and open the report again."); }
+  await sendPdf(req, res, await finishedReport(id, {}));
 }));
 router.get("/admin/inspection-marketplace/bookings/:id/report", ...admin, handle((req, res) => sendReport(req, res, {})));
 
@@ -1030,7 +1056,7 @@ router.delete("/inspection-marketplace/bookings/:id/share", auth, handle(async (
   await Booking.updateOne({ _id: booking._id }, { $set: { "reportShare.revokedAt": new Date() } });
   send(res, { revoked: true });
 }));
-router.get("/inspection-marketplace/inspection-share/:token", handle(async (req, res) => {
+const sharedReport = async (req) => {
   const token = typeof req.params.token === "string" ? req.params.token : "";
   if (!shareTokenPattern.test(token)) fail(404, "This inspection report link is unavailable.");
   const booking = await Booking.findOne({
@@ -1039,8 +1065,10 @@ router.get("/inspection-marketplace/inspection-share/:token", handle(async (req,
   }).select("reportShare.includeIdentifiers reportShare.includePhotos").lean();
   const report = booking && await sharedReportView(booking._id, { identifiers: booking.reportShare?.includeIdentifiers, photos: booking.reportShare?.includePhotos });
   if (!report) fail(404, "This inspection report link is unavailable or has expired.");
-  send(res, report);
-}));
+  return report;
+};
+router.get("/inspection-marketplace/inspection-share/:token", handle(async (req, res) => send(res, await sharedReport(req))));
+router.get("/inspection-marketplace/inspection-share/:token/pdf", handle(async (req, res) => sendPdf(req, res, await sharedReport(req))));
 
 router.get("/admin/inspection-marketplace/owners", ...admin, handle(async (req, res) => {
   const kind = req.query.kind === "garage" ? "garage" : "dealer";

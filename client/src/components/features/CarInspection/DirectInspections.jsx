@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
+import CreatableSelect from "react-select/creatable";
 import { useCarCategories } from "../../../hooks/useCarCategories";
 import { usageName } from "../../../utils/inspectionForm.js";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
@@ -10,17 +11,22 @@ import { DownloadInspectionReport } from "./InspectionReport";
 const empty = { customer: { name: "", phone: "", email: "" }, vehicle: { category: "Car", make: "", model: "", variant: "", year: "", registration: "", mileage: "", vin: "" } };
 const time = (value) => new Date(value).toLocaleString("en-GB", { timeZone: "Asia/Karachi", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
 
+const plainName = (value) => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const listStyle = { control: (base, state) => ({ ...base, minHeight: 44, fontSize: 16, borderRadius: 8, borderColor: state.isFocused ? "#FFA602" : "#cbd5e1", boxShadow: "none" }), menuPortal: (base) => ({ ...base, zIndex: 60 }) };
+/** A list that opens on every phone. A name that is not in it can be typed. */
+const NameList = ({ id, value, names, onChange, ...rest }) => <CreatableSelect inputId={id} required isClearable value={value ? { value, label: value } : null} options={names.map((name) => ({ value: name, label: name }))} onChange={(option) => onChange((option?.value || "").trim())}
+  placeholder="Choose or type" noOptionsMessage={() => "Type the name"} formatCreateLabel={(text) => `Use "${text.trim()}"`} isValidNewOption={(text) => Boolean(plainName(text)) && text.trim().length <= 80 && !names.some((name) => plainName(name) === plainName(text))}
+  filterOption={(option, text) => !text || Boolean(option.data.__isNew__) || plainName(option.label).includes(plainName(text))} styles={listStyle} menuPortalTarget={document.body} {...rest} />;
+const years = Array.from({ length: new Date().getFullYear() + 2 - 1960 }, (_, i) => String(new Date().getFullYear() + 1 - i));
+
 /** Make and model from the SELLO catalogue. A vehicle that is not in the list can be typed. */
 function MakeAndModel({ vehicle, onChange }) {
-  const { makes, getModelsByMake } = useCarCategories(vehicle.category, { includeYearsAndLocations: false });
-  const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
-  const make = makes.find(({ name }) => same(name, vehicle.make));
-  const models = (make && getModelsByMake[make._id]) || [];
+  const { makes, getModelsByMake, isLoading } = useCarCategories(vehicle.category, { includeYearsAndLocations: false });
+  const make = makes.find(({ name }) => plainName(name) === plainName(vehicle.make));
+  const names = (rows) => [...new Set(rows.map(({ name }) => name))];
   return <>
-    <label>Make<input required maxLength={80} list="inspection-makes" autoComplete="off" placeholder="Choose or type" className={inspectionInput} value={vehicle.make} onChange={(event) => onChange({ make: event.target.value, ...(same(event.target.value, vehicle.make) ? {} : { model: "" }) })} /></label>
-    <label>Model<input required maxLength={80} list="inspection-models" autoComplete="off" placeholder="Choose or type" className={inspectionInput} value={vehicle.model} onChange={(event) => onChange({ model: event.target.value })} /></label>
-    <datalist id="inspection-makes">{makes.map(({ _id, name }) => <option key={_id} value={name} />)}</datalist>
-    <datalist id="inspection-models">{models.map(({ _id, name }) => <option key={_id} value={name} />)}</datalist>
+    <div><label htmlFor="inspection-make">Make</label><NameList id="inspection-make" value={vehicle.make} names={names(makes)} isLoading={isLoading} onChange={(name) => onChange({ make: name, model: "" })} /></div>
+    <div><label htmlFor="inspection-model">Model</label><NameList key={vehicle.make} id="inspection-model" value={vehicle.model} names={names((make && getModelsByMake[make._id]) || [])} isDisabled={!vehicle.make} placeholder={vehicle.make ? "Choose or type" : "Choose the make first"} onChange={(name) => onChange({ model: name })} /></div>
   </>;
 }
 
@@ -64,7 +70,7 @@ export default function DirectInspections({ rows = [], office = false }) {
         <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><legend className="mb-1 font-bold text-[#0B1736]">Vehicle</legend>
           <label>Type<select className={inspectionInput} value={form.vehicle.category} onChange={(event) => change("vehicle", { category: event.target.value, make: "", model: "", variant: "" })}>{(access?.categories || ["Car"]).map((name) => <option key={name} value={name}>{name === "Farm" ? "Tractor or farm vehicle" : name}</option>)}</select></label>
           <MakeAndModel vehicle={form.vehicle} onChange={(next) => change("vehicle", next)} /><label>Variant (optional)<input maxLength={100} {...field("vehicle", "variant")} /></label>
-          <label>Year<input required type="number" min="1900" max={new Date().getFullYear() + 1} {...field("vehicle", "year")} /></label><label>Registration Number<input maxLength={40} {...field("vehicle", "registration")} /></label>
+          <label>Year<select required {...field("vehicle", "year")}><option value="">Choose</option>{form.vehicle.year && !years.includes(String(form.vehicle.year)) && <option>{form.vehicle.year}</option>}{years.map((year) => <option key={year}>{year}</option>)}</select></label><label>Registration Number<input maxLength={40} {...field("vehicle", "registration")} /></label>
           <label>{usageName(form.vehicle.category)} (optional)<input type="number" min="0" max="9999999" {...field("vehicle", "mileage")} /></label><label>Chassis number (optional)<input maxLength={40} {...field("vehicle", "vin")} /></label></fieldset>
         {error && <p role="alert" className="text-rose-800">{error}</p>}
         <div className="flex flex-wrap gap-2"><button type="submit" disabled={saving} className={inspectionPrimary}>{form.id ? "Save details" : "Continue to the inspection form"}</button><button type="button" className={inspectionSecondary} onClick={leave}>Cancel</button></div>

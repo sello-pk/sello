@@ -156,6 +156,10 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
     saveInspectionReportDraft: builder.mutation({
       query: ({ id, draft }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/report-draft`, method: "PUT", body: draft }),
     }),
+    createInspectionPdfLink: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/bookings/${id}/report-pdf`, method: "POST" }),
+      transformResponse: (response) => response.data,
+    }),
     inspectionReport: builder.query({
       query: ({ id, admin }) => admin ? `/admin/inspection-marketplace/bookings/${id}/report` : `/inspection-marketplace/bookings/${id}/report`,
       transformResponse: (response) => response.data,

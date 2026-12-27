@@ -67,6 +67,21 @@ export const inspectionLayout = (category) => {
   };
 };
 
+/** Words of the reports made before the current form. The page and the PDF both show them. */
+export const olderSections = {
+  mechanical: "Engine and mechanical condition", body: "Body and paint condition", tyres: "Tyres and suspension", electrical: "Electrical systems",
+  interior: "Interior condition", remarks: "Inspector observations and remarks", overall: "Overall condition",
+};
+export const olderRatings = { good: "Good", fair: "Fair", poor: "Poor" };
+export const olderChecks = { biometricVerification: "Biometric Verification", smartCardAvailable: "Smart Card Available", tokenTaxPaid: "Token Tax Paid" };
+export const checklistResults = { ok: "OK", attention: "Needs attention", not_checked: "Not checked" };
+export const inspectionDisclaimer = "Inspection findings are not official government verification, vehicle ownership verification, or ownership-transfer approval.";
+export const checkValue = (value) => value === true ? "Yes" : value === false ? "No" : "Not recorded";
+export const olderVehicle = (vehicle = {}) => [
+  ["Make", vehicle.make], ["Model", vehicle.model], ["Year", vehicle.year], ["Variant", vehicle.variant],
+  ["Registration", vehicle.registration], ["Mileage", vehicle.mileage != null ? `${vehicle.mileage} km` : null], ["VIN", vehicle.vin],
+].filter(([, value]) => value != null && value !== "" && value !== "N/A");
+
 const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
 

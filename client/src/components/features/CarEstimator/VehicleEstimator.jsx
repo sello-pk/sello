@@ -44,7 +44,7 @@ const selectStyles = {
     boxShadow: state.isFocused ? "0 0 0 2px var(--primary-500-25, rgba(59,130,246,0.25))" : "none", "&:hover": { borderColor: "var(--primary-500, #3b82f6)" } }),
   menu: (base) => ({ ...base, zIndex: 9999 }), menuPortal: (base) => ({ ...base, zIndex: 9999 }),
 };
-const inputClass = "h-12 w-full rounded-xl border border-gray-300 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500";
+const inputClass = "h-12 w-full rounded-xl border border-gray-300 px-3 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500";
 const card = "rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6";
 const looseText = (value) => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 /** The catalogue writes "Cd70" or "Ys125". People know them as CD 70 and YS 125. */
