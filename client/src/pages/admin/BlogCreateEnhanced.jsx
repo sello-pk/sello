@@ -158,7 +158,7 @@ const BlogCreateEnhanced = () => {
 
   return (
     <AdminLayout>
-      <div className="p-3 sm:p-6 bg-gray-50 min-h-screen">
+      <div>
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
           <div className="flex items-center gap-4">
@@ -170,9 +170,9 @@ const BlogCreateEnhanced = () => {
               <FiArrowLeft size={20} />
             </button>
             <div>
-              <h2 className="text-2xl font-bold text-gray-900">
+              <h1 className="text-2xl font-bold text-[#0B1736]">
                 Create New Blog Post
-              </h2>
+              </h1>
               <p className="text-sm text-gray-500 mt-1">
                 Create and manage your blog content
               </p>
@@ -214,7 +214,7 @@ const BlogCreateEnhanced = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Title *
                     </label>
-                    <input
+                    <input aria-label="Title"
                       type="text"
                       name="title"
                       value={formData.title}
@@ -229,7 +229,7 @@ const BlogCreateEnhanced = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Blog URL (Slug)
                     </label>
-                    <input
+                    <input aria-label="Blog URL (Slug)"
                       type="text"
                       name="slug"
                       value={formData.slug}
@@ -251,7 +251,7 @@ const BlogCreateEnhanced = () => {
                         ({formData.excerpt.length}/200 characters)
                       </span>
                     </label>
-                    <textarea
+                    <textarea aria-label="Short Summary"
                       name="excerpt"
                       value={formData.excerpt}
                       onChange={handleChange}
@@ -308,7 +308,7 @@ const BlogCreateEnhanced = () => {
                         ({formData.metaTitle.length}/60 characters)
                       </span>
                     </label>
-                    <input
+                    <input aria-label="Meta Title"
                       type="text"
                       name="metaTitle"
                       value={formData.metaTitle}
@@ -335,7 +335,7 @@ const BlogCreateEnhanced = () => {
                         ({formData.metaDescription.length}/160 characters)
                       </span>
                     </label>
-                    <textarea
+                    <textarea aria-label="Meta Description"
                       name="metaDescription"
                       value={formData.metaDescription}
                       onChange={handleChange}
@@ -359,7 +359,7 @@ const BlogCreateEnhanced = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Meta Keywords
                     </label>
-                    <input
+                    <input aria-label="Meta Keywords"
                       type="text"
                       name="metaKeywords"
                       value={formData.metaKeywords}
@@ -387,7 +387,7 @@ const BlogCreateEnhanced = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Status
                     </label>
-                    <select
+                    <select aria-label="Status"
                       name="status"
                       value={formData.status}
                       onChange={handleChange}
@@ -405,14 +405,14 @@ const BlogCreateEnhanced = () => {
                       Publish Date & Time
                     </label>
                     <div className="grid grid-cols-2 gap-2">
-                      <input
+                      <input aria-label="Publish Date & Time"
                         type="date"
                         name="publishDate"
                         value={formData.publishDate}
                         onChange={handleChange}
                         className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                       />
-                      <input
+                      <input aria-label="Publish time"
                         type="time"
                         name="publishTime"
                         value={formData.publishTime}
@@ -429,7 +429,7 @@ const BlogCreateEnhanced = () => {
                     {categoriesLoading ? (
                       <Spinner fullScreen={false} />
                     ) : (
-                      <select
+                      <select aria-label="Category"
                         name="category"
                         value={formData.category}
                         onChange={handleChange}
@@ -449,7 +449,7 @@ const BlogCreateEnhanced = () => {
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Tags
                     </label>
-                    <input
+                    <input aria-label="Tags"
                       type="text"
                       name="tags"
                       value={formData.tags}
@@ -491,7 +491,7 @@ const BlogCreateEnhanced = () => {
                 </h3>
                 <div className="space-y-4">
                   <div>
-                    <input
+                    <input aria-label="Main picture"
                       type="file"
                       name="featuredImage"
                       onChange={handleChange}

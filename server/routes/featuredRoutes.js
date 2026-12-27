@@ -1,3 +1,4 @@
+import { priceWithPromotion } from "../services/promotions.js";
 import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import express from "express";
 import rateLimit from "express-rate-limit";
@@ -131,7 +132,7 @@ router.post("/featured/orders", auth, orderLimiter, handler(async (req, res) => 
   }
 
   const [car, pkg] = await Promise.all([
-    Car.findOne({ _id: carId, postedBy: req.user._id, status: "active", isSold: { $ne: true }, isApproved: { $ne: false } })
+    Car.findOne({ _id: carId, postedBy: req.user._id, status: "active", isSold: { $ne: true }, saleInProgress: { $ne: true }, isApproved: { $ne: false } })
       .select("featured status isSold isApproved paidFeatured.expiresAt"),
     FeaturedPackage.findOne({ _id: packageId, active: true }),
   ]);
@@ -139,6 +140,9 @@ router.post("/featured/orders", auth, orderLimiter, handler(async (req, res) => 
   if (car.featured || hasPaidFeatured(car)) return fail(res, 409, "Listing is already featured");
   if (!pkg) return fail(res, 404, "Active package not found");
 
+  let price;
+  try { price = await priceWithPromotion({ code: req.body?.promoCode, user: req.user, product: "featured", amountPaisas: pkg.pricePaisas - pkg.discountPaisas }); }
+  catch (error) { if (!error.status) throw error; return fail(res, error.status, error.message); }
   await PaymentOrder.init();
   try {
     const order = await PaymentOrder.create({
@@ -146,7 +150,7 @@ router.post("/featured/orders", auth, orderLimiter, handler(async (req, res) => 
       type: "featured_listing",
       target: carId,
       product: packageId,
-      amountPaisas: pkg.pricePaisas - pkg.discountPaisas,
+      ...price,
       productSnapshot: {
         name: pkg.name,
         pricePaisas: pkg.pricePaisas,
@@ -209,7 +213,7 @@ router.post("/featured/orders/:id/receipt", auth, orderLimiter, (req, res, next)
   if (!order) return fail(res, 404, "Order not found");
   if (order.status === "manual_review") return res.json({ success: true, data: { status: order.status } });
   if (order.status !== "draft") return fail(res, 409, "This order already has a payment attempt.");
-  const car = await Car.findOne({ _id: order.target, postedBy: order.buyer, status: "active", isSold: { $ne: true }, isApproved: { $ne: false } });
+  const car = await Car.findOne({ _id: order.target, postedBy: order.buyer, status: "active", isSold: { $ne: true }, saleInProgress: { $ne: true }, isApproved: { $ne: false } });
   if (!car || car.featured || hasPaidFeatured(car)) return fail(res, 409, "Listing is no longer eligible.");
   if (!await FeaturedPackage.exists({ _id: order.product, active: true })) return fail(res, 409, "This package is no longer active.");
 
@@ -268,6 +272,7 @@ router.patch("/billing/admin/featured-orders/:id/review", auth, authorize("admin
     return fail(res, 400, "A review action and reason are required.");
   }
   const lookup = { _id: req.params.id, type: "featured_listing", "manualPayment.method": { $exists: true } };
+  if (await PaymentOrder.exists({ ...lookup, buyer: req.user._id })) return fail(res, 403, "This is your own account. Another staff member must do this.");
   const status = action === "approve" ? "paid" : "rejected";
   const now = new Date();
   const update = { $set: {
@@ -295,6 +300,7 @@ router.patch("/billing/admin/featured-orders/:id/adjustment", auth, authorize("a
       !reason.trim() || reason.length > 500) return fail(res, 400, "An order and review reason are required.");
   const order = await PaymentOrder.findOne({ _id: req.params.id, type: "featured_listing" }).select("+safepayTracker");
   if (!order || !["paid", "disputed"].includes(order.status)) return fail(res, 409, "Order is not eligible for reconciliation.");
+  if (String(order.buyer) === String(req.user._id)) return fail(res, 403, "This is your own account. Another staff member must do this.");
   let state;
   let transactionReference;
   if (order.manualPayment?.method) {
@@ -343,7 +349,7 @@ router.post("/featured/orders/:id/checkout", auth, requirePaymentsEnabled, order
   }
   const carExists = await Car.exists({
     _id: order.target, postedBy: req.user._id, status: "active",
-    isSold: { $ne: true }, featured: { $ne: true }, isApproved: { $ne: false },
+    isSold: { $ne: true }, saleInProgress: { $ne: true }, featured: { $ne: true }, isApproved: { $ne: false },
     $or: [
       { "paidFeatured.expiresAt": { $exists: false } },
       { "paidFeatured.expiresAt": { $lte: new Date() } },

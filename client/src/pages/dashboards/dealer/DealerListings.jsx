@@ -12,7 +12,7 @@ import { businessButton, businessInput } from "../../../utils/businessMembership
 import { inspectionDanger, inspectionSecondary } from "../../../components/features/CarInspection/inspectionStyles";
 
 const PAGE_SIZE = 12;
-const filters = [["all", "All"], ["active", "Active"], ["pending", "Pending"], ["sold", "Sold"], ["expired", "Expired"], ["rejected", "Rejected"]];
+const filters = [["all", "All"], ["active", "Active"], ["in_progress", "Sale in progress"], ["pending", "Pending"], ["sold", "Sold"], ["expired", "Expired"], ["rejected", "Rejected"]];
 const stateStyle = {
   active: "bg-emerald-100 text-emerald-800", pending: "bg-amber-100 text-amber-900", sold: "bg-slate-200 text-slate-800",
   expired: "bg-slate-200 text-slate-800", rejected: "bg-rose-100 text-rose-900",
@@ -26,8 +26,8 @@ export function ListingCard({ car, onAction }) {
   return <article className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
     <Link to={buildCarUrl(car)} className="relative block aspect-[4/3] bg-slate-100" aria-label={`View ${name(car)}`}>
       <LazyImage src={car.images?.[0] || images.carPlaceholder} alt={car.title || name(car)} className="absolute inset-0 h-full w-full object-cover object-center" />
-      <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${stateStyle[car.listingState] || stateStyle.pending}`}>{car.listingState}</span>
-      {inAuction && <span className="absolute right-2 top-2 rounded-full bg-[#050B20] px-2.5 py-1 text-xs font-semibold text-white">{car.auctionLot === "pending" ? "Auction review" : "In auction"}</span>}
+      {car.auctionLot !== "sold" && <span className={`absolute left-2 top-2 rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${stateStyle[car.listingState] || stateStyle.pending}`}>{car.listingState}</span>}
+      {inAuction && <span className="absolute right-2 top-2 rounded-full bg-[#050B20] px-2.5 py-1 text-xs font-semibold text-white">{car.auctionLot === "pending" ? "Auction review" : car.auctionLot === "sold" ? "Sale in progress" : "In auction"}</span>}
     </Link>
     <div className="flex flex-1 flex-col gap-1 p-4">
       <h3 className="truncate font-semibold text-slate-950">{name(car)}</h3>
@@ -41,7 +41,7 @@ export function ListingCard({ car, onAction }) {
           ? <button type="button" className={inspectionSecondary + small} onClick={() => onAction("relist", car)}><FiRotateCcw aria-hidden size={15} />Reactivate</button>
           : <button type="button" className={inspectionSecondary + small} disabled={inAuction} onClick={() => onAction("sold", car)}><FiCheckCircle aria-hidden size={15} />Mark as Sold</button>}
         <button type="button" className={inspectionDanger + small} disabled={inAuction} onClick={() => onAction("delete", car)}><FiTrash2 aria-hidden size={15} />Delete</button>
-        {inAuction && <p className="col-span-2 text-xs text-slate-600">In an auction, so it cannot be sold or deleted here.</p>}
+        {inAuction && <p className="col-span-2 text-xs text-slate-600">{car.auctionLot === "sold" ? "Won in an auction. It becomes sold when the payment is released." : "In an auction, so it cannot be sold or deleted here."}</p>}
       </div>}
     </div>
   </article>;

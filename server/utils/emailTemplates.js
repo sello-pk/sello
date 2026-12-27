@@ -175,6 +175,13 @@ export const getEmailStyles = () => `
 /**
  * Password Reset OTP Email Template
  */
+/** The same layout as the reset email, with words for a staff sign-in. */
+export const getStaffCodeTemplate = (userName, code) => getPasswordResetTemplate(userName, code)
+  .replace("<title>Password Reset - SELLO</title>", "<title>Admin sign-in code - SELLO</title>")
+  .replace("Password Reset Request", "Admin sign-in code")
+  .replace(/we received a request to reset your password for your SELLO account\.\s*Use the verification code below to proceed\./, "use this code to finish signing in to the SELLO Admin Panel. Never share it with anyone.")
+  .replace(/If you didn't request this password reset, Please ignore this email\.\s*Your account remains secure\./, "If you did not just sign in, somebody knows your password. Change it now and tell the Super Admin.");
+
 export const getPasswordResetTemplate = (userName, otp, expiryMinutes = 10) => `
   <!DOCTYPE html>
   <html lang="en">
@@ -281,7 +288,7 @@ export const getWelcomeTemplate = (userName) => `
         <div style="background: #f8f9fa; border-radius: 8px; padding: 24px; margin: 30px 0;">
           <h3 style="color: #FFA602; margin-bottom: 16px;">What's Next?</h3>
           <ul style="color: #666; line-height: 1.8;">
-            <li>🚗 Browse thousands of quality vehicles</li>
+            <li>🚗 Browse vehicles from dealers and private sellers</li>
             <li>📝 Create your first listing</li>
             <li>🔍 Use advanced search filters</li>
             <li>💬 Connect with sellers directly</li>
@@ -407,7 +414,7 @@ export const getCarApprovedTemplate = (userName, carTitle, carId) => `
           Great news ${
             userName || "there"
           }! Your car listing "<strong>${carTitle}</strong>" 
-          has been approved and is now visible to thousands of potential buyers.
+          has been approved and is now visible to buyers on SELLO.
         </p>
         
         <div style="background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%); border-radius: 8px; padding: 24px; margin: 30px 0; border: 1px solid #28a745;">

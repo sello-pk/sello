@@ -11,6 +11,7 @@ export default function SellerContactActions({ car, lookupListingId, className =
   const location = useLocation();
   const listing = lookupListingId ? published : car;
   if (isLoading) return <p role="status" className="text-sm text-slate-600">Loading seller contact…</p>;
+  if (car?.saleInProgress || listing?.saleInProgress) return <p className={`text-sm font-semibold text-slate-800 ${className}`}>Sale in progress. This vehicle was won in an auction.</p>;
   if (car?.isSold || car?.status === "sold" || listing?.isSold || listing?.status === "sold") return null;
   const url = `${window.location.origin}${location.pathname}${location.search}${location.hash}`;
   const links = sellerContactLinks(listing, url);

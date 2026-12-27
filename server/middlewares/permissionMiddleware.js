@@ -1,8 +1,6 @@
 import Role from "../models/roleModel.js";
 import Logger from "../utils/logger.js";
-import {
-  hasAdminFullAccess,
-} from "../config/rbacPolicy.js";
+import { hasAdminFullAccess, resolveStaffPermissions } from "../config/rbacPolicy.js";
 
 const PERMISSION_ALIASES = {
   // Backward compatibility for legacy checks
@@ -33,22 +31,27 @@ const hasResolvedPermission = (userPermissions, permission) => {
   return aliases.some((perm) => Boolean(userPermissions?.[perm]));
 };
 
-const getUserPermissions = async (user) => {
-  if (!user) return {};
-  const directPermissions = user.permissions || {};
-  if (user.roleId) {
-    const role = await Role.findById(user.roleId).lean();
-    if (role && role.isActive) {
-      return { ...(role.permissions || {}), ...directPermissions };
-    }
-  }
-  return directPermissions;
+/** The permissions of a staff member, read from their role. Kept on the request's account so they are read once. */
+export const getUserPermissions = async (user) => {
+  if (!user || user.role !== "admin") return {};
+  if (user.staffPermissions) return user.staffPermissions;
+  const role = user.roleId ? await Role.findById(user.roleId).lean() : null;
+  const permissions = resolveStaffPermissions(user, role);
+  Object.defineProperty(user, "staffPermissions", { value: permissions, configurable: true });
+  return permissions;
 };
+
+/** A staff account that has no role, or a role without any rights. It can sign in and see its own account, nothing else. */
+export const isStaffWithoutRights = async (user) => Boolean(user && user.role === "admin") && !hasAdminFullAccess(user) &&
+  !Object.values(await getUserPermissions(user)).some(Boolean);
 
 export const userHasPermission = async (user, permission) => {
   if (await hasFullAccessRole(user)) return true;
   return hasResolvedPermission(await getUserPermissions(user), permission);
 };
+
+/** Staff who may read and answer support chats. */
+export const handlesSupport = async (user) => await userHasPermission(user, "manageSupportTickets") || userHasPermission(user, "respondToInquiries");
 
 const hasFullAccessRole = async (user) => {
   return hasAdminFullAccess(user);

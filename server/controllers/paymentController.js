@@ -1,4 +1,4 @@
-import { Wallet, Deposit, RefundRequest, PlatformSettings } from "../models/paymentModel.js";
+import { Wallet, WalletAdjustment, Deposit, RefundRequest, PlatformSettings } from "../models/paymentModel.js";
 import { WalletTransaction, Bid } from "../models/auctionModel.js";
 import Notification from "../models/notificationModel.js";
 import {
@@ -8,10 +8,12 @@ import {
 import { getOpenPaymentMethods } from "../services/auctionEngine.js";
 import { AUCTION_CONFIG } from "../config/auctionConfig.js";
 import { SaleFee, FEE_ACCOUNT_TYPES, FEE_CHANNELS } from "../models/saleFeeModel.js";
-import { activeFeeRule, changeFeeStatus, describeFee, feeAccountType, getFeeSettings, saveFeeRule } from "../services/saleFees.js";
+import { activeFeeRule, changeFeeStatus, describeFee, feeAccountType } from "../services/saleFees.js";
+import { refundDeductionPercent } from "../services/auctionFinance.js";
 import User from "../models/userModel.js";
 import Logger from "../utils/logger.js";
-import { listPage, pageInfo } from "../utils/helpers.js";
+import { createAuditLog, escapeRegex, listPage, pageInfo } from "../utils/helpers.js";
+import { firstConfirmation, moneyApprovalLimit, needsSecondPerson, refuseOwnMoney, sameAccount, stillHandlesMoney } from "../services/staffControls.js";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -78,7 +80,7 @@ export const getMyWallet = async (req, res) => {
           ...wallet.toObject?.() || wallet,
           // Held bid money has already left the balance, so it is not subtracted again.
           availableBalance: Math.max(0, wallet.balance || 0),
-          lockedTokens: wallet.totalBidHeld || 0,
+          lockedTokens: (wallet.totalBidHeld || 0) + (wallet.totalDepositHeld || 0),
         },
         activeBids,
         maxBidLimit,
@@ -87,8 +89,8 @@ export const getMyWallet = async (req, res) => {
           minDeposit: settings.minDeposit,
           maxDeposit: settings.maxDeposit,
           minDepositPercent: settings.minDepositPercent,
-          platformFeePercent: settings.platformFeePercent,
-          refundPenaltyPercent: settings.refundPenaltyPercent,
+          platformFeePercent: await refundDeductionPercent("other"),
+          refundPenaltyPercent: await refundDeductionPercent("declined_car"),
           depositTiers: settings.depositTiers,
           isWalletSystemEnabled: settings.isWalletSystemEnabled,
         },
@@ -162,7 +164,7 @@ export const createDeposit = async (req, res) => {
 
 export const getMyDeposits = async (req, res) => {
   try {
-    const deposits = await Deposit.find({ user: req.user._id })
+    const deposits = await Deposit.find({ user: req.user._id }).select("-firstApproval -processedBy")
       .sort({ createdAt: -1 })
       .lean();
     res.json({ success: true, data: deposits });
@@ -209,9 +211,13 @@ export const createRefundRequest = async (req, res) => {
       return res.status(400).json({ success: false, message: "You already have a pending refund request" });
     }
 
-    const settings = await getSettings();
-    const feePercent = type === "declined_car" ? settings.refundPenaltyPercent : settings.platformFeePercent;
+    // No deduction exists until the Super Admin approves one, and the customer must have seen this exact amount.
+    const feePercent = await refundDeductionPercent(type);
     const fee = Math.round(amount * (feePercent / 100));
+    if (fee > 0 && Number(req.body.acceptDeduction) !== fee) {
+      return res.status(409).json({ success: false, code: "REFUND_DEDUCTION", deduction: fee,
+        message: `PKR ${fee.toLocaleString()} (${feePercent}%) will be deducted, so you will receive PKR ${(amount - fee).toLocaleString()}. Do you accept?` });
+    }
     const net = amount - fee;
 
     const refund = await RefundRequest.create({
@@ -256,72 +262,126 @@ export const getMyRefundRequests = async (req, res) => {
 
 export const adminGetAllWallets = async (req, res) => {
   try {
-    const { search, page = 1, limit = 50 } = req.query;
-    const wallets = await Wallet.find()
+    const { page, limit, skip } = listPage({ limit: 50, ...req.query }, 100);
+    const search = String(req.query.search || "").trim().slice(0, 100);
+    const pattern = search && new RegExp(escapeRegex(search), "i");
+    const filter = search ? { user: { $in: await User.find({ $or: [{ name: pattern }, { email: pattern }, { phone: pattern }] }).limit(500).distinct("_id") } } : {};
+    const wallets = await Wallet.find(filter)
       .populate("user", "name email phone role")
       .sort({ balance: -1 })
-      .skip((page - 1) * limit)
-      .limit(Number(limit))
+      .skip(skip)
+      .limit(limit)
       .lean();
 
-    const total = await Wallet.countDocuments();
-    res.json({ success: true, data: { wallets, pagination: { page: Number(page), limit: Number(limit), total } } });
+    const total = await Wallet.countDocuments(filter);
+    res.json({ success: true, data: { wallets, pagination: { page, limit, total } } });
   } catch (error) {
     Logger.error("adminGetAllWallets error", error);
     res.status(500).json({ success: false, message: "Failed to fetch wallets" });
   }
 };
 
+/** Move the money of one adjustment, with who asked for it, who confirmed it and why. */
+const applyWalletAdjustment = async (adjustment, session) => {
+  const credit = adjustment.type === "credit";
+  const changed = await changeWalletBalance(adjustment.user, credit ? adjustment.amount : -adjustment.amount, {
+    totals: { [credit ? "totalDeposited" : "totalWithdrawn"]: adjustment.amount }, session,
+    message: "Insufficient wallet balance",
+  });
+  await logWalletTxn({
+    user: adjustment.user, type: credit ? "admin_credit" : "admin_debit",
+    amount: credit ? adjustment.amount : -adjustment.amount,
+    reference: adjustment._id, referenceModel: "WalletAdjustment", session,
+    description: `Wallet ${credit ? "credit" : "debit"} by SELLO: ${adjustment.reason}`,
+    staff: {
+      actor: adjustment.requested.by, actorName: adjustment.requested.name, actorRole: adjustment.requested.role, reason: adjustment.reason,
+      ...(adjustment.decided?.by ? { approvedBy: adjustment.decided.by, approvedByName: adjustment.decided.name } : {}),
+    },
+  });
+  return changed;
+};
+
+const adjustmentDetails = (row) => ({
+  operation: `wallet_adjustment_${row.status}`, walletOwner: String(row.user), type: row.type, amount: row.amount, currency: "PKR",
+  reason: row.reason, requestedBy: row.requested?.name, decidedBy: row.decided?.name, adjustment: String(row._id),
+});
+const tellWalletOwner = (row) => notify({
+  title: row.type === "credit" ? "Wallet Credited" : "Wallet Debited",
+  message: `Your wallet has been ${row.type === "credit" ? "credited with" : "debited by"} PKR ${row.amount.toLocaleString()}. Reason: ${row.reason}`,
+  type: row.type === "credit" ? "success" : "warning", recipient: row.user, actionUrl: "/auctions/transactions",
+});
+
 export const adminUpdateWalletBalance = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { amount, type, notes, isActive } = req.body;
-    const wallet = await getOrCreateWallet(userId);
+    const { type, isActive } = req.body;
+    refuseOwnMoney(req.user, userId);
+    const reason = String(req.body.reason || req.body.notes || "").trim();
+    if (reason.length < 10 || reason.length > 300) throw refuse("Write the reason for this change (10 to 300 characters).");
+    const owner = await User.findById(userId).select("role").lean();
+    if (!owner) throw refuse("User not found", 404);
 
     if (typeof isActive === "boolean") {
+      const wallet = await getOrCreateWallet(userId);
+      const previous = wallet.isActive;
       wallet.isActive = isActive;
-      wallet.lastTransactionAt = new Date();
       await wallet.save();
-      return res.json({
-        success: true,
-        data: wallet,
-        message: wallet.isActive ? "Wallet unfrozen" : "Wallet frozen",
-      });
+      await createAuditLog(req.user, "financial_access", { operation: isActive ? "wallet_unfrozen" : "wallet_frozen", walletOwner: userId, previous, next: isActive, reason }, null, req);
+      return res.json({ success: true, data: wallet, message: wallet.isActive ? "Wallet unfrozen" : "Wallet frozen" });
     }
 
-    const numAmount = parseMoney(amount);
-    if (!numAmount || !["credit", "debit"].includes(type)) {
+    const amount = parseMoney(req.body.amount);
+    if (!amount || !["credit", "debit"].includes(type)) {
       throw refuse("A valid amount in PKR and a type (credit or debit) are required");
     }
-    const updatedWallet = await runInTransaction(async (session) => {
-      const changed = type === "credit"
-        ? await changeWalletBalance(userId, numAmount, { totals: { totalDeposited: numAmount }, session })
-        : await changeWalletBalance(userId, -numAmount, {
-          totals: { totalWithdrawn: numAmount }, session, message: "Insufficient wallet balance",
-        });
-      await logWalletTxn({
-        user: userId,
-        type: type === "credit" ? "admin_credit" : "admin_debit",
-        amount: type === "credit" ? numAmount : -numAmount,
-        reference: changed._id,
-        referenceModel: "Wallet",
-        description: notes || `Admin ${type} by ${req.user.name}`,
-        session,
-      });
-      return changed;
-    });
+    const row = { user: userId, type, amount, reason, requested: { by: req.user._id, name: req.user.name, role: req.user.adminRole, at: new Date() } };
 
-    await notify({
-      title: type === "credit" ? "Wallet Credited" : "Wallet Debited",
-      message: `Your wallet has been ${type === "credit" ? "credited with" : "debited by"} PKR ${numAmount.toLocaleString()}.${notes ? ` Note: ${notes}` : ""}`,
-      type: type === "credit" ? "success" : "warning",
-      recipient: userId,
-      actionUrl: "/auctions/transactions",
-    });
-
-    res.json({ success: true, data: updatedWallet, message: `Wallet ${type}ed successfully` });
+    // Always two people, whatever the amount.
+    const adjustment = await WalletAdjustment.create(row);
+    await createAuditLog(req.user, "financial_access", adjustmentDetails(adjustment), null, req);
+    return res.status(202).json({ success: true, data: { adjustment }, pendingApproval: true,
+      message: "Saved. No money has moved yet: a second staff member must confirm it." });
   } catch (error) {
     sendPaymentError(res, error, "adminUpdateWalletBalance", "Failed to update wallet");
+  }
+};
+
+export const adminGetWalletAdjustments = async (req, res) => {
+  try {
+    const filter = ["pending", "applied", "rejected"].includes(req.query.status) ? { status: req.query.status } : {};
+    const paging = listPage(req.query, 100);
+    const [rows, total, limit] = await Promise.all([
+      WalletAdjustment.find(filter).populate("user", "name email").sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit).lean(),
+      WalletAdjustment.countDocuments(filter), moneyApprovalLimit(),
+    ]);
+    res.json({ success: true, data: { adjustments: rows, limit, pagination: pageInfo(paging, total) } });
+  } catch (error) {
+    sendPaymentError(res, error, "adminGetWalletAdjustments", "Failed to load wallet changes");
+  }
+};
+
+/** A second person confirms or rejects a wallet change. The person who asked for it can only withdraw it. */
+export const adminDecideWalletAdjustment = async (req, res) => {
+  try {
+    const { action } = req.body;
+    if (!["approve", "reject"].includes(action)) throw refuse("Choose approve or reject.");
+    const current = await WalletAdjustment.findById(req.params.id).lean();
+    if (!current) throw refuse("Wallet change not found", 404);
+    refuseOwnMoney(req.user, current.user);
+    if (action === "approve" && sameAccount(req.user, current.requested?.by)) throw refuse("You asked for this change, so another staff member must confirm it.", 403);
+    if (action === "approve" && !await stillHandlesMoney(current.requested?.by)) throw refuse("The person who asked for this can no longer handle payments. Reject it and ask again.", 409);
+    const decided = { by: req.user._id, name: req.user.name, role: req.user.adminRole, at: new Date(), note: String(req.body.note || "").slice(0, 300) };
+    const { row, wallet } = await runInTransaction(async (session) => {
+      const row = await WalletAdjustment.findOneAndUpdate({ _id: current._id, status: "pending" },
+        { $set: { status: action === "approve" ? "applied" : "rejected", decided } }, { new: true, session });
+      if (!row) throw refuse("This change was already decided", 409);
+      return { row, wallet: action === "approve" ? await applyWalletAdjustment(row, session) : null };
+    });
+    await createAuditLog(req.user, "financial_access", { ...adjustmentDetails(row), ...(wallet ? { balanceAfter: wallet.balance } : {}) }, null, req);
+    if (wallet) await tellWalletOwner(row);
+    res.json({ success: true, data: row, message: wallet ? "Confirmed. The wallet was updated." : "Rejected. No money moved." });
+  } catch (error) {
+    sendPaymentError(res, error, "adminDecideWalletAdjustment", "Failed to decide on this wallet change");
   }
 };
 
@@ -360,13 +420,23 @@ export const adminProcessDeposit = async (req, res) => {
     if (!["approve", "reject"].includes(action)) throw refuse("Invalid action. Use 'approve' or 'reject'.");
     const current = await Deposit.findById(req.params.id);
     if (!current) throw refuse("Deposit not found", 404);
+    refuseOwnMoney(req.user, current.user);
     if (action === "approve" && current.transactionId && await depositTransactionInUse(current.transactionId, current._id)) {
       throw refuse("This transaction ID is already used by another deposit. Check the payments before approving.");
+    }
+    if (action === "approve" && current.status === "pending") {
+      const firstApproval = await firstConfirmation(req.user, current);
+      if (firstApproval) {
+        const saved = await Deposit.findOneAndUpdate({ _id: current._id, status: "pending", "firstApproval.by": current.firstApproval?.by || null }, { $set: { firstApproval } }, { new: true }).populate("user", "name email");
+        if (!saved) throw refuse("Another staff member just reviewed this deposit. Refresh and look again.", 409);
+        await createAuditLog(req.user, "financial_access", { operation: "deposit_first_confirmation", deposit: String(saved._id), amount: saved.amount, method: saved.method }, saved.user?._id, req);
+        return res.status(202).json({ success: true, data: saved, pendingApproval: true, message: "Confirmed by you. No money has moved yet: a second staff member must confirm it." });
+      }
     }
 
     const deposit = await runInTransaction(async (session) => {
       const claimed = await Deposit.findOneAndUpdate(
-        { _id: current._id, status: "pending" },
+        { _id: current._id, status: "pending", amount: current.amount },
         { $set: {
           status: action === "approve" ? "approved" : "rejected",
           rejectionReason: action === "reject" ? String(rejectionReason || "") : "",
@@ -404,6 +474,7 @@ export const adminProcessDeposit = async (req, res) => {
       recipient: deposit.user,
       actionUrl: "/auctions/transactions",
     });
+    await createAuditLog(req.user, "financial_access", { operation: `deposit_${deposit.status}`, deposit: String(deposit._id), amount: deposit.amount, method: deposit.method, firstApproval: deposit.firstApproval?.name || null }, deposit.user, req);
     await deposit.populate("user", "name email");
     res.json({ success: true, data: deposit, message: `Deposit ${action === "approve" ? "approved" : "rejected"}` });
   } catch (error) {
@@ -448,17 +519,48 @@ export const adminGetAllRefunds = async (req, res) => {
   }
 };
 
+/** The bank or payment company is late. The request stays open and the customer sees why. */
+const markRefundDelayed = async (req, res) => {
+  const note = String(req.body.adminNotes || "").trim().slice(0, 300);
+  if (note.length < 5) throw refuse("Write what is causing the delay");
+  const refund = await RefundRequest.findOneAndUpdate({ _id: req.params.id, status: { $in: OPEN_REFUNDS } }, {
+    $set: { delayedAt: new Date(), delayNote: note }, $push: { history: { status: "delayed", at: new Date(), by: req.user._id, note } },
+  }, { new: true }).populate("user", "name email");
+  if (!refund) throw refuse("This refund is no longer open", 409);
+  await notify({ title: "Refund delayed", type: "warning", recipient: refund.user, actionUrl: "/auctions/transactions?tab=refunds",
+    message: `Your refund of PKR ${refund.netRefund.toLocaleString()} is still in progress. ${note}` });
+  return res.json({ success: true, data: refund, message: "The customer now sees that this refund is delayed" });
+};
+
 export const adminProcessRefund = async (req, res) => {
   try {
     const { action, adminNotes, paymentMethod, paymentReference } = req.body;
+    if (!["approve", "reject", "process", "delay"].includes(action)) throw refuse("Invalid action. Use 'approve', 'reject' or 'process'.");
+    if (action === "delay") return await markRefundDelayed(req, res);
+    if (action === "process" && paymentMethod !== "cash" && String(paymentReference || "").trim().length < 3) {
+      throw refuse("Enter the payment reference. A refund is complete only after the money has been sent.");
+    }
     const nextStatus = { approve: "approved", reject: "rejected", process: "processed" }[action];
-    if (!nextStatus) throw refuse("Invalid action. Use 'approve', 'reject' or 'process'.");
+    const request = await RefundRequest.findById(req.params.id).select("user amount status history").lean();
+    if (request && action !== "reject") {
+      refuseOwnMoney(req.user, request.user);
+      if (action === "process" && ["pending", "approved"].includes(request.status) && await needsSecondPerson(request.amount)) {
+        const approver = [...(request.history || [])].reverse().find(({ status }) => status === "approved")?.by;
+        if (request.status !== "approved") throw refuse("This amount needs two people. One staff member approves the refund, then another one completes it.", 403);
+        if (sameAccount(req.user, approver)) throw refuse("You approved this refund, so another staff member must complete it.", 403);
+        if (!await stillHandlesMoney(approver)) {
+          await RefundRequest.updateOne({ _id: request._id, status: "approved" }, { $push: { history: { status: "approved", at: new Date(), by: req.user._id, note: "Approved again: the first person can no longer handle payments." } } });
+          throw refuse("The person who approved this refund can no longer handle payments. Your approval is saved now, so another staff member must complete it.", 409);
+        }
+      }
+    }
 
     const refund = await runInTransaction(async (session) => {
       const claimed = await RefundRequest.findOneAndUpdate(
         { _id: req.params.id, status: { $in: action === "approve" ? ["pending"] : ["pending", "approved"] } },
         { $set: {
           status: nextStatus,
+          delayedAt: null,
           processedBy: req.user._id,
           processedAt: new Date(),
           ...(adminNotes ? { adminNotes } : {}),
@@ -513,46 +615,13 @@ export const adminProcessRefund = async (req, res) => {
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
-// ADMIN  –  Platform Settings
-// ═══════════════════════════════════════════════════════════════════════════
-
-export const adminGetPlatformSettings = async (req, res) => {
-  try {
-    const settings = await getSettings();
-    res.json({ success: true, data: settings });
-  } catch (error) {
-    Logger.error("adminGetPlatformSettings error", error);
-    res.status(500).json({ success: false, message: "Failed to fetch settings" });
-  }
-};
-
-export const adminUpdatePlatformSettings = async (req, res) => {
-  try {
-    const updates = req.body;
-    updates.updatedBy = req.user._id;
-    let settings = await PlatformSettings.findOne();
-    if (!settings) settings = new PlatformSettings();
-
-    const allowed = ["platformFeePercent", "platformFeeFixed", "minDeposit", "maxDeposit", "minDepositPercent", "depositTiers", "refundPenaltyPercent", "isWalletSystemEnabled", "updatedBy"];
-    allowed.forEach((key) => {
-      if (updates[key] !== undefined) settings[key] = updates[key];
-    });
-
-    await settings.save();
-    res.json({ success: true, data: settings, message: "Settings updated" });
-  } catch (error) {
-    Logger.error("adminUpdatePlatformSettings error", error);
-    res.status(500).json({ success: false, message: "Failed to update settings" });
-  }
-};
-
-// ═══════════════════════════════════════════════════════════════════════════
 // ADMIN  –  Audit Log
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const adminGetAuditLog = async (req, res) => {
   try {
-    const { page = 1, limit = 50, type, userId } = req.query;
+    const { type, userId } = req.query;
+    const { page, limit, skip } = listPage({ limit: 50, ...req.query }, 200);
     const filter = {};
     if (type && type !== "all") filter.type = type;
     if (userId) filter.user = userId;
@@ -561,15 +630,15 @@ export const adminGetAuditLog = async (req, res) => {
       WalletTransaction.find(filter)
         .populate("user", "name email")
         .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(Number(limit))
+        .skip(skip)
+        .limit(limit)
         .lean(),
       WalletTransaction.countDocuments(filter),
     ]);
 
     res.json({
       success: true,
-      data: { transactions, pagination: { page: Number(page), limit: Number(limit), total } },
+      data: { transactions, pagination: { page, limit, total } },
     });
   } catch (error) {
     Logger.error("adminGetAuditLog error", error);
@@ -580,23 +649,6 @@ export const adminGetAuditLog = async (req, res) => {
 // ═══════════════════════════════════════════════════════════════════════════
 // SELLER FEES  –  Normal Users and Dealers have separate settings and ledgers
 // ═══════════════════════════════════════════════════════════════════════════
-
-export const adminGetSaleFeeSettings = async (_req, res) => {
-  try {
-    res.json({ success: true, data: await getFeeSettings() });
-  } catch (error) {
-    sendPaymentError(res, error, "adminGetSaleFeeSettings", "Failed to load the fee settings");
-  }
-};
-
-export const adminSaveSaleFeeRule = async (req, res) => {
-  try {
-    const data = await saveFeeRule(req.params.accountType, req.params.channel, req.body, req.user._id);
-    res.json({ success: true, data, message: "Fee saved" });
-  } catch (error) {
-    sendPaymentError(res, error, "adminSaveSaleFeeRule", "Failed to save the fee");
-  }
-};
 
 export const adminGetSaleFees = async (req, res) => {
   try {
@@ -624,7 +676,7 @@ export const adminGetSaleFees = async (req, res) => {
 
 export const adminChangeSaleFee = async (req, res) => {
   try {
-    const fee = await changeFeeStatus(req.params.id, req.body, req.user._id);
+    const fee = await changeFeeStatus(req.params.id, req.body, req.user._id, (owner) => refuseOwnMoney(req.user, owner));
     if (["payable", "waived", "reversed"].includes(fee.status)) await notify({
       recipient: fee.account, type: "info", title: "SELLO fee updated",
       message: fee.status === "payable" ? `A SELLO fee of PKR ${fee.amount.toLocaleString()} is payable for ${fee.vehicle}.`

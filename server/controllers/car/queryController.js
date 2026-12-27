@@ -6,7 +6,6 @@ import { AuctionCar, Auction } from "../../models/auctionModel.js";
 import { buildCarQuery } from "../../utils/parseArray.js";
 import Logger from "../../utils/logger.js";
 import mongoose from "mongoose";
-import { getPriceAnalysis } from "../../utils/valuationHelper.js";
 import { escapeRegex } from "../../utils/helpers.js";
 import { hasPaidFeatured } from "../../services/featuredPlacement.js";
 
@@ -75,7 +74,7 @@ export const getAllCars = async (req, res) => {
       query = { $and: [query, { $or: [{ featured: true }, paidPlacement] }] };
     }
 
-    const fields = "title make model year price images city location status featured condition fuelType transmission mileage postedBy createdAt views geoLocation vehicleType features carDoors horsepower engineCapacity contactNumber whatsappNumber isSold listingType batteryRange motorPower";
+    const fields = "title make model year price images city location status featured condition fuelType transmission mileage postedBy createdAt views geoLocation vehicleType features carDoors horsepower engineCapacity contactNumber whatsappNumber isSold saleInProgress listingType batteryRange motorPower";
     const nextPaidExpiry = await Car.findOne({ $and: [query, paidPlacement] })
       .sort({ "paidFeatured.expiresAt": 1 }).select("paidFeatured.expiresAt").lean();
     let carsDocuments;
@@ -177,14 +176,6 @@ export const getSingleCar = async (req, res) => {
     const car = await Car.findOne({ $and: [{ _id: id, status: { $ne: "deleted" } }, publicRecordFilter(["title"])] }).populate("postedBy", PUBLIC_SELLER_SELECT);
     if (!car) return res.status(404).json({ success: false, message: "Not found" });
 
-    // AI Price Analysis
-    let priceAnalysis = null;
-    try {
-      priceAnalysis = await getPriceAnalysis(car);
-    } catch (paError) {
-      Logger.warn("Price analysis failed for single car", { carId: car._id });
-    }
-
     // A read must still work for legacy listings without today's required contact fields.
     // Increment only the view counter; do not revalidate or rewrite the whole listing.
     const viewed = await Car.findByIdAndUpdate(car._id, { $inc: { views: 1 } }, { new: true }).select("views");
@@ -218,10 +209,7 @@ export const getSingleCar = async (req, res) => {
 
     return res.status(200).json({ 
       success: true, 
-      data: {
-        ...carData,
-        priceAnalysis
-      }
+      data: carData
     });
   } catch (error) {
     Logger.error("Get Single Car Error", error);
@@ -333,12 +321,12 @@ export const getMyCars = async (req, res) => {
 
     const [total, states, lots] = await Promise.all([
       Car.countDocuments(query),
-      Car.find({ postedBy: req.user._id, status: { $ne: "deleted" } }).select("status isSold isApproved approvedBy rejectionReason").lean(),
+      Car.find({ postedBy: req.user._id, status: { $ne: "deleted" } }).select("status isSold isApproved approvedBy rejectionReason saleInProgress").lean(),
       findOpenAuctionLots(cars.map(({ _id }) => _id)),
     ]);
     const lotByCar = new Map(lots.map((lot) => [String(lot.car), lot]));
 
-    const stats = { total, active: 0, pending: 0, rejected: 0, sold: 0, expired: 0 };
+    const stats = { total, active: 0, in_progress: 0, pending: 0, rejected: 0, sold: 0, expired: 0 };
     for (const car of states) stats[listingState(car)] += 1;
 
     return res.status(200).json({ 

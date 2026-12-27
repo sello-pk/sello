@@ -1,8 +1,22 @@
 import Settings from "../models/settingsModel.js";
 import { createAuditLog } from "../utils/logger.js";
 import Logger from "../utils/logger.js";
+import { isSuperAdmin } from "../config/rbacPolicy.js";
+import { MONEY_LIMIT_KEY } from "../services/staffControls.js";
+import { SAVED_SEARCH_KEY } from "../services/savedSearchAlerts.js";
 import { uploadCloudinary } from "../utils/cloudinary.js";
 import { normalizePakistanPhone } from "../../client/src/utils/pakistanPhone.js";
+
+/** Every general setting, where it is used, and who may change it. A setting without an effect does not belong here. */
+export const GENERAL_SETTINGS = {
+  contactEmail: { type: "string", category: "general", description: "Email on the Contact page and footer", rule: { required: true, pattern: /^\S+@\S+\.\S+$/, maxLength: 255, type: "string" } },
+  officialContactPhone: { type: "string", category: "general", description: "Official phone and WhatsApp number" },
+  allowRegistration: { type: "boolean", category: "general", description: "New customers and dealers can register", superAdminOnly: true },
+  paymentSystemEnabled: { type: "boolean", category: "payment", description: "Online payments can be started", superAdminOnly: true },
+  showSubscriptionTab: { type: "boolean", category: "payment", description: "Show the subscription tab in customer profiles", superAdminOnly: true },
+  [SAVED_SEARCH_KEY]: { type: "boolean", category: "general", description: "Customers can get emails about new adverts for a saved search", superAdminOnly: true },
+  [MONEY_LIMIT_KEY]: { type: "number", category: "payment", description: "Above this amount in PKR two staff members must confirm", superAdminOnly: true, rule: { min: 0, max: 1000000000, type: "number" } },
+};
 
 /**
  * Get All Settings
@@ -26,111 +40,10 @@ export const getAllSettings = async (req, res) => {
     // If no settings exist, create default ones
     if (settings.length === 0) {
       const defaultSettings = [
-        {
-          key: "siteName",
-          value: "Sello",
-          type: "string",
-          category: "general",
-          description: "Site name",
-        },
-        {
-          key: "contactEmail",
-          value: "info@sello.pk",
-          type: "string",
-          category: "general",
-          description: "Contact email",
-        },
-        {
-          key: "maxListingsPerDealer",
-          value: 50,
-          type: "number",
-          category: "general",
-          description: "Max listings per dealer",
-        },
-        {
-          key: "allowRegistration",
-          value: true,
-          type: "boolean",
-          category: "general",
-          description: "Allow user registration",
-        },
-        {
-          key: "requireEmailVerification",
-          value: false,
-          type: "boolean",
-          category: "email",
-          description: "Require email verification",
-        },
-        {
-          key: "autoApproveDealers",
-          value: false,
-          type: "boolean",
-          category: "general",
-          description: "Auto approve dealers",
-        },
-        {
-          key: "autoApproveListings",
-          value: false,
-          type: "boolean",
-          category: "general",
-          description: "Auto approve listings",
-        },
-        {
-          key: "enableEmailNotifications",
-          value: true,
-          type: "boolean",
-          category: "email",
-          description: "Enable email notifications",
-        },
-        {
-          key: "enablePushNotifications",
-          value: true,
-          type: "boolean",
-          category: "general",
-          description: "Enable push notifications",
-        },
-        {
-          key: "paymentSystemEnabled",
-          value: true,
-          type: "boolean",
-          category: "payment",
-          description: "Payment system enabled",
-        },
-        {
-          key: "showSubscriptionPlans",
-          value: true,
-          type: "boolean",
-          category: "payment",
-          description: "Show subscription plans",
-        },
-        {
-          key: "showSubscriptionTab",
-          value: true,
-          type: "boolean",
-          category: "payment",
-          description: "Show subscription tab",
-        },
-        {
-          key: "showPaymentHistory",
-          value: true,
-          type: "boolean",
-          category: "payment",
-          description: "Show payment history",
-        },
-        {
-          key: "enableAutoRenewal",
-          value: true,
-          type: "boolean",
-          category: "payment",
-          description: "Enable auto renewal",
-        },
-        {
-          key: "requirePaymentApproval",
-          value: false,
-          type: "boolean",
-          category: "payment",
-          description: "Require payment approval",
-        },
+        { key: "contactEmail", value: "info@sello.pk", type: "string", category: "general", description: "Contact email" },
+        { key: "allowRegistration", value: true, type: "boolean", category: "general", description: "Allow new registrations" },
+        { key: "paymentSystemEnabled", value: true, type: "boolean", category: "payment", description: "Payment system enabled" },
+        { key: "showSubscriptionTab", value: true, type: "boolean", category: "payment", description: "Show subscription tab" },
       ];
 
       await Settings.insertMany(defaultSettings);
@@ -217,7 +130,7 @@ export const upsertSetting = async (req, res) => {
       });
     }
 
-    const { key, value, type, category, description } = req.body;
+    const { key, value } = req.body;
 
     if (!key) {
       return res.status(400).json({
@@ -226,71 +139,17 @@ export const upsertSetting = async (req, res) => {
       });
     }
 
-    // CRITICAL: Prevent non-admin users from modifying subscription settings
-    const protectedSettings = [
-      "paymentSystemEnabled",
-      "showSubscriptionPlans",
-      "showSubscriptionTab",
-      "showPaymentHistory",
-      "enableAutoRenewal",
-      "requirePaymentApproval",
-    ];
-
-    if (protectedSettings.includes(key) && req.user.role !== "admin") {
-      Logger.warn("Unauthorized attempt to modify protected setting", {
-        userId: req.user._id,
-        userRole: req.user.role,
-        key: key,
-        attemptedValue: value,
-      });
-
-      return res.status(403).json({
-        success: false,
-        message: "Protected settings can only be modified by administrators.",
-      });
+    // Only settings that the application really uses can be saved here.
+    const definition = GENERAL_SETTINGS[key];
+    if (!definition) return res.status(400).json({ success: false, message: `"${key}" is not a setting of this application.` });
+    if (definition.superAdminOnly && !isSuperAdmin(req.user)) {
+      return res.status(403).json({ success: false, message: "Only the Super Admin can change this setting." });
     }
-
-    // Validation rules for specific settings
-    const validationRules = {
-      siteName: {
-        required: true,
-        minLength: 2,
-        maxLength: 100,
-        type: "string",
-      },
-      contactEmail: {
-        required: true,
-        pattern: /^\S+@\S+\.\S+$/,
-        maxLength: 255,
-        type: "string",
-      },
-      maxListingsPerDealer: {
-        required: false,
-        min: 1,
-        max: 10000,
-        type: "number",
-      },
-      commissionRate: {
-        required: false,
-        min: 0,
-        max: 100,
-        type: "number",
-      },
-      siteLogo: {
-        required: false,
-        isUrl: true,
-        type: "string",
-      },
-      businessLogo: {
-        required: false,
-        isUrl: true,
-        type: "string",
-      },
-    };
+    const validationRules = { [key]: definition.rule };
 
     // Convert value based on type
     let processedValue = value;
-    const valueType = type || "string";
+    const valueType = definition.type;
 
     if (valueType === "boolean") {
       processedValue =
@@ -410,8 +269,8 @@ export const upsertSetting = async (req, res) => {
       {
         value: processedValue,
         type: valueType,
-        category: category || "general",
-        description: description || "",
+        category: definition.category,
+        description: definition.description,
         updatedBy: req.user._id,
       },
       {
@@ -420,42 +279,9 @@ export const upsertSetting = async (req, res) => {
       },
     );
 
-    // Enhanced audit logging for protected settings
-    if (protectedSettings.includes(key)) {
-      await createAuditLog(
-        req.user,
-        "protected_setting_updated",
-        {
-          key,
-          previousValue,
-          newValue: processedValue,
-          category,
-        },
-        null,
-        req,
-      );
-
-      Logger.info("Protected setting updated by admin", {
-        userId: req.user._id,
-        userRole: req.user.role,
-        key: key,
-        previousValue,
-        newValue: processedValue,
-      });
-    } else {
-      await createAuditLog(
-        req.user,
-        key === "officialContactPhone" ? "settings_changed" : "setting_updated",
-        {
-          key,
-          value: processedValue,
-          ...(key === "officialContactPhone" && { previousValue, newValue: processedValue }),
-          category,
-        },
-        null,
-        req,
-      );
-    }
+    if (String(previousValue) !== String(processedValue)) {
+      await createAuditLog(req.user, "settings_changed", { key, previousValue, newValue: processedValue, category: definition.category }, null, req);
+    } else req.auditLogged = true;
 
     return res.status(200).json({
       success: true,

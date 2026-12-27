@@ -2,6 +2,7 @@ import http from "http";
 import { app } from "./app.js";
 import connectDB from "./config/db.js";
 import { initializeSocket } from "./socket/socketServer.js";
+import { deliverScheduledNotices } from "./services/notificationDelivery.js";
 import { initializeRoles } from "./controllers/roleController.js";
 import Logger from "./utils/logger.js";
 import mongoose from "mongoose";
@@ -34,6 +35,16 @@ const startBusinessMembershipExpiry = () => {
   void run();
   businessMembershipExpiryTimer = setInterval(run, 60_000);
   businessMembershipExpiryTimer.unref?.();
+};
+
+let noticeTimer;
+/** Planned notifications. This runs with the server and does not need ENABLE_CRON_JOBS. */
+const startNoticeDelivery = () => {
+  if (noticeTimer) return;
+  const run = () => deliverScheduledNotices(app.get("io")).catch((error) => Logger.error("Planned notifications failed", { error: error.message }));
+  void run();
+  noticeTimer = setInterval(run, 60_000);
+  noticeTimer.unref?.();
 };
 
 const startInspectionHoldExpiry = () => {
@@ -90,6 +101,10 @@ let cronJobs = null;
 if (process.env.ENABLE_CRON_JOBS === "true") {
   try {
     const cron = await import("node-cron");
+    // CRON_TIMEZONE=Asia/Karachi makes "2 am" mean 2 am in Pakistan. Without it the jobs follow the clock of the server.
+    const timezone = process.env.CRON_TIMEZONE?.trim() || undefined;
+    if (timezone) new Intl.DateTimeFormat("en", { timeZone: timezone }); // A wrong name stops here with a clear message.
+    const schedule = (time, job) => cron.default.schedule(time, job, timezone ? { timezone } : {});
 
     // One failed step must not stop the next ones, and a slow run must not overlap itself.
     const running = new Set();
@@ -107,7 +122,7 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
     };
 
     // Run subscription expiration daily at midnight
-    cron.default.schedule("0 0 * * *", async () => {
+    schedule("0 0 * * *", async () => {
       Logger.info("Running subscription expiration job...");
       await runJob("subscription expiration", async () =>
         (await import("./scripts/subscriptionExpirationJob.js")).default());
@@ -118,31 +133,24 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
     });
 
     // Run saved search alerts every hour
-    cron.default.schedule("0 * * * *", async () => {
-      Logger.info("Running saved search alerts job...");
-      try {
-        const { sendSavedSearchAlerts } = await import(
-          "./controllers/userDomainController.js"
-        );
-        await sendSavedSearchAlerts();
-      } catch (error) {
-        Logger.error("Saved search alerts cron job failed", error);
-      }
+    schedule("0 * * * *", async () => {
+      await runJob("saved search emails", async () =>
+        (await import("./services/savedSearchAlerts.js")).sendSavedSearchAlerts());
     });
 
     // Run listing expiry job daily at 2 AM
-    cron.default.schedule("0 2 * * *", async () => {
+    schedule("0 2 * * *", async () => {
       Logger.info("Running listing expiry job...");
       await runJob("listing expiry", async () =>
         (await import("./scripts/expireOldListings.js")).runExpireListings());
     });
 
     // Run auction lifecycle every 2 minutes (auto-start / auto-end)
-    cron.default.schedule("*/2 * * * *", () => runJob("auction lifecycle", async () =>
+    schedule("*/2 * * * *", () => runJob("auction lifecycle", async () =>
       (await import("./controllers/auctionController.js")).runAuctionLifecycle({ io: app.get("io") })));
 
     // Run refresh token cleanup daily at 3 AM
-    cron.default.schedule("0 3 * * *", async () => {
+    schedule("0 3 * * *", async () => {
       Logger.info("Running refresh token cleanup job...");
       try {
         const RefreshToken = (await import("./models/refreshTokenModel.js"))
@@ -171,10 +179,10 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
       }
     });
 
-    Logger.info("Cron jobs initialized");
+    Logger.info("Cron jobs initialized", { timezone: timezone || "server clock" });
   } catch (error) {
     Logger.warn(
-      "node-cron not installed. Background jobs disabled. Install with: npm install node-cron",
+      "Background jobs are disabled. Check CRON_TIMEZONE and that node-cron is installed.",
       { error: error.message }
     );
   }
@@ -272,6 +280,7 @@ const onDatabaseReady = () => {
   if (databaseReady || mongoose.connection.readyState !== 1) return;
   databaseReady = true;
   startInspectionHoldExpiry();
+  startNoticeDelivery();
   startBusinessMembershipExpiry();
   initializeRoles()
     .then(() => Logger.info("🔐 Database roles initialized"))

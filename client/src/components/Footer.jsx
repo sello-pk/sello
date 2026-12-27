@@ -6,8 +6,10 @@ import { FaYoutube } from "react-icons/fa";
 import { FaTiktok, FaXTwitter } from "react-icons/fa6";
 import { SOCIAL_LINKS } from "../config/socialLinks";
 import OfficialContact from "./common/OfficialContact";
+import { useOfficialContact } from "../redux/services/publicSiteApi.js";
 
 const Footer = () => {
+  const { email } = useOfficialContact();
   const resolveFooterPath = (path) => {
     if (!path) return path;
     if (path.startsWith("/filter?")) {
@@ -103,10 +105,10 @@ const Footer = () => {
                 <p>
                   <span className="font-medium text-white">Email:</span>{" "}
                   <a
-                    href="mailto:info@sello.pk"
+                    href={`mailto:${email}`}
                     className="hover:text-white transition-colors duration-200"
                   >
-                    info@sello.pk
+                    {email}
                   </a>
                 </p>
               </div>

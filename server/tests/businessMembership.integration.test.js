@@ -137,7 +137,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     admin: "admin", dealerA: "dealer", dealerB: "dealer", free: "dealer", customer: "individual", inspector: "individual",
   })) {
     const values = { name, role, email: ["inspector", "dealerB"].includes(name) ? `${name}.${runId}@sello.pk` : `${name.toLowerCase()}-${runId}@example.test`, password: passwordHash,
-      status: "active", isEmailVerified: true };
+      status: "active", isEmailVerified: true, ...(name === "admin" && { adminRole: "Owner" }) };
     users[name] = ["inspector", "dealerB"].includes(name) ? await publicFixture(User, values) : await User.create(values);
   }
   const provider = await publicFixture(InspectionProvider, { owner: users.inspector.id, kind: "garage", status: "approved",
@@ -552,7 +552,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
 
   await t.test("Admin inspection finance: independent refund review and idempotent settlement are audited", async () => {
     const owner = await User.create({ name: `Finance customer ${runId}`, email: `finance-${runId}@example.test`, password: "Fixture-only-123!", role: "individual", status: "active" });
-    const reviewer = await User.create({ name: `Independent Admin ${runId}`, email: `reviewer-${runId}@example.test`, password: "Fixture-only-123!", role: "admin", status: "active" });
+    const reviewer = await User.create({ name: `Independent Admin ${runId}`, email: `reviewer-${runId}@example.test`, password: "Fixture-only-123!", role: "admin", adminRole: "Owner", status: "active" });
     const office = await InspectionProvider.findOne({ name: `Audit office ${runId}` });
     const bookingWithOrder = async (key, status) => {
       const booking = await MarketplaceInspectionBooking.create({ provider: office.id, customer: owner.id, service: office.services[0]._id, serviceName: `Finance ${key}`, mode: "onsite", status, providerDecision: { status: "accepted" }, vehicle: { make: "Toyota", model: "Corolla", year: 2020 }, startsAt: new Date(), endsAt: new Date(Date.now() + 1800000), occupiedUntil: new Date(Date.now() + 1800000), totalPaisas: 10000, providerPayablePaisas: 8000, idempotencyKey: `finance-${runId}-${key}`, ...(status === "cancelled" ? { cancellation: { refundRequired: true, at: new Date() } } : {}) });
@@ -1084,9 +1084,9 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
       assert.equal((await save(users.admin, value)).status, 200);
       const response = await request("/public/site-settings");
       assert.equal(response.headers.get("cache-control"), "no-store");
-      assert.deepEqual((await response.json()).data, { officialContactPhone: value.replaceAll(" ", "") });
+      assert.deepEqual((await response.json()).data, { officialContactPhone: value.replaceAll(" ", ""), contactEmail: null, savedSearchEmails: false });
       assert.equal((await save(users.admin, "")).status, 200);
-      assert.deepEqual((await (await request("/public/site-settings")).json()).data, { officialContactPhone: null });
+      assert.deepEqual((await (await request("/public/site-settings")).json()).data, { officialContactPhone: null, contactEmail: null, savedSearchEmails: false });
     } finally {
       if (before) await settings.replaceOne({ _id: ownedId }, before);
       else await settings.deleteOne({ _id: ownedId, _qaRunPrefix: fixturePrefix });
@@ -1158,7 +1158,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
     const blog = await publicFixture(Blog, { title: `Privacy post ${runId}`, slug: `privacy-post-${runId}`, content: "<p>Public article text.</p>", status: "published", author: staff.id, category: category.id, publishedAt: new Date() });
     await publicFixture(Comment, { content: "Staff reply", blog: blog.id, user: staff.id, status: "approved" });
     await publicFixture(Comment, { content: "Visitor comment", blog: blog.id, user: dealer.id, status: "approved" });
-    const banner = await publicFixture(Banner, { title: `Banner ${runId}`, image: "/banner.png", createdBy: staff.id });
+    const banner = await publicFixture(Banner, { title: `Banner ${runId}`, image: "/banner.png", placement: "home", createdBy: staff.id });
     const testimonial = await publicFixture(Testimonial, { name: "Happy customer", text: "Good service", createdBy: staff.id });
     const listing = (postedBy, extra) => publicFixture(Car, { postedBy: postedBy.id, title: `Privacy car ${runId}`, make: `Privmake${runId}`, model: "One", year: 2022, condition: "Used", price: 1000000, vehicleType: "Car",
       city: "Okara", bodyType: "Sedan", contactNumber: "+923001112233", geoLocation: { type: "Point", coordinates: [73, 30] }, status: "active", isApproved: true, featured: true, approvedBy: staff.id,
@@ -1556,18 +1556,21 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         const uiReport = page.locator("article").filter({ hasText: `UI inspection ${label}` });
         // Active bookings open by themselves, so the next action is visible at once.
         await uiReport.getByText("Being inspected", { exact: true }).first().waitFor();
-        await uiReport.getByText("Complete inspection report", { exact: true }).click();
-        await uiReport.getByRole("button", { name: "Submit report", exact: true }).waitFor();
+        const finishButton = uiReport.getByRole("button", { name: "Finish and make the report", exact: true });
+        await finishButton.waitFor();
         await compare("dealer-report-form", "/business-membership", uiReport.getByRole("textbox", { name: "Inspector name", exact: true }));
         assert.match(await uiReport.innerText(), /Free booking/);
-        await uiReport.getByRole("button", { name: "Submit report", exact: true }).click();
-        assert.equal(await uiReport.locator('input[name="inspector"]').evaluate((node) => node.validity.valueMissing), true);
+        await finishButton.click();
+        assert.equal(await uiReport.getByLabel("Inspector name", { exact: true }).evaluate((node) => node.validity.valueMissing), true);
         await uiReport.getByLabel("Inspector name", { exact: true }).fill("Browser inspector");
-        for (const field of await uiReport.locator("textarea").all()) await field.fill("Inspected in browser");
-        for (const field of await uiReport.locator("select").all()) await field.selectOption("yes");
-        for (const rating of await uiReport.getByRole("radio", { name: "Good", exact: true }).all()) await rating.check();
+        await uiReport.getByLabel("Summary", { exact: true }).fill("Inspected in browser");
+        // The shared SELLO form: conditions, body panels, documents and the overall result.
+        for (const field of await uiReport.locator("form select[required]").all()) {
+          const values = await field.locator("option").evaluateAll((options) => options.map((option) => option.value));
+          await field.selectOption(["good", "original", "yes", "ok"].find((value) => values.includes(value)));
+        }
         const submitted = page.waitForResponse((response) => response.request().method() === "PUT" && /\/report$/.test(response.url()));
-        await uiReport.getByRole("button", { name: "Submit report", exact: true }).click();
+        await finishButton.click();
         assert.equal((await submitted).status(), 200);
         // Successful submission redirects back to the inspection tab, remounting
         // its collapsed booking row. Open the completed row as a user would.
@@ -1587,7 +1590,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await page.getByRole("heading", { name: "Business accounts", exact: true }).waitFor();
         await page.screenshot({ path: join(artifacts, `${label}-admin-membership.png`) });
         await page.goto(`${origin}/admin/inspection-marketplace`, { waitUntil: "domcontentloaded" });
-        await page.getByRole("heading", { name: "Inspection Marketplace", exact: true }).waitFor();
+        await page.getByRole("heading", { name: "Vehicle Inspections", exact: true }).waitFor();
         await page.getByRole("heading", { name: "Incoming bookings", exact: true }).waitFor();
         await page.screenshot({ path: join(artifacts, `${label}-admin-inbox-overview.png`), animations: "disabled" });
         const sections = page.getByRole("navigation", { name: "Inspection sections" });

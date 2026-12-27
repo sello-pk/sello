@@ -1,3 +1,6 @@
+import RefreshToken from "../models/refreshTokenModel.js";
+import { getUserPermissions } from "../middlewares/permissionMiddleware.js";
+import { endLiveConnections, staffLoginCodeOn } from "../services/staffControls.js";
 import Role from "../models/roleModel.js";
 import User from "../models/userModel.js";
 import Invite from "../models/inviteModel.js";
@@ -13,6 +16,7 @@ import {
   staffRoleRefusal,
   isFullAccessRoleName,
   hasAdminFullAccess,
+  resolveStaffPermissions,
   CANONICAL_ROLE_PRESETS,
   LEGACY_ROLE_NAME_MAP,
   PERMISSION_KEYS,
@@ -31,6 +35,20 @@ const refuseRoleChange = (req, res, change) => {
   if (message) res.status(403).json({ success: false, message });
   return Boolean(message);
 };
+
+const rightsOf = (map) => sanitizePermissionMap(map?.toObject?.() || map || {});
+/** Every right that is on in at least one of these lists. */
+const anyRight = (...lists) => Object.fromEntries(PERMISSION_KEYS.map((key) => [key, lists.some((list) => list?.[key])]));
+/** The rights an invitation gives when it is accepted. The role decides them, whatever is written on the invitation. */
+const invitationRights = ({ role, permissions }, roleDoc) => resolveStaffPermissions({ role: "admin", adminRole: role, permissions: rightsOf(permissions) }, roleDoc);
+/** The invitation link opens the account, so only its sender and the Owner see it. */
+const shownInvite = (invite, viewer) => {
+  const row = invite.toObject(), sender = row.invitedBy?._id || row.invitedBy;
+  if (!hasAdminFullAccess(viewer) && String(sender || "") !== String(viewer._id)) delete row.token;
+  return row;
+};
+const usesSystemName = (...names) => names.some((name) => name && [...SYSTEM_ROLE_NAMES, ...Object.keys(LEGACY_ROLE_NAME_MAP)].some((system) => system.toLowerCase() === String(name).trim().toLowerCase()));
+const ownerLeft = () => User.exists({ role: "admin", status: "active", adminRole: { $in: ["Owner", "Super Admin"] } });
 
 const normalizeRoleLabel = (value = "") =>
   resolveCanonicalRoleName(String(value || "").trim());
@@ -59,6 +77,59 @@ export const initializeRoles = async () => {
     }
   } catch (error) {
     Logger.error("Initialize Roles Error", error);
+  }
+};
+
+const isLastOwner = async (user) => user?.role === "admin" && user.status === "active" && hasAdminFullAccess(user) &&
+  !(await User.exists({ _id: { $ne: user._id }, role: "admin", status: "active", adminRole: { $in: ["Owner", "Super Admin"] } }));
+
+/** Every staff account, with the role and rights it really has now. */
+export const getStaff = async (req, res) => {
+  try {
+    const [staff, roles] = await Promise.all([
+      User.find({ role: "admin", deletedAt: null }).select("name email phone avatar status adminRole roleId permissions lastLogin createdAt").sort({ createdAt: 1 }).limit(500).lean(),
+      Role.find({ isActive: true }).select("name displayName permissions").lean(),
+    ]);
+    const data = staff.map(({ permissions, ...row }) => {
+      const role = roles.find(({ _id }) => String(_id) === String(row.roleId || ""));
+      const owner = hasAdminFullAccess(row);
+      const rights = owner ? PERMISSION_KEYS.length : Object.values(resolveStaffPermissions({ ...row, role: "admin", permissions }, role && { ...role, isActive: true })).filter(Boolean).length;
+      return { ...row, role: "admin", roleName: role?.displayName || row.adminRole || null, isOwner: owner, rights, noAccess: !owner && rights === 0 };
+    });
+    return res.json({ success: true, data });
+  } catch (error) {
+    Logger.error("Get Staff Error", error);
+    return res.status(500).json({ success: false, message: "Failed to load staff accounts." });
+  }
+};
+
+/** Suspend a staff member, which ends their open sessions, or make the account active again. */
+export const setStaffStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const reason = String(req.body.reason || "").trim().slice(0, 300);
+    if (!["active", "suspended"].includes(status)) return res.status(400).json({ success: false, message: "Choose active or suspended." });
+    if (reason.length < 5) return res.status(400).json({ success: false, message: "Write the reason (at least 5 characters)." });
+    const user = mongoose.isValidObjectId(req.params.userId) && await User.findOne({ _id: req.params.userId, role: "admin", deletedAt: null });
+    if (!user) return res.status(404).json({ success: false, message: "Staff account not found." });
+    if (refuseRoleChange(req, res, { target: user, permissions: await getUserPermissions(user) })) return;
+    if (status === "suspended" && await isLastOwner(user)) return res.status(409).json({ success: false, message: "This is the only active Owner. Name another Owner first." });
+    const previous = user.status;
+    await User.updateOne({ _id: user._id }, { $set: { status } });
+    if (status === "suspended") {
+      // Two Owners can suspend each other at the same moment. SELLO must never be left without one.
+      if (hasAdminFullAccess(user) && !(await ownerLeft())) {
+        await User.updateOne({ _id: user._id }, { $set: { status: previous } });
+        return res.status(409).json({ success: false, message: "This is the only active Owner. Name another Owner first." });
+      }
+      await RefreshToken.deleteMany({ userId: user._id });
+      endLiveConnections(req, user._id);
+    }
+    await createAuditLog(req.user, status === "suspended" ? "staff_suspended" : "staff_reactivated", { staff: user.email, previous, next: status, reason }, user._id, req);
+    return res.json({ success: true, message: status === "suspended" ? "Account suspended. It is signed out everywhere." : "Account is active again." });
+  } catch (error) {
+    Logger.error("Set Staff Status Error", error);
+    return res.status(500).json({ success: false, message: "Failed to update the staff account." });
   }
 };
 
@@ -176,6 +247,7 @@ export const createRole = async (req, res) => {
     }
 
     if (refuseRoleChange(req, res, { roleNames: [name, displayName], permissions })) return;
+    if (usesSystemName(name, displayName)) return res.status(400).json({ success: false, message: "This name belongs to a standard SELLO role. Choose another name." });
 
     // Check if role name already exists (only check active roles)
     const existingRole = await Role.findOne({ name, isActive: true });
@@ -263,7 +335,10 @@ export const updateRole = async (req, res) => {
       });
     }
 
-    if (refuseRoleChange(req, res, { roleNames: [role.name, role.displayName, name, displayName].filter(Boolean), permissions })) return;
+    if (refuseRoleChange(req, res, { roleNames: [role.name, role.displayName, name, displayName].filter(Boolean), permissions: anyRight(rightsOf(role.permissions), permissions) })) return;
+    if ((name && name !== role.name && usesSystemName(name)) || (displayName && displayName !== role.displayName && usesSystemName(displayName))) {
+      return res.status(400).json({ success: false, message: "This name belongs to a standard SELLO role. Choose another name." });
+    }
     if (String(req.user.roleId || "") === String(role._id) && !hasAdminFullAccess(req.user)) {
       return res.status(403).json({ success: false, message: "You cannot change your own role. Ask the Owner." });
     }
@@ -284,6 +359,8 @@ export const updateRole = async (req, res) => {
     role.updatedBy = req.user._id;
 
     await role.save();
+    // Everyone with this role reconnects, so live chat follows the new rights at once.
+    for (const id of await User.find({ roleId: role._id, role: "admin" }).distinct("_id")) endLiveConnections(req, id);
 
     await createAuditLog(
       req.user,
@@ -351,7 +428,7 @@ export const deleteRole = async (req, res) => {
         message: "Role not found.",
       });
     }
-    if (refuseRoleChange(req, res, { roleNames: [role.name, role.displayName] })) return;
+    if (refuseRoleChange(req, res, { roleNames: [role.name, role.displayName], permissions: rightsOf(role.permissions) })) return;
 
     // Prevent deleting preset roles
     if (role.isPreset) {
@@ -524,23 +601,6 @@ export const inviteUser = async (req, res) => {
       });
     }
 
-    // Log the invite (non-blocking - don't fail if audit log fails)
-    try {
-      await createAuditLog(
-        req.user,
-        "user_invited",
-        {
-          targetEmail: email,
-          role: role,
-        },
-        null,
-        req,
-      );
-    } catch (auditError) {
-      Logger.error("Audit log error (non-blocking)", auditError);
-      // Continue with invite creation even if audit log fails
-    }
-
     // Resolve role data and permissions (used for both existing user update and new invite)
     let roleData = null;
     let rolePermissions = sanitizePermissionsInput(permissions || {});
@@ -549,7 +609,8 @@ export const inviteUser = async (req, res) => {
 
     if (resolvedRoleId) {
       try {
-        roleData = await Role.findById(resolvedRoleId);
+        roleData = await Role.findOne({ _id: resolvedRoleId, isActive: true });
+        if (!roleData) return res.status(400).json({ success: false, message: "This role does not exist any more. Choose another role." });
         if (roleData) {
           rolePermissions = sanitizePermissionsInput(roleData.permissions || {});
           finalRole = normalizeRoleLabel(
@@ -558,13 +619,14 @@ export const inviteUser = async (req, res) => {
         }
       } catch (roleError) {
         Logger.error("Error fetching role", roleError, { roleId: resolvedRoleId });
+        return res.status(400).json({ success: false, message: "Choose a valid role." });
       }
     }
 
     if (!roleData && finalRole && finalRole !== "Custom") {
       try {
         roleData = await Role.findOne({
-          $or: [{ name: finalRole }, { displayName: finalRole }],
+          isActive: true, $or: [{ name: finalRole }, { displayName: finalRole }],
         });
         if (roleData) {
           rolePermissions = sanitizePermissionsInput(roleData.permissions || {});
@@ -594,9 +656,14 @@ export const inviteUser = async (req, res) => {
       email: email.toLowerCase(),
     });
 
+    // The rights the person has now count too, so nobody can take rights away from a more senior colleague.
     if (refuseRoleChange(req, res, {
-      target: existingUser, roleNames: [role, finalRole, roleData?.name].filter(Boolean), permissions: rolePermissions,
+      target: existingUser, roleNames: [role, finalRole, roleData?.name].filter(Boolean),
+      permissions: anyRight(rolePermissions, invitationRights({ role: finalRole, permissions: rolePermissions }, roleData), await getUserPermissions(existingUser)),
     })) return;
+    if (await isLastOwner(existingUser) && !isFullAccessRoleName(finalRole)) {
+      return res.status(409).json({ success: false, message: "This is the only active Owner. Name another Owner first." });
+    }
 
     if (existingUser) {
       if (existingUser.status === "active") {
@@ -625,7 +692,8 @@ export const inviteUser = async (req, res) => {
         }
 
         // Active user with different role — update their role directly
-        const prevRole = existingUser.role;
+        const prevRole = existingUser.role, wasOwner = existingUser.role === "admin" && hasAdminFullAccess(existingUser);
+        const before = { role: existingUser.role, adminRole: existingUser.adminRole, roleId: existingUser.roleId, permissions: existingUser.permissions };
         existingUser.role = "admin";
         existingUser.adminRole = finalRole;
         existingUser.roleId = resolvedRoleId || null;
@@ -633,6 +701,11 @@ export const inviteUser = async (req, res) => {
         if (fullName) existingUser.name = fullName;
         if (phone) existingUser.phone = phone;
         await existingUser.save();
+        if (wasOwner && !(await ownerLeft())) {
+          await User.updateOne({ _id: existingUser._id }, { $set: before });
+          return res.status(409).json({ success: false, message: "This is the only active Owner. Name another Owner first." });
+        }
+        endLiveConnections(req, existingUser._id);
 
         await createAuditLog(
           req.user,
@@ -1037,18 +1110,30 @@ export const updateInvite = async (req, res) => {
       });
     }
 
-    const requestedRole = roleId ? await Role.findById(roleId).select("name displayName permissions").lean() : null;
+    const roleOf = async (id) => id && mongoose.isValidObjectId(id) ? Role.findOne({ _id: id, isActive: true }).select("name displayName permissions isActive").lean() : null;
+    const currentRole = await roleOf(invite.roleId), requestedRole = roleId ? await roleOf(roleId) : currentRole;
+    if (roleId && !requestedRole) return res.status(400).json({ success: false, message: "This role does not exist any more. Choose another role." });
+    // The chosen role decides the name and the rights. Rights written next to it are not used, so they cannot hide anything.
+    const next = {
+      role: normalizeRoleLabel(roleId ? requestedRole.displayName || requestedRole.name : role || invite.role),
+      permissions: rightsOf(roleId ? requestedRole.permissions : permissions || invite.permissions),
+    };
     if (refuseRoleChange(req, res, {
-      roleNames: [invite.role, role, requestedRole?.name, requestedRole?.displayName].filter(Boolean),
-      permissions: { ...requestedRole?.permissions, ...permissions },
+      roleNames: [invite.role, role, next.role, requestedRole?.name, requestedRole?.displayName].filter(Boolean),
+      permissions: anyRight(next.permissions, invitationRights(invite, currentRole), invitationRights(next, requestedRole)),
     })) return;
 
     // Update invite fields
     if (fullName) invite.fullName = fullName;
     if (phone !== undefined) invite.phone = phone;
-    if (role) invite.role = normalizeRoleLabel(role);
+    // A link that was sent before must not open the account with the new rights.
+    const newLink = String(invite.invitedBy) !== String(req.user._id) || Boolean(role || roleId || permissions);
+    if (newLink) invite.token = Invite.generateToken();
+    invite.role = next.role;
     if (roleId) invite.roleId = roleId;
-    if (permissions) invite.permissions = sanitizePermissionsInput(permissions);
+    invite.permissions = next.permissions;
+    // Whoever changes an invitation answers for it: their rights are checked again when it is accepted.
+    invite.invitedBy = req.user._id;
     if (expirationDays) {
       const newExpiry = new Date();
       newExpiry.setDate(newExpiry.getDate() + parseInt(expirationDays));
@@ -1070,8 +1155,8 @@ export const updateInvite = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: "Invite updated successfully.",
-      data: invite,
+      message: newLink ? "Invitation updated. The old link no longer works: press Resend to email the new one." : "Invite updated successfully.",
+      data: shownInvite(invite, req.user),
     });
   } catch (error) {
     Logger.error("Update Invite Error", error, {
@@ -1092,7 +1177,7 @@ export const updateInvite = async (req, res) => {
 export const assignUserRole = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { roleId, permissions } = req.body;
+    const { roleId } = req.body;
 
     if (!roleId || !mongoose.Types.ObjectId.isValid(roleId)) {
       return res.status(400).json({
@@ -1121,16 +1206,26 @@ export const assignUserRole = async (req, res) => {
     }
 
     if (refuseRoleChange(req, res, {
-      target: user, roleNames: [role.name, role.displayName], permissions: { ...role.permissions, ...permissions },
+      target: user, roleNames: [role.name, role.displayName], permissions: anyRight(rightsOf(role.permissions), await getUserPermissions(user)),
     })) return;
 
-    const explicitOverrides = sanitizePermissionsInput(permissions || {});
+    if (await isLastOwner(user) && !isFullAccessRoleName(role.name)) {
+      return res.status(409).json({ success: false, message: "This is the only active Owner. Name another Owner first." });
+    }
+    const previousRole = user.adminRole || null, wasOwner = user.role === "admin" && hasAdminFullAccess(user);
+    const before = { role: user.role, adminRole: user.adminRole, roleId: user.roleId, permissions: user.permissions };
 
     user.role = "admin";
     user.adminRole = normalizeRoleLabel(role.displayName || role.name);
     user.roleId = role._id;
-    user.permissions = explicitOverrides;
+    // The role decides. Nothing extra is saved on the account.
+    user.permissions = {};
     await user.save();
+    if (wasOwner && !(await ownerLeft())) {
+      await User.updateOne({ _id: user._id }, { $set: before });
+      return res.status(409).json({ success: false, message: "This is the only active Owner. Name another Owner first." });
+    }
+    endLiveConnections(req, user._id);
 
     await createAuditLog(
       req.user,
@@ -1139,8 +1234,10 @@ export const assignUserRole = async (req, res) => {
         userId: user._id,
         roleId: role._id,
         roleName: role.displayName || role.name,
+        previousRole,
+        reason: String(req.body.reason || "").slice(0, 300) || undefined,
       },
-      null,
+      user._id,
       req,
     );
 
@@ -1266,7 +1363,8 @@ export const resendInvite = async (req, res) => {
       });
     }
 
-    if (refuseRoleChange(req, res, { roleNames: [invite.role] })) return;
+    const invitedRole = invite.roleId ? await Role.findById(invite.roleId).lean() : null;
+    if (refuseRoleChange(req, res, { roleNames: [invite.role, invitedRole?.name].filter(Boolean), permissions: anyRight(rightsOf(invite.permissions), invitationRights(invite, invitedRole)) })) return;
 
     // Only resend pending or expired invites
     if (invite.status !== "pending" && invite.status !== "expired") {
@@ -1344,7 +1442,7 @@ export const resendInvite = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Invite resent successfully.",
-      data: invite,
+      data: shownInvite(invite, req.user),
     });
   } catch (error) {
     Logger.error("Resend Invite Error", error, {
@@ -1483,12 +1581,7 @@ export const getAllInvites = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: "Invites retrieved successfully.",
-      // The link of an Owner invitation is shown to the Owner only.
-      data: invites.map((invite) => {
-        const row = invite.toObject();
-        if (isFullAccessRoleName(row.role) && !hasAdminFullAccess(req.user)) delete row.token;
-        return row;
-      }),
+      data: invites.map((invite) => shownInvite(invite, req.user)),
     });
   } catch (error) {
     Logger.error("Get All Invites Error", error, { userId: req.user?._id });
@@ -1828,10 +1921,18 @@ export const acceptInvite = async (req, res) => {
       email: invite.email.toLowerCase(),
     });
     const inviter = await User.findById(invite.invitedBy).select("role adminRole roleId permissions status").lean();
+    const invitedRole = invite.roleId ? await Role.findById(invite.roleId).lean() : null;
+    const invitedRights = resolveStaffPermissions({ role: "admin", adminRole: invite.role, permissions: invite.permissions }, invitedRole);
+    // The person who sent the invitation must still work here and still hold every right it gives.
+    const refusal = inviter?.status === "active" && inviter.role === "admin"
+      ? staffRoleRefusal(inviter, { roleNames: [invite.role, invitedRole?.name].filter(Boolean), permissions: invitedRights }, await getUserPermissions(inviter))
+      : "The person who invited you no longer has access.";
     const invitedByOwner = inviter?.status === "active" && hasAdminFullAccess(inviter);
-    if (!invitedByOwner && (isFullAccessRoleName(invite.role) || existingUser?.status === "suspended")) {
+    if (refusal || (!invitedByOwner && existingUser?.status === "suspended")) {
       return res.status(403).json({ success: false, message: "This invitation needs the Owner's approval. Please ask for a new one." });
     }
+    // With the second login step on, a new staff member signs in with the emailed code like everybody else.
+    const codeFirst = await staffLoginCodeOn();
     if (existingUser) {
       if (existingUser.status === "active") {
         return res.status(400).json({
@@ -1894,10 +1995,10 @@ export const acceptInvite = async (req, res) => {
             avatar: user.avatar,
             role: user.role,
             adminRole: user.adminRole,
-            permissions: user.permissions,
+            permissions: await getUserPermissions(user),
             status: user.status,
           },
-          token: jwtToken,
+          ...(codeFirst ? { signIn: true } : { token: jwtToken }),
         },
       });
     }
@@ -1960,10 +2061,10 @@ export const acceptInvite = async (req, res) => {
           avatar: user.avatar,
           role: user.role,
           adminRole: user.adminRole,
-          permissions: user.permissions,
+          permissions: await getUserPermissions(user),
           status: user.status,
         },
-        token: jwtToken,
+        ...(codeFirst ? { signIn: true } : { token: jwtToken }),
       },
     });
   } catch (error) {

@@ -186,6 +186,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
     appliedPrefillKeyRef.current = prefillKey;
     setFormData((prev) => ({
       ...prev,
+      vehicleType: initialPrefill.vehicleType || prev.vehicleType,
       make: (initialPrefill.make && String(initialPrefill.make).trim()) || prev.make,
       model: (initialPrefill.model && String(initialPrefill.model).trim()) || prev.model,
       variant: (initialPrefill.variant && String(initialPrefill.variant).trim()) || prev.variant,

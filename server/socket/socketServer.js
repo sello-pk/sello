@@ -1,8 +1,9 @@
+import { handlesSupport, isStaffWithoutRights } from "../middlewares/permissionMiddleware.js";
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
 import User from "../models/userModel.js";
 import { Chat, Message } from "../models/chatModel.js";
-import { generateChatbotResponse } from "../utils/chatbot.js";
+import { sendAutoReply } from "../utils/chatbot.js";
 import { chatBlockMessage } from "../controllers/carChatController.js";
 import sendEmail from "../utils/sendEmail.js";
 import Logger from "../utils/logger.js";
@@ -154,8 +155,11 @@ export const initializeSocket = (server) => {
           return next(new Error("Authentication error: Account is not active."));
         }
 
+        if (await isStaffWithoutRights(user)) return next(new Error("Authentication error: Your staff account has no role yet."));
+
         socket.userId = user._id.toString();
         socket.user = user;
+        socket.handlesSupport = await handlesSupport(user);
         next();
       } catch (jwtError) {
         if (jwtError.name === "TokenExpiredError") {
@@ -278,6 +282,7 @@ export const initializeSocket = (server) => {
     // If admin, join admin room
     if (socket.user.role === "admin") {
       socket.join("admin:room");
+      if (socket.handlesSupport) socket.join("support:room"); // Customer messages go to support staff only.
       Logger.info(`Admin connected: ${socket.userId}`);
     }
 
@@ -321,7 +326,7 @@ export const initializeSocket = (server) => {
         }
 
         // Only admins can join support chat monitoring
-        if (socket.user.role !== "admin") {
+        if (!socket.handlesSupport) {
           Logger.warn("Non-admin attempted to join support chat", {
             chatId,
             userId: socket.userId,
@@ -549,6 +554,7 @@ export const initializeSocket = (server) => {
           chat.lastMessage = message.trim();
           chat.lastMessageAt = new Date();
           chat.isActive = true;
+          if (chat.chatType === "support") chat.status = "open"; // A new message opens a finished chat again.
 
           // Update unread count for other participants
           chat.participants.forEach((participantId) => {
@@ -568,6 +574,8 @@ export const initializeSocket = (server) => {
             chat: chat,
             chatId: chatId,
           });
+
+          if (chat.chatType === "support") io.to("support:room").emit("new-support-message", { message: newMessage, chatId, userName: socket.user.name });
 
           // Create and emit user notifications for chat participants (buyer / seller / dealer)
           try {
@@ -643,7 +651,7 @@ export const initializeSocket = (server) => {
                   } else {
                     // Regular user receives support chat notification
                     messageText = `${socket.user.name} sent you a support message`;
-                    actionUrl = `/support?chatId=${chatId}`;
+                    actionUrl = "/help-center";
                   }
                 }
 
@@ -671,55 +679,9 @@ export const initializeSocket = (server) => {
             Logger.error("Error creating chat notifications:", notifError);
           }
 
-          // Try chatbot response only for support chats (not car chats)
-          // Don't trigger chatbot if admin is responding
-          // Chatbot disabled per user request
+          // Only support chats get the automatic reply, and only when staff switched it on.
           if (socket.user.role !== "admin" && chat.chatType === "support") {
-            setTimeout(async () => {
-              try {
-                const chatbotResponse = await generateChatbotResponse(
-                  message,
-                  chatId
-                );
-                if (chatbotResponse) {
-                  // Create bot message
-                  const botMessage = await Message.create({
-                    chat: chatId,
-                    sender: null, // Bot has no sender
-                    message: chatbotResponse,
-                    messageType: "text",
-                    isBot: true,
-                  });
-
-                  // Update chat
-                  chat.lastMessage = chatbotResponse;
-                  chat.lastMessageAt = new Date();
-                  await chat.save();
-
-                  // Emit bot message
-                  io.to(`chat:${chatId}`).emit("new-message", {
-                    message: botMessage,
-                    chat: chat,
-                    chatId: chatId,
-                  });
-                }
-              } catch (error) {
-                Logger.error("Chatbot error:", error);
-              }
-            }, 1000); // 1 second delay for bot response
-          } else if (socket.user.role === "admin") {
-            // Admin message - update unread count for user
-            chat.participants.forEach((participantId) => {
-              if (participantId.toString() !== socket.userId) {
-                const currentUnread =
-                  chat.unreadCount.get(participantId.toString()) || 0;
-                chat.unreadCount.set(
-                  participantId.toString(),
-                  currentUnread + 1
-                );
-              }
-            });
-            await chat.save();
+            sendAutoReply(chat, io);
           }
         } catch (error) {
           Logger.error("Error sending message:", error);
@@ -794,7 +756,7 @@ export const initializeSocket = (server) => {
         // Check if user owns the message or is admin
         if (
           message.sender?.toString() !== socket.userId &&
-          socket.user.role !== "admin"
+          !(socket.handlesSupport && await Chat.exists({ _id: message.chat, chatType: "support" }))
         ) {
           socket.emit("error", { message: "Unauthorized" });
           return;

@@ -206,7 +206,7 @@ const RoleForm = ({ role, onSuccess, onCancel }) => {
             <label className="block text-base font-bold text-gray-900 dark:text-gray-100 mb-2">
               Role Name
             </label>
-            <input
+            <input aria-label="Role Name"
               type="text"
               name="displayName"
               value={formData.displayName}
@@ -220,7 +220,7 @@ const RoleForm = ({ role, onSuccess, onCancel }) => {
             <label className="block text-base font-bold text-gray-900 dark:text-gray-100 mb-2">
               Description
             </label>
-            <textarea
+            <textarea aria-label="Description"
               name="description"
               value={formData.description}
               onChange={handleChange}
@@ -243,7 +243,7 @@ const RoleForm = ({ role, onSuccess, onCancel }) => {
             <div className="relative flex items-center">
               <input
                 type="checkbox"
-                checked={formData.isTeamRole}
+                aria-label="Staff role" checked={formData.isTeamRole}
                 onChange={(e) =>
                   setFormData((prev) => ({
                     ...prev,

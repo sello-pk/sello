@@ -38,7 +38,7 @@ export const getSimilarListings = async (req, res) => {
             ...publicRecordFilter(["title"]),
             _id: { $ne: car._id },
             isApproved: true,
-            status: { $ne: "deleted" },
+            status: { $ne: "deleted" }, saleInProgress: { $ne: true },
             $or: [
                 { 
                     make: car.make,
@@ -170,17 +170,18 @@ export const getRecommendedListings = async (req, res) => {
         const limit = parseInt(req.query.limit) || 6;
 
         // Get user's recently viewed cars
-        const recentlyViewed = await RecentlyViewed.find({ user: req.user._id })
+        // A listing that was removed since then has no car any more.
+        const recentlyViewed = (await RecentlyViewed.find({ user: req.user._id })
             .populate("car")
             .sort({ viewedAt: -1 })
-            .limit(10);
+            .limit(10)).filter(({ car }) => car);
 
         if (recentlyViewed.length === 0) {
             // If no history, return featured/boosted listings
             const recommended = await Car.find({
             ...publicRecordFilter(["title"]),
                 isApproved: true,
-                status: { $ne: "deleted" },
+                status: { $ne: "deleted" }, saleInProgress: { $ne: true },
                 $or: [
                     { featured: true },
                     { isBoosted: true }
@@ -220,7 +221,7 @@ export const getRecommendedListings = async (req, res) => {
             ...publicRecordFilter(["title"]),
             _id: { $nin: recentlyViewed.map(rv => rv.car._id) },
             isApproved: true,
-            status: { $ne: "deleted" },
+            status: { $ne: "deleted" }, saleInProgress: { $ne: true },
             $or: [
                 { make: topMake },
                 { bodyType: topBodyType },

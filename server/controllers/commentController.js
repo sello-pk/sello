@@ -1,3 +1,4 @@
+import { userHasPermission } from "../middlewares/permissionMiddleware.js";
 import Comment from "../models/commentModel.js";
 import { Blog } from "../models/blogModel.js";
 import mongoose from "mongoose";
@@ -235,7 +236,7 @@ export const deleteComment = async (req, res) => {
 
     // Check permission: Admin or Comment Owner
     if (
-      req.user.role !== "admin" &&
+      !(await userHasPermission(req.user, "moderateComments") || await userHasPermission(req.user, "manageBlogs")) &&
       comment.user.toString() !== req.user._id.toString()
     ) {
       return res.status(403).json({

@@ -1,0 +1,85 @@
+/**
+ * The one SELLO inspection form. The server checks it and the browser shows it, so both read this file.
+ * It is kept short on purpose: what a buyer in Pakistan needs to know, on one or two pages.
+ */
+export const INSPECTION_FORM_VERSION = 2;
+
+export const conditionLabels = { excellent: "Excellent", good: "Good", fair: "Fair", needs_repair: "Needs Repair", not_checked: "Not Checked" };
+export const panelLabels = { original: "Original", repainted: "Repainted", damaged: "Damaged", not_checked: "Not Checked" };
+export const paperLabels = { yes: "Yes", no: "No", not_checked: "Not Checked" };
+
+export const inspectionParts = {
+  engine: "Engine", gearbox: "Gearbox and transmission", suspension: "Suspension and steering", tyres: "Tyres", brakes: "Brakes",
+  electrical: "Electrical system", airConditioning: "Air conditioning", interior: "Interior", exterior: "Exterior and body",
+};
+/** Parts that a vehicle type does not have are not asked. */
+const withoutParts = { bike: ["gearbox", "airConditioning", "interior"], ebike: ["gearbox", "airConditioning", "interior"], tractor: ["airConditioning"] };
+const partNames = { ebike: { engine: "Motor and battery" }, bike: { engine: "Engine and gearbox" } };
+
+export const bodyPanels = {
+  frontBumper: "Front bumper", bonnet: "Bonnet", roof: "Roof", trunk: "Trunk or back door", rearBumper: "Rear bumper",
+  leftFrontFender: "Left front fender", leftFrontDoor: "Left front door", leftRearDoor: "Left rear door", leftRearFender: "Left rear fender",
+  rightFrontFender: "Right front fender", rightFrontDoor: "Right front door", rightRearDoor: "Right rear door", rightRearFender: "Right rear fender",
+};
+const shortPanels = {
+  bike: { fuelTank: "Fuel tank", sideCovers: "Side covers", mudguards: "Mudguards", frame: "Frame" },
+  ebike: { bodyCovers: "Body covers", mudguards: "Mudguards", frame: "Frame" },
+  tractor: { bonnet: "Bonnet", fenders: "Fenders", cabin: "Cabin or roof", chassis: "Chassis" },
+  heavy: { cabinFront: "Cabin front", cabinLeft: "Cabin left side", cabinRight: "Cabin right side", roof: "Roof", body: "Body or load bed", chassis: "Chassis" },
+};
+export const allPanels = Object.assign({}, bodyPanels, ...Object.values(shortPanels));
+
+export const paperChecks = {
+  originalPapers: "Original registration papers seen", smartCard: "Smart Card available", biometric: "Biometric verification done", tokenTax: "Token tax paid",
+};
+
+const kindOf = (category = "") => {
+  const name = String(category).toLowerCase();
+  if (/e-?bike|electric bike/.test(name)) return "ebike";
+  if (/bike|motorcycle/.test(name)) return "bike";
+  if (/tractor|farm/.test(name)) return "tractor";
+  if (/bus|truck/.test(name)) return "heavy";
+  return "car";
+};
+/** The parts and body panels to check for one vehicle type. */
+export const inspectionLayout = (category) => {
+  const kind = kindOf(category);
+  return {
+    parts: Object.entries(inspectionParts).filter(([key]) => !(withoutParts[kind] || []).includes(key)).map(([key, label]) => [key, partNames[kind]?.[key] || label]),
+    panels: Object.entries(kind === "car" ? bodyPanels : shortPanels[kind]),
+  };
+};
+
+const text = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date());
+
+/**
+ * Keep only known fields. With `finish` the form must be complete, and the first missing item is named.
+ * Answers { report, problem }.
+ */
+export function readInspectionForm(input = {}, { category, finish = false } = {}) {
+  const { parts, panels } = inspectionLayout(category);
+  let problem = "";
+  const need = (ok, message) => { if (finish && !ok && !problem) problem = message; };
+  const choice = (value, labels, message) => { const ok = typeof value === "string" && Object.hasOwn(labels, value); need(ok, message); return ok ? value : ""; };
+  const report = { version: INSPECTION_FORM_VERSION, inspector: text(input.inspector, 120), registrationCity: text(input.registrationCity, 60), inspectionDate: text(input.inspectionDate, 10) };
+  need(report.inspector, "Write the name of the inspector.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(report.inspectionDate) || Number.isNaN(Date.parse(report.inspectionDate)) || report.inspectionDate > today()) { need(false, "Choose the inspection date. It cannot be in the future."); report.inspectionDate = ""; }
+  report.conditions = parts.map(([part, label]) => ({ part, condition: choice(input.conditions?.[part]?.condition, conditionLabels, `Choose a condition for: ${label}.`), note: text(input.conditions?.[part]?.note, 200) }));
+  for (const [i, [, label]] of parts.entries()) if (report.conditions[i].condition === "needs_repair") need(report.conditions[i].note, `Write what needs repair for: ${label}.`);
+  report.panels = panels.map(([panel, label]) => ({ panel, state: choice(input.panels?.[panel], panelLabels, `Choose a status for: ${label}.`) }));
+  report.papers = Object.fromEntries(Object.entries(paperChecks).map(([key, label]) => [key, choice(input.papers?.[key], paperLabels, `Choose an answer for: ${label}.`)]));
+  report.overallCondition = choice(input.overallCondition, conditionLabels, "Choose the overall condition.");
+  if (report.overallCondition === "not_checked") need(false, "Choose the overall condition.");
+  report.overall = text(input.overall, 800);
+  need(report.overall.length >= 10, "Write a short summary of the inspection (at least 10 characters).");
+  report.remarks = text(input.remarks, 1000);
+  return { report, problem };
+}
+
+/** A saved report or draft in the shape of the form. */
+export const inspectionFormValues = (report = {}) => ({
+  ...report,
+  conditions: Object.fromEntries((Array.isArray(report.conditions) ? report.conditions : []).map(({ part, condition, note }) => [part, { condition, note }])),
+  panels: Object.fromEntries((Array.isArray(report.panels) ? report.panels : []).map(({ panel, state }) => [panel, state])),
+});

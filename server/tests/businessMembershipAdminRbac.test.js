@@ -42,11 +42,11 @@ test("combined membership action route selects the corresponding dealer or payme
   assert.equal(businessMembershipActionCapability({ approveActivation: true }), "managePayments");
 });
 
-test("only full-access owners and legacy unscoped admin accounts bypass permission guards", () => {
+test("only Owners bypass permission guards", () => {
   assert.equal(hasAdminFullAccess({ role: "admin", adminRole: "Owner" }), true);
   assert.equal(hasAdminFullAccess({ role: "admin", adminRole: "Super Admin" }), true);
   assert.equal(hasAdminFullAccess({ role: "admin", adminRole: "Admin Manager", permissions: { viewDealers: true } }), false);
   assert.equal(hasAdminFullAccess({ role: "admin", adminRole: "Finance Manager", permissions: { managePayments: true } }), false);
-  assert.equal(hasAdminFullAccess({ role: "admin" }), true);
+  assert.equal(hasAdminFullAccess({ role: "admin" }), false);
   assert.equal(hasAdminFullAccess({ role: "dealer" }), false);
 });

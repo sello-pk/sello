@@ -15,24 +15,9 @@ const auditLogSchema = new mongoose.Schema(
         action: {
             type: String,
             required: true,
-            enum: [
-                "role_created",
-                "role_updated",
-                "role_deleted",
-                "user_invited",
-                "user_role_changed",
-                "user_approved",
-                "user_rejected",
-                "password_reset",
-                "listing_approved",
-                "listing_rejected",
-                "dealer_approved",
-                "dealer_rejected",
-                "permission_changed",
-                "settings_changed",
-                "financial_access",
-                "sensitive_action"
-            ]
+            // No fixed list: an unknown name must never stop an entry from being saved.
+            trim: true,
+            maxlength: 80
         },
         target: {
             type: mongoose.Schema.Types.ObjectId,

@@ -56,13 +56,19 @@ providerSchema.index({ status: 1, city: 1 });
 
 const bookingSchema = new mongoose.Schema({
   provider: { type: ObjectId, ref: "InspectionProvider", required: true },
-  customer: { type: ObjectId, ref: "User", required: true },
-  service: { type: ObjectId, required: true },
+  /** "booking" came through SELLO. "direct" was made by the dealer for a vehicle at the garage and is never a SELLO booking. */
+  source: { type: String, enum: ["booking", "direct"], default: "booking" },
+  customer: { type: ObjectId, ref: "User", required() { return this.source !== "direct"; } },
+  /** Only for a direct inspection: the person written down by the dealer, who may have no SELLO account. */
+  directCustomer: { name: String, phone: String, email: String },
+  service: { type: ObjectId, required() { return this.source !== "direct"; } },
   serviceName: String,
   mode: { type: String, enum: ["onsite", "mobile"], required: true },
   vehicle: {
     category: String,
     listing: { type: ObjectId, ref: "Car" },
+    /** Set when a buyer books an inspection of a vehicle in an auction. */
+    auctionCar: { type: ObjectId, ref: "AuctionCar" },
     make: String, model: String, variant: String, year: Number, mileage: Number, registration: String, vin: String,
   },
   visitAddress: String,
@@ -142,6 +148,15 @@ const bookingSchema = new mongoose.Schema({
     overall: String,
     checklist: { type: [{ _id: false, item: String, result: { type: String, enum: ["ok", "attention", "not_checked"] } }], default: undefined },
     photos: [{ type: ObjectId, ref: "InspectionReportPhoto" }],
+    /** Reports from form version 2 onwards. Older reports keep the fields above. */
+    version: Number,
+    registrationCity: String,
+    inspectionDate: String,
+    conditions: { type: [{ _id: false, part: String, condition: { type: String, enum: ["excellent", "good", "fair", "needs_repair", "not_checked"] }, note: String }], default: undefined },
+    panels: { type: [{ _id: false, panel: String, state: { type: String, enum: ["original", "repainted", "damaged", "not_checked"] } }], default: undefined },
+    papers: { type: new mongoose.Schema(Object.fromEntries(["originalPapers", "smartCard", "biometric", "tokenTax"].map((key) => [key, { type: String, enum: ["yes", "no", "not_checked"] }])), { _id: false }), default: undefined },
+    overallCondition: { type: String, enum: ["excellent", "good", "fair", "needs_repair"] },
+    provider: { name: String, address: String, city: String, phone: String, logo: String },
     documentation: {
       biometricVerification: Boolean,
       smartCardAvailable: Boolean,
@@ -163,6 +178,7 @@ bookingSchema.index({ customer: 1, idempotencyKey: 1 }, { unique: true });
 bookingSchema.index({ "settlement.reference": 1 }, { unique: true, sparse: true });
 bookingSchema.index({ "reportShare.token": 1 }, { unique: true, sparse: true });
 bookingSchema.index({ status: 1, "cancellation.choice": 1 });
+bookingSchema.index({ provider: 1, source: 1, createdAt: -1 });
 bookingSchema.index({ provider: 1, startsAt: 1, occupiedUntil: 1, status: 1 });
 
 export const InspectionProvider = mongoose.model("InspectionProvider", providerSchema);

@@ -165,7 +165,7 @@ Verify registration, fitness, and any route or weight restrictions. Missing NOCs
 
 ## Inspection
 
-Have a mechanic check the chassis, brakes, and transmission. Repair costs on trucks are high—catch issues before you buy. Use Sello to compare listings and connect with verified sellers.`,
+Have a mechanic check the chassis, brakes, and transmission. Repair costs on trucks are high—catch issues before you buy. Use Sello to compare listings and connect with sellers.`,
       },
       {
         id: 2,

@@ -25,6 +25,8 @@ const bannerSchema = new mongoose.Schema({
         enum: ["hero", "sidebar", "footer", "top", "bottom"],
         default: "hero"
     },
+    /** Where customers see it. Banners from before December 2026 have none and stay hidden until staff save them again. */
+    placement: { type: String, enum: ["home", null], default: null },
     isActive: {
         type: Boolean,
         default: true

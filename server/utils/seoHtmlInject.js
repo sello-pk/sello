@@ -128,7 +128,7 @@ export async function buildCarDetailHtml(shellPath, slugSegment) {
 
   const car = await Car.findById(id)
     .select(
-      "title make model year price images city location status condition fuelType transmission mileage isSold vehicleType bodyType description isApproved",
+      "title make model year price images city location status condition fuelType transmission mileage isSold saleInProgress vehicleType bodyType description isApproved",
     )
     .maxTimeMS(2000)
     .lean();
@@ -146,7 +146,7 @@ export async function buildCarDetailHtml(shellPath, slugSegment) {
   const availability =
     car.isSold || car.status === "sold"
       ? "https://schema.org/SoldOut"
-      : "https://schema.org/InStock";
+      : car.saleInProgress ? "https://schema.org/Reserved" : "https://schema.org/InStock";
 
   const jsonLd = {
     "@context": "https://schema.org",

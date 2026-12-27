@@ -60,19 +60,45 @@ export const createAuditLog = async (
   req = null,
 ) => {
   try {
+    if (req) req.auditLogged = true;
     await AuditLog.create({
       actor: actor._id || actor,
       actorEmail: actor.email,
       action,
-      details,
+      details: { ...(actor.role === "admin" ? { staffName: actor.name, staffRole: actor.adminRole || "Admin" } : {}), ...details },
       target: target?._id || target,
       ipAddress: req?.ip,
       userAgent: req?.headers?.["user-agent"],
       timestamp: new Date(),
     });
   } catch (e) {
-    console.error("Audit log failed", e.message);
+    Logger.error("Activity Log entry could not be saved", e, { action });
   }
+};
+
+const PRIVATE_FIELD = /pass|otp|code|token|secret|cnic|iban|account.?number|document|receipt|image|photo|file|content|html|destination/i;
+const PERSONAL_PATHS = /^\/(auth|chats?|car-chat|support-chat|notifications\/(read|mark)|users\/(me|save|unsave|saved|recently|profile|notifications)|recently-viewed|analytics\/track|saved-searches)(\/|$)|\/(read|mark-read|read-all|typing|preview)$/;
+
+/** The fields a staff member sent, shortened, without anything private. */
+const changedFields = (body = {}) => Object.fromEntries(Object.entries(body)
+  .filter(([key, value]) => !PRIVATE_FIELD.test(key) && value !== undefined && value !== "").slice(0, 20)
+  .map(([key, value]) => [key.replace(/[.$]/g, "_"), typeof value === "object" && value ? (Array.isArray(value) ? `${value.length} item(s)` : JSON.stringify(value, (k, v) => (PRIVATE_FIELD.test(k) ? "[hidden]" : v)).slice(0, 200)) : String(value).slice(0, 200)]));
+
+/** Every change made by staff is written to the Activity Log, unless the action already wrote its own, fuller entry. */
+export const logStaffChange = (req, res) => {
+  if (req.user?.role !== "admin" || ["GET", "HEAD", "OPTIONS"].includes(req.method) || req.staffChangeWatched) return;
+  req.staffChangeWatched = true;
+  const path = String(req.originalUrl || "").split("?")[0].replace(/^\/api/, "");
+  if (req.method !== "DELETE" && PERSONAL_PATHS.test(path)) return;
+  res.on("finish", () => {
+    if (req.auditLogged || res.statusCode >= 400) return;
+    const id = path.match(/[a-f0-9]{24}/i)?.[0];
+    createAuditLog(req.user, "staff_change", {
+      operation: `${req.method} ${path.replace(/[a-f0-9]{24}/gi, ":id")}`, method: req.method, record: id,
+      changes: changedFields(req.body), ...(req.auditDetails || {}),
+      reason: String(req.body?.reason || req.body?.notes || req.body?.adminNotes || req.body?.rejectionReason || "").slice(0, 300) || undefined,
+    }, null, req);
+  });
 };
 
 export const getAuditLogs = async (query = {}, options = {}) => {

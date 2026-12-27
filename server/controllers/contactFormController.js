@@ -228,6 +228,7 @@ export const convertToChat = async (req, res) => {
             chat = await Chat.create({
                 participants: [user._id, req.user._id],
                 chatType: 'support',
+                assignedTo: req.user._id,
                 subject: contactForm.subject || 'Support Request',
                 priority: 'medium',
                 status: 'open',

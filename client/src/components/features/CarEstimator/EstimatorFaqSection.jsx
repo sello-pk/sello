@@ -3,6 +3,10 @@ import FaqAccordion from "../../common/FaqAccordion";
 
 const estimatorFaqs = [
   {
+    question: "Can I estimate a bike, tractor, bus, truck or van?",
+    answer: "Yes. Choose the category first. You then see the questions for that vehicle, such as battery health for an e-bike or working hours for a tractor. The value comes from real asking prices in Pakistan. When there are not enough prices, we say so and show no value.",
+  },
+  {
     question: "What is SELLO's AI Car Price Estimator?",
     answer: "SELLO's AI Car Price Estimator is an intelligent vehicle valuation tool designed for the Pakistani automotive market. It analyses vehicle details, similar active listings on SELLO, standard depreciation rules and AI-driven market refinement to generate an estimated car price range in PKR.",
   },

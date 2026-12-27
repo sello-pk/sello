@@ -111,7 +111,7 @@ function SettingsForm({ saved, providers }) {
       </fieldset>
     </section>
     {notice && <p role={notice.error ? "alert" : "status"} className={`rounded-xl border p-3 text-sm ${notice.error ? "border-rose-200 bg-rose-50 text-rose-900" : "border-emerald-200 bg-emerald-50 text-emerald-900"}`}>{notice.text}</p>}
-    <button className={inspectionPrimary + " !bg-[#050B20] !text-white"} disabled={isLoading}>{isLoading ? "Saving…" : "Save pricing and rules"}</button>
+    <button className={inspectionPrimary + " !bg-[#0B1736] !text-white"} disabled={isLoading}>{isLoading ? "Saving…" : "Save pricing and rules"}</button>
   </form>;
 }
 

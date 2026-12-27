@@ -6,6 +6,7 @@ import { ROUTES } from "../../routes";
 import { usePolling } from "../../hooks/usePolling";
 import {
     useGetAllUsersQuery,
+    useLazyGetAllUsersQuery,
     useGetUserByIdQuery,
     useUpdateUserMutation,
     useDeleteUserMutation,
@@ -14,18 +15,17 @@ import {
     useRunAccountFileCleanupMutation,
     useAllowUserRegistrationMutation,
 } from "../../redux/services/adminApi";
-import { Spinner } from "../../components/ui/Loading";
 import { TableSkeleton } from "../../components/ui/Loading";
 import Pagination from "../../components/features/admin/Pagination";
 import FilterPanel from "../../components/features/admin/FilterPanel";
 import DataTable from "../../components/features/admin/DataTable";
 import Tooltip from "../../components/features/admin/Tooltip";
-import { exportToCSV, formatDateForExport } from "../../utils/exportUtils";
+import { collectAllRows, exportToCSV, formatDateForExport } from "../../utils/exportUtils";
 import { notifyActionSuccess, notifyActionError, notifyError } from "../../utils/notifications";
 import toast from "react-hot-toast";
-import { FiSearch, FiEdit2, FiTrash2, FiX, FiSave, FiDownload, FiEye, FiEyeOff } from "react-icons/fi";
-import { MdBlock, MdCheckCircle } from "react-icons/md";
+import { FiEdit2, FiTrash2, FiX, FiSave, FiDownload, FiEye, FiEyeOff } from "react-icons/fi";
 import ConfirmModal from "../../components/features/admin/ConfirmModal";
+import { AdminTabs, LoadError, PageHeader, StatusBadge, adminButton, adminCard, adminField } from "../../components/features/admin/AdminUI";
 
 const fileStatusText = { waiting: "Waiting", failed: "Failed", kept: "Kept" };
 
@@ -116,6 +116,7 @@ const Users = () => {
     }), [page, search, roleFilter, statusFilter, advancedFilters]);
     
     const { data, isLoading, isError, error, refetch } = useGetAllUsersQuery(queryParams);
+    const [loadUsers] = useLazyGetAllUsersQuery();
     const [updateUser] = useUpdateUserMutation();
     const [deleteUser] = useDeleteUserMutation();
     const [eraseUser, { isLoading: isErasing }] = useEraseUserPersonalDataMutation();
@@ -225,27 +226,32 @@ const Users = () => {
         });
     }, []);
 
-    const handleExportCSV = useCallback(() => {
-        if (users.length === 0) {
-            notifyError("No users to export");
-            return;
-        }
+    const [exporting, setExporting] = useState(false);
+    const handleExportCSV = useCallback(async () => {
+        setExporting(true);
+        let rows = [];
+        try {
+            rows = await collectAllRows(async (nextPage, limit) => {
+                const result = await loadUsers({ ...queryParams, page: nextPage, limit }).unwrap();
+                return { rows: result.users, total: result.total };
+            });
+        } catch { notifyError("The export could not be made. Please try again."); return; } finally { setExporting(false); }
+        if (!rows.length) return notifyError("No users to export");
 
         const headers = [
             { label: 'Name', accessor: 'name' },
             { label: 'Email', accessor: 'email' },
             { label: 'Role', accessor: 'role' },
             { label: 'Status', accessor: 'status' },
-            { label: 'Boost Credits', accessor: 'boostCredits' },
             { label: 'Joined Date', accessor: (user) => formatDateForExport(user.createdAt) },
             { label: 'Last Login', accessor: (user) => formatDateForExport(user.lastLogin) },
             { label: 'Email Verified', accessor: (user) => user.isEmailVerified ? 'Yes' : 'No' },
             { label: 'Phone', accessor: 'phone' }
         ];
 
-        exportToCSV(users, headers, `users_export_${new Date().toISOString().split('T')[0]}`);
-        notifyActionSuccess('exported', 'Users');
-    }, [users]);
+        exportToCSV(rows, headers, `users_export_${new Date().toISOString().split('T')[0]}`);
+        notifyActionSuccess('exported', `${rows.length} users`);
+    }, [queryParams, loadUsers]);
 
     const handleApplyFilters = useCallback((filters) => {
         setAdvancedFilters(filters);
@@ -281,26 +287,19 @@ const Users = () => {
 
     return (
         <AdminLayout>
-            <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
-                <ProfileVerificationQueue />
-                {/* Header */}
-                <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">User Management</h2>
-                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-                            Manage regular users (individuals, dealers). Admin users are managed in Settings.
-                        </p>
-                    </div>
+            <div>
+                <PageHeader title="Users" description="Customers and dealers. Staff accounts are under Settings and Staff.">
                     <button
                         onClick={handleExportCSV}
-                        disabled={users.length === 0 || isLoading}
-                        className="w-full sm:w-auto justify-center px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
+                        disabled={users.length === 0 || isLoading || exporting}
+                        className={adminButton.primary}
                         aria-label="Export users to CSV"
                     >
                         <FiDownload size={18} aria-hidden="true" />
-                        Export CSV
+                        {exporting ? "Preparing…" : `Export all ${totalItems}`}
                     </button>
-                </div>
+                </PageHeader>
+                <ProfileVerificationQueue />
 
                 {/* Advanced Filters */}
                 <FilterPanel
@@ -312,87 +311,10 @@ const Users = () => {
                     className="mb-4"
                 />
 
-                {/* Filter Tabs and Search */}
-                <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
-                    <div className="p-4">
-                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                            {/* Tabs */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
-                                <button
-                                    onClick={() => setRoleFilter("")}
-                                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                                        roleFilter === "" 
-                                            ? "bg-primary-500 text-white" 
-                                            : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                                    }`}
-                                >
-                                    All Users
-                                </button>
-                                <button
-                                    onClick={() => setRoleFilter("individual")}
-                                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                                        roleFilter === "individual" 
-                                            ? "bg-primary-500 text-white" 
-                                            : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                                    }`}
-                                >
-                                    Individual
-                                </button>
-                                <button
-                                    onClick={() => setRoleFilter("dealer")}
-                                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                                        roleFilter === "dealer" 
-                                            ? "bg-primary-500 text-white" 
-                                            : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                                    }`}
-                                >
-                                    Dealers
-                                </button>
-                                <button
-                                    onClick={() => setStatusFilter("suspended")}
-                                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                                        statusFilter === "suspended" 
-                                            ? "bg-primary-500 text-white" 
-                                            : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                                    }`}
-                                >
-                                    Suspend
-                                </button>
-                                <button
-                                    onClick={() => setStatusFilter("active")}
-                                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                                        statusFilter === "active" 
-                                            ? "bg-primary-500 text-white" 
-                                            : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                                    }`}
-                                >
-                                    Activate
-                                </button>
-                                <button
-                                    onClick={() => setStatusFilter("deleted")}
-                                    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                                        statusFilter === "deleted" 
-                                            ? "bg-primary-500 text-white" 
-                                            : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                                    }`}
-                                >
-                                    Deleted
-                                </button>
-                            </div>
-
-                            {/* Search */}
-                            <div className="relative w-full lg:w-80">
-                                <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
-                                <input
-                                    type="text"
-                                    placeholder="Search by name or email..."
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm"
-                                />
-                            </div>
-                        </div>
-                    </div>
+                <AdminTabs label="Account type" value={roleFilter} onChange={setRoleFilter} tabs={[{ id: "", label: "All" }, { id: "individual", label: "Customers" }, { id: "dealer", label: "Dealers" }]} />
+                <div className={`${adminCard} mb-6 grid gap-4 text-sm font-semibold sm:grid-cols-2`}>
+                    <label>Search<input type="search" placeholder="Name or email" value={search} onChange={(e) => setSearch(e.target.value)} className={`mt-1 ${adminField}`} /></label>
+                    <label>Status<select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={`mt-1 ${adminField}`}><option value="">Active and suspended</option><option value="active">Active</option><option value="suspended">Suspended</option><option value="deleted">Deleted</option></select></label>
                 </div>
 
                 {statusFilter === "deleted" && <AccountFileCleanup />}
@@ -401,34 +323,32 @@ const Users = () => {
                 {isLoading ? (
                     <TableSkeleton rows={10} columns={7} />
                 ) : isError ? (
-                    <p role="alert" className="rounded-lg border border-red-200 p-4 text-red-700 dark:text-red-300">
-                        {error?.data?.message || "Unable to load users. Refresh the page to try again."}
-                    </p>
+                    <LoadError error={error} what="the users" onRetry={refetch} />
                 ) : (
                     <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
                         <div className="overflow-x-auto admin-table-scroll">
                         <table className="w-full min-w-[760px]">
                             <thead className="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
                                 <tr>
-                                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                                         Name
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                                         Email
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                                         Role
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                                         Joined Date
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                                        Actions
+                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                        Delete
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                                         Status
                                     </th>
-                                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
+                                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
                                         Edit
                                     </th>
                                 </tr>
@@ -484,14 +404,7 @@ const Users = () => {
                                                 </div>}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
-                                                <span className={`px-3 py-1 inline-flex text-xs font-semibold rounded-full ${
-                                                    user.role === 'dealer' ? 'bg-primary-500 text-white' :
-                                                    user.role === 'admin' ? 'bg-purple-500 text-white' :
-                                                    user.role === 'individual' ? 'bg-green-500 text-white' :
-                                                    'bg-blue-500 text-white'
-                                                }`}>
-                                                    {user.role ? user.role.charAt(0).toUpperCase() + user.role.slice(1) : 'Individual'}
-                                                </span>
+                                                <StatusBadge tone={user.role === "dealer" ? "info" : "quiet"}>{user.role === "dealer" ? "Dealer" : user.role === "admin" ? "Staff" : "Customer"}</StatusBadge>
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
                                                 {formatDate(user.createdAt)}
@@ -519,23 +432,15 @@ const Users = () => {
                                                     className="text-sm font-semibold underline"
                                                 >
                                                     Reopen
-                                                </button> : <Tooltip content={user.status === 'suspended' ? 'Activate user' : 'Suspend user'}>
+                                                </button> : <><StatusBadge tone={user.status === 'suspended' ? 'bad' : 'good'}>{user.status === 'suspended' ? 'Suspended' : 'Active'}</StatusBadge>{' '}<Tooltip content={user.status === 'suspended' ? 'Activate user' : 'Suspend user'}>
                                                     <button
                                                         onClick={() => handleToggleStatus(user._id, user.status)}
-                                                        className={`transition-colors ${
-                                                            user.status === 'suspended' 
-                                                                ? 'text-red-600 hover:text-red-800' 
-                                                                : 'text-green-600 hover:text-green-800'
-                                                        }`}
+                                                        className={`${adminButton.secondary} !px-3`}
                                                         aria-label={user.status === 'suspended' ? 'Activate user' : 'Suspend user'}
                                                     >
-                                                        {user.status === 'suspended' ? (
-                                                            <MdBlock size={20} />
-                                                        ) : (
-                                                            <MdCheckCircle size={20} />
-                                                        )}
+                                                        {user.status === 'suspended' ? 'Activate' : 'Suspend'}
                                                     </button>
-                                                </Tooltip>}
+                                                </Tooltip></>}
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap">
                                                 <Tooltip content="Edit user">
@@ -664,13 +569,13 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
     const getRoleBadgeColor = (role) => {
         switch (role) {
             case 'admin':
-                return 'bg-yellow-500 text-white'; // Primary color
+                return 'bg-[#0B1736] text-white';
             case 'dealer':
-                return 'bg-purple-500 text-white';
+                return 'bg-[#EEEDFE] text-[#0B1736]';
             case 'individual':
-                return 'bg-green-500 text-white';
+                return 'bg-emerald-100 text-emerald-900';
             default:
-                return 'bg-gray-500 text-white';
+                return 'bg-gray-200 text-gray-800';
         }
     };
 
@@ -678,13 +583,13 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
     const getStatusBadgeColor = (status) => {
         switch (status) {
             case 'active':
-                return 'bg-green-500 text-white';
+                return 'bg-emerald-100 text-emerald-900';
             case 'suspended':
-                return 'bg-red-500 text-white';
+                return 'bg-red-100 text-red-900';
             case 'inactive':
-                return 'bg-gray-500 text-white';
+                return 'bg-gray-200 text-gray-800';
             default:
-                return 'bg-gray-500 text-white';
+                return 'bg-gray-200 text-gray-800';
         }
     };
 
@@ -708,7 +613,7 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
                 <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Name</label>
-                        <input
+                        <input aria-label="Name"
                             type="text"
                             value={formData.name}
                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
@@ -727,7 +632,7 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
                                 </span>
                             </div>
                             {/* Role Selection */}
-                            <select
+                            <select aria-label="Account type"
                                 value={formData.role}
                                 onChange={(e) => setFormData({ ...formData, role: e.target.value })}
                                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500 dark:bg-gray-700 dark:text-white text-sm"
@@ -749,7 +654,7 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
                                 </span>
                             </div>
                             {/* Status Selection */}
-                            <select
+                            <select aria-label="Account status"
                                 value={formData.status}
                                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                                 className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-yellow-500 dark:bg-gray-700 dark:text-white text-sm"
@@ -762,7 +667,7 @@ const EditUserModal = ({ user, onClose, onUpdate }) => {
                     </div>
                     <div>
                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Boost Credits</label>
-                        <input
+                        <input aria-label="Boost Credits"
                             type="number"
                             value={formData.boostCredits}
                             onChange={(e) => setFormData({ ...formData, boostCredits: parseInt(e.target.value) || 0 })}

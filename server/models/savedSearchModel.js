@@ -54,8 +54,15 @@ const savedSearchSchema = new mongoose.Schema({
     // Alert settings
     emailAlerts: {
         type: Boolean,
-        default: true
+        default: false // The customer must ask for emails.
     },
+    /** Used only by services/savedSearchAlerts.js. Older searches without these fields still work. */
+    alertsFrom: Date,
+    nextAlertAt: { type: Date, default: null },
+    confirmationSentAt: Date,
+    alertsConfirmedAt: Date,
+    alertFailures: { type: Number, default: 0 },
+    sentCars: { type: [mongoose.Schema.Types.ObjectId], default: undefined, select: true },
     alertFrequency: {
         type: String,
         enum: ['instant', 'daily', 'weekly'],

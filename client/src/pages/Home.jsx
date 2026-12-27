@@ -2,6 +2,7 @@ import { corePageSeo } from "../utils/corePageSeo.js";
 import React, { Suspense, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import Hero from "../components/sections/home/Hero";
+import HomeBanners from "../components/sections/home/HomeBanners";
 import SEO from "../components/common/SEO";
 import StructuredData from "../components/common/StructuredData";
 import { AdSenseSlot } from "../components/ads";
@@ -86,6 +87,7 @@ const Home = () => {
       <StructuredData.HomePageSchema />
       <div className="w-full min-w-0">
         <Hero />
+        <HomeBanners />
         <BelowFold minHeight="10rem">
           <BrandsSection />
         </BelowFold>

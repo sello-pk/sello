@@ -28,6 +28,7 @@ const PRIVATE_PATH_PATTERNS = [
   /^\/my-listings\/?$/,
   /^\/saved-cars\/?$/,
   /^\/my-chats\/?$/,
+  /^\/my-requests\/?$/,
   /^\/create-post\/?$/,
   /^\/edit-car(\/|$)/,
   /^\/edit-auction-car(\/|$)/,

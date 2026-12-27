@@ -156,7 +156,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
         onChange={(event) => patch("reportTemplate", { ...draft.reportTemplate, requirePhotos: event.target.checked })} /> Photos must be added to every report</label>
     </fieldset>
     <div className="sticky bottom-0 z-10 flex flex-wrap gap-2 border-t border-slate-200 bg-white py-3 dark:border-slate-700 dark:bg-slate-900">
-      <button className={inspectionPrimary + (!selfService ? " !bg-[#050B20] !text-white" : "")} disabled={saving} type="submit">{saving ? "Saving…" : selfService ? "Save" : "Save provider"}</button>
+      <button className={inspectionPrimary + (!selfService ? " !bg-[#0B1736] !text-white" : "")} disabled={saving} type="submit">{saving ? "Saving…" : selfService ? "Save" : "Save provider"}</button>
       <button type="button" className={secondary} onClick={cancel} disabled={saving}>Cancel</button>
     </div>
   </form>;

@@ -50,7 +50,7 @@ test("dealer automatic-flow client reproduction on guarded sello_test", { timeou
   const users = {};
   for (const key of ["admin", "newDealer", "legacy", "googleDealer", "applicant", "eligible"]) {
     users[key] = await insert("users", { name: `Flow ${key}`, email: `${marker}.${key}@example.test`,
-      role: key === "admin" ? "admin" : "dealer", status: "active", isEmailVerified: true,
+      role: key === "admin" ? "admin" : "dealer", ...(key === "admin" && { adminRole: "Owner" }), status: "active", isEmailVerified: true,
       ...(key === "legacy" && { auctionCapabilities: { auctionBidder: { status: "approved" } }, dealerInfo: { verified: true } }) });
   }
   const now = Date.now();

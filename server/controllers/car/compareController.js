@@ -9,6 +9,7 @@ const publicActiveListings = (now) => ({
   vehicleType: "Car",
   status: "active",
   isSold: { $ne: true },
+  saleInProgress: { $ne: true },
   isAutoDeleted: { $ne: true },
   $and: [publicRecordFilter(["title"]),
     { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] },

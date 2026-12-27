@@ -96,8 +96,8 @@ const DataTable = memo(({
                     <thead className={`bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 ${stickyHeader ? 'sticky top-0 z-10' : ''}`}>
                         <tr>
                             {selectable && (
-                                <th className="px-6 py-3 text-left">
-                                    <input
+                                <th scope="col" className="px-6 py-3 text-left">
+                                    <input aria-label="Select all rows"
                                         type="checkbox"
                                         checked={allSelected}
                                         ref={(input) => {
@@ -109,7 +109,7 @@ const DataTable = memo(({
                                 </th>
                             )}
                             {columns.map((column) => (
-                                <th
+                                <th scope="col"
                                     key={column.key}
                                     className={`px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider ${
                                         column.className || ''
@@ -146,7 +146,7 @@ const DataTable = memo(({
                                             className="px-6 py-4"
                                             onClick={(e) => e.stopPropagation()}
                                         >
-                                            <input
+                                            <input aria-label="Select this row"
                                                 type="checkbox"
                                                 checked={isSelected}
                                                 onChange={(e) => handleSelectRow(row.id || row._id || rowIndex, e.target.checked)}

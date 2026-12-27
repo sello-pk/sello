@@ -434,6 +434,11 @@ const NOINDEX_SHELLS = [
     description: "View cars you saved on Sello.pk.",
   },
   {
+    path: "/my-requests",
+    title: "Help Requests | Sello.pk",
+    description: "Your help requests to SELLO.",
+  },
+  {
     path: "/my-chats",
     title: "My Chats | Sello.pk",
     description: "Your Sello.pk conversations.",

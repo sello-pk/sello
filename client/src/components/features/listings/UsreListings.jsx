@@ -185,14 +185,14 @@ const UserListings = () => {
                     <button
                       type="button"
                       onClick={() => handleMarkAsSold(car, car?.isSold)}
-                      disabled={updatingCars.has(car._id)}
+                      disabled={updatingCars.has(car._id) || car?.saleInProgress}
                       className={`w-full h-10 px-4 text-sm font-semibold rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed bg-primary-500 hover:brightness-110 text-white`}
                     >
                       {updatingCars.has(car._id)
                         ? "Updating..."
                         : car?.isSold
                           ? "Mark available"
-                          : "Mark as Sold"}
+                          : car?.saleInProgress ? "Sale in progress" : "Mark as Sold"}
                     </button>
                   </div>
                   {(car?.status === "sold" || car?.status === "expired") && (

@@ -1,3 +1,4 @@
+import { AuctionTermsList, useAuctionTerms } from "../../../components/auction/AuctionTerms";
 import { LotInspectionReport } from "../../../components/features/CarInspection/InspectionReport";
 import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
 import useAuctionClock from "../../../hooks/useAuctionClock";
@@ -39,8 +40,6 @@ import {
   useGetMyTokenPaymentsQuery,
   useGetMyAuctionAccessStatusQuery,
   useGetMyWalletQuery,
-  useBookInspectionMutation,
-  useGetInspectionTimeSlotsQuery,
   useCreateValuationMutation,
 } from "@redux/services/api";
 import { useSocket } from "@contexts/SocketContext";
@@ -142,11 +141,7 @@ export default function CarDetail() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showGallery, setShowGallery] = useState(false);
   const [showProxyBidForm, setShowProxyBidForm] = useState(false);
-  const [showInspectionModal, setShowInspectionModal] = useState(false);
   const displayNow = useAuctionClock();
-  const [inspectionDate, setInspectionDate] = useState("");
-  const [inspectionTimeSlot, setInspectionTimeSlot] = useState("");
-  const [inspectionNotes, setInspectionNotes] = useState("");
   const [isFollowing, setIsFollowing] = useState(false);
   const [bidAmount, setBidAmount] = useState(0);
   const [proxyMax, setProxyMax] = useState(0);
@@ -189,11 +184,8 @@ export default function CarDetail() {
   const [buyNowMut, { isLoading: buying }] = useBuyNowMutation();
   const [addWatch] = useAddToAuctionWatchlistMutation();
   const [removeWatch] = useRemoveFromAuctionWatchlistMutation();
-  const [bookInspectionMut, { isLoading: bookingInspection }] =
-    useBookInspectionMutation();
   const [createValuationMut, { isLoading: valuating }] =
     useCreateValuationMutation();
-  const { data: timeSlots = [] } = useGetInspectionTimeSlotsQuery();
 
   const car = detail?.car || {};
   const auction = detail?.auction || {};
@@ -213,7 +205,9 @@ export default function CarDetail() {
   const buyNowPrice =
     detail?.buyNowPrice != null ? Number(detail.buyNowPrice) : null;
   const walletBalance = walletData?.wallet?.balance || 0;
-  const canPlaceBid = hasVerifiedToken;
+  // A security deposit for this vehicle is taken from the wallet, so it counts instead of the token.
+  const depositNeeded = detail?.bidderTerms?.deposit || 0;
+  const canPlaceBid = hasVerifiedToken || depositNeeded > 0;
   const isAuctionEnded =
     detail?.status === "sold" ||
     (auction?.endTime && new Date(auction.endTime) <= new Date());
@@ -222,8 +216,8 @@ export default function CarDetail() {
     buyNowPrice > 0 &&
     detail?.status !== "sold" &&
     hasAuctionAccess &&
-    hasVerifiedToken &&
-    walletBalance >= buyNowPrice;
+    canPlaceBid &&
+    walletBalance >= buyNowPrice + depositNeeded;
   const pageTitle =
     car?.make && car?.model
       ? `${car.make || ""} ${car.model || ""} ${car.year || ""}${car.condition ? " " + car.condition : ""} for sale${car.city ? " in " + car.city : ""} | Sello`
@@ -325,9 +319,10 @@ export default function CarDetail() {
     handleWon,
   ]);
 
+  const { withTerms, termsDialog } = useAuctionTerms();
   const handleBuyNow = async () => {
     try {
-      await buyNowMut({ auctionCarId }).unwrap();
+      if (!await withTerms((acceptTerms) => buyNowMut({ auctionCarId, acceptTerms }).unwrap())) return;
       toast.success("Buy now successful! You have won this lot.");
       navigate(`/auctions/result?car_id=${auctionCarId}`, { replace: true });
     } catch (err) {
@@ -337,7 +332,7 @@ export default function CarDetail() {
 
   const handlePlaceBid = async () => {
     try {
-      await placeBidMut({ auctionCarId, amount: bidAmount }).unwrap();
+      if (!await withTerms((acceptTerms) => placeBidMut({ auctionCarId, amount: bidAmount, acceptTerms }).unwrap())) return;
       toast.success("Bid placed successfully!");
       refetch();
     } catch (err) {
@@ -347,7 +342,7 @@ export default function CarDetail() {
 
   const handleProxyBid = async () => {
     try {
-      await setProxyBidMut({ auctionCarId, maxAmount: proxyMax }).unwrap();
+      if (!await withTerms((acceptTerms) => setProxyBidMut({ auctionCarId, maxAmount: proxyMax, acceptTerms }).unwrap())) return;
       toast.success("Proxy bid set!");
       setShowProxyBidForm(false);
     } catch (err) {
@@ -757,10 +752,10 @@ export default function CarDetail() {
                       <Button
                         variant="outline"
                         className="w-full border-primary-500 text-primary-500 hover:bg-primary-500/10"
-                        onClick={() => setShowInspectionModal(true)}
+                        onClick={() => navigate("/car-inspection", { state: { auctionCar: { id: auctionCarId, name: [car?.year, car?.make, car?.model, car?.variant].filter((part) => part && part !== "N/A").join(" "), category: car?.vehicleType || "Car" } } })}
                       >
                         <Calendar className="w-5 h-5 mr-2" />
-                        Book Physical Inspection
+                        Book a vehicle inspection
                       </Button>
                     )}
                   <Button
@@ -1027,6 +1022,7 @@ export default function CarDetail() {
                 </div>
               </div>
               {/* ✅ End Merged Panel */}
+              {detail?.bidderTerms && <div className="mt-4"><AuctionTermsList terms={detail.bidderTerms} /></div>}
               <SellerContactActions car={car} lookupListingId={car?._id} className="mt-4" />
 
               {/* Buy Now */}
@@ -1097,6 +1093,7 @@ export default function CarDetail() {
       </div>
 
       {/* Proxy Bid Modal */}
+      {termsDialog}
       {showProxyBidForm && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <motion.div
@@ -1144,118 +1141,6 @@ export default function CarDetail() {
         </div>
       )}
 
-      {/* Book Inspection Modal */}
-      {showInspectionModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <motion.div
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="bg-white rounded-2xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-                <Calendar className="w-5 h-5 text-primary-500" />
-                Book Physical Inspection
-              </h3>
-              <button
-                onClick={() => setShowInspectionModal(false)}
-                className="p-2 hover:bg-slate-100 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <p className="text-slate-600 text-sm mb-4">
-              Schedule a visit to Okara Auction Yard to inspect this vehicle.
-            </p>
-            <div className="space-y-4">
-              <div>
-                <label className="text-sm font-medium text-slate-700 mb-1 block">
-                  Date *
-                </label>
-                <input
-                  type="date"
-                  className="w-full px-4 py-2 border border-slate-200 rounded-lg"
-                  value={inspectionDate}
-                  onChange={(e) => setInspectionDate(e.target.value)}
-                  min={new Date().toISOString().slice(0, 10)}
-                />
-              </div>
-              <div>
-                <label className="text-sm font-medium text-slate-700 mb-1 block">
-                  Time slot *
-                </label>
-                <select
-                  className="w-full px-4 py-2 border border-slate-200 rounded-lg"
-                  value={inspectionTimeSlot}
-                  onChange={(e) => setInspectionTimeSlot(e.target.value)}
-                >
-                  <option value="">Select time</option>
-                  {(Array.isArray(timeSlots)
-                    ? timeSlots
-                    : [
-                        "09:00 AM",
-                        "10:00 AM",
-                        "11:00 AM",
-                        "12:00 PM",
-                        "02:00 PM",
-                        "03:00 PM",
-                        "04:00 PM",
-                        "05:00 PM",
-                      ]
-                  ).map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-slate-700 mb-1 block">
-                  Notes (optional)
-                </label>
-                <textarea
-                  className="w-full px-4 py-2 border border-slate-200 rounded-lg resize-none"
-                  rows={2}
-                  value={inspectionNotes}
-                  onChange={(e) => setInspectionNotes(e.target.value)}
-                  placeholder="Any special requests"
-                />
-              </div>
-              <p className="text-xs text-slate-500 flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5" />
-                Okara Auction Yard, Punjab
-              </p>
-              <Button
-                className="w-full"
-                disabled={
-                  !inspectionDate || !inspectionTimeSlot || bookingInspection
-                }
-                onClick={async () => {
-                  try {
-                    await bookInspectionMut({
-                      auctionCarId,
-                      inspectionDate: new Date(inspectionDate).toISOString(),
-                      timeSlot: inspectionTimeSlot,
-                      notes: inspectionNotes,
-                    }).unwrap();
-                    toast.success("Inspection booked. We'll confirm shortly.");
-                    setShowInspectionModal(false);
-                    setInspectionDate("");
-                    setInspectionTimeSlot("");
-                    setInspectionNotes("");
-                  } catch (e) {
-                    toast.error(
-                      e?.data?.message || "Failed to book inspection",
-                    );
-                  }
-                }}
-              >
-                {bookingInspection ? "Booking..." : "Confirm Booking"}
-              </Button>
-            </div>
-          </motion.div>
-        </div>
-      )}
 
       {/* Gallery */}
       <AnimatePresence>

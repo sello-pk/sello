@@ -130,8 +130,8 @@ const ContactForm = () => {
                 Send us a Message
               </h2>
               <p className="text-gray-600">
-                Fill out the form below and we'll get back to you within 24
-                hours.
+                Fill out the form below and we'll get back
+                to you as soon as we can.
               </p>
             </div>
 

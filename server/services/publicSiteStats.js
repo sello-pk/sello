@@ -1,5 +1,7 @@
 import Car from "../models/carModel.js";
 import User from "../models/userModel.js";
+import { AuctionCar, Escrow } from "../models/auctionModel.js";
+import ListingHistory from "../models/listingHistoryModel.js";
 import Testimonial from "../models/testimonialModel.js";
 import { publicRecordFilter } from "./publicRecordVisibility.js";
 
@@ -9,7 +11,7 @@ export function publicStatsMatches(now = new Date()) {
   const published = { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] };
   const listing = { $and: [publicRecordFilter(["title"]), published,
     { isAutoDeleted: { $ne: true }, deletedAt: null }] };
-  const activeListings = { $and: [listing, { status: "active", isSold: { $ne: true } },
+  const activeListings = { $and: [listing, { status: "active", isSold: { $ne: true }, saleInProgress: { $ne: true } },
     { $or: [{ expiryDate: null }, { expiryDate: { $gt: now } }] }] };
   // Real registered accounts: active individual/dealer accounts only; no staff/admin,
   // suspended/inactive/deleted/banned accounts, explicit seed markers (never names, labels or email patterns).
@@ -31,6 +33,14 @@ export function publicStatsMatches(now = new Date()) {
 
 export async function readPublicSiteStats() {
   const match = publicStatsMatches();
+  // A vehicle from a paid and handed over auction is sold, also when an older version did not mark its listing.
+  const auctioned = await AuctionCar.distinct("car", { _id: { $in: await Escrow.distinct("auctionCar", { status: "released" }) } });
+  if (auctioned.length) {
+    match.activeListings.$and.push({ _id: { $nin: auctioned } });
+    match.carsSold.$and[2].$or.push({ _id: { $in: auctioned } });
+  }
+  // Sold listings leave the site after some weeks. Their sale stays in the listing history, so the number does not fall.
+  const archivedSales = await ListingHistory.countDocuments({ $and: [publicRecordFilter(), { finalStatus: "sold", isAutoDeleted: true }] });
   const [activeListings, registeredUsers, carsSold, verifiedDealers, reviewRows, cities] = await Promise.all([
     Car.countDocuments(match.activeListings), User.countDocuments(match.registeredUsers),
     Car.countDocuments(match.carsSold), User.countDocuments(match.verifiedDealers),
@@ -39,7 +49,7 @@ export async function readPublicSiteStats() {
     Car.aggregate([{ $match: match.activeListings }, { $group: { _id: { $toLower: { $trim: { input: { $ifNull: ["$city", ""] } } } } } },
       { $match: { _id: { $ne: "" } } }, { $count: "count" }]),
   ]);
-  return { activeListings, registeredUsers, carsSold, verifiedDealers,
+  return { activeListings, registeredUsers, carsSold: carsSold + archivedSales, verifiedDealers,
     listingCities: cities[0]?.count ?? 0, publishedReviews: reviewRows[0]?.count ?? 0,
     averageRating: Number.isFinite(reviewRows[0]?.average) ? reviewRows[0].average : null };
 }

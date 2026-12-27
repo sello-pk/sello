@@ -21,6 +21,8 @@ const auctionSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    /** The financial rules at the moment the auction opened. Later changes never alter them. */
+    financePolicy: { type: mongoose.Schema.Types.Mixed, default: undefined, select: false },
     totalCars: { type: Number, default: 0 },
     totalBids: { type: Number, default: 0 },
     totalSold: { type: Number, default: 0 },
@@ -94,6 +96,8 @@ const auctionCarSchema = new mongoose.Schema(
     closedAt: { type: Date, default: null },
     /** Notices already sent for this vehicle, so none is sent twice. */
     noticesSent: { type: [String], default: undefined },
+    /** The exact deposit, buyer fee and penalty terms of this vehicle, fixed when its auction opened. */
+    financeTerms: { type: mongoose.Schema.Types.Mixed, default: undefined, select: false },
     /** The seller fee shown to and accepted by the seller. Empty means no seller fee can be charged. */
     saleFeeTerms: { type: { _id: false, accountType: String, model: { type: String }, percent: Number, fixedPkr: Number, acceptedAt: Date }, default: undefined },
     submittedBy: {
@@ -129,6 +133,8 @@ const bidSchema = new mongoose.Schema(
       default: null,
     },
     bidderName: { type: String, default: "Anonymous" },
+    /** SELLO staff read the auction terms to this yard bidder, who accepted them. */
+    floorTermsAccepted: { type: Boolean, default: undefined },
     /** Phone of a yard bidder, for SELLO staff only. */
     bidderPhone: { type: String, select: false },
     amount: { type: Number, required: true, min: 0 },
@@ -202,6 +208,9 @@ const tokenPaymentSchema = new mongoose.Schema(
       default: null,
     },
     verifiedAt: { type: Date, default: null },
+    /** The first of two staff members who confirmed the payment. No money moves before the second one. */
+    firstApproval: { by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, at: Date },
+    refundConfirmation: { by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, at: Date },
     walletCreditedAt: { type: Date, default: null, index: true },
     walletTransactionId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -287,6 +296,8 @@ const escrowSchema = new mongoose.Schema(
     paymentDeadline: { type: Date, required: true },
     paidAt: { type: Date, default: null },
     releasedAt: { type: Date, default: null },
+    /** A large payout or refund: the first staff member asks, a second one confirms. */
+    confirmation: { status: String, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, at: Date },
     /** Buyer-initiated dispute (admin reviews in dashboard). */
     disputeReason: { type: String, default: "" },
     disputedAt: { type: Date, default: null },
@@ -317,13 +328,14 @@ const walletTransactionSchema = new mongoose.Schema(
         "withdrawal", "refund",
         "admin_credit", "admin_debit",
         "penalty", "dealer_commission", "inspection_fee", "inspection_credit", "inspection_reversal", "inspection_withdrawal",
+        "security_deposit", "security_deposit_return", "buyer_fee", "buyer_fee_refund", "unpaid_win_penalty", "penalty_reversal", "dealer_compensation",
       ],
       required: true,
     },
     amount: { type: Number, required: true },
     balance: { type: Number, required: true },
     reference: { type: mongoose.Schema.Types.ObjectId, refPath: "referenceModel" },
-    referenceModel: { type: String, enum: ["TokenPayment", "Escrow", "Auction", "AuctionCar", "Deposit", "RefundRequest", "Wallet", "Bid", "MarketplaceInspectionBooking"] },
+    referenceModel: { type: String, enum: ["TokenPayment", "Escrow", "Auction", "AuctionCar", "Deposit", "RefundRequest", "Wallet", "Bid", "MarketplaceInspectionBooking", "AuctionPenalty", "WalletAdjustment"] },
     inspectionPayout: {
       key: String, state: { type: String, enum: ["requested", "approved", "rejected", "paid"] },
       destination: { type: String, select: false }, reference: String, reason: String,
@@ -331,6 +343,13 @@ const walletTransactionSchema = new mongoose.Schema(
       reviewedAt: Date, paidAt: Date,
     },
     description: { type: String, default: "" },
+    /** The staff member behind a manual change, who confirmed it, and why. */
+    actor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    actorName: String,
+    actorRole: String,
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    approvedByName: String,
+    reason: String,
     status: {
       type: String,
       enum: ["completed", "pending", "failed"],

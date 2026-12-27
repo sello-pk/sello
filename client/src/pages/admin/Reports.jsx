@@ -1,310 +1,82 @@
-
-import AdminLayout from "../../components/features/admin/AdminLayout";
-import { useGetAnalyticsQuery } from "../../redux/services/adminApi";
-import { Spinner } from "../../components/ui/Loading";
-import { FiDownload, FiZap, FiEye, FiTrendingUp } from "react-icons/fi";
-import { HiCurrencyRupee } from "react-icons/hi";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { FiDownload } from "react-icons/fi";
 import jsPDF from "jspdf";
 import { autoTable } from "jspdf-autotable";
+import AdminLayout from "../../components/features/admin/AdminLayout";
+import { useGetAnalyticsQuery } from "../../redux/services/adminApi";
+import { AdminTabs, EmptyState, LoadError, PageHeader, adminButton, adminCard, pkDateTime, pkr } from "../../components/features/admin/AdminUI";
+
+const periods = [{ id: "30", label: "Last 30 days" }, { id: "90", label: "Last 90 days" }, { id: "365", label: "Last 12 months" }, { id: "all", label: "All time" }];
+const count = (value) => Number(value || 0).toLocaleString("en-PK");
+const monthName = (month) => new Date(`${month}-15T00:00:00Z`).toLocaleString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
+const carName = (car) => car.title || [car.make, car.model, car.year].filter(Boolean).join(" ");
 
 const Reports = () => {
-    const { data, isLoading } = useGetAnalyticsQuery({ period: 30 });
-    const analytics = data || {};
+  const [period, setPeriod] = useState("30");
+  const { data, isLoading, isFetching, isError, error, refetch } = useGetAnalyticsQuery({ period });
+  const label = periods.find(({ id }) => id === period).label;
+  const money = data?.money;
+  const held = money?.heldForCustomers;
+  const facts = data ? [
+    ["Users", data.users.total, `${count(data.users.new)} new`], ["Dealers", data.dealers.total, `${count(data.dealers.new)} new`],
+    ["Live listings", data.listings.live, `${count(data.listings.waiting)} waiting for approval`], ["Vehicles sold", data.listings.sold, label.toLowerCase()],
+    ["Featured listings now", data.listings.featured, "active"], ["Listing views", data.views.total, "all time"],
+    ["Promo codes active now", data.promotions.active, `used ${count(data.promotions.used)} times in all`],
+  ] : [];
 
-    const formatCurrency = (amount) => {
-        return `Rs ${amount?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) || '0.00'}`;
-    };
-
-    const formatViews = (views) => {
-        if (views >= 1000000) {
-            return `${(views / 1000000).toFixed(1)}M`;
-        } else if (views >= 1000) {
-            return `${(views / 1000).toFixed(1)}K`;
-        }
-        return views?.toLocaleString() || '0';
-    };
-
-    const handleExportPDF = () => {
-        const doc = new jsPDF();
-        
-        // Header
-        doc.setFontSize(20);
-        doc.setTextColor(40, 40, 40);
-        doc.text('Sello Admin - Reports & Analytics', 14, 20);
-        
-        doc.setFontSize(12);
-        doc.setTextColor(100, 100, 100);
-        doc.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 30);
-        
-        let yPosition = 40;
-
-        // Key Metrics
-        doc.setFontSize(16);
-        doc.setTextColor(40, 40, 40);
-        doc.text('Key Metrics', 14, yPosition);
-        yPosition += 10;
-
-        doc.setFontSize(10);
-        doc.text(`Total Earnings: ${formatCurrency(analytics.earnings?.total || 0)}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`Total Promotions: ${analytics.promotions?.total || 0}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`Total Views: ${formatViews(analytics.views?.total || 0)}`, 14, yPosition);
-        yPosition += 15;
-
-        // Most Viewed Cars Table
-        if (analytics.mostViewedCars && analytics.mostViewedCars.length > 0) {
-            doc.setFontSize(16);
-            doc.setTextColor(40, 40, 40);
-            doc.text('Most Viewed Cars', 14, yPosition);
-            yPosition += 10;
-
-            const tableData = analytics.mostViewedCars.map((car, index) => [
-                index + 1,
-                car.title || `${car.make} ${car.model}`,
-                car.make || 'N/A',
-                formatCurrency(car.price || 0),
-                car.views?.toLocaleString() || '0',
-                car.isSold ? 'Sold' : 'Active'
-            ]);
-
-            autoTable(doc, {
-                startY: yPosition,
-                head: [['Rank', 'Car', 'Brand', 'Price', 'Views', 'Status']],
-                body: tableData,
-                theme: 'striped',
-                headStyles: { fillColor: [255, 166, 2] },
-                styles: { fontSize: 8 },
-                margin: { left: 14, right: 14 }
-            });
-
-            yPosition = doc.lastAutoTable.finalY + 15;
-        }
-
-        // User Statistics
-        doc.setFontSize(16);
-        doc.setTextColor(40, 40, 40);
-        doc.text('User Statistics', 14, yPosition);
-        yPosition += 10;
-
-        doc.setFontSize(10);
-        doc.text(`Total Users: ${analytics.users?.total || 0}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`New Users: ${analytics.users?.new || 0}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`Active Users: ${analytics.users?.active || 0}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`Total Dealers: ${analytics.users?.dealers?.total || 0}`, 14, yPosition);
-        yPosition += 15;
-
-        // Car Statistics
-        doc.setFontSize(16);
-        doc.setTextColor(40, 40, 40);
-        doc.text('Car Statistics', 14, yPosition);
-        yPosition += 10;
-
-        doc.setFontSize(10);
-        doc.text(`Total Cars: ${analytics.cars?.total || 0}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`Approved Cars: ${analytics.cars?.approved || 0}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`Pending Cars: ${analytics.cars?.pending || 0}`, 14, yPosition);
-        yPosition += 7;
-        doc.text(`Boosted Cars: ${analytics.cars?.boosted || 0}`, 14, yPosition);
-
-        // Save PDF
-        doc.save(`sello-report-${new Date().toISOString().split('T')[0]}.pdf`);
-    };
-
-    if (isLoading) {
-        return (
-            <AdminLayout>
-                <div className="flex justify-center items-center h-64 bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700">
-                    <Spinner fullScreen={false} />
-                </div>
-            </AdminLayout>
-        );
+  const exportPdf = () => {
+    const doc = new jsPDF();
+    doc.setFontSize(18); doc.text("SELLO report", 14, 18);
+    doc.setFontSize(10); doc.text(`${label}. Made on ${pkDateTime(new Date())} (Pakistan time).`, 14, 25);
+    const table = (head, body) => autoTable(doc, { startY: (doc.lastAutoTable?.finalY || 25) + 7, head: [head], body, headStyles: { fillColor: [11, 23, 54] }, styles: { fontSize: 9 } });
+    if (money) {
+      table(["SELLO income", "Payments", "Amount"], [...money.sources.map((row) => [row.label, count(row.count), pkr(row.total)]), ["Total", "", pkr(money.earned)]]);
+      table(["Money that belongs to customers now", "Amount"], [["Wallet balances", pkr(held.walletBalances)], ["Held for bids", pkr(held.bids)], ["Security deposits", pkr(held.securityDeposits)], ["Vehicle payments held", pkr(held.vehiclePayments)]]);
     }
+    table(["Marketplace", "Total", ""], facts.map(([name, value, note]) => [name, count(value), note]));
+    if (data.mostViewed.length) table(["Most viewed", "Views", "Price"], data.mostViewed.map((car) => [carName(car), count(car.views), pkr(car.price)]));
+    doc.save(`sello-report-${new Date().toISOString().slice(0, 10)}.pdf`);
+  };
 
-    const mostViewedCars = analytics.mostViewedCars || [];
-
-    return (
-        <AdminLayout>
-            <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
-                {/* Header */}
-                <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Reports & Analytics</h2>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                            View site earnings and performance metrics
-                        </p>
-                    </div>
-                    <button
-                        onClick={handleExportPDF}
-                        className="px-4 py-2 bg-gray-900 dark:bg-primary-500 text-white rounded-lg hover:opacity-90 flex items-center gap-2 text-sm shadow-sm"
-                    >
-                        <FiDownload size={18} />
-                        Export Report
-                    </button>
-                </div>
-
-                {/* Key Metrics Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                    {/* Total Earnings */}
-                    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                        <div className="flex items-start justify-between mb-4">
-                            <div className="flex-1">
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Total Earnings</p>
-                                <p className="text-3xl font-bold text-gray-900 dark:text-white">
-                                    {formatCurrency(analytics.earnings?.total || 0)}
-                                </p>
-                            </div>
-                            <div className="w-16 h-16 rounded-2xl bg-primary-500 flex items-center justify-center shadow-lg">
-                                <HiCurrencyRupee className="text-white" size={32} />
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <FiTrendingUp size={14} className="text-green-500" />
-                            <span className={`text-xs font-medium ${
-                                analytics.earnings?.change >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                            }`}>
-                                {analytics.earnings?.change >= 0 ? '+' : ''}{analytics.earnings?.change || 12}%
-                            </span>
-                            <span className="text-xs text-gray-500 dark:text-gray-400">vs last month</span>
-                        </div>
-                    </div>
-
-                    {/* Total Promotions */}
-                    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                        <div className="flex items-start justify-between mb-4">
-                            <div className="flex-1">
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Total Promotions</p>
-                                <p className="text-3xl font-bold text-gray-900 dark:text-white">
-                                    {analytics.promotions?.total || 0}
-                                </p>
-                            </div>
-                            <div className="w-16 h-16 rounded-2xl bg-gray-900 dark:bg-gray-700 flex items-center justify-center shadow-lg">
-                                <FiZap className="text-white" size={28} />
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <FiTrendingUp size={14} className="text-green-500" />
-                            <span className={`text-xs font-medium ${
-                                analytics.promotions?.change >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                            }`}>
-                                {analytics.promotions?.change >= 0 ? '+' : ''}{analytics.promotions?.change || 12}%
-                            </span>
-                            <span className="text-xs text-gray-500 dark:text-gray-400">vs last month</span>
-                        </div>
-                    </div>
-
-                    {/* Total Views */}
-                    <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-                        <div className="flex items-start justify-between mb-4">
-                            <div className="flex-1">
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Total Views</p>
-                                <p className="text-3xl font-bold text-gray-900 dark:text-white">
-                                    {formatViews(analytics.views?.total || 0)}
-                                </p>
-                            </div>
-                            <div className="w-16 h-16 rounded-2xl bg-red-500 flex items-center justify-center shadow-lg">
-                                <FiEye className="text-white" size={28} />
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <FiTrendingUp size={14} className="text-green-500" />
-                            <span className={`text-xs font-medium ${
-                                analytics.views?.change >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                            }`}>
-                                {analytics.views?.change >= 0 ? '+' : ''}{analytics.views?.change || 12}%
-                            </span>
-                            <span className="text-xs text-gray-500 dark:text-gray-400">vs last month</span>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Most Viewed Cars Table */}
-                <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
-                    <div className="p-6 border-b border-gray-200 dark:border-gray-700">
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white">Most Viewed Cars</h3>
-                    </div>
-                    {mostViewedCars.length === 0 ? (
-                        <div className="text-center py-20">
-                            <p className="text-gray-500 dark:text-gray-400 text-base">No found</p>
-                        </div>
-                    ) : (
-                        <div className="overflow-x-auto admin-table-scroll">
-                            <table className="w-full min-w-[760px]">
-                                <thead>
-                                    <tr className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Rank</th>
-                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Car</th>
-                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Brand</th>
-                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Price</th>
-                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Views</th>
-                                        <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                                    {mostViewedCars.map((car, index) => (
-                                        <tr key={car._id} className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors">
-                                            <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                                                {index + 1}
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <div className="flex items-center gap-3">
-                                                    {car.images && car.images.length > 0 ? (
-                                                        <img
-                                                            src={car.images[0]}
-                                                            alt={car.title}
-                                                            className="w-12 h-12 object-cover rounded-lg"
-                                                        />
-                                                    ) : (
-                                                        <div className="w-12 h-12 bg-gray-200 dark:bg-gray-700 rounded-lg flex items-center justify-center">
-                                                            <span className="text-xs text-gray-400 dark:text-gray-500">No Image</span>
-                                                        </div>
-                                                    )}
-                                                    <div>
-                                                        <p className="text-sm font-medium text-gray-900 dark:text-white">
-                                                            {car.title || `${car.make} ${car.model}`}
-                                                        </p>
-                                                        {car.postedBy && (
-                                                            <p className="text-xs text-gray-500 dark:text-gray-400">
-                                                                {typeof car.postedBy === 'object' ? car.postedBy.name : 'N/A'}
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </td>
-                                            <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
-                                                {car.make || 'N/A'}
-                                            </td>
-                                            <td className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                                                {formatCurrency(car.price || 0)}
-                                            </td>
-                                            <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400">
-                                                {car.views?.toLocaleString() || '0'}
-                                            </td>
-                                            <td className="px-6 py-4">
-                                                <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                                                    car.isSold
-                                                        ? 'bg-red-100 dark:bg-red-900/30 text-red-800 dark:text-red-300'
-                                                        : 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300'
-                                                }`}>
-                                                    {car.isSold ? 'Sold' : 'Active'}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </div>
-            </div>
-        </AdminLayout>
-    );
+  return (
+    <AdminLayout>
+      <PageHeader title="Reports & Analytics" description="Every number is counted from saved records. Pakistan time.">
+        {data && <button type="button" onClick={exportPdf} className={adminButton.primary}><FiDownload aria-hidden="true" /> Download PDF</button>}
+      </PageHeader>
+      <AdminTabs label="Period" tabs={periods} value={period} onChange={setPeriod} />
+      {isError && <LoadError error={error} what="the report" onRetry={refetch} />}
+      {isLoading && <p role="status" className="py-10 text-center text-gray-600">Loading…</p>}
+      {data && !isError && <div className={`space-y-6 ${isFetching ? "opacity-60" : ""}`}>
+        {money && <div className="grid gap-6 lg:grid-cols-2">
+          <section className={adminCard}>
+            <h2 className="font-bold text-[#0B1736] dark:text-white">SELLO income</h2>
+            <p className="mt-1 text-3xl font-bold text-[#0B1736] dark:text-white">{pkr(money.earned)}</p>
+            <table className="mt-4 w-full text-sm"><thead className="sr-only"><tr><th scope="col">Source</th><th scope="col">Payments</th><th scope="col">Amount</th></tr></thead>
+              <tbody className="divide-y divide-gray-200 dark:divide-gray-700">{money.sources.map((row) => <tr key={row.key}><th scope="row" className="py-2 pr-2 text-left font-normal">{row.label}</th><td className="py-2 pr-2 text-right text-gray-600 dark:text-gray-300">{count(row.count)}</td><td className="whitespace-nowrap py-2 text-right font-semibold">{pkr(row.total)}</td></tr>)}</tbody></table>
+            <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">Months are counted whole. Refunded and disputed payments are left out.{money.partialRefundsToCheck > 0 && ` ${count(money.partialRefundsToCheck)} partly refunded payment(s) need a check in Payments.`}{money.oldCardSubscriptions.map((row) => ` Old card subscriptions: ${row.currency} ${count(row.total)}, not included.`)}</p>
+          </section>
+          <section className={adminCard}>
+            <h2 className="font-bold text-[#0B1736] dark:text-white">Money that belongs to customers</h2>
+            <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">SELLO holds this money now. It is never income.</p>
+            <dl className="mt-3 divide-y divide-gray-200 text-sm dark:divide-gray-700">{[["Wallet balances", held.walletBalances], ["Held for bids", held.bids], ["Auction security deposits", held.securityDeposits], ["Vehicle payments held", held.vehiclePayments], ["Vehicle money already passed to sellers", money.vehicleMoneyPaidToSellers]].map(([name, value]) =>
+              <div key={name} className="flex justify-between gap-3 py-2"><dt>{name}</dt><dd className="whitespace-nowrap font-semibold">{pkr(value)}</dd></div>)}</dl>
+          </section>
+          <section className={`${adminCard} lg:col-span-2`}><h2 className="mb-4 font-bold text-[#0B1736] dark:text-white">SELLO income by month (PKR)</h2>
+            <ResponsiveContainer width="100%" height={240}><BarChart data={money.months.map((row) => ({ ...row, name: monthName(row.month) }))} margin={{ left: 10, right: 10 }}>
+              <CartesianGrid stroke="#e5e7eb" vertical={false} /><XAxis dataKey="name" stroke="#6B7280" tickLine={false} style={{ fontSize: 12 }} /><YAxis stroke="#6B7280" tickLine={false} style={{ fontSize: 12 }} tickFormatter={count} /><Tooltip formatter={(value) => pkr(value)} />
+              <Bar dataKey="total" name="Income" fill="#FFA602" radius={[4, 4, 0, 0]} maxBarSize={44} /></BarChart></ResponsiveContainer></section>
+        </div>}
+        <section><h2 className="mb-3 font-bold text-[#0B1736] dark:text-white">Marketplace</h2>
+          <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{facts.map(([name, value, note]) => <div key={name} className={adminCard}><dt className="text-sm text-gray-700 dark:text-gray-200">{name}</dt><dd><strong className="block text-2xl text-[#0B1736] dark:text-white">{count(value)}</strong><span className="text-sm text-gray-600 dark:text-gray-300">{note}</span></dd></div>)}</dl></section>
+        <section><h2 className="mb-3 font-bold text-[#0B1736] dark:text-white">Most viewed listings (all time)</h2>
+          {!data.mostViewed.length ? <EmptyState>No listing has been viewed yet.</EmptyState> : <div className={`${adminCard} overflow-x-auto !p-0`}><table className="w-full text-sm">
+            <thead className="bg-[#EEEDFE] text-left text-[#0B1736]"><tr>{["Vehicle", "Price", "Views", "Status"].map((text) => <th key={text} scope="col" className="px-4 py-3">{text}</th>)}</tr></thead>
+            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">{data.mostViewed.map((car) => <tr key={car._id}><td className="px-4 py-3"><Link className="font-semibold underline" to={`/cars/${car.slug || car._id}`}>{carName(car)}</Link></td><td className="whitespace-nowrap px-4 py-3">{pkr(car.price)}</td><td className="px-4 py-3">{count(car.views)}</td><td className="px-4 py-3 capitalize">{car.status}</td></tr>)}</tbody></table></div>}</section>
+      </div>}
+    </AdminLayout>
+  );
 };
 
 export default Reports;
-

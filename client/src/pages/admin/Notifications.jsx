@@ -1,650 +1,85 @@
-import { useState, useEffect, useRef } from "react";
-import AdminLayout from "../../components/features/admin/AdminLayout";
-import {
-  useGetAllNotificationsQuery,
-  useCreateNotificationMutation,
-  useDeleteNotificationMutation,
-} from "../../redux/services/adminApi";
-import { Spinner } from "../../components/ui/Loading";
+import { useState } from "react";
 import toast from "react-hot-toast";
-import {
-  FiPlus,
-  FiX,
-  FiTrash2,
-  FiCheck,
-  FiAlertCircle,
-  FiInfo,
-  FiCheckCircle,
-} from "react-icons/fi";
-import { MdNotifications, MdNotificationsActive } from "react-icons/md";
-import { io } from "socket.io-client";
-import { SOCKET_BASE_URL } from "../../redux/config";
-import ConfirmModal from "../../components/features/admin/ConfirmModal";
-import ActionDropdown from "../../components/features/admin/ActionDropdown";
+import { FiPlus } from "react-icons/fi";
+import AdminLayout from "../../components/features/admin/AdminLayout";
+import Pagination from "../../components/features/admin/Pagination";
+import NewsletterSubscribers from "../../components/features/admin/NewsletterSubscribers";
+import { AdminTabs, EmptyState, LoadError, PageHeader, StatusBadge, adminButton, adminCard, adminField, pkDateTime, useConfirm } from "../../components/features/admin/AdminUI";
+import { useCreateNotificationMutation, useDeleteNotificationMutation, useGetAllNotificationsQuery } from "../../redux/services/adminApi";
+import { useGetMeQuery } from "../../redux/services/api";
+import { hasRolePermission } from "../../utils/roleAccess";
+
+const audiences = { all: "Everyone", individual: "Normal Users", dealer: "Dealers", admin: "Staff", person: "One person" };
+const types = { info: "Information", success: "Good news", warning: "Important", promotion: "Offer", system: "System" };
+const empty = { title: "", message: "", type: "info", audience: "all", recipientEmail: "", actionUrl: "", actionText: "", scheduledFor: "", expiresAt: "" };
+const states = { scheduled: ["Planned", "warn"], sent: ["Sent", "good"], cancelled: ["Cancelled", "quiet"] };
+/** The date box has no time zone. The person writes Pakistan time. */
+const fromPakistan = (value) => value ? new Date(`${value}:00+05:00`).toISOString() : undefined;
 
 const Notifications = () => {
-  const [showModal, setShowModal] = useState(false);
-  const [filter, setFilter] = useState("all"); // all, info, success, warning, error, system
-  const { data, isLoading, refetch } = useGetAllNotificationsQuery({
-    page: 1,
-    limit: 50,
-  });
-  const [createNotification, { isLoading: isCreating }] =
-    useCreateNotificationMutation();
-  const [deleteNotification] = useDeleteNotificationMutation();
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [notificationToDelete, setNotificationToDelete] = useState(null);
+  const { data: me } = useGetMeQuery();
+  const canSend = hasRolePermission(me, "createNotifications") || hasRolePermission(me, "sendPushNotifications");
+  const canDelete = hasRolePermission(me, "deleteNotifications") || hasRolePermission(me, "manageUsers");
+  const [view, setView] = useState("all");
+  const [page, setPage] = useState(1);
+  const { data, isLoading, isError, error, refetch } = useGetAllNotificationsQuery({ page, limit: 20, ...(view !== "all" && { delivery: view }) }, { skip: view === "newsletter", pollingInterval: 60000 });
+  const [create, { isLoading: saving }] = useCreateNotificationMutation();
+  const [remove] = useDeleteNotificationMutation();
+  const [form, setForm] = useState(null);
+  const [ask, dialog] = useConfirm();
+  const set = (key) => (event) => setForm({ ...form, [key]: event.target.value });
 
-  const notifications = data?.notifications || [];
-  const totalNotifications = notifications.length;
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
-
-  // Filter notifications
-  const filteredNotifications = notifications.filter((notif) => {
-    if (filter === "all") return true;
-    return notif.type === filter;
-  });
-
-  // Store refetch function in ref to prevent infinite re-renders
-  const refetchRef = useRef(refetch);
-
-  useEffect(() => {
-    refetchRef.current = refetch;
-  });
-
-  // Initialize Socket.io for real-time updates
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) return;
-
-    const newSocket = io(SOCKET_BASE_URL, {
-      auth: { token },
-      query: { token },
-      transports: import.meta.env.PROD ? ["polling"] : ["websocket", "polling"],
-      reconnection: true,
-    });
-
-    newSocket.on("connect", () => {
-      // Socket connected
-    });
-
-    newSocket.on("new-notification", () => {
-      // Notification sent successfully - no toast needed
-      refetchRef.current();
-    });
-
-    return () => {
-      if (newSocket) {
-        newSocket.close();
-      }
-    };
-  }, []); // Removed refetch to prevent infinite loop
-
-  const [formData, setFormData] = useState({
-    title: "",
-    message: "",
-    type: "system",
-    targetAudience: "all",
-    specificUser: "",
-    actionUrl: "",
-    actionText: "",
-    scheduleFor: "",
-  });
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
+  const send = async (event) => {
+    event.preventDefault();
+    const when = fromPakistan(form.scheduledFor);
+    const who = form.audience === "person" ? form.recipientEmail : audiences[form.audience];
+    if (!await ask({ title: when ? "Plan this notification?" : "Send it now?", message: `To: ${who}. ${when ? `It is sent on ${pkDateTime(when)}, Pakistan time.` : "They see it at once. It cannot be called back unread."}`, confirmText: when ? "Plan" : "Send now" })) return;
     try {
-      const notificationData = {
-        title: formData.title.trim(),
-        message: formData.message.trim(),
-        type: formData.type,
-        recipient:
-          formData.targetAudience === "specific" && formData.specificUser
-            ? formData.specificUser
-            : null,
-        targetAudience:
-          formData.targetAudience === "specific"
-            ? null
-            : formData.targetAudience,
-        actionUrl: formData.actionUrl.trim() || null,
-        actionText: formData.actionText.trim() || null,
-        expiresAt: formData.scheduleFor ? new Date(formData.scheduleFor) : null,
-      };
-
-      await createNotification(notificationData).unwrap();
-      // Notification created successfully - no toast needed
-      setShowModal(false);
-      setFormData({
-        title: "",
-        message: "",
-        type: "system",
-        targetAudience: "all",
-        specificUser: "",
-        actionUrl: "",
-        actionText: "",
-        scheduleFor: "",
-      });
-      refetch();
-    } catch (error) {
-      toast.error(error?.data?.message || "Failed to create notification");
-    }
+      const result = await create({ ...form, scheduledFor: when, expiresAt: fromPakistan(form.expiresAt) }).unwrap();
+      toast.success(result.message || "Saved"); setForm(null); setPage(1);
+    } catch (reason) { toast.error(reason?.data?.message || "The notification was not saved"); }
   };
-
-  const handleCloseModal = () => {
-    setShowModal(false);
-    setFormData({
-      title: "",
-      message: "",
-      type: "info",
-      targetAudience: "all",
-      specificUser: "",
-      actionUrl: "",
-      actionText: "",
-      scheduleFor: "",
-    });
+  const drop = async (row) => {
+    const planned = row.delivery === "scheduled";
+    if (!await ask({ title: planned ? "Cancel this notification?" : "Delete this notification?", message: planned ? "It will not be sent." : "It disappears from the list of everyone who got it.", danger: true, confirmText: planned ? "Cancel it" : "Delete", cancelText: "Keep it" })) return;
+    try { toast.success((await remove(row._id).unwrap()).message); } catch (reason) { toast.error(reason?.data?.message || "Nothing was changed"); }
   };
-
-  const handleDelete = (notificationId) => {
-    setNotificationToDelete(notificationId);
-    setShowDeleteModal(true);
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!notificationToDelete) return;
-    try {
-      await deleteNotification(notificationToDelete).unwrap();
-      toast.success("Notification deleted successfully");
-      refetch();
-    } catch (error) {
-      toast.error(error?.data?.message || "Failed to delete notification");
-    } finally {
-      setShowDeleteModal(false);
-      setNotificationToDelete(null);
-    }
-  };
-
-  const getNotificationIcon = (type) => {
-    switch (type) {
-      case "success":
-        return <FiCheckCircle className="text-green-500" />;
-      case "warning":
-        return <FiAlertCircle className="text-yellow-500" />;
-      case "error":
-        return <FiAlertCircle className="text-red-500" />;
-      case "system":
-        return <MdNotifications className="text-purple-500" />;
-      case "info":
-      default:
-        return <FiInfo className="text-primary-500" />;
-    }
-  };
-
-  const getNotificationBadgeColor = (type) => {
-    switch (type) {
-      case "success":
-        return "bg-green-100 text-green-800 border-green-200";
-      case "warning":
-        return "bg-yellow-100 text-yellow-800 border-yellow-200";
-      case "error":
-        return "bg-red-100 text-red-800 border-red-200";
-      case "system":
-        return "bg-purple-100 text-purple-800 border-purple-200";
-      case "info":
-      default:
-        return "bg-primary-50 text-primary-500 border-primary-200";
-    }
-  };
-
-  const formatDate = (date) => {
-    return new Date(date).toLocaleString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
+  const rows = data?.data || [];
   return (
     <AdminLayout>
-      <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
-        {/* Header */}
-        <div className="mb-6">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
-            <div>
-              <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-                <div className="h-12 w-12 rounded-full bg-primary-100 dark:bg-primary-500/30 flex items-center justify-center">
-                  <MdNotificationsActive className="text-2xl text-primary-500 dark:text-primary-400" />
-                </div>
-                Notifications Management
-              </h2>
-              <p className="text-sm text-gray-700 dark:text-gray-300 mt-2">
-                Send and manage notifications for all users
-              </p>
-            </div>
-            <button
-              onClick={() => setShowModal(true)}
-              className="w-full sm:w-auto justify-center px-6 py-3 bg-primary-500 text-white rounded-lg hover:opacity-90 flex items-center gap-2 transition-colors shadow-md hover:shadow-lg"
-            >
-              <FiPlus size={20} />
-              Create Notification
-            </button>
+      {dialog}
+      <PageHeader title="Notifications" description="Messages from SELLO staff to customers. All times are Pakistan time.">
+        {canSend && !form && view !== "newsletter" && <button type="button" className={adminButton.primary} onClick={() => setForm(empty)}><FiPlus aria-hidden="true" /> New notification</button>}
+      </PageHeader>
+      <AdminTabs label="Show" value={view} onChange={(id) => { setView(id); setPage(1); }} tabs={[{ id: "all", label: "All" }, { id: "scheduled", label: "Planned", count: data?.waiting }, { id: "sent", label: "Sent" }, { id: "cancelled", label: "Cancelled" }, ...(hasRolePermission(me, "viewInquiries") || hasRolePermission(me, "manageUsers") ? [{ id: "newsletter", label: "Newsletter subscribers" }] : [])]} />
+      {view === "newsletter" ? <NewsletterSubscribers /> : <>
+        {form && <form onSubmit={send} className={`${adminCard} mb-6`}>
+          <h2 className="text-lg font-bold text-[#0B1736] dark:text-white">New notification</h2>
+          <div className="mt-4 grid gap-4 text-sm font-semibold md:grid-cols-2">
+            <label>Title<input required minLength={3} maxLength={120} className={`mt-1 ${adminField}`} value={form.title} onChange={set("title")} /></label>
+            <label>Type<select className={`mt-1 ${adminField}`} value={form.type} onChange={set("type")}>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+            <label className="md:col-span-2">Message<textarea required minLength={3} maxLength={1000} rows={3} className={`mt-1 ${adminField}`} value={form.message} onChange={set("message")} /></label>
+            <label>Who gets it<select className={`mt-1 ${adminField}`} value={form.audience} onChange={set("audience")}>{Object.entries(audiences).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+            {form.audience === "person" && <label>Email of their account<input type="email" required className={`mt-1 ${adminField}`} value={form.recipientEmail} onChange={set("recipientEmail")} /></label>}
+            <label>Send on (leave empty to send now)<input type="datetime-local" className={`mt-1 ${adminField}`} value={form.scheduledFor} onChange={set("scheduledFor")} /></label>
+            <label>Stop showing on (optional)<input type="datetime-local" className={`mt-1 ${adminField}`} value={form.expiresAt} onChange={set("expiresAt")} /></label>
+            <label>Link (optional)<input className={`mt-1 ${adminField}`} placeholder="/auctions or https://…" value={form.actionUrl} onChange={set("actionUrl")} /></label>
+            <label>Text of the link<input maxLength={60} className={`mt-1 ${adminField}`} value={form.actionText} onChange={set("actionText")} /></label>
           </div>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm text-gray-500">Total Notifications</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {totalNotifications}
-                  </p>
-                </div>
-                <MdNotifications className="text-3xl text-primary-500" />
-              </div>
-            </div>
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm text-gray-500">Unread</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {unreadCount}
-                  </p>
-                </div>
-                <MdNotificationsActive className="text-3xl text-yellow-500" />
-              </div>
-            </div>
-            <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-sm text-gray-500">Read</p>
-                  <p className="text-2xl font-bold text-gray-900 mt-1">
-                    {totalNotifications - unreadCount}
-                  </p>
-                </div>
-                <FiCheck className="text-3xl text-green-500" />
-              </div>
-            </div>
-          </div>
-
-          {/* Filter Tabs */}
-          <div className="flex flex-wrap gap-2 mb-4">
-            <button
-              onClick={() => setFilter("all")}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                filter === "all"
-                  ? "bg-primary-500 text-white"
-                  : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600"
-              }`}
-            >
-              All ({notifications.length})
-            </button>
-            <button
-              onClick={() => setFilter("info")}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                filter === "info"
-                  ? "bg-primary-500 text-white"
-                  : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600"
-              }`}
-            >
-              Info
-            </button>
-            <button
-              onClick={() => setFilter("success")}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                filter === "success"
-                  ? "bg-green-500 text-white"
-                  : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600"
-              }`}
-            >
-              Success
-            </button>
-            <button
-              onClick={() => setFilter("warning")}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                filter === "warning"
-                  ? "bg-yellow-500 text-white"
-                  : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600"
-              }`}
-            >
-              Warning
-            </button>
-            <button
-              onClick={() => setFilter("error")}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                filter === "error"
-                  ? "bg-red-500 text-white"
-                  : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600"
-              }`}
-            >
-              Error
-            </button>
-            <button
-              onClick={() => setFilter("system")}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                filter === "system"
-                  ? "bg-purple-500 text-white"
-                  : "bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-600"
-              }`}
-            >
-              System
-            </button>
-          </div>
-        </div>
-
-        {/* Content Area */}
-        {isLoading ? (
-          <div className="flex justify-center items-center h-64">
-            <Spinner fullScreen={false} />
-          </div>
-        ) : filteredNotifications.length === 0 ? (
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
-            <MdNotifications className="text-5xl text-gray-300 dark:text-gray-600 mx-auto mb-4" />
-            <p className="text-gray-500 dark:text-gray-400 text-lg">
-              {filter === "all"
-                ? "No notifications found. Create your first one!"
-                : `No ${filter} notifications found.`}
-            </p>
-          </div>
-        ) : (
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
-            <div className="overflow-x-auto admin-table-scroll">
-              <table className="w-full min-w-[760px]">
-                <thead className="bg-gray-50 dark:bg-gray-900">
-                  <tr>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Type
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Title
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Message
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Target
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Created
-                    </th>
-                    <th className="px-6 py-4 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
-                  {filteredNotifications.map((notification) => (
-                    <tr
-                      key={notification._id}
-                      className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                    >
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          {getNotificationIcon(notification.type || "info")}
-                          <span
-                            className={`px-2 py-1 text-xs rounded-full border ${getNotificationBadgeColor(
-                              notification.type || "info"
-                            )}`}
-                          >
-                            {notification.type || "info"}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="font-medium text-gray-900 dark:text-white">
-                          {notification.title}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="text-sm text-gray-500 dark:text-gray-400 max-w-md truncate">
-                          {notification.message}
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className="text-sm text-gray-500 dark:text-gray-400">
-                          {notification.recipient ? (
-                            <span className="text-primary-500 dark:text-primary-400 font-medium">
-                              {notification.recipient?.name || "Specific User"}
-                            </span>
-                          ) : notification.targetRole ? (
-                            <span className="text-primary-500 dark:text-primary-400 font-medium capitalize">
-                              {notification.targetRole}s Only
-                            </span>
-                          ) : (
-                            <span className="text-gray-600 dark:text-gray-400">
-                              All Users
-                            </span>
-                          )}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
-                        {formatDate(notification.createdAt)}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
-                        <ActionDropdown
-                          onDelete={() => handleDelete(notification._id)}
-                          item={notification}
-                          itemName="notification"
-                          deleteConfirmMessage="Are you sure you want to delete this notification? This action cannot be undone."
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Create Notification Modal */}
-        {showModal && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-            <div className="bg-white dark:bg-gray-800 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl">
-              {/* Modal Header */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-6 border-b border-gray-200 dark:border-gray-700 bg-primary-500 text-white">
-                <h3 className="text-xl font-bold">Create New Notification</h3>
-                <button
-                  onClick={handleCloseModal}
-                  className="text-white hover:text-gray-200 transition-colors"
-                >
-                  <FiX size={24} />
-                </button>
-              </div>
-
-              {/* Modal Body */}
-              <form onSubmit={handleSubmit} className="p-6 space-y-5">
-                {/* Notification Title */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Notification Title <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    name="title"
-                    value={formData.title}
-                    onChange={handleChange}
-                    required
-                    placeholder="e.g., New Feature Available"
-                    className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all dark:bg-gray-700 dark:text-white"
-                  />
-                </div>
-
-                {/* Message */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Message <span className="text-red-500">*</span>
-                  </label>
-                  <textarea
-                    name="message"
-                    value={formData.message}
-                    onChange={handleChange}
-                    required
-                    placeholder="Enter your notification message..."
-                    rows="4"
-                    className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all resize-none dark:bg-gray-700 dark:text-white"
-                  />
-                </div>
-
-                {/* Notification Type and Target Audience */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {/* Notification Type */}
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Notification Type <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      name="type"
-                      value={formData.type}
-                      onChange={handleChange}
-                      required
-                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all dark:bg-gray-700 dark:text-white"
-                    >
-                      <option value="system">System</option>
-                      <option value="info">Info</option>
-                      <option value="success">Success</option>
-                      <option value="warning">Warning</option>
-                      <option value="error">Error</option>
-                    </select>
-                  </div>
-
-                  {/* Target Audience */}
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Target Audience <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      name="targetAudience"
-                      value={formData.targetAudience}
-                      onChange={handleChange}
-                      required
-                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all dark:bg-gray-700 dark:text-white"
-                    >
-                      <option value="all">All Users</option>
-                      <option value="buyers">Buyers Only</option>
-                      <option value="sellers">Sellers Only</option>
-                      <option value="dealers">Dealers Only</option>
-                      <option value="specific">Specific User</option>
-                    </select>
-                  </div>
-
-                  {/* Specific User Selection - Only show when "specific" is selected */}
-                  {formData.targetAudience === "specific" && (
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                        User Email <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="email"
-                        name="specificUser"
-                        value={formData.specificUser}
-                        onChange={handleChange}
-                        placeholder="Enter user email address"
-                        required
-                        className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all dark:bg-gray-700 dark:text-white"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Action Link and Text */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Action Link (Optional)
-                    </label>
-                    <input
-                      type="url"
-                      name="actionUrl"
-                      value={formData.actionUrl}
-                      onChange={handleChange}
-                      placeholder="https://..."
-                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all dark:bg-gray-700 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                      Action Text (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      name="actionText"
-                      value={formData.actionText}
-                      onChange={handleChange}
-                      placeholder="e.g., View Details"
-                      className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all dark:bg-gray-700 dark:text-white"
-                    />
-                  </div>
-                </div>
-
-                {/* Schedule For (Optional) */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Schedule For (Optional)
-                  </label>
-                  <input
-                    type="datetime-local"
-                    name="scheduleFor"
-                    value={formData.scheduleFor}
-                    onChange={handleChange}
-                    className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all dark:bg-gray-700 dark:text-white"
-                  />
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Leave empty to send immediately
-                  </p>
-                </div>
-
-                {/* Modal Footer */}
-                <div className="flex justify-end gap-3 pt-4 border-t border-gray-200 dark:border-gray-700">
-                  <button
-                    type="button"
-                    onClick={handleCloseModal}
-                    className="px-6 py-3 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors font-medium dark:text-gray-200"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isCreating}
-                    className="px-6 py-3 bg-primary-500 text-white rounded-lg hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium shadow-md hover:shadow-lg flex items-center gap-2"
-                  >
-                    {isCreating ? (
-                      <>
-                        <Spinner fullScreen={false} />
-                        Creating...
-                      </>
-                    ) : (
-                      "Create & Send Notification"
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
-      </div>
-      {/* Delete Confirmation Modal */}
-      <ConfirmModal
-        isOpen={showDeleteModal}
-        onClose={() => {
-          setShowDeleteModal(false);
-          setNotificationToDelete(null);
-        }}
-        onConfirm={handleDeleteConfirm}
-        title="Delete Notification"
-        message="Are you sure you want to delete this notification? This action cannot be undone."
-        confirmText="Delete"
-        variant="danger"
-      />
+          <div className="mt-5 flex flex-wrap justify-end gap-3"><button type="button" className={adminButton.secondary} onClick={() => setForm(null)}>Cancel</button><button type="submit" disabled={saving} className={adminButton.primary}>{form.scheduledFor ? "Plan notification" : "Send now"}</button></div>
+        </form>}
+        {isError ? <LoadError error={error} what="notifications" onRetry={refetch} /> : isLoading ? <p role="status" className="py-10 text-center text-gray-600">Loading…</p>
+          : !rows.length ? <EmptyState>No notification here.</EmptyState> : <ul className="space-y-3">{rows.map((row) => {
+            const [label, tone] = states[row.delivery] || states.sent;
+            return <li key={row._id} className={adminCard}>
+              <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold text-[#0B1736] dark:text-white">{row.title}</h2><StatusBadge tone={tone}>{label}</StatusBadge><StatusBadge tone="info">{row.recipient ? row.recipient.email || "One person" : audiences[row.targetRole || "all"]}</StatusBadge></div>
+              <p className="mt-2 whitespace-pre-line break-words text-sm">{row.message}</p>
+              <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">{row.delivery === "scheduled" ? `Will be sent on ${pkDateTime(row.scheduledFor)}` : row.delivery === "cancelled" ? "Never sent" : `Sent on ${pkDateTime(row.deliveredAt || row.createdAt)}. Read by ${row.readCount || 0}`}{row.expiresAt && `. Shown until ${pkDateTime(row.expiresAt)}`}{row.createdBy?.name && `. By ${row.createdBy.name}`}</p>
+              {canDelete && row.delivery !== "cancelled" && <button type="button" className={`mt-3 ${adminButton.secondary}`} onClick={() => drop(row)}>{row.delivery === "scheduled" ? "Cancel" : "Delete"}</button>}
+            </li>;
+          })}</ul>}
+        <Pagination currentPage={page} totalPages={data?.pagination?.pages || 1} totalItems={data?.pagination?.total || 0} onPageChange={setPage} />
+      </>}
     </AdminLayout>
   );
 };

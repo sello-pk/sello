@@ -7,3 +7,9 @@ export function publicContactSettings(setting, { database, environment } = {}) {
   return { officialContactPhone: seeded && !localFixture
     ? null : normalizePakistanPhone(setting?.value) };
 }
+
+/** The email shown to customers. Seeded test values never reach a real site. */
+export const publicContactEmail = (setting) => {
+  const email = setting?._localSeedSource || setting?._qaRunPrefix ? "" : String(setting?.value || "").trim();
+  return /^\S+@\S+\.\S+$/.test(email) ? email : null;
+};

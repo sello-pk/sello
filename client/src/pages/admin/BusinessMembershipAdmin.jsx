@@ -3,6 +3,7 @@ import AccordionSummary from "../../components/common/AccordionSummary";
 import { inspectionSecondary } from "../../components/features/CarInspection/inspectionStyles";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useConfirm, pkDateTime } from "../../components/features/admin/AdminUI";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { businessMembershipApi as api } from "../../redux/services/businessMembershipApi";
 import { businessInput, businessPrice } from "../../utils/businessMembershipFormat";
@@ -13,7 +14,7 @@ import { useGetMeQuery } from "../../redux/services/api";
 import { hasRolePermission } from "../../utils/roleAccess";
 
 const panel = "min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-700 dark:bg-slate-900";
-const businessButton = "inline-flex min-h-11 items-center justify-center rounded-lg bg-[#050B20] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
+const businessButton = "inline-flex min-h-11 items-center justify-center rounded-lg bg-[#0B1736] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500 disabled:opacity-50";
 const defaults = { name: "Business Membership", price: "", discount: "0", durationDays: "365", benefits: "", active: true };
 const decisions = {
   pending: [], approved: ["suspended", "revoked"],
@@ -111,7 +112,7 @@ function AccountDecision({ business, canDecide, canGrant, run, busy }) {
     run(choice, { reason: reason.trim(), ...(free && length) }, () => { setChoice(""); setReason(""); });
   }}>
     <fieldset className="space-y-2"><legend className="mb-2 font-semibold">{pending ? "Decision" : "Free membership"}</legend>
-      {options.map(([value, label, help]) => <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 has-[:checked]:border-[#050B20] dark:border-slate-700">
+      {options.map(([value, label, help]) => <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 has-[:checked]:border-[#0B1736] dark:border-slate-700">
         <input type="radio" name={`decision-${business.id}`} className="mt-1" checked={choice === value} onChange={() => setChoice(value)} />
         <span><span className="block font-semibold">{label}</span><span className="block text-slate-600 dark:text-slate-300">{help}</span></span></label>)}
     </fieldset>
@@ -174,7 +175,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
   const canReadVerification = hasRolePermission(currentUser, "viewDealers");
   const canDecideVerification = hasRolePermission(currentUser, "approveDealers");
   const canManagePayments = hasRolePermission(currentUser, "managePayments");
-  const Layout = embedded ? Fragment : AdminLayout;
+  const Layout = embedded ? Fragment : AdminLayout, Title = embedded ? "h2" : "h1";
   const [filters, setFilters] = useState({ page: 1, verification: !owner && (verificationArea || area === "all") ? "pending" : "all", ...(owner && { owner }) });
   const [search, setSearch] = useState("");
   const [section, setSection] = useState(area === "plans" ? "plans" : "applications");
@@ -196,6 +197,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
   const { data: legacyDealers, isError: legacyError } = api.useAdminLegacyDealerEligibilityQuery(undefined, { skip: !canReadVerification });
   const [setFeatureBlock, { isLoading: updatingFeature }] = api.useSetDealerFeatureBlockMutation();
   const [save, { isLoading: saving }] = api.useSaveBusinessPlanMutation();
+  const [ask, dialog] = useConfirm();
   const [archive] = api.useArchiveBusinessPlanMutation();
   const [review, { isLoading: reviewing }] = api.useReviewBusinessMembershipMutation();
   const [grantFree, { isLoading: granting }] = api.useGrantFreeMembershipMutation();
@@ -203,7 +205,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
   const [requestEvidence, { isLoading: requesting }] = api.useRequestInspectionEvidenceMutation();
   const process = async (action, success, businessId) => {
     setFeedback(null);
-    try { await action(); setFeedback({ text: success, type: "status" }); }
+    try { const result = await action(); setFeedback({ text: result?.message || success, type: "status" }); }
     catch (failure) {
       setFeedback({ text: failure?.data?.message || failure?.message || "Could not apply the change.", type: "alert", businessId });
     }
@@ -253,8 +255,8 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
               {!plan.archivedAt && <>
                 <button type="button" className={inspectionSecondary} disabled={saving || isFetching} onClick={() => setEdit({ ...plan, id: plan._id,
                   price: String(plan.pricePaisas / 100), discount: String((plan.discountPaisas || 0) / 100), benefits: (plan.benefits || []).join("\n") })}>Edit</button>
-                <button type="button" className={inspectionSecondary} disabled={saving || isFetching} onClick={() => {
-                  if (window.confirm("Archive this plan? Existing orders and membership history will be retained.")) {
+                <button type="button" className={inspectionSecondary} disabled={saving || isFetching} onClick={async () => {
+                  if (await ask({ title: "Archive this plan?", message: "It cannot be bought any more. Orders and membership history stay.", confirmText: "Archive" })) {
                     process(() => archive(plan._id).unwrap(), "Plan archived.");
                   }
                 }}>Archive</button>
@@ -264,13 +266,13 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
   return (
     <Layout>
       <main className="mx-auto min-w-0 max-w-7xl space-y-5 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
-        <header><h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{verificationArea ? "Business verification & access" : area === "plans" ? "Business membership plans" : "Business memberships"}</h1>
+        <header><Title className={embedded ? "text-lg font-bold" : "text-2xl font-bold"}>{verificationArea ? "Business verification & access" : area === "plans" ? "Business membership plans" : "Business memberships"}</Title>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{verificationArea ? "Review dealer and garage documents, record decisions and manage feature access." : "Manage membership terms and plans. Verification is managed in Dealer Management; transactions are in Payments."}</p></header>
         {!canReadVerification && verificationArea && <p role="status" className={panel}>Your role can approve dealer applications, but needs the <strong>viewDealers</strong> permission to read business verification records.</p>}
         {(verificationArea || area === "all") && canReadVerification && <nav aria-label="Membership sections" className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
           {[["applications", "Applications", <FiUsers aria-hidden key="applications" />], ...(!verificationArea && canManagePayments ? [["plans", "Plans", <FiCreditCard aria-hidden key="plans" />]] : []), ["legacy", "Dealer migration", <FiShield aria-hidden key="legacy" />]].map(([id, label, icon]) =>
             <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}
-              className={`inline-flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"}`}>{icon}{label}</button>)}
+              className={`inline-flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-semibold sm:min-h-11 sm:flex-row sm:gap-2 sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#0B1736] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800"}`}>{icon}{label}</button>)}
         </nav>}
         {feedback && !feedback.businessId && <p ref={feedbackElement} tabIndex={-1} role={feedback.type} className={panel + " text-sm"}>{feedback.text}</p>}
         {error && <p role="alert">Could not load Business Membership management.</p>}
@@ -420,7 +422,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
                 className="rounded-lg border border-slate-300 bg-slate-50 p-3 dark:border-slate-600 dark:bg-slate-800">{feedback.text}</p>}
               {canManagePayments && <details className="group/accordion [&>summary]:min-h-11"><AccordionSummary>Payments and decision history</AccordionSummary>
                 {business.orders.map((order) => <p className="break-all" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {readable(order.status)} · {order.safepayTracker || order._id}</p>)}
-                {business.history.map((entry) => <p key={entry._id}>{readable(entry.action)} · {new Date(entry.at).toLocaleString()} · {entry.reason} {entry.actor && `· ${entry.actor}`}</p>)}
+                {business.history.map((entry) => <p key={entry._id}>{readable(entry.action)} · {pkDateTime(entry.at)} · {entry.reason} {entry.actor && `· ${entry.actor}`}</p>)}
               </details>}
             </article>
           ))}
@@ -430,6 +432,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
             <button type="button" className={inspectionSecondary} disabled={filters.page * 25 >= data.total} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}>Next</button>
           </div>}
         </section>}
+        {dialog}
       </main>
     </Layout>
   );

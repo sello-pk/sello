@@ -37,10 +37,10 @@ export const reportPhotos = async (booking) => (await InspectionReportPhoto.find
 /** A completed report as another person may see it: findings and checks, never the customer's details. */
 export const sharedReportView = async (bookingId, { identifiers = false, photos = false } = {}) => {
   const booking = await Booking.findOne({ _id: bookingId, status: "completed", "report.completedAt": { $exists: true } })
-    .select("vehicle report customer contact visitAddress").populate("customer", "name email phone").lean();
+    .select("source vehicle report customer contact visitAddress directCustomer").populate("customer", "name email phone").lean();
   if (!booking) return null;
   const privateValues = [booking.customer?.name, booking.customer?.email, booking.customer?.phone,
-    booking.contact?.name, booking.contact?.phone, booking.visitAddress].filter((value) => typeof value === "string" && value.length >= 2);
+    booking.contact?.name, booking.contact?.phone, booking.visitAddress, booking.directCustomer?.name, booking.directCustomer?.phone, booking.directCustomer?.email].filter((value) => typeof value === "string" && value.length >= 2);
   const scrub = (value) => {
     let text = typeof value === "string" ? value : "";
     for (const value of privateValues) text = text.replace(new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[private]");
@@ -53,7 +53,14 @@ export const sharedReportView = async (bookingId, { identifiers = false, photos 
     vehicle.vin = scrub(booking.vehicle?.vin);
   }
   const fields = ["providerName", "inspector", "mechanical", "body", "tyres", "electrical", "interior", "remarks", "overall"];
-  return { id: booking._id, vehicle, completedAt: booking.report.completedAt,
+  const report = booking.report;
+  const modern = report.version === 2 ? {
+    version: 2, inspectionDate: report.inspectionDate, registrationCity: report.registrationCity, overallCondition: report.overallCondition, papers: report.papers,
+    conditions: report.conditions?.map(({ part, condition, note }) => ({ part, condition, note: scrub(note) })), panels: report.panels?.map(({ panel, state }) => ({ panel, state })),
+    // The garage is a public business, so its own name, address and logo stay on the report. Its phone does not.
+    provider: { name: report.provider?.name, address: report.provider?.address, city: report.provider?.city, logo: report.provider?.logo },
+  } : {};
+  return { ...modern, id: booking._id, source: booking.source || "booking", vehicle, completedAt: booking.report.completedAt,
     documentation: booking.report.documentation, ratings: booking.report.ratings,
     checklist: booking.report.checklist?.map(({ item, result }) => ({ item, result })), photos: photos ? await reportPhotos(booking) : [],
     ...Object.fromEntries(fields.map((key) => [key, scrub(booking.report[key])])) };

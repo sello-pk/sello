@@ -1,3 +1,4 @@
+import PromoCodeField from "../../payments/PromoCodeField";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -24,6 +25,7 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
   const [receipt, setReceipt] = useState(null);
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
+  const [promo, setPromo] = useState({ code: "", price: null });
   const orderKeys = useRef(new Map());
   const submitting = useRef(false);
   const dialog = useRef(null);
@@ -32,7 +34,7 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
   const methodId = useId();
   const navigate = useNavigate();
   const eligible = featuredCheckoutEnabled && car?.status === "active" &&
-    car.isApproved !== false && !car.isSold && !car.featured;
+    car.isApproved !== false && !car.isSold && !car.saleInProgress && !car.featured;
   const { data, isLoading, isError, refetch } = useGetFeaturedPackagesQuery(undefined, {
     skip: !eligible || !open,
     refetchOnMountOrArgChange: true,
@@ -60,16 +62,19 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
     submitting.current = true;
     setError("");
     try {
-      if (!orderKeys.current.has(packageId)) {
-        orderKeys.current.set(packageId, window.crypto.randomUUID());
+      const key = `${packageId}|${promo.code}`;
+      const expected = promo.code ? Math.round(promo.price * 100) : selected.pricePaisas - discount;
+      if (!orderKeys.current.has(key)) {
+        orderKeys.current.set(key, window.crypto.randomUUID());
       }
       const order = await createOrder({
         carId: car._id,
         packageId,
-        idempotencyKey: orderKeys.current.get(packageId),
+        promoCode: promo.code || undefined,
+        idempotencyKey: orderKeys.current.get(key),
       }).unwrap();
       if (["cancelled", "expired", "rejected"].includes(order.status)) {
-        orderKeys.current.delete(packageId);
+        orderKeys.current.delete(`${packageId}|${promo.code}`);
         setError("This order has closed. Submit again to start a new order.");
         return;
       }
@@ -77,9 +82,9 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
         navigate(`/profile?checkout=manual&orderId=${order._id}`);
         return;
       }
-      if (order.currency !== "PKR" || order.amountPaisas !== selected.pricePaisas - discount ||
+      if (order.currency !== "PKR" || order.amountPaisas !== expected ||
           order.productSnapshot?.durationDays !== selected.durationDays) {
-        orderKeys.current.delete(packageId);
+        orderKeys.current.delete(`${packageId}|${promo.code}`);
         await refetch();
         setError("The package terms changed. Review the updated duration and price before continuing.");
         return;
@@ -170,7 +175,7 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
                       id={selectId}
                       value={packageId}
                       disabled={busy}
-                      onChange={(event) => { setPackageId(event.target.value); setError(""); }}
+                      onChange={(event) => { setPackageId(event.target.value); setPromo({ code: "", price: null }); setError(""); }}
                       className="w-full rounded-lg border border-gray-300 bg-white p-2.5 text-gray-900"
                     >
                       <option value="">Select a duration</option>
@@ -198,6 +203,7 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
                           <div className="flex justify-between gap-3 text-emerald-700"><dt>Discount</dt><dd>−{formatPrice(discount)}</dd></div>
                         </>
                       )}
+                      {paymentOrder?.promotion && <div className="flex justify-between gap-3 text-emerald-700"><dt>Promo code {paymentOrder.promotion.code}</dt><dd>−{formatPrice(paymentOrder.promotion.discountPaisas)}</dd></div>}
                       <div className="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2">
                         <dt className="font-semibold">Total payable</dt>
                         <dd className="text-lg font-bold tabular-nums">{formatPrice(payable)}</dd>
@@ -205,6 +211,7 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
                     </dl>
                   </div>
                 )}
+                {selected && !paymentOrder && <PromoCodeField key={packageId} product="featured" amount={payable / 100} disabled={busy} onChange={(code, price) => { setPromo({ code, price }); setError(""); }} />}
                 {methods.length === 0 && <p role="status">No payment methods are currently available.</p>}
                 {paymentOrder && methods.length > 0 && (
                   <>

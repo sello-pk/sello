@@ -98,7 +98,7 @@ We do not guarantee the condition, history, or authenticity of any vehicle beyon
       title: "Refund & Cancellation Policy",
       content: `TOKEN DEPOSIT REFUNDS
 - Full refund if you don't win any auction
-- Refund processed within 5-7 business days
+- SELLO aims to complete refunds within 48 hours. If a bank or payment company is late, your account shows the real status
 - Original payment method used for refund
 
 NON-REFUNDABLE SCENARIOS
@@ -164,7 +164,7 @@ By participating in our auctions, you acknowledge and accept these limitations.`
     {
       question: "Is your deposit safe and refundable?",
       answer:
-        "Yes. Your funds are secure and we will return them in full if you do not win any auctions. For those that do win, the deposit will go towards your total due. We process refunds within 5-7 business days back to the same payment method you used.",
+        "Yes. Your funds are secure and we will return them in full if you do not win any auctions. For those that do win, the deposit will go towards your total due. SELLO aims to complete refunds within 48 hours, back to the same payment method you used.",
     },
   ];
 

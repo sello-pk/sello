@@ -1,5 +1,8 @@
 import mongoose from 'mongoose';
 
+export const REQUEST_TYPES = ['support', 'inquiry', 'complaint', 'dispute', 'feature_request', 'bug_report', 'other'];
+export const REQUEST_AREAS = ['listing', 'auction', 'payment', 'inspection', 'membership', 'account', 'other'];
+
 const customerRequestSchema = new mongoose.Schema({
     user: {
         type: mongoose.Schema.Types.ObjectId,
@@ -8,10 +11,19 @@ const customerRequestSchema = new mongoose.Schema({
     },
     type: {
         type: String,
-        enum: ['support', 'inquiry', 'complaint', 'feature_request', 'bug_report', 'other'],
+        enum: REQUEST_TYPES,
         default: 'support',
         required: true
     },
+    area: { type: String, enum: REQUEST_AREAS, default: 'other' },
+    /** Set when an auction dispute or an inspection complaint opened this request. */
+    about: { kind: { type: String, enum: ['escrow', 'inspection'] }, record: String },
+    /** The support chat this request came from, and what the customer wrote as the advert, auction or payment number. */
+    chat: { type: mongoose.Schema.Types.ObjectId, ref: "Chat", default: null },
+    reference: { type: String, trim: true, maxlength: 200, default: '' },
+    /** Chosen by staff. No date is promised to the customer. */
+    dueAt: { type: Date, default: null },
+    history: [{ _id: false, status: String, at: Date, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, note: String }],
     subject: {
         type: String,
         required: true,
@@ -74,6 +86,7 @@ const customerRequestSchema = new mongoose.Schema({
 });
 
 customerRequestSchema.index({ user: 1 });
+customerRequestSchema.index({ 'about.kind': 1, 'about.record': 1 }, { sparse: true });
 customerRequestSchema.index({ status: 1 });
 customerRequestSchema.index({ priority: 1 });
 customerRequestSchema.index({ assignedTo: 1 });

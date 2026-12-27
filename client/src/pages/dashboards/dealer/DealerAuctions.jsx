@@ -10,6 +10,7 @@ import SearchableSelect from "../../../components/common/SearchableSelect";
 import { useCarCategories } from "../../../hooks/useCarCategories";
 import { getErrorMessage } from "../../../utils/errorHandler";
 import { businessButton, businessInput } from "../../../utils/businessMembershipFormat";
+import MyAuctionMoney from "../../../components/payments/MyAuctionMoney";
 import MySaleFees from "../../../components/payments/MySaleFees";
 import { DownloadInspectionReport, LotInspectionReport } from "../../../components/features/CarInspection/InspectionReport";
 import useAuctionClock from "../../../hooks/useAuctionClock";
@@ -939,7 +940,7 @@ const card = "min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-4
 const money = (value) => `PKR ${Number(value || 0).toLocaleString("en-PK")}`;
 const when = (value) => value ? new Date(value).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" }) : "";
 const vehicle = (car) => [car?.year, car?.make, car?.model].filter(Boolean).join(" ") || "Vehicle";
-const views = [["submissions", "My submissions"], ["events", "Live and upcoming"], ["won", "Won cars and payments"], ["watchlist", "Watchlist"], ["tokens", "Token balance"], ["fees", "SELLO fees"]];
+const views = [["submissions", "My submissions"], ["events", "Live and upcoming"], ["won", "Won cars and payments"], ["watchlist", "Watchlist"], ["tokens", "Token balance"], ["fees", "SELLO fees"], ["auction-money", "Auction money"]];
 const lotStates = {
   pending: ["Waiting for approval", "bg-amber-100 text-amber-900"], approved: ["Approved", "bg-emerald-100 text-emerald-800"], live: ["Live now", "bg-emerald-100 text-emerald-800"],
   sold: ["Sold", "bg-slate-200 text-slate-800"], unsold: ["Not sold", "bg-slate-200 text-slate-800"], rejected: ["Rejected", "bg-rose-100 text-rose-900"], withdrawn: ["Withdrawn", "bg-slate-200 text-slate-800"],
@@ -1071,6 +1072,7 @@ export default function DealerAuctions({ user, eligibility }) {
           {(tokens.data?.payments || []).map((payment) => <Row key={payment._id} title={money(payment.amount)} badge={[paymentStates[payment.status] || payment.status, "bg-slate-200 text-slate-800"]}
             lines={[when(payment.createdAt), payment.status === "rejected" && payment.rejectionReason]} />)}</List></>}
       {view === "fees" && <MySaleFees />}
+      {view === "auction-money" && <MyAuctionMoney />}
     </section>
     {submitting && <SubmitVehicleDialog user={user} auctionOptions={events} onClose={closeDialog} />}
   </div>;

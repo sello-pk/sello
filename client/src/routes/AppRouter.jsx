@@ -59,6 +59,7 @@ const TermsCondition = lazyImport(() => import("../pages/ourPages/TermsCondition
 const About = lazyImport(() => import("../pages/about/About.jsx"));
 const Contact = lazyImport(() => import("../pages/contact/Contact.jsx"));
 const HelpCenter = lazyImport(() => import("../pages/help/HelpCenter.jsx"));
+const MyRequests = lazyImport(() => import("../pages/help/MyRequests.jsx"));
 const FAQs = lazyImport(() => import("../pages/help/FAQs.jsx"));
 const CategoryListings = lazyImport(
   () => import("../pages/listings/CategoryListings.jsx"),
@@ -158,6 +159,7 @@ const ActivityLog = lazyImport(() => import("../pages/admin/ActivityLog.jsx"));
 const AccountDeletionRequests = lazyImport(
   () => import("../pages/admin/AccountDeletionRequests.jsx"),
 );
+const AuctionFinancialSettings = lazyImport(() => import("../pages/admin/AuctionFinancialSettings.jsx"));
 const Settings = lazyImport(() => import("../pages/admin/Settings.jsx"));
 const SupportChat = lazyImport(() => import("../pages/admin/SupportChat.jsx"));
 const CustomerRequests = lazyImport(
@@ -291,6 +293,7 @@ const AppRouter = () => {
           <Route path="/auction-membership" element={<Navigate replace to="/business-membership" />} />
           <Route path="/garage/dashboard" element={<DealerDashboard garage />} />
           <Route path="/saved-cars" element={<SavedCars />} />
+          <Route path="/my-requests" element={<MyRequests />} />
           <Route path="/my-chats" element={<MyChats />} />
           <Route path="/seller/chats" element={<SellerChats />} />
           <Route element={<DealerRoute />}>
@@ -349,6 +352,7 @@ const AppRouter = () => {
           <Route path="/admin/testimonials" element={<Testimonials />} />
           <Route path="/admin/auctions" element={<AuctionManagement />} />
           <Route path="/admin/settings" element={<Settings />} />
+          <Route path="/admin/auction-financial-settings" element={<AuctionFinancialSettings />} />
 
           {/* Add other admin routes as needed */}
         </Route>

@@ -43,7 +43,7 @@ const examplePlans = [
     duration: 30,
     features: [
       "Unlimited listings",
-      "24/7 priority support",
+      "Priority support",
       "Dealer verification badge",
       "Analytics dashboard",
       "Team / multi-user support",

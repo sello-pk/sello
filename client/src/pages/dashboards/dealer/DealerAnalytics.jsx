@@ -43,7 +43,7 @@ export default function DealerAnalytics({ summary, isError, refetch, business })
     <section className={card}>
       <header className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Listings</h2>
         <button type="button" className={inspectionSecondary} disabled={exporting} onClick={download}><FiDownload aria-hidden />{exporting ? "Preparing…" : "Download all listings (CSV)"}</button></header>
-      <Figures items={[["Total listings", number(listings.total)], ["Active", number(listings.active)], ["Pending approval", number(listings.pending)], ["Sold", number(listings.sold)],
+      <Figures items={[["Total listings", number(listings.total)], ["Active", number(listings.active)], ["Sale in progress", number(listings.in_progress)], ["Pending approval", number(listings.pending)], ["Sold", number(listings.sold)],
         ["Expired", number(listings.expired)], ["Rejected", number(listings.rejected)], ["Total views", number(summary.views)], ["Buyer inquiries", number(summary.inquiries)]]} />
       {summary.topListings.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[32rem] text-left text-sm">
         <caption className="pb-2 text-left font-semibold">Most viewed listings</caption>

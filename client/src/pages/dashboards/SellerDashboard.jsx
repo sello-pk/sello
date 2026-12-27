@@ -158,7 +158,7 @@ const SellerDashboard = () => {
 
   const stats = {
     totalAds: carsData?.total ?? cars.length,
-    activeListings: cars.filter((c) => !c.isSold && c.isActive).length,
+    activeListings: cars.filter((c) => !c.isSold && !c.saleInProgress && c.isActive).length,
     soldCars: cars.filter((c) => c.isSold).length,
     totalEarnings: cars
       .filter((c) => c.isSold)

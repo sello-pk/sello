@@ -11,30 +11,23 @@ const coords = ({ latitude, longitude } = {}) =>
 const zoomButtons = "isolate overflow-hidden rounded-2xl border border-slate-200 [&_.leaflet-control-zoom_a]:!h-11 [&_.leaflet-control-zoom_a]:!w-11 [&_.leaflet-control-zoom_a]:!leading-[44px]";
 const tiles = <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' />;
 
-// The pin is built from DOM nodes, so a business name or logo address is never read as HTML.
-const logoPin = ({ name, avatar }, selected, dimmed, shift) => {
+// The pin is built from DOM nodes, so a business name is never read as HTML. It shows the first letter, never a logo.
+const letterPin = (name, selected, dimmed, shift) => {
   const size = selected ? 60 : 46;
   const pin = document.createElement("div");
-  pin.style.cssText = `position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:#fff;border:3px solid ${selected ? "#FFA602" : "#050B20"};box-shadow:0 4px 12px rgba(5,11,32,.35);${dimmed && !selected ? "opacity:.6;" : ""}`;
+  pin.style.cssText = `position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:#fff;border:3px solid ${selected ? "#FFA602" : "#0B1736"};box-shadow:0 4px 12px rgba(5,11,32,.35);${dimmed && !selected ? "opacity:.6;" : ""}`;
   const face = document.createElement("div");
-  face.style.cssText = `width:100%;height:100%;border-radius:9999px;overflow:hidden;display:grid;place-items:center;font:700 ${size / 3}px sans-serif;color:#050B20;background:#FFF6E5`;
+  face.style.cssText = `width:100%;height:100%;border-radius:9999px;overflow:hidden;display:grid;place-items:center;font:700 ${size / 3}px sans-serif;color:#0B1736;background:#FFF6E5`;
   face.textContent = (name || "?").trim().charAt(0).toUpperCase();
-  if (avatar) {
-    const logo = new Image();
-    logo.alt = "";
-    logo.style.cssText = "width:100%;height:100%;object-fit:cover;max-width:none";
-    logo.onload = () => face.replaceChildren(logo);
-    logo.src = avatar;
-  }
   const point = document.createElement("div");
-  point.style.cssText = `position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);border:7px solid transparent;border-bottom:0;border-top-color:${selected ? "#FFA602" : "#050B20"}`;
+  point.style.cssText = `position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);border:7px solid transparent;border-bottom:0;border-top-color:${selected ? "#FFA602" : "#0B1736"}`;
   pin.append(face, point);
   return L.divIcon({ html: pin, className: "", iconSize: [size, size], iconAnchor: [size / 2 - shift, size + 8] });
 };
 
 function ProviderPin({ item, selected, dimmed, shift, onSelect }) {
-  const { name, avatar } = item;
-  const icon = useMemo(() => logoPin({ name, avatar }, selected, dimmed, shift), [name, avatar, selected, dimmed, shift]);
+  const { name } = item;
+  const icon = useMemo(() => letterPin(name, selected, dimmed, shift), [name, selected, dimmed, shift]);
   return <Marker position={coords(item)} icon={icon} title={name} alt={name} zIndexOffset={selected ? 1000 : 0}
     eventHandlers={{ click: () => onSelect(item.id) }} />;
 }
@@ -54,7 +47,7 @@ function KeepInView({ points, focus }) {
   return null;
 }
 
-/** Nearby inspectors as logo pins. The list on the page and the pins share one selection. */
+/** Nearby inspectors as pins. The list on the page and the pins share one selection. */
 export function InspectionProvidersMap({ providers, origin, children, selectedId, onSelect, isBusy, className = "" }) {
   const mapped = providers.filter(coords);
   const selected = mapped.find((item) => item.id === selectedId);

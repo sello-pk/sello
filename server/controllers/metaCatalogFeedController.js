@@ -80,6 +80,7 @@ function buildBaseListingQuery() {
     $and: [
       { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] },
       { status: { $nin: ["deleted", "expired"] } },
+      { saleInProgress: { $ne: true } },
       {
         $or: [
           { status: { $ne: "sold" } },
@@ -204,6 +205,7 @@ export async function sendCarsSitemap(req, res) {
           { $or: [{ isApproved: true }, { isApproved: { $exists: false } }] },
           { status: { $nin: ["deleted", "expired", "sold"] } },
           { isSold: { $ne: true } },
+          { saleInProgress: { $ne: true } },
         ],
       };
 

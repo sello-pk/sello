@@ -1,3 +1,5 @@
+import { needsSecondPerson, sameAccount, SECOND_PERSON_MESSAGE, stillHandlesMoney, waitsForSecondRefundPerson } from "../services/staffControls.js";
+import { closeCase, openCase } from "../services/customerCases.js";
 import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
 import express from "express";
@@ -5,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import multer from "multer";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
-import { hasAnyPermission, hasPermission } from "../middlewares/permissionMiddleware.js";
+import { hasAnyPermission, hasPermission, userHasPermission } from "../middlewares/permissionMiddleware.js";
 import { createAuditLog } from "../utils/helpers.js";
 import User from "../models/userModel.js";
 import { BusinessMembership } from "../models/businessMembershipModel.js";
@@ -27,15 +29,22 @@ import { eligibleInspectionOwnerIds, isEligibleInspectionProvider as isEligible 
 import { creditInspectionWallet } from "../services/inspectionWallet.js";
 import { getBusinessFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { ensureDealerInspectionProvider, eligibleDealerInspectionGaps, inspectionSetupComplete } from "../services/dealerInspectionProvisioning.js";
+import { inspectionFormValues, readInspectionForm } from "../../client/src/utils/inspectionForm.js";
+import { hasActiveBusinessMembership, isFreeTerm } from "../services/businessMembershipRules.js";
 import { publicRecordFilter } from "../services/publicRecordVisibility.js";
 
 const router = express.Router();
 const admin = [auth, authorize("admin"), hasPermission("managePlatformSettings")];
 // Finance staff handle refunds and payouts without gaining provider setup rights.
 const adminFinance = [auth, authorize("admin"), hasAnyPermission("managePlatformSettings", "managePayments")];
+// Paying out money is a finance right. Changing settings is not enough.
+const adminPayout = [auth, authorize("admin"), hasPermission("managePayments")];
 const objectId = mongoose.isObjectIdOrHexString;
 const fulfillmentProviderFilter = async (user) => {
-  if (user.role === "admin") return { kind: "okara_office" };
+  if (user.role === "admin") {
+    if (!await userHasPermission(user, "managePlatformSettings")) fail(403, "Your staff role does not include SELLO inspections.");
+    return { kind: "okara_office" };
+  }
   const garage = await BusinessMembership.findOne({ owner: user._id, kind: "garage" }).lean();
   if (garage && !getBusinessFeatureEligibility(user, garage).inspections) fail(403, "An active garage membership and approved business verification are required.");
   return { owner: user._id, ...(user.role === "dealer" && !garage && !(await loadDealerFeatureEligibility(user)).inspections
@@ -135,9 +144,9 @@ router.get("/inspection-marketplace/providers", handle(async (req, res) => {
   }).collation({ locale: "en", strength: 2 }).sort("name").limit(100);
   const owners = providers.flatMap((provider) => provider.owner ? [provider.owner] : []);
   const [accounts, profiles] = await Promise.all([
-    User.find({ _id: { $in: owners }, status: "active" }).select("avatar sellerRating reviewCount").lean(),
+    User.find({ _id: { $in: owners }, status: "active" }).select("sellerRating reviewCount").lean(),
     BusinessMembership.find({ owner: { $in: owners }, verification: "approved", membership: "enabled",
-      startsAt: { $lte: now }, expiresAt: { $gt: now } }).select("owner garageMedia.logo providerType").lean(),
+      startsAt: { $lte: now }, expiresAt: { $gt: now } }).select("owner providerType").lean(),
   ]);
   const accountById = new Map(accounts.map((account) => [String(account._id), account]));
   const profileByOwner = new Map(profiles.map((profile) => [String(profile.owner), profile]));
@@ -151,7 +160,6 @@ router.get("/inspection-marketplace/providers", handle(async (req, res) => {
       distanceKm: distance(lat, lng, provider),
       latitude: provider.latitude, longitude: provider.longitude,
       mobileRadiusKm: provider.mobileRadiusKm, cancellationHours: provider.cancellationHours,
-      avatar: profile?.garageMedia?.logo || account?.avatar,
       verifiedBusiness: Boolean(profile),
       professional: profile?.providerType === "professional",
       vehicleCategories: providerVehicleCategories(provider, settings),
@@ -193,7 +201,7 @@ router.get("/inspection-marketplace/my-reports", auth, handle(async (req, res) =
 }));
 
 router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) => {
-  const { providerId, serviceId, mode, start, listingId, savedBookingId, vehicle, visitAddress, visitCoordinates, contact, notes, replacesBookingId, expectedTotalPaisas } = req.body ?? {};
+  const { providerId, serviceId, mode, start, listingId, savedBookingId, auctionCarId, vehicle, visitAddress, visitCoordinates, contact, notes, replacesBookingId, expectedTotalPaisas } = req.body ?? {};
   const key = req.get("Idempotency-Key");
   if (![providerId, serviceId].every(objectId) || !["onsite", "mobile"].includes(mode) ||
       typeof start !== "string" || !key || key.length > 128 ||
@@ -213,6 +221,12 @@ router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) =>
     if (!car) fail(404, "Your vehicle listing was not found.");
     details = { category: car.vehicleType || "Car", listing: car._id, make: car.make, model: car.model, variant: car.variant, year: car.year, mileage: car.mileage,
       registration: trim(vehicle?.registration, 40) };
+  } else if (auctionCarId) {
+    if (!objectId(auctionCarId)) fail(400, "Invalid auction vehicle.");
+    const lot = await AuctionCar.findOne({ _id: auctionCarId, status: { $in: ["approved", "live"] } }).select("car").populate("car", "make model variant year mileage vehicleType").lean();
+    if (!lot?.car) fail(404, "This auction vehicle can no longer be inspected.");
+    const { make, model, variant, year, mileage, vehicleType } = lot.car;
+    details = { category: vehicleType || "Car", auctionCar: lot._id, make, model, variant, year, mileage, registration: trim(vehicle?.registration, 40) };
   } else if (savedBookingId) {
     if (!objectId(savedBookingId)) fail(400, "Choose a valid saved vehicle.");
     const saved = await Booking.findOne({ _id: savedBookingId, customer: req.user._id }).select("vehicle").lean();
@@ -391,6 +405,7 @@ router.post("/inspection-marketplace/bookings/:id/complaint", auth, handle(async
     complaints: { $not: { $elemMatch: { resolvedAt: { $exists: false } } } }, "complaints.4": { $exists: false },
   }, { $push: { complaints: { message, at: new Date() } } }, { new: true });
   if (!booking) fail(409, "This booking already has an open complaint, or cannot receive one.");
+  await openCase({ user: req.user._id, kind: "inspection", record: booking._id, subject: "Vehicle inspection complaint", description: message });
   await notifyInspection(booking, "Inspection complaint received", "SELLO received your complaint and will review it.", null,
     { provider: "A customer sent SELLO a complaint about this inspection.", admin: "A customer complaint needs review." });
   send(res, customerBooking(booking), 201);
@@ -547,7 +562,7 @@ router.get("/admin/inspection-marketplace/withdrawals", ...adminFinance, handle(
   send(res, { rows, total, page });
 }));
 
-router.patch("/admin/inspection-marketplace/withdrawals/:id", ...adminFinance, handle(async (req, res) => {
+router.patch("/admin/inspection-marketplace/withdrawals/:id", ...adminPayout, handle(async (req, res) => {
   const { action } = req.body ?? {};
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
   const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
@@ -559,6 +574,9 @@ router.patch("/admin/inspection-marketplace/withdrawals/:id", ...adminFinance, h
   const result = await mongoose.connection.transaction(async (session) => {
     const row = await WalletTransaction.findOne({ _id: req.params.id, type: "inspection_withdrawal" }).session(session);
     if (!row) fail(404, "Withdrawal unavailable.");
+    if (sameAccount(req.user, row.user)) fail(403, "This is your own account. Another staff member must do this.");
+    if (action === "paid" && sameAccount(req.user, row.inspectionPayout?.reviewedBy) && await needsSecondPerson(-row.amount)) fail(403, "You approved this withdrawal, so another staff member must mark it as paid.");
+    if (action === "paid" && await needsSecondPerson(-row.amount) && !await stillHandlesMoney(row.inspectionPayout?.reviewedBy)) fail(409, "The person who approved this withdrawal can no longer handle payments. Reject it, so the provider can ask again.");
     before = { status: row.status, state: row.inspectionPayout?.state, reference: row.inspectionPayout?.reference ?? null };
     const payout = row.inspectionPayout;
     if (payout.state === action && (action !== "paid" || payout.reference === reference)) return row;
@@ -595,6 +613,72 @@ router.patch("/admin/inspection-marketplace/withdrawals/:id", ...adminFinance, h
   await createAuditLog(req.user, "settings_changed", { operation: "inspection_withdrawal_reviewed", withdrawalId: result.id, before,
     after: { status: result.status, state: result.inspectionPayout.state, reference: result.inspectionPayout.reference ?? null } }, null, req);
   send(res, result);
+}));
+
+/* -------------------------- DEALER DIRECT INSPECTIONS --------------------------
+ * A vehicle brought straight to the garage. It uses the same form, report, photos and sharing as a SELLO booking,
+ * but it has no SELLO customer, price, commission or appointment, and it always says "Dealer Direct". */
+const directAccess = async (user) => {
+  if (!["dealer", "individual"].includes(user.role)) return { reason: "Only a dealer or garage account can do this." };
+  const business = await BusinessMembership.findOne({ owner: user._id }).lean();
+  if (!business || business.verification !== "approved") return { reason: "SELLO must approve your business documents first." };
+  if (!hasActiveBusinessMembership(business)) return { reason: "This needs an active paid Business Membership." };
+  if (business.noExpiry || isFreeTerm(business)) return { reason: "This is part of the paid Business Membership. Your membership is free, so ask SELLO about the paid plan." };
+  if (!getBusinessFeatureEligibility(user, business).inspections) return { reason: "Inspections are switched off for your account." };
+  const provider = await InspectionProvider.findOne({ owner: user._id, status: "approved" });
+  if (!provider) return { reason: "Set your inspection address and hours first." };
+  return { provider, business };
+};
+router.get("/inspection-marketplace/direct/access", auth, handle(async (req, res) => {
+  const { reason } = await directAccess(req.user);
+  send(res, { allowed: !reason, reason: reason || null, categories: inspectionVehicleTypes });
+}));
+
+const directDetails = (body = {}) => {
+  const trim = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
+  const number = (value) => value === "" || value == null ? undefined : /^\d+$/.test(String(value).trim()) ? Number(value) : NaN;
+  const customer = { name: trim(body.customer?.name, 80), phone: trim(body.customer?.phone, 20), email: trim(body.customer?.email, 120).toLowerCase() };
+  const vehicle = { category: trim(body.vehicle?.category, 20) || "Car", ...Object.fromEntries([["make", 80], ["model", 80], ["variant", 100], ["registration", 40], ["vin", 40]].map(([key, max]) => [key, trim(body.vehicle?.[key], max)])),
+    year: number(body.vehicle?.year), mileage: number(body.vehicle?.mileage) };
+  if (customer.name.length < 2) fail(400, "Write the customer's name.");
+  if (customer.phone.replace(/\D/g, "").length < 7) fail(400, "Write the customer's phone number.");
+  if (customer.email && !/^\S+@\S+\.\S+$/.test(customer.email)) fail(400, "Check the customer's email, or leave it empty.");
+  if (!inspectionVehicleTypes.includes(vehicle.category)) fail(400, "Choose a vehicle type.");
+  if (!vehicle.make || !vehicle.model || !Number.isInteger(vehicle.year) || vehicle.year < 1900 || vehicle.year > new Date().getFullYear() + 1) fail(400, "Write the make, model and year of the vehicle.");
+  if (vehicle.mileage != null && (!Number.isSafeInteger(vehicle.mileage) || vehicle.mileage > 9_999_999)) fail(400, "Mileage must be a number up to 9,999,999.");
+  return { customer, vehicle };
+};
+router.post("/inspection-marketplace/direct", auth, handle(async (req, res) => {
+  const { provider, reason } = await directAccess(req.user);
+  if (reason) fail(403, reason);
+  const key = req.get("Idempotency-Key");
+  if (!key || key.length > 100) fail(400, "Reload the page and try again.");
+  const { customer, vehicle } = directDetails(req.body);
+  const now = new Date();
+  const lookup = { provider: provider._id, source: "direct", idempotencyKey: `direct:${provider._id}:${key}` };
+  const existing = await Booking.findOne(lookup);
+  if (existing) return send(res, { id: existing.id });
+  const row = await Booking.create({ ...lookup, directCustomer: customer, vehicle, mode: "onsite", serviceName: "Dealer Direct inspection", providerAddress: provider.address,
+    startsAt: now, endsAt: now, occupiedUntil: now, status: "in_progress" });
+  send(res, { id: row.id }, 201);
+}));
+router.put("/inspection-marketplace/direct/:id", auth, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid inspection.");
+  const { provider, reason } = await directAccess(req.user);
+  if (reason) fail(403, reason);
+  const { customer, vehicle } = directDetails(req.body);
+  const row = await Booking.findOneAndUpdate({ _id: req.params.id, provider: provider._id, source: "direct", status: "in_progress" }, { $set: { directCustomer: customer, vehicle } });
+  if (!row) fail(409, "This inspection is finished, so its details cannot be changed.");
+  send(res, { id: row.id });
+}));
+router.delete("/inspection-marketplace/direct/:id", auth, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid inspection.");
+  const providers = await InspectionProvider.find({ owner: req.user._id }).distinct("_id");
+  // An unfinished direct inspection is cancelled, never erased. A finished report always stays.
+  const row = await Booking.findOneAndUpdate({ _id: req.params.id, provider: { $in: providers }, source: "direct", status: "in_progress" },
+    { $set: { status: "cancelled", cancellation: { at: new Date(), by: "provider", reason: "Stopped by the dealer", refundRequired: false } } });
+  if (!row) fail(409, "Only an unfinished inspection can be stopped.");
+  send(res, { status: "cancelled" });
 }));
 
 router.get("/inspection-marketplace/provider/bookings", auth, handle(async (req, res) => {
@@ -638,10 +722,10 @@ router.patch("/inspection-marketplace/provider/bookings/:id/cancel", auth, handl
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
   if (!objectId(req.params.id) || !reason || reason.length > 500) fail(400, "Enter a reason for cancelling.");
   // Ownership alone is enough here: a lapsed membership must not trap a customer.
-  const scope = req.user.role === "admin" ? { kind: "okara_office" } : { owner: req.user._id };
+  const scope = req.user.role === "admin" ? await fulfillmentProviderFilter(req.user) : { owner: req.user._id };
   const providers = await InspectionProvider.find(scope).distinct("_id");
   await mongoose.connection.transaction(async (session) => {
-    const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: providers }, status: { $in: ["confirmed", "in_progress"] } }).session(session);
+    const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: providers }, status: { $in: ["confirmed", "in_progress"] }, source: { $ne: "direct" } }).session(session);
     if (!booking) fail(409, "This booking can no longer be cancelled.");
     const paid = await cancelBooking(booking, { by: "provider", reason }, session);
     await notifyInspection(booking, "Inspection cancelled by provider", `Your provider cancelled the appointment. ${nextStep(paid)}`, session,
@@ -721,9 +805,24 @@ const reportDraftScope = async (req) => {
 router.get("/inspection-marketplace/provider/bookings/:id/report-draft", auth, handle(async (req, res) => {
   const record = await Booking.findOne(await reportDraftScope(req)).select("+reportDraft").lean();
   if (!record) fail(404, "Inspection draft unavailable.");
-  send(res, record.reportDraft || {});
+  const draft = record.reportDraft || {};
+  send(res, draft.version === 2 ? { ...inspectionFormValues(draft), checklist: draft.checklist } : draft);
 }));
+const checklistAnswers = ["ok", "attention", "not_checked"];
+/** The provider's own extra checks, in the order that was saved with the booking. */
+const readChecklist = (items = [], answers = []) => (items || []).slice(0, 60).map((_item, index) => checklistAnswers.includes(answers?.[index]) ? answers[index] : "");
 router.put("/inspection-marketplace/provider/bookings/:id/report-draft", auth, handle(async (req, res) => {
+  if (req.body?.version === 2) {
+    const scope = await reportDraftScope(req);
+    const current = await Booking.findOne(scope).select("vehicle.category checklist").lean();
+    if (!current) fail(404, "Inspection draft unavailable.");
+    const { report: draft } = readInspectionForm(req.body, { category: current.vehicle?.category });
+    draft.checklist = readChecklist(current.checklist, req.body.checklist);
+    const saved = await Booking.findOneAndUpdate(scope, { $set: { reportDraft: draft } }).select("+reportDraft");
+    if (!saved) fail(409, "This inspection has already changed.");
+    await auditAdminInspection(req, "inspection_report_draft_saved", bookingAuditState(saved), { ...bookingAuditState(saved), draftFields: Object.keys(draft).sort() });
+    return send(res, { ...inspectionFormValues(draft), checklist: draft.checklist });
+  }
   const draft = {};
   for (const field of reportTextFields) {
     if (typeof req.body?.[field] === "string") draft[field] = req.body[field].slice(0, field === "inspector" ? 120 : 2000);
@@ -762,25 +861,36 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
     return { contentType, bytes: file.buffer };
   });
   const report = {};
-  for (const field of reportTextFields) {
+  const modern = input.version === 2;
+  if (!modern) for (const field of reportTextFields) {
     const limit = field === "inspector" ? 120 : 2000;
     if (typeof input[field] !== "string" || !input[field].trim() || input[field].length > limit) fail(400, "Complete every report section.");
     report[field] = input[field].trim();
   }
-  if (input.ratings != null) {
+  if (!modern && input.ratings != null) {
     if (ratedSections.some((field) => !reportRatings.includes(input.ratings?.[field]))) fail(400, "Rate every inspected section Good, Fair or Poor.");
     report.ratings = Object.fromEntries(ratedSections.map((field) => [field, input.ratings[field]]));
   }
   const checklistInput = Array.isArray(input.checklist) ? input.checklist : [];
   report.documentation = {};
-  for (const field of documentationFields) {
+  if (!modern) for (const field of documentationFields) {
     if (typeof input.documentation?.[field] !== "boolean") fail(400, "Complete all three documentation checks.");
     report.documentation[field] = input.documentation[field];
   }
-  const candidates = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).select("name reportTemplate");
+  const candidates = await InspectionProvider.find(await fulfillmentProviderFilter(req.user)).select("name address city owner reportTemplate");
   const booking = await Booking.findOne({ _id: req.params.id, provider: { $in: candidates.map((p) => p._id) }, status: "in_progress" }).select("+reportDraft");
   if (!booking) fail(409, "This inspection is unavailable or already completed.");
   const provider = candidates.find((candidate) => candidate._id.equals(booking.provider));
+  if (modern) {
+    const { report: form, problem } = readInspectionForm(input, { category: booking.vehicle?.category, finish: true });
+    if (problem) fail(400, problem);
+    Object.assign(report, form);
+    // The three checks that older screens and shared links read. "Not Checked" stays empty there.
+    for (const [old, key] of [["biometricVerification", "biometric"], ["smartCardAvailable", "smartCard"], ["tokenTaxPaid", "tokenTax"]]) if (form.papers[key] !== "not_checked") report.documentation[old] = form.papers[key] === "yes";
+    const [business, owner] = provider.owner ? await Promise.all([BusinessMembership.findOne({ owner: provider.owner }).select("garageMedia.logo profile.contact").lean(), User.findById(provider.owner).select("phone avatar dealerInfo.businessPhone").lean()]) : [];
+    report.provider = { name: provider.name, address: provider.address, city: provider.city, phone: business?.profile?.contact || owner?.dealerInfo?.businessPhone || owner?.phone || "",
+      logo: business?.garageMedia?.logo || (/^https:/.test(owner?.avatar || "") && !/ui-avatars\.com/.test(owner.avatar) ? owner.avatar : "") };
+  }
   if (provider.reportTemplate?.requirePhotos && !photos.length) fail(400, "This report requires at least one inspection photo.");
   if (booking.checklist?.length) {
     report.checklist = booking.checklist.map((item, index) => {
@@ -812,17 +922,18 @@ router.put("/inspection-marketplace/provider/bookings/:id/report", auth, (req, r
       status: "completed", report, ...(credited ? { walletCredit: { owner: req.user._id, creditedAt: report.completedAt } } : {}),
     }, $unset: { reportDraft: 1 } }, { session });
     if (!result.modifiedCount) fail(409, "This inspection has already changed.");
-    await notifyInspection(booking, "Inspection report ready", "Download your report from My Inspections.", session);
+    if (booking.source !== "direct") await notifyInspection(booking, "Inspection report ready", "Download your report from My Inspections.", session);
   });
   await auditAdminInspection(req, "inspection_report_completed", bookingAuditState(booking),
     { ...bookingAuditState(booking), status: "completed", completedAt: report.completedAt, draftFields: [] });
   send(res, { id: booking.id, status: "completed" });
 }));
 
-const reportPayload = async (booking) => ({ id: booking._id, vehicle: booking.vehicle, ...booking.report, photos: await reportPhotos(booking) });
+const reportPayload = async (booking) => ({ id: booking._id, source: booking.source || "booking", vehicle: booking.vehicle, ...booking.report, photos: await reportPhotos(booking),
+  customer: booking.source === "direct" ? booking.directCustomer : { name: booking.contact?.name || booking.customer?.name, phone: booking.contact?.phone || booking.customer?.phone, email: booking.customer?.email } });
 const sendReport = async (req, res, scope) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
-  const booking = await Booking.findOne({ _id: req.params.id, status: "completed", ...scope }).select("vehicle report").lean();
+  const booking = await Booking.findOne({ _id: req.params.id, status: "completed", ...scope }).select("source vehicle report contact directCustomer customer").populate("customer", "name email phone").lean();
   if (!booking?.report?.completedAt) fail(404, "Report unavailable.");
   send(res, await reportPayload(booking));
 };
@@ -835,12 +946,14 @@ router.get("/admin/inspection-marketplace/bookings/:id/report", ...admin, handle
 const shareLinkDays = 30;
 const shareTokenPattern = /^[A-Za-z0-9_-]{32,64}$/;
 const shareView = (token, expiresAt) => ({ token, expiresAt, path: `/inspection-report/${token}` });
+/** Who may share a report: the customer who booked it, or the dealer who made a direct inspection. */
+const shareScope = async (user) => ({ $or: [{ customer: user._id }, { source: "direct", provider: { $in: await InspectionProvider.find({ owner: user._id }).distinct("_id") } }] });
 router.post("/inspection-marketplace/bookings/:id/share", auth, handle(async (req, res) => {
   if (req.body?.includeIdentifiers != null && typeof req.body.includeIdentifiers !== "boolean") fail(400, "Choose whether to share vehicle identifiers.");
   const includeIdentifiers = req.body?.includeIdentifiers === true;
   const includePhotos = req.body?.includePhotos === true;
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
-  const booking = await Booking.findOne({ _id: req.params.id, customer: req.user._id, status: "completed", "report.completedAt": { $exists: true } })
+  const booking = await Booking.findOne({ _id: req.params.id, ...await shareScope(req.user), status: "completed", "report.completedAt": { $exists: true } })
     .select("reportShare");
   if (!booking) fail(404, "Report unavailable.");
   const now = new Date();
@@ -850,14 +963,14 @@ router.post("/inspection-marketplace/bookings/:id/share", auth, handle(async (re
   }
   const token = randomBytes(24).toString("base64url");
   const expiresAt = new Date(+now + shareLinkDays * 86400000);
-  await Booking.updateOne({ _id: booking._id, customer: req.user._id }, {
+  await Booking.updateOne({ _id: booking._id }, {
     $set: { reportShare: { token, createdAt: now, expiresAt, createdBy: req.user._id, includeIdentifiers, includePhotos } },
   });
   send(res, shareView(token, expiresAt), 201);
 }));
 router.delete("/inspection-marketplace/bookings/:id/share", auth, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
-  const booking = await Booking.findOne({ _id: req.params.id, customer: req.user._id }).select("reportShare").lean();
+  const booking = await Booking.findOne({ _id: req.params.id, ...await shareScope(req.user) }).select("reportShare").lean();
   if (!booking?.reportShare?.token) fail(404, "No share link is active for this report.");
   await Booking.updateOne({ _id: booking._id }, { $set: { "reportShare.revokedAt": new Date() } });
   send(res, { revoked: true });
@@ -910,12 +1023,13 @@ router.get("/admin/inspection-marketplace", ...adminFinance, handle(async (req, 
   if ((provider && !objectId(provider)) ||
     (status && !Booking.schema.path("status").enumValues.includes(status))) fail(400, "Choose a valid provider and booking status.");
   const openComplaint = { complaints: { $elemMatch: { resolvedAt: { $exists: false } } } };
-  const filter = { ...(provider && { provider }), ...(status && { status }), ...(complaint === "open" && openComplaint) };
+  const source = ["booking", "direct"].includes(req.query.source) ? req.query.source : "";
+  const filter = { ...(source && { source: source === "direct" ? "direct" : { $ne: "direct" } }), ...(provider && { provider }), ...(status && { status }), ...(complaint === "open" && openComplaint) };
   if (query) {
     const literal = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const match = { $regex: literal, $options: "i" };
     const customers = await User.find({ $or: [{ name: match }, { email: match }] }).distinct("_id");
-    filter.$or = ["contact.name", "contact.phone", "vehicle.make", "vehicle.model", "vehicle.registration", "serviceName"]
+    filter.$or = ["contact.name", "contact.phone", "vehicle.make", "vehicle.model", "vehicle.registration", "serviceName", "directCustomer.name", "directCustomer.phone"]
       .map((field) => ({ [field]: match }));
     filter.$or.push({ customer: { $in: customers } });
     if (objectId(query)) filter.$or.push({ _id: query });
@@ -930,7 +1044,7 @@ router.get("/admin/inspection-marketplace", ...adminFinance, handle(async (req, 
     Booking.countDocuments(filter),
     Booking.countDocuments(openComplaint),
     Booking.aggregate([
-      { $match: { status: { $nin: ["held", "expired"] } } },
+      { $match: { status: { $nin: ["held", "expired"] }, source: { $ne: "direct" } } },
       { $group: { _id: "$provider", bookings: { $sum: 1 },
         completed: count({ $eq: ["$status", "completed"] }),
         declined: count({ $eq: ["$providerDecision.status", "rejected"] }),
@@ -991,6 +1105,7 @@ router.patch("/admin/inspection-marketplace/bookings/:id", ...admin, handle(asyn
     }
     return record;
   });
+  if (action === "resolve_complaint") await closeCase({ kind: "inspection", record: booking._id, by: req.user._id, note: reason });
   await createAuditLog(req.user, "settings_changed", { operation: `inspection_booking_${action}`, bookingId: booking.id, reason,
     before, after: { status: booking.status, startsAt: booking.startsAt } }, null, req);
   send(res, { id: booking.id, status: booking.status });
@@ -1015,22 +1130,39 @@ router.post("/admin/inspection-marketplace/bookings/:id/refund-status", ...admin
   send(res, { status: (await PaymentOrder.findById(order._id).select("status")).status });
 }));
 
-router.post("/admin/inspection-marketplace/bookings/:id/refund", ...adminFinance, handle(async (req, res) => {
+router.post("/admin/inspection-marketplace/bookings/:id/refund", ...adminPayout, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  if (await Booking.exists({ _id: req.params.id, customer: req.user._id })) fail(403, "This is your own account. Another staff member must do this.");
+  // A confirmation is only recorded for a refund that can still be asked for.
+  const refundable = await Booking.exists({ _id: req.params.id, status: "cancelled", "cancellation.refundRequired": true });
+  const order = refundable && await PaymentOrder.findOne({ target: req.params.id, type: "inspection_booking", status: "paid",
+    "inspectionRefund.requestedAt": { $exists: false }, "adjustment.state": { $exists: false } }).select("amountPaisas").lean();
+  if (order && await waitsForSecondRefundPerson(PaymentOrder, order, req.user, order.amountPaisas / 100)) {
+    await createAuditLog(req.user, "financial_access", { operation: "inspection_refund_first_confirmation", bookingId: req.params.id, amountPaisas: order.amountPaisas }, null, req);
+    return send(res, { status: "waiting", message: SECOND_PERSON_MESSAGE }, 202);
+  }
   await requestInspectionRefund(req.params.id, req.user._id);
   send(res, { status: "pending" }, 202);
 }));
 
-router.put("/admin/inspection-marketplace/bookings/:id/manual-refund", ...adminFinance, handle(async (req, res) => {
+router.put("/admin/inspection-marketplace/bookings/:id/manual-refund", ...adminPayout, handle(async (req, res) => {
   const { action } = req.body ?? {};
   const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
   if (!objectId(req.params.id) || !["record", "verify"].includes(action) ||
       (action === "record" && (!reference || reference.length > 120))) fail(400, "Enter a valid refund action and transfer reference.");
+  if (action === "verify") {
+    const waiting = await PaymentOrder.findOne({ target: req.params.id, type: "inspection_booking", status: "paid", "inspectionRefund.status": "needs_review", "inspectionRefund.manualReference": { $type: "string" } }).select("inspectionRefund").lean();
+    if (waiting && !await stillHandlesMoney(waiting.inspectionRefund.requestedBy)) {
+      await PaymentOrder.updateOne({ _id: waiting._id, "inspectionRefund.requestedBy": waiting.inspectionRefund.requestedBy }, { $set: { "inspectionRefund.requestedBy": req.user._id } });
+      fail(409, "The person who recorded this refund can no longer handle payments. Your confirmation is saved now, so another staff member must verify it.");
+    }
+  }
   let before, after;
   try {
     await mongoose.connection.transaction(async (session) => {
       const booking = await Booking.findOne({ _id: req.params.id, status: "cancelled", "cancellation.refundRequired": true }).session(session);
       if (!booking?.order) fail(409, "This booking is not awaiting a refund.");
+      if (sameAccount(req.user, booking.customer)) fail(403, "This is your own account. Another staff member must do this.");
       const order = await PaymentOrder.findOne({ _id: booking.order, target: booking._id, type: "inspection_booking", status: "paid" }).session(session);
       if (!order || order.adjustment?.state) fail(409, "An eligible, unadjusted payment is required.");
       const refundState = () => ({ refundRequired: Boolean(booking.cancellation?.refundRequired), fulfillment: order.fulfillment?.status ?? null,
@@ -1064,7 +1196,7 @@ router.put("/admin/inspection-marketplace/bookings/:id/manual-refund", ...adminF
   send(res, { status: action === "record" ? "needs_review" : "completed" });
 }));
 
-router.post("/admin/inspection-marketplace/bookings/:id/settlement", ...adminFinance, handle(async (req, res) => {
+router.post("/admin/inspection-marketplace/bookings/:id/settlement", ...adminPayout, handle(async (req, res) => {
   const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
   if (!objectId(req.params.id) || !reference || reference.length > 120) fail(400, "Enter a valid payout reference.");
   let booking, before, changed;
@@ -1073,6 +1205,7 @@ router.post("/admin/inspection-marketplace/bookings/:id/settlement", ...adminFin
       changed = false;
       const record = await Booking.findById(req.params.id).session(session);
       if (!record) fail(404, "Booking not found.");
+      if (await InspectionProvider.exists({ _id: record.provider, owner: req.user._id })) fail(403, "This is your own account. Another staff member must do this.");
       if (record.settlement?.reference === reference) return record;
       if (record.settlement?.reference) fail(409, "A payout has already been recorded.");
       if (record.walletCredit?.creditedAt) fail(409, "These earnings are handled through the provider wallet.");

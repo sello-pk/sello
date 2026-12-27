@@ -150,7 +150,7 @@ export default function AuctionsActions() {
   const stats = [
     { value: formatPublicCount(publicStats?.activeListings), label: "Active listings", icon: Car },
     { value: formatPublicCount(publicStats?.registeredUsers), label: "Registered users", icon: TrendingUp },
-    { value: formatPublicCount(publicStats?.carsSold), label: "Cars sold", icon: Users },
+    { value: formatPublicCount(publicStats?.carsSold), label: "Vehicles sold", icon: Users },
     { value: formatPublicCount(publicStats?.verifiedDealers), label: "Verified dealers", icon: Shield },
   ].filter(item => item.value !== null);
 
@@ -160,7 +160,7 @@ export default function AuctionsActions() {
     <>
       <SEO
         title="Online Auctions in Pakistan | Bid & Win Deals – Sello.pk"
-        description="Explore online auctions on Sello.pk. Bid on cars, electronics & more. Get the best deals with secure bidding and verified listings across Pakistan."
+        description="Explore online auctions on Sello.pk. Bid on cars, electronics & more. Get the best deals with online bidding across Pakistan."
         canonical="https://sello.pk/auctions"
       />
       <StructuredData.AuctionsPageSchema
@@ -192,14 +192,14 @@ export default function AuctionsActions() {
                   id="auction-hero-title"
                   className="mb-4 break-words text-3xl font-bold leading-10 text-white sm:text-4xl md:mb-6"
                 >
-                  Pakistan's Largest Hybrid <br />
+                  Pakistan's Hybrid <br />
                   <span className="text-transparent bg-clip-text bg-primary">
                     Car Auction
                   </span>{" "}
                   Platform
                 </h1>
                 <p className="text-base md:text-lg text-slate-300 mb-5 md:mb-6 max-w-xl">
-                  Buy, sell, or bid on verified cars across Pakistan. Join live
+                  Buy, sell, or bid on cars across Pakistan. Join live
                   online auctions or attend our physical auction events.
                 </p>
                 <div className="flex items-start sm:items-center gap-2 text-slate-400 mb-5 md:mb-6">
@@ -340,7 +340,7 @@ export default function AuctionsActions() {
                       Ready to Find Your Next Car?
                     </h2>
                     <p className="text-slate-600 mb-8 text-lg max-w-2xl mx-auto">
-                      Join thousands of buyers who trust Okara Auto Auction
+                      Join the bidders at Okara Auto Auction
                     </p>
                     <div className="flex flex-col sm:flex-row gap-4 justify-center mt-2">
                       <Link to={registerLink}>

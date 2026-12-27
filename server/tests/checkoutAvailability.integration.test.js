@@ -22,7 +22,7 @@ test("membership checkout reports gateway readiness separately from Admin paymen
     await mongoose.disconnect();
   });
   await db.collection("users").insertMany([{ _id: dealer, role: "dealer", status: "active", email: `${marker}@example.test`, name: marker, _testRunPrefix: marker },
-    { _id: admin, role: "admin", status: "active", email: `${marker}.admin@example.test`, name: marker, _testRunPrefix: marker }]);
+    { _id: admin, role: "admin", adminRole: "Owner", status: "active", email: `${marker}.admin@example.test`, name: marker, _testRunPrefix: marker }]);
   await db.collection("businessmemberships").insertOne({ owner: dealer, kind: "dealer", name: marker, verification: "pending", membership: "enabled", _testRunPrefix: marker });
   const { app } = await import("../app.js"); server = app.listen(0, "127.0.0.1"); await once(server, "listening");
   const request = (path, user = dealer, method = "GET") => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {

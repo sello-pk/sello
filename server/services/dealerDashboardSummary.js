@@ -1,27 +1,34 @@
 import Car from "../models/carModel.js";
 import User from "../models/userModel.js";
 import { Chat } from "../models/chatModel.js";
-import { AuctionCar, Bid, WalletTransaction } from "../models/auctionModel.js";
+import { AuctionCar, Bid, Escrow, WalletTransaction } from "../models/auctionModel.js";
 import { BusinessMembership } from "../models/businessMembershipModel.js";
 import { InspectionProvider, MarketplaceInspectionBooking } from "../models/inspectionMarketplaceModel.js";
 
 /** One listing state for the counts, filters and export. Old records without the newer fields still count. */
 export const listingState = (car) => car.status === "sold" || (car.isSold && car.status !== "expired") ? "sold" :
   car.status === "expired" ? "expired" :
-    car.isApproved === false ? (car.rejectionReason || car.approvedBy ? "rejected" : "pending") : "active";
+    car.isApproved === false ? (car.rejectionReason || car.approvedBy ? "rejected" : "pending") : car.saleInProgress ? "in_progress" : "active";
 
 export const listingStateFilters = {
   sold: { $or: [{ status: "sold" }, { isSold: true, status: { $nin: ["expired", "deleted"] } }] },
   expired: { status: "expired" },
   pending: { status: { $nin: ["sold", "expired", "deleted"] }, isSold: { $ne: true }, isApproved: false, rejectionReason: { $in: [null, ""] }, approvedBy: null },
   rejected: { status: { $nin: ["sold", "expired", "deleted"] }, isSold: { $ne: true }, isApproved: false, $or: [{ rejectionReason: { $nin: [null, ""] } }, { approvedBy: { $ne: null } }] },
-  active: { status: { $nin: ["sold", "expired", "deleted"] }, isSold: { $ne: true }, isApproved: { $ne: false } },
+  active: { status: { $nin: ["sold", "expired", "deleted"] }, isSold: { $ne: true }, isApproved: { $ne: false }, saleInProgress: { $ne: true } },
+  /** Won in an auction and not paid out yet: neither for sale nor sold. */
+  in_progress: { status: { $nin: ["sold", "expired", "deleted"] }, isSold: { $ne: true }, isApproved: { $ne: false }, saleInProgress: true },
 };
 
 /** A lot that is waiting for, accepted into, or running in an auction. Its listing must not be sold or deleted. */
-export const findOpenAuctionLots = (carIds) => AuctionCar.find({ car: { $in: carIds }, status: { $in: ["pending", "approved", "live"] } })
-  .select("car status auction").populate("auction", "title status endTime").lean()
-  .then((lots) => lots.filter(({ auction }) => auction && !["completed", "cancelled"].includes(auction.status)));
+export const findOpenAuctionLots = async (carIds) => {
+  const lots = await AuctionCar.find({ car: { $in: carIds }, status: { $in: ["pending", "approved", "live", "sold"] } })
+    .select("car status auction").populate("auction", "title status endTime").lean();
+  const won = lots.filter(({ status }) => status === "sold").map(({ _id }) => _id);
+  const paying = won.length ? (await Escrow.distinct("auctionCar", { auctionCar: { $in: won }, status: { $in: ["pending", "in_escrow", "disputed"] } })).map(String) : [];
+  // A won vehicle stays reserved until its payment is released, returned or expired, also after the auction has ended.
+  return lots.filter(({ _id, status, auction }) => status === "sold" ? paying.includes(String(_id)) : auction && !["completed", "cancelled"].includes(auction.status));
+};
 
 const inquiryCounts = async (owner, carIds) => {
   const chats = await Chat.find({ chatType: "car", car: { $in: carIds }, participants: owner }).select("car unreadCount").lean();
@@ -56,7 +63,7 @@ const profileCompletion = (user, business) => {
 export async function getDealerDashboardSummary(user) {
   const owner = user._id;
   const [cars, account, business, lots, won, bidLots, providers] = await Promise.all([
-    Car.find({ postedBy: owner }).select("make model variant year price status isSold isApproved approvedBy rejectionReason views actualSalePrice").lean(),
+    Car.find({ postedBy: owner }).select("make model variant year price status isSold isApproved approvedBy rejectionReason views actualSalePrice saleInProgress").lean(),
     User.findById(owner).select("avatar phone dealerInfo").lean(),
     BusinessMembership.findOne({ owner }).lean(),
     AuctionCar.find({ submittedBy: owner }).select("status finalPrice bidCount").populate("auction", "status").lean(),
@@ -66,7 +73,7 @@ export async function getDealerDashboardSummary(user) {
   ]);
   // Inquiries on deleted ads stay readable in Messages, so they stay in the counts.
   const inquiries = await inquiryCounts(owner, cars.map(({ _id }) => _id));
-  const listings = { total: 0, active: 0, pending: 0, rejected: 0, sold: 0, expired: 0 };
+  const listings = { total: 0, active: 0, in_progress: 0, pending: 0, rejected: 0, sold: 0, expired: 0 };
   let views = 0, soldValue = 0;
   const kept = cars.filter((car) => car.status !== "deleted");
   for (const car of kept) {
@@ -95,7 +102,7 @@ export async function getDealerDashboardSummary(user) {
   let inspections = null;
   if (providers.length) {
     const [states, ledger] = await Promise.all([
-      MarketplaceInspectionBooking.aggregate([{ $match: { provider: { $in: providers.map(({ _id }) => _id) }, status: { $nin: ["held", "expired"] } } },
+      MarketplaceInspectionBooking.aggregate([{ $match: { provider: { $in: providers.map(({ _id }) => _id) }, status: { $nin: ["held", "expired"] }, source: { $ne: "direct" } } },
         { $group: { _id: "$status", count: { $sum: 1 } } }]),
       WalletTransaction.aggregate([{ $match: { user: owner, type: { $in: ["inspection_credit", "inspection_reversal"] } } },
         { $group: { _id: null, amount: { $sum: "$amount" } } }]),

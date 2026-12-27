@@ -1,3 +1,4 @@
+import { pkDateTime } from "./AdminUI";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { API_BASE_URL } from "../../../redux/config";
@@ -89,7 +90,7 @@ const ProfileVerificationQueue = () => {
                 <ul className="mt-2 space-y-2">
                   {record.history.map((event) => (
                     <li key={event._id} className="break-words">
-                      {verificationLabels[event.status]} · {new Date(event.at).toLocaleString()} · Actor {event.actor}
+                      {verificationLabels[event.status]} · {pkDateTime(event.at)} · Actor {event.actor}
                       {event.reason && <p>{event.reason}</p>}
                       {event.document && <button type="button" className="block underline" onClick={() => download(record._id, event.document)}>Download private document</button>}
                     </li>

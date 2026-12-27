@@ -1,7 +1,9 @@
+import { useGetInspectionBookingsQuery, useUpdateInspectionBookingMutation } from "../../redux/services/adminApi";
 import { useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { FiArrowRight, FiCalendar, FiClock, FiEdit2, FiMapPin, FiPlus, FiSearch, FiTool, FiRefreshCw, FiX, FiCreditCard, FiSliders } from "react-icons/fi";
 import { ChevronDown } from "lucide-react";
+import { tabInAddress, useConfirm } from "../../components/features/admin/AdminUI";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { inspectionApi } from "../../redux/services/inspectionApi";
 import { DownloadInspectionReport } from "../../components/features/CarInspection/InspectionReport";
@@ -115,7 +117,7 @@ function BookingActions({ booking }) {
 function ProviderDetails({ provider, performance, edit, showBookings }) {
   if (!provider) return null;
   return <aside className="min-w-0 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700" aria-label="Provider details">
-    <header className="space-y-3 bg-[#050B20] p-4 text-white sm:p-5">
+    <header className="space-y-3 bg-[#0B1736] p-4 text-white sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-300">
         <span>{kindLabels[provider.kind] || "Provider"}</span><span className={badge(provider.status)}>{human(provider.status)}</span>
       </div>
@@ -156,9 +158,28 @@ function ProviderDetails({ provider, performance, edit, showBookings }) {
   </aside>;
 }
 
+/** Yard visits from the old auction booking form. Nothing new arrives here; open ones can still be finished. */
+function OldYardVisits({ rows }) {
+  const [update, { isLoading }] = useUpdateInspectionBookingMutation();
+  const [message, setMessage] = useState("");
+  const next = { pending: ["confirmed", "Confirm"], confirmed: ["completed", "Mark as done"] };
+  return <section className={panel}>
+    {message && <p role="status" className="p-4 text-sm">{message}</p>}
+    <ul className="divide-y divide-slate-200 px-4 dark:divide-slate-700">{rows.map((row) => <li key={row._id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+      <span><strong>{row.car?.title || [row.car?.make, row.car?.model].filter(Boolean).join(" ") || "Vehicle removed"}</strong><span className="block text-slate-600 dark:text-slate-300">{row.user?.name || "Deleted account"}{row.user?.email && `, ${row.user.email}`}</span></span>
+      <span className="flex flex-wrap items-center gap-3">{new Date(row.inspectionDate).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi", dateStyle: "medium" })}, {row.timeSlot} <span className={badge(row.status)}>{human(row.status)}</span>
+        {next[row.status] && <button type="button" className={action} disabled={isLoading} onClick={async () => {
+          try { await update({ id: row._id, status: next[row.status][0] }).unwrap(); setMessage("Saved."); } catch (error) { setMessage(error?.data?.message || "Could not save."); }
+        }}>{next[row.status][1]}</button>}</span></li>)}</ul>
+  </section>;
+}
+
 export default function InspectionMarketplaceAdmin() {
   const [searchParams] = useSearchParams();
-  const [section, setSection] = useState(() => searchParams.get("owner") ? "providers" : "bookings");
+  const sections = ["bookings", "providers", "settings", "office", "withdrawals", "old"];
+  const [section, showSection] = useState(sections.includes(searchParams.get("tab")) ? searchParams.get("tab") : searchParams.get("owner") ? "providers" : "bookings");
+  const setSection = (tab) => { showSection(tab); tabInAddress(tab, "bookings"); };
+  const { data: oldBookings = [] } = useGetInspectionBookingsQuery();
   const [filters, setFilters] = useState({ provider: "", status: ["confirmed", "in_progress", "completed"].includes(searchParams.get("status")) ? searchParams.get("status") : "", q: "", page: 1, limit: 10 });
   const [bookingSearch, setBookingSearch] = useState("");
   const [providerPage, setProviderPage] = useState(1);
@@ -193,6 +214,7 @@ export default function InspectionMarketplaceAdmin() {
     { id: "settings", label: "Pricing & rules", icon: <FiSliders aria-hidden /> },
     { id: "office", label: "Office desk", icon: <FiMapPin aria-hidden /> },
     { id: "withdrawals", label: "Withdrawals", icon: <FiCreditCard aria-hidden /> },
+    ...(oldBookings.length ? [{ id: "old", label: "Old yard visits", icon: <FiCalendar aria-hidden /> }] : []),
   ];
   const showBookings = (provider) => {
     setFilters({ provider, status: "", q: "", page: 1, limit: 10 });
@@ -239,28 +261,29 @@ export default function InspectionMarketplaceAdmin() {
       <main className="mx-auto min-w-0 max-w-7xl space-y-5 px-4 py-5 text-slate-900 sm:px-6 sm:py-8 dark:text-slate-100">
         <header className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Inspection Marketplace</h1>
+              <h1 className="text-2xl font-bold">Vehicle Inspections</h1>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Bookings are customer appointments. Providers control services, areas and availability. Office desk is for SELLO office appointments; partner dealers and garages manage their own bookings.</p>
             </div>
-            <button className={inspectionPrimary + " !bg-[#050B20] !text-white"} type="button" onClick={() => edit(null)}>
+            <button className={inspectionPrimary + " !bg-[#0B1736] !text-white"} type="button" onClick={() => edit(null)}>
               <FiPlus aria-hidden /> Add provider
             </button>
         </header>
         <nav aria-label="Inspection sections" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-2 sm:flex dark:border-slate-700 dark:bg-slate-900">
           {tabs.map(({ id, label, icon }) => <button key={id} type="button" aria-current={section === id ? "page" : undefined}
-            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#050B20] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}
+            className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 ${section === id ? "bg-[#0B1736] text-white ring-1 ring-inset ring-primary-500" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}
             onClick={() => { setSection(id); setNotice(""); }}>{icon}{label}</button>)}
         </nav>
         <p className={muted}>
           {section === "providers" ? "Add or edit an inspection provider here. A dealer or garage also needs approved verification and inspection access in Dealer Management." :
             section === "settings" ? "Set commission, price limits, offers, checklists and vehicle categories for the whole marketplace." :
             section === "bookings" ? "Review appointment status and open a booking to handle its payment, refund or settlement in Payments." :
-              section === "office" ? "Manage appointments assigned to the SELLO office provider." : "Provider withdrawals are reviewed in the Payments section."}
+              section === "old" ? "Yard visits booked before December 2026 in the old auction system. New bookings from an auction arrive under Bookings." : section === "office" ? "Manage appointments assigned to the SELLO office provider." : "Provider withdrawals are reviewed in the Payments section."}
         </p>
         {notice && <p role="status" className={panel + " px-4 py-3 text-sm"}>{notice}</p>}
         {isError && <div role="alert" className={panel + " flex flex-wrap items-center justify-between gap-3 p-4"}>
           <p>Could not load marketplace records.</p><button type="button" className={action} onClick={refetch}>Try again</button>
         </div>}
+        {section === "old" && <OldYardVisits rows={oldBookings} />}
         {section === "settings" && <InspectionSettings providers={data?.providers} />}
         {section === "providers" && <InspectionProviderGaps />}
         {section === "providers" && <section className={panel} aria-label="Provider management">
@@ -313,13 +336,15 @@ export default function InspectionMarketplaceAdmin() {
               {filters.complaint ? "Show all bookings" : `Open complaints (${data.openComplaints})`}</button>}
             <button type="button" className={action} disabled={isFetching} onClick={refetch}><FiRefreshCw aria-hidden className={isFetching ? "animate-spin" : ""} /> Refresh bookings</button>
           </div>
-          <form className="grid grid-cols-2 items-end gap-3 rounded-xl bg-slate-50 p-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] dark:bg-slate-800/50" onSubmit={(event) => { event.preventDefault(); setFilters({ ...filters, q: bookingSearch.trim(), page: 1 }); }}>
+          <form className="grid grid-cols-2 items-end gap-3 rounded-xl bg-slate-50 p-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] dark:bg-slate-800/50" onSubmit={(event) => { event.preventDefault(); setFilters({ ...filters, q: bookingSearch.trim(), page: 1 }); }}>
             <label className="col-span-2 grid min-w-0 gap-1.5 text-sm font-medium xl:col-span-1">Find a booking
               <input type="search" maxLength={100} placeholder="Customer, email, vehicle or booking ID" className={filterControl} value={bookingSearch} onChange={event => setBookingSearch(event.target.value)} /></label>
             <label className="grid gap-1.5 text-sm font-medium">Provider <select className={filterControl} value={filters.provider} onChange={(event) => setFilters({ ...filters, provider: event.target.value, page: 1 })}>
               <option value="">All providers</option>
               {data?.providers.map((provider) => <option key={provider._id} value={provider._id}>{provider.name}</option>)}
             </select></label>
+            <label className="grid gap-1.5 text-sm font-medium">Source <select className={filterControl} value={filters.source || ""} onChange={(event) => setFilters({ ...filters, source: event.target.value, page: 1 })}>
+              <option value="">All</option><option value="booking">SELLO bookings</option><option value="direct">Dealer Direct</option></select></label>
             <label className="grid gap-1.5 text-sm font-medium">Status <select className={filterControl + " capitalize"} value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value, page: 1 })}>
               <option value="">All statuses</option>
               {["held", "expired", "confirmed", "in_progress", "completed", "needs_reschedule", "cancelled"].map((status) =>
@@ -327,7 +352,7 @@ export default function InspectionMarketplaceAdmin() {
             </select></label>
             <button type="submit" className={action + " col-span-2 w-full xl:col-span-1 xl:w-auto"}><FiSearch aria-hidden /> Search bookings</button>
           </form>
-          {(filters.q || filters.provider || filters.status) && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          {(filters.q || filters.provider || filters.status || filters.source) && <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <div className="min-w-0 flex-1">
               <p>{data?.totalBookings ?? "…"} matching bookings</p>
               {filters.q && <p className="truncate text-xs text-slate-600 dark:text-slate-300" title={filters.q}>Search: {filters.q}</p>}
@@ -341,11 +366,11 @@ export default function InspectionMarketplaceAdmin() {
             <details className="group/booking rounded-xl border border-slate-200 dark:border-slate-700" key={booking._id}>
               <summary className="flex min-w-0 cursor-pointer list-none items-center gap-3 rounded-xl p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 [&::-webkit-details-marker]:hidden">
                 <span className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
-                  <span className="min-w-0"><span className="block break-words text-sm font-semibold">{booking.customer?.name || booking.contact?.name || "Customer"}</span>
-                    <span className="block break-all text-xs text-slate-600 dark:text-slate-300">{booking.customer?.email || `Booking ${booking._id.slice(-8)}`}</span></span>
+                  <span className="min-w-0"><span className="block break-words text-sm font-semibold">{booking.directCustomer?.name || booking.customer?.name || booking.contact?.name || "Customer"}</span>
+                    <span className="block break-all text-xs text-slate-600 dark:text-slate-300">{booking.directCustomer?.phone || booking.customer?.email || `Booking ${booking._id.slice(-8)}`}</span></span>
                   <span className="min-w-0"><span className="block text-sm font-medium">{[booking.vehicle?.make, booking.vehicle?.model, booking.vehicle?.year].filter(Boolean).join(" ") || booking.serviceName}</span>
                     <span className="block break-words text-xs text-slate-600 dark:text-slate-300">{booking.startsAt && new Date(booking.startsAt).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" })} PKT</span></span>
-                  <span className="flex flex-wrap items-center gap-2"><span className={badge(booking.status)}>{human(booking.status)}</span><span className="text-xs font-semibold">{money(booking.totalPaisas)}</span></span>
+                  <span className="flex flex-wrap items-center gap-2">{booking.source === "direct" ? <span className="rounded-full bg-[#EEEDFE] px-2.5 py-1 text-xs font-semibold text-[#0B1736]">Dealer Direct</span> : booking.vehicle?.auctionCar && <span className="rounded-full bg-[#EEEDFE] px-2.5 py-1 text-xs font-semibold text-[#0B1736]">From an auction</span>}<span className={badge(booking.status)}>{human(booking.status)}</span>{booking.source !== "direct" && <span className="text-xs font-semibold">{money(booking.totalPaisas)}</span>}</span>
                 </span>
                 <ChevronDown aria-hidden className="size-4 shrink-0 transition-transform group-open/booking:rotate-180 motion-reduce:transition-none" />
               </summary>
@@ -354,15 +379,15 @@ export default function InspectionMarketplaceAdmin() {
                 <p className={muted}>{data.providers.find(provider => provider._id === booking.provider)?.name || "Provider unavailable"} · Booking {booking._id}</p>
                 {booking.status === "held" && <p className={muted}>Awaiting payment. This slot is held until {new Date(booking.holdUntil).toLocaleTimeString("en-PK", { timeZone: "Asia/Karachi" })} PKT.</p>}
                 {booking.status === "expired" && <p className={muted}>The payment hold expired. The customer must choose a new appointment; this is not a confirmed booking.</p>}
-              <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 px-3 py-2.5 text-sm sm:grid-cols-3 dark:bg-slate-800">
+              {booking.source === "direct" ? <p className={muted}>The dealer did this inspection for an own customer. It is not a SELLO booking, and SELLO took no payment for it.</p> : <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 px-3 py-2.5 text-sm sm:grid-cols-3 dark:bg-slate-800">
                 <div><dt className="text-slate-600 dark:text-slate-300">Payment</dt><dd className="font-semibold capitalize">{human(booking.order?.status || (booking.totalPaisas ? "No order" : "Free booking"))}</dd></div>
                 <div><dt className="text-slate-600 dark:text-slate-300">Booking total</dt><dd className="font-semibold">{money(booking.totalPaisas)}</dd></div>
                 <div><dt className="text-slate-600 dark:text-slate-300">SELLO commission</dt><dd className="font-semibold">{money(booking.commissionPaisas)}</dd></div>
                 {booking.serviceChargePaisas > 0 && <div><dt className="text-slate-600 dark:text-slate-300">SELLO service charge</dt><dd className="font-semibold">{money(booking.serviceChargePaisas)}</dd></div>}
                 <div><dt className="text-slate-600 dark:text-slate-300">Provider payable</dt><dd className="font-semibold">{money(booking.providerPayablePaisas)}</dd></div>
-              </dl>
+              </dl>}
               {booking.offerName && <p className={muted}>Offer · {booking.offerName}</p>}
-              <BookingActions booking={booking} />
+              {booking.source !== "direct" && <BookingActions booking={booking} />}
               {booking.order?.adjustment?.state && <p>Payment adjustment · {booking.order.adjustment.state.replaceAll("_", " ")}</p>}
               {booking.order?.inspectionRefund?.manualReviewedAt && <p>External refund verified · {booking.order.inspectionRefund.manualReference}</p>}
               {booking.order && <Link className={action} to={`/admin/payments?booking=${booking._id}`}>Manage inspection payment, refund or payout</Link>}
@@ -393,6 +418,7 @@ export function InspectionBookingFinance({ booking }) {
   const [requestRefund, { isLoading: requesting }] = inspectionApi.useRequestInspectionRefundMutation();
   const [manualRefund, { isLoading: reviewingManual }] = inspectionApi.useReviewManualInspectionRefundMutation();
   const [notice, setNotice] = useState("");
+  const [ask, dialog] = useConfirm();
   return <section className="space-y-3 rounded-xl border bg-white p-4 dark:bg-slate-900"><h3 className="text-lg font-semibold">Inspection payment review</h3><p>{booking.serviceName} · {booking.status} · {booking._id}</p>
               {booking.cancellation?.refundRequired && <>
                 <p>Refund review required</p>
@@ -417,7 +443,7 @@ export function InspectionBookingFinance({ booking }) {
                   </form>}
                 {booking.order?.inspectionRefund?.manualReference && booking.order.inspectionRefund.status === "needs_review" &&
                   <button className={action} disabled={reviewingManual} onClick={async () => {
-                    if (!window.confirm("Have you independently verified this external refund transfer?")) return;
+                    if (!await ask({ title: "Did you check this refund transfer yourself?", message: "Confirm only after you have seen the money leave the account.", confirmText: "Yes, checked" })) return;
                     try {
                       await manualRefund({ id: booking._id, action: "verify" }).unwrap();
                       setNotice("External refund verified.");
@@ -427,10 +453,10 @@ export function InspectionBookingFinance({ booking }) {
                   }}>Verify external refund · {booking.order.inspectionRefund.manualReference}</button>}
                 {booking.order?.status === "paid" && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
                   <button className={action} disabled={requesting} onClick={async () => {
-                    if (!window.confirm("Request a full refund through Safepay?")) return;
+                    if (!await ask({ title: "Request a full refund through Safepay?", message: "The customer gets the full amount back.", confirmText: "Request refund" })) return;
                     try {
-                      await requestRefund(booking._id).unwrap();
-                      setNotice("Refund requested. Check Safepay status to confirm the outcome.");
+                      const result = await requestRefund(booking._id).unwrap();
+                      setNotice(result?.data?.message || "Refund requested. Check Safepay status to confirm the outcome.");
                     } catch (failure) {
                       setNotice(failure?.data?.message || "Could not request the refund.");
                     }
@@ -467,5 +493,6 @@ export function InspectionBookingFinance({ booking }) {
                   </form>
                 )}
     {notice && <p role="status">{notice}</p>}
+    {dialog}
   </section>;
 }

@@ -2,27 +2,8 @@ import { businessMembershipApi } from "../../../redux/services/businessMembershi
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  FiLayout,
-  FiUsers,
-  FiList,
-  FiBriefcase,
-  FiBarChart2,
-  FiMessageSquare,
-  FiCpu,
-  FiUser,
-  FiHeart,
-  FiBell,
-  FiLogOut,
-  FiMenu,
-  FiX,
-  FiFileText,
-  FiSettings,
-  FiGrid,
-  FiCreditCard,
-  FiStar,
-  FiMail,
-  FiActivity,
-  FiTool,
+  FiActivity, FiAward, FiBarChart2, FiBell, FiBriefcase, FiCreditCard, FiEye, FiFileText, FiGrid, FiImage, FiInbox, FiLayout, FiList, FiLogOut, FiMenu,
+  FiMessageSquare, FiMoon, FiSettings, FiSliders, FiStar, FiSun, FiTag, FiTool, FiTrash2, FiTrendingUp, FiUsers, FiX,
 } from "react-icons/fi";
 import { images } from "../../../assets/assets";
 import { useGetMeQuery, useLogoutMutation } from "../../../redux/services/api";
@@ -31,7 +12,6 @@ import { clearAuthSession } from "../../../utils/tokenManager.js";
 import ErrorBoundary from "../../common/ErrorBoundary";
 import KeyboardShortcuts from "./KeyboardShortcuts";
 import { useTheme } from "../../../contexts/ThemeContext";
-import { FiSun, FiMoon, FiTrash2 } from "react-icons/fi";
 
 const AdminLayout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -91,61 +71,72 @@ const AdminLayout = ({ children }) => {
     }
   }, [location.pathname]);
 
-  const allMenuItems = [
-    { path: "/admin/dashboard", icon: FiLayout, label: "Dashboard" },
-    { path: "/admin/users", icon: FiUsers, label: "User Management" },
-    { path: "/admin/listings", icon: FiList, label: "Listings" },
-    { path: "/admin/dealers", icon: FiBriefcase, label: "Dealer Management" },
-    { path: "/admin/categories", icon: FiGrid, label: "Categories" },
-    { path: "/admin/blogs", icon: FiFileText, label: "Blog Management" },
-    {
-      path: "/admin/testimonials",
-      icon: FiStar,
-      label: "Reviews & Testimonials",
-    },
-    {
-      path: "/admin/analytics",
-      icon: FiBarChart2,
-      label: "Reports & Analytics",
-    },
-    { path: "/admin/activity-log", icon: FiActivity, label: "Activity Log" },
-    {
-      path: "/admin/chat-monitoring",
-      icon: FiMessageSquare,
-      label: "Chat Monitoring",
-    },
-    {
-      path: "/admin/support-chat",
-      icon: FiMessageSquare,
-      label: "Support Chat",
-    },
-    {
-      path: "/admin/customer-requests",
-      icon: FiUser,
-      label: "Customer Requests",
-    },
-    {
-      path: "/admin/valuations",
-      icon: FiActivity,
-      label: "Car Estimator",
-    },
-    {
-      path: "/admin/account-deletion-requests",
-      icon: FiTrash2,
-      label: "Account Deletion",
-    },
-    { path: "/admin/promotions", icon: FiHeart, label: "Promotions" },
-    { path: "/admin/payments", icon: FiCreditCard, label: "Payments" },
-    { path: "/admin/notifications", icon: FiBell, label: "Notifications" },
-    { path: "/admin/auctions", icon: FiActivity, label: "Auction Management" },
-    { path: "/admin/inspection-marketplace", icon: FiTool, label: "Vehicle Inspections" },
-    { path: "/admin/settings", icon: FiSettings, label: "Settings" },
+  // Each group is shown only when the role can open at least one page in it.
+  const menuGroups = [
+    { title: "Overview", items: [
+      { path: "/admin/dashboard", icon: FiLayout, label: "Dashboard" },
+      { path: "/admin/analytics", icon: FiBarChart2, label: "Reports" },
+      { path: "/admin/activity-log", icon: FiActivity, label: "Activity Log" },
+    ] },
+    { title: "Marketplace", items: [
+      { path: "/admin/listings", icon: FiList, label: "Listings" },
+      { path: "/admin/dealers", icon: FiBriefcase, label: "Dealers" },
+      { path: "/admin/categories", icon: FiGrid, label: "Categories" },
+      { path: "/admin/auctions", icon: FiAward, label: "Auctions" },
+      { path: "/admin/auction-financial-settings", icon: FiSliders, label: "Fees & Charges" },
+      { path: "/admin/inspection-marketplace", icon: FiTool, label: "Vehicle Inspections" },
+      { path: "/admin/valuations", icon: FiTrendingUp, label: "Price Estimator" },
+    ] },
+    { title: "Money", items: [
+      { path: "/admin/payments", icon: FiCreditCard, label: "Payments" },
+    ] },
+    { title: "Customer Support & Communication", items: [
+      { path: "/admin/customer-requests", icon: FiInbox, label: "Customer Requests" },
+      { path: "/admin/support-chat", icon: FiMessageSquare, label: "Live Chat" },
+      { path: "/admin/chat-monitoring", icon: FiEye, label: "Chat Monitoring" },
+    ] },
+    { title: "Customers", items: [
+      { path: "/admin/users", icon: FiUsers, label: "Users" },
+      { path: "/admin/testimonials", icon: FiStar, label: "Reviews & Testimonials" },
+      { path: "/admin/account-deletion-requests", icon: FiTrash2, label: "Account Deletion" },
+    ] },
+    { title: "Content", items: [
+      { path: "/admin/blogs", icon: FiFileText, label: "Blog" },
+      { path: "/admin/banners", icon: FiImage, label: "Banners" },
+      { path: "/admin/promotions", icon: FiTag, label: "Promotions" },
+      { path: "/admin/notifications", icon: FiBell, label: "Notifications" },
+    ] },
+    { title: "System", items: [
+      { path: "/admin/settings", icon: FiSettings, label: "Settings & Staff" },
+    ] },
   ];
 
   // Filter menu items based on user's role
   // Super Admin sees all, team members see only their allowed tabs.
   // Never fall back to showing all menu items on loading/error.
-  const menuItems = allMenuItems.filter((item) => canAccessMenu(user, item.path));
+  const menu = menuGroups.map((group) => ({ ...group, items: group.items.filter((item) => canAccessMenu(user, item.path)) })).filter((group) => group.items.length);
+
+  // On a phone every table row becomes a card. The column name comes from the table heading.
+  useEffect(() => {
+    const box = mainContentRef.current;
+    if (!box) return undefined;
+    const name = () => box.querySelectorAll("table").forEach((table) => {
+      const heads = [...table.querySelectorAll("thead tr:last-child th")].map((cell) => cell.textContent.trim());
+      if (!heads.length) return;
+      table.dataset.cards = "";
+      // Cards are drawn without table layout, so the meaning for screen readers is written down.
+      for (const [part, role] of [["thead, tbody", "rowgroup"], ["tr", "row"], ["th", "columnheader"], ["td", "cell"]]) table.querySelectorAll(part).forEach((node) => node.hasAttribute("role") || node.setAttribute("role", role));
+      if (!table.hasAttribute("role")) table.setAttribute("role", "table");
+      table.querySelectorAll("tbody > tr").forEach((row) => [...row.children].forEach((cell, index) => {
+        const label = cell.colSpan > 1 ? "" : heads[index] || "";
+        if (cell.dataset.label !== label) cell.dataset.label = label;
+      }));
+    });
+    name();
+    const watch = new MutationObserver(name);
+    watch.observe(box, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, []);
 
   const handleLogout = async () => {
     try {
@@ -162,7 +153,7 @@ const AdminLayout = ({ children }) => {
   };
 
   return (
-    <div className="admin-theme flex h-dvh overflow-hidden bg-gray-100 dark:bg-[#050B20] relative">
+    <div className="admin-theme flex h-dvh overflow-hidden bg-gray-100 dark:bg-[#0B1736] relative">
       {/* Mobile Menu Overlay */}
       {mobileMenuOpen && (
         <div
@@ -177,7 +168,7 @@ const AdminLayout = ({ children }) => {
           mobileMenuOpen
             ? "translate-x-0"
             : "-translate-x-full lg:translate-x-0"
-        } fixed lg:static h-dvh lg:h-full flex-shrink-0 bg-[#050B20] text-white transition-all duration-300 flex flex-col z-50`}
+        } fixed lg:static h-dvh lg:h-full flex-shrink-0 bg-[#0B1736] text-white transition-all duration-300 flex flex-col z-50`}
       >
         {/* Logo - Primary Orange Header */}
         <div className="bg-primary-500 px-4 py-2 flex items-center justify-between">
@@ -197,7 +188,7 @@ const AdminLayout = ({ children }) => {
           <button
             aria-label={mobileMenuOpen ? "Close menu" : sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
             onClick={() => mobileMenuOpen ? setMobileMenuOpen(false) : setSidebarOpen(!sidebarOpen)}
-            className="p-2 hover:opacity-90 rounded-lg text-white"
+            className="grid min-h-11 min-w-11 place-items-center rounded-lg text-[#0B1736] hover:opacity-90"
           >
             {sidebarOpen ? <FiX size={20} /> : <FiMenu size={20} />}
           </button>
@@ -208,39 +199,27 @@ const AdminLayout = ({ children }) => {
           ref={sidebarNavRef}
           className="flex-1 overflow-y-auto py-4 scrollbar touch-pan-y"
         >
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            // Check if current path matches or starts with the item path (for sections with sub-routes)
-            const isMainItemActive =
-              location.pathname === item.path ||
-              (item.path === "/admin/blogs" &&
-                location.pathname.startsWith("/admin/blog")) ||
-              (item.path === "/admin/categories" &&
-                location.pathname.startsWith("/admin/categor")) ||
-              (item.path === "/admin/chat-monitoring" &&
-                location.pathname.startsWith("/admin/chat"));
-
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                onClick={handleSidebarLinkClick}
-                className={`flex items-center space-x-3 px-3 py-4 mx-1 rounded-lg transition-colors touch-manipulation ${
-                  isMainItemActive
-                    ? "bg-primary-500 text-white"
-                    : "text-gray-300 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <Icon size={20} />
-                {sidebarOpen && (
-                  <span className="font-medium text-sm">{item.label}</span>
-                )}
-                {item.path === "/admin/dealers" && pendingApplications?.pendingCount > 0 && (
-                  <span aria-label={`${pendingApplications.pendingCount} pending business applications`} className="ml-auto rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-[#050B20]">{pendingApplications.pendingCount}</span>
-                )}
-              </Link>
-            );
-          })}
+          {menu.map((group) => (
+            <section key={group.title} aria-label={group.title} className="mb-2">
+              {sidebarOpen && <h2 className="px-4 pb-1 pt-3 text-xs font-semibold text-gray-300">{group.title}</h2>}
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
+                  || (item.path === "/admin/blogs" && location.pathname.startsWith("/admin/blog"));
+                return (
+                  <Link key={item.path} to={item.path} onClick={() => { handleSidebarLinkClick(); setMobileMenuOpen(false); }}
+                    aria-current={active ? "page" : undefined} title={sidebarOpen ? undefined : item.label} aria-label={sidebarOpen ? undefined : item.label}
+                    className={`mx-2 flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${active ? "bg-primary-500 text-[#0B1736]" : "text-gray-100 hover:bg-white/10"}`}>
+                    <Icon size={18} aria-hidden="true" className="shrink-0" />
+                    {sidebarOpen && <span>{item.label}</span>}
+                    {item.path === "/admin/dealers" && pendingApplications?.pendingCount > 0 && (
+                      <span aria-label={`${pendingApplications.pendingCount} pending business applications`} className="ml-auto rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-[#0B1736]">{pendingApplications.pendingCount}</span>
+                    )}
+                  </Link>
+                );
+              })}
+            </section>
+          ))}
         </nav>
 
         {/* Theme Toggle & Logout */}
@@ -255,7 +234,7 @@ const AdminLayout = ({ children }) => {
           </button>
           <button
             onClick={handleLogout}
-            className="flex items-center space-x-3 bg-primary-500 px-4 py-3 w-full rounded-lg text-white font-semibold hover:opacity-90 transition-colors"
+            className="flex items-center space-x-3 bg-primary-500 px-4 py-3 w-full rounded-lg text-[#0B1736] font-semibold hover:opacity-90 transition-colors"
             aria-label="Logout"
           >
             <FiLogOut size={20} />
@@ -267,18 +246,18 @@ const AdminLayout = ({ children }) => {
       {/* Main Content - takes remaining width; only this column scrolls */}
       <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden lg:ml-0">
         {/* Mobile Header */}
-        <header className="lg:hidden bg-primary-500 dark:bg-primary-500 text-white py-3 px-4 flex items-center justify-between shadow-md z-30">
+        <header className="lg:hidden bg-primary-500 text-[#0B1736] py-3 px-4 flex items-center justify-between shadow-md z-30">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 hover:opacity-90 dark:hover:opacity-90 rounded-lg"
+            className="grid min-h-11 min-w-11 place-items-center rounded-lg hover:opacity-90"
             aria-label="Toggle menu"
           >
             <FiMenu size={24} />
           </button>
-          <h2 className="text-lg font-bold">Admin Panel</h2>
+          <p className="text-lg font-bold">Admin Panel</p>
           <button
             onClick={toggleTheme}
-            className="p-2 hover:opacity-90 dark:hover:opacity-90 rounded-lg"
+            className="grid min-h-11 min-w-11 place-items-center rounded-lg hover:opacity-90"
             aria-label={`Switch to ${isDark ? "light" : "dark"} mode`}
           >
             {isDark ? <FiSun size={20} /> : <FiMoon size={20} />}
@@ -288,7 +267,7 @@ const AdminLayout = ({ children }) => {
         {/* Page Content - only this box scrolls (overflow-y: auto) */}
         <main
           ref={mainContentRef}
-          className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden bg-gray-100 dark:bg-[#050B20] p-3 sm:p-4 lg:p-6"
+          className="flex-1 min-h-0 h-full overflow-y-auto overflow-x-hidden bg-gray-100 dark:bg-[#0B1736] p-3 sm:p-4 lg:p-6"
         >
           <ErrorBoundary>
             {isRouteChanging ? (

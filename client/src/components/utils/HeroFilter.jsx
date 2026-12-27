@@ -175,7 +175,7 @@ const HeroFilter = () => {
       <div className="rounded-xl border border-white/20 bg-white/10 p-4 shadow-sm backdrop-blur-md sm:p-5 md:p-6">
         <form onSubmit={handleSearch} className="flex flex-col gap-4 sm:gap-5">
           <h2 className="text-center text-base font-medium leading-snug text-white sm:text-left sm:text-lg">
-            Find the Best Cars for Sale in Pakistan with Verified Listings &amp;
+            Find the Best Cars for Sale in Pakistan with Clear Listings &amp;
             Great Deals
           </h2>
 

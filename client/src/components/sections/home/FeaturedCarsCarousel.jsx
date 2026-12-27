@@ -28,7 +28,8 @@ const FeaturedCarsCarousel = () => {
         car.featured === true &&
         car.isApproved !== false &&
         car.status !== "sold" &&
-        !car.isSold,
+        !car.isSold &&
+        !car.saleInProgress,
     );
   }, [carsData]);
 

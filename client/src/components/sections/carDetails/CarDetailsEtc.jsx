@@ -345,7 +345,7 @@ const CarDetailsEtc = () => {
               </div>
 
               {/* Contact Buttons */}
-              {!car.isSold &&
+              {!car.isSold && !car.saleInProgress &&
                 currentUser &&
                 currentUser._id !== car.postedBy?._id && (
                   <div className="space-y-3 mt-6">
@@ -381,10 +381,10 @@ const CarDetailsEtc = () => {
                         className={`px-3 py-1 rounded-full text-sm font-medium ${
                           car.isSold
                             ? "bg-red-100 text-red-800"
-                            : "bg-green-100 text-green-800"
+                            : car.saleInProgress ? "bg-[#EEEDFE] text-[#0B1736]" : "bg-green-100 text-green-800"
                         }`}
                       >
-                        {car.isSold ? "Sold" : "Available"}
+                        {car.isSold ? "Sold" : car.saleInProgress ? "Sale in progress" : "Available"}
                       </span>
                     </div>
                     <button
@@ -425,7 +425,7 @@ const CarDetailsEtc = () => {
                           }
                         }
                       }}
-                      disabled={isUpdatingStatus}
+                      disabled={isUpdatingStatus || car.saleInProgress}
                       className="w-full bg-primary-500 text-white px-4 py-2 rounded-lg font-medium hover:opacity-90 disabled:opacity-50 transition-colors"
                     >
                       {isUpdatingStatus

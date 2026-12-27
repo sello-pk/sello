@@ -31,13 +31,13 @@ export function useOfficialContact() {
       console.warn("SELLO official contact is not configured or unavailable. Phone and WhatsApp controls are hidden; configure officialContactPhone in Admin Settings.");
     }
   }, [phone, isLoading]);
-  return { phone, tel: phone ? `tel:${phone}` : null,
+  return { phone, email: data?.contactEmail || "info@sello.pk", tel: phone ? `tel:${phone}` : null,
     whatsapp: phone ? `https://wa.me/${phone.slice(1)}` : null };
 }
 
 export function usePublicStats() {
   const { data, isError } = publicSiteApi.usePublicSiteStatsQuery(undefined, {
-    skipPollingIfUnfocused: true, pollingInterval: 60000, refetchOnMountOrArgChange: true,
+    skipPollingIfUnfocused: true, pollingInterval: 60000, refetchOnMountOrArgChange: true, refetchOnFocus: true,
   });
   return isError ? undefined : data;
 }

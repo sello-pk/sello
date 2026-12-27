@@ -177,6 +177,11 @@ app.use("/api/auctions/token-payment", express.json({ limit: "12mb" }));
 app.use("/api/blogs", express.json({ limit: "10mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+// No request may ask for an unlimited page. 500 rows is the most that any list returns at once. The blog list checks its own value.
+app.use("/api", (req, _res, next) => {
+  if (req.query?.limit !== undefined && !req.path.startsWith("/blogs") && !(Number(req.query.limit) >= 1 && Number(req.query.limit) <= 500)) req.query.limit = Number(req.query.limit) > 500 ? "500" : "20";
+  next();
+});
 
 /* ------------------------------------ CORS ----------------------------------- */
 const allowedOrigins = SERVER_CONFIG.getAllowedOrigins();
@@ -325,7 +330,7 @@ app.get("/llms.txt", (_req, res) => {
 const APP_PAGES = new Set(["", "about", "accept-invite", "admin", "auction-membership", "auctions", "blog", "business-membership",
   "businesses", "car-compare", "car-details", "car-estimator", "car-inspection", "car-insurance", "car-loan-calculator", "cars", "contact",
   "create-post", "dealer", "driving-licence", "edit-auction-car", "edit-car", "filter", "forgot-password", "fuel-prices", "garage", "help",
-  "help-center", "home", "inspection-report", "listings", "login", "my-chats", "my-listings", "petrol-prices", "privacy-policy", "profile",
+  "help-center", "home", "inspection-report", "listings", "login", "my-chats", "my-listings", "my-requests", "petrol-prices", "privacy-policy", "profile",
   "refund-policy", "reset-password", "reset-success", "saved-cars", "search-results", "seller", "service-policy", "sign-up",
   "terms-and-conditions", "terms-condition", "terms-conditions", "used-cars", "vehicle-verification", "verify-otp", "view-all-brands"]);
 

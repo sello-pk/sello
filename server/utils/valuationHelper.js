@@ -467,25 +467,3 @@ export const calculateEstimation = async (vehicleData) => {
     isAIPowered: Boolean(aiAdjustment.usedOpenAI),
   };
 };
-
-/* --------------------------------------------------
-   STEP 6: PRICE ANALYSIS FOR LISTING
--------------------------------------------------- */
-export const getPriceAnalysis = async (car) => {
-  const estimation = await calculateEstimation({
-    make: car.make,
-    model: car.model,
-    year: car.year,
-    mileage: car.mileage,
-    condition: car.condition,
-  });
-
-  return {
-    ...estimation,
-    isListed: true,
-    listedPrice: car.price,
-    priceDifference: car.price - estimation.averagePrice,
-    priceDifferencePercent:
-      ((car.price - estimation.averagePrice) / estimation.averagePrice) * 100,
-  };
-};

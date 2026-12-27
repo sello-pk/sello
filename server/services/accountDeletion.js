@@ -1,3 +1,4 @@
+import { AuctionParticipation } from "../models/auctionFinanceModel.js";
 import { createHash, randomBytes } from "node:crypto";
 import mongoose from "mongoose";
 import User from "../models/userModel.js";
@@ -60,8 +61,9 @@ export async function allowSignupAgain(userId) {
  */
 export async function closeUserAccount(userId, actor) {
   const listings = await mongoose.connection.transaction(async (session) => {
-    const user = await User.findById(userId).select("email phone status deletedAt").session(session);
+    const user = await User.findById(userId).select("email phone status role deletedAt").session(session);
     if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
+    if (user.role === "admin") refuse("This is a staff account. Suspend it under Settings & Staff, Staff and roles.");
     if (user.deletedAt) return [];
     // Other people depend on these, so they must be finished first.
     const lots = await AuctionCar.find({
@@ -73,6 +75,9 @@ export async function closeUserAccount(userId, actor) {
     const soldLots = await AuctionCar.find({ submittedBy: user._id, status: "sold" }).distinct("_id").session(session);
     if (await Escrow.exists({ $or: [{ buyer: user._id }, { auctionCar: { $in: soldLots } }], status: { $in: ["pending", "in_escrow", "disputed", "expired"] } }).session(session)) {
       refuse("This account has an unfinished auction payment. Settle it before deleting the account.");
+    }
+    if (await AuctionParticipation.exists({ user: user._id, depositStatus: { $in: ["held", "review"] } }).session(session)) {
+      refuse("This account has a security deposit held for an auction. Settle it before deleting the account.");
     }
     const providers = await InspectionProvider.find({ owner: user._id }).distinct("_id").session(session);
     if (await MarketplaceInspectionBooking.exists({ $or: [{ customer: user._id }, { provider: { $in: providers } }], $and: [{ $or: [

@@ -227,6 +227,8 @@ const carSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    /** Won in an auction, but the payment or the release is still open. Only services/auctionEngine.js sets it. */
+    saleInProgress: { type: Boolean, default: undefined, index: { sparse: true } },
 
     // New status lifecycle fields
     status: {

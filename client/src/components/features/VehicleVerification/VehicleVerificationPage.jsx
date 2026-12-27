@@ -229,7 +229,7 @@ const trustBar = [
   { icon: BadgeCheck, label: "Official & Verified Data Sources" },
   { icon: ShieldCheck, label: "Bank-level Data Security" },
   { icon: Lock, label: "100% Confidential Information" },
-  { icon: Headset, label: "Dedicated 24/7 Support" },
+  { icon: Headset, label: "Support from 8 AM to 10 PM" },
 ];
 
 const scrollToId = (id) => (event) => {
@@ -586,10 +586,10 @@ const VehicleVerificationPage = () => {
           <div className="rounded-3xl bg-[#050B20] px-6 py-12 sm:px-10">
             <div className="text-center mb-10">
               <h2 className="text-3xl font-bold text-white">
-                Why Millions Trust Sello
+                Why People Use Sello
               </h2>
               <p className="text-slate-300 text-base mt-2">
-                Pakistan's #1 Automotive Marketplace
+                An online vehicle marketplace for Pakistan
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-6 items-stretch">

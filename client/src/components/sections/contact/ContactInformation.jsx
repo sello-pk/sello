@@ -14,8 +14,8 @@ const ContactInformation = () => {
       items: [
         {
           label: "General Inquiries",
-          value: "info@sello.pk",
-          link: "mailto:info@sello.pk",
+          value: contact.email,
+          link: `mailto:${contact.email}`,
         },
         {
           label: "Support",
@@ -58,9 +58,10 @@ const ContactInformation = () => {
       icon: FiClock,
       title: "Business Hours",
       items: [
-        { label: "Sunday - Thursday", value: "9:00 AM - 6:00 PM", link: null },
-        { label: "Friday", value: "9:00 AM - 1:00 PM", link: null },
-        { label: "Saturday", value: "Closed", link: null },
+        { label: "Customer support", value: "8:00 AM - 10:00 PM", link: null },
+        { label: "Office, Sunday - Thursday", value: "9:00 AM - 6:00 PM", link: null },
+        { label: "Office, Friday", value: "9:00 AM - 1:00 PM", link: null },
+        { label: "Office, Saturday", value: "Closed", link: null },
       ],
       color: "bg-primary-50 text-primary-600",
     },
@@ -136,9 +137,9 @@ const ContactInformation = () => {
       </div>
       {/* Quick Help Section */}
       <div className="bg-gradient-to-r from-primary-500 to-primary-400 rounded-2xl shadow-xl p-8 text-white">
-        <h3 className="text-xl font-bold mb-3">24/7 Support Available</h3>
+        <h3 className="text-xl font-bold mb-3">Customer support from 8 AM to 10 PM</h3>
         <p className="text-primary-100 mb-4">
-          Get support as soon as you need it.
+          Call, message or email us in these hours.
         </p>
         <div className="flex flex-col sm:flex-row gap-4">
           <OfficialContact className="rounded-lg bg-white px-4 text-slate-950" />

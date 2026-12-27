@@ -215,7 +215,7 @@ export const getListingsPageCopy = ({ city, make, model, searchTerm } = {}) => {
       return { ...curated };
     }
     const cityName = toTitleCase(city);
-    const title = `Used Cars for Sale in ${cityName} | Verified Listings — Sello.pk`;
+    const title = `Used Cars for Sale in ${cityName} | Sello.pk`;
     return {
       title,
       description: `Browse used cars for sale in ${cityName} on Sello. Compare prices, specs, and sellers before you buy.`,

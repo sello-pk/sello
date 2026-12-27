@@ -2,6 +2,7 @@ import express from "express";
 import { upload, uploadSingle, uploadDealerProfile, uploadDealerRequest, uploadAuctionAccess, uploadVerification } from "../middlewares/multer.js";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
 import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
+import { paidToolLimiter } from "../middlewares/securityMiddleware.js";
 import { asyncHandler } from "../middlewares/errorHandler.js";
 
 // Controllers
@@ -10,7 +11,7 @@ import {
   getUserNotifications, markAsRead, markAllAsRead, getAllNotifications, createNotification, deleteNotification,
   submitVerification, getVerificationStatus, reviewVerification, getAllVerifications,
   createDeletionRequest, getDeletionRequestStatus, getAllDeletionRequests, getDeletionRequestStats, reviewDeletionRequest,
-  getSavedSearches, createSavedSearch, getSavedSearch, updateSavedSearch, deleteSavedSearch, executeSavedSearch,
+  getSavedSearches, createSavedSearch, getSavedSearch, updateSavedSearch, deleteSavedSearch, executeSavedSearch, useSavedSearchLink,
   addReview, getUserReviews, moderateReview, reportReview, getAllReviews,
   createReport, getReports, updateReportStatus, submitAuctionAccessRequest, getMyAuctionAccessStatus
 } from "../controllers/userDomainController.js";
@@ -123,6 +124,7 @@ router.put(
 );
 
 /* --------------------------- SAVED SEARCHES --------------------------- */
+router.post("/saved-searches/email-link", paidToolLimiter, asyncHandler(useSavedSearchLink));
 router.get("/saved-searches", auth, asyncHandler(getSavedSearches));
 router.post("/saved-searches", auth, asyncHandler(createSavedSearch));
 router.get("/saved-searches/:searchId", auth, asyncHandler(getSavedSearch));

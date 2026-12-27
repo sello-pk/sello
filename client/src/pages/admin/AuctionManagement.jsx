@@ -1,3 +1,5 @@
+import AuctionMoneySection from "../../components/features/admin/AuctionMoneySection";
+import { useAuctionTerms } from "../../components/auction/AuctionTerms";
 import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import AdminLayout from "../../components/features/admin/AdminLayout";
@@ -51,16 +53,16 @@ import {
   useGetPaymentStatsQuery,
   useGetAuctionSettingsQuery,
   useUpdateAuctionSettingsMutation,
-  useGetInspectionBookingsQuery,
-  useUpdateInspectionBookingMutation,
   useGetAuctionExtensionsQuery,
-  useGetSecurityEventsQuery,
   useAdminGetAuctionsQuery,
   useAdminUpdateAuctionMutation,
   useAdminGetAuctionResultsQuery,
   useAdminGetLotBidsQuery,
 } from "@redux/services/adminApi";
-import { useGetCarsQuery } from "@redux/services/api";
+import { useGetCarsQuery, useGetMeQuery } from "@redux/services/api";
+import { AdminTabs, PageHeader, useConfirm, pkDateTime, pkDate, LoadError } from "../../components/features/admin/AdminUI";
+import AuctionRiskMonitor from "../../components/features/admin/AuctionRiskMonitor";
+import { hasRolePermission } from "../../utils/roleAccess";
 
 const Badge = ({ children, className = "" }) => (
   <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${className}`}>{children}</span>
@@ -68,17 +70,17 @@ const Badge = ({ children, className = "" }) => (
 
 const Button = ({ children, variant = "default", className = "", ...props }) => {
   const v = {
-    default: "bg-gradient-to-r from-[#FFA602] to-amber-500 text-white hover:from-amber-500 hover:to-[#FFA602]",
+    default: "bg-primary-500 text-[#0B1736] hover:opacity-90",
     outline: "border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800",
-    danger: "bg-red-500 text-white hover:bg-red-600",
-    success: "bg-emerald-500 text-white hover:bg-emerald-600",
+    danger: "bg-red-700 text-white hover:bg-red-800",
+    success: "bg-emerald-700 text-white hover:bg-emerald-800",
   };
-  return <button className={`inline-flex items-center justify-center font-medium px-4 py-2 text-sm rounded-lg transition-all disabled:opacity-50 ${v[variant]} ${className}`} {...props}>{children}</button>;
+  return <button className={`inline-flex items-center justify-center min-h-11 font-semibold px-4 py-2 text-sm rounded-lg transition-all disabled:opacity-50 ${v[variant]} ${className}`} {...props}>{children}</button>;
 };
 
 const statusColors = {
   live: "bg-red-500 text-white",
-  scheduled: "bg-blue-100 text-blue-600",
+  scheduled: "bg-[#EEEDFE] text-[#0B1736]",
   completed: "bg-emerald-100 text-emerald-600",
   draft: "bg-amber-100 text-amber-600",
   cancelled: "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-200",
@@ -139,19 +141,22 @@ function AuctionResults() {
 }
 
 const tabs = [
-  { id: "dashboard", label: "Dashboard", icon: TrendingUp },
-  { id: "auctions", label: "Auctions", icon: Gavel },
-  { id: "cars", label: "Cars", icon: Car },
-  { id: "results", label: "Results", icon: Check },
-  { id: "payments", label: "Token Payments", icon: Wallet },
-  { id: "escrows", label: "Escrow", icon: ShieldCheck },
-  { id: "inspections", label: "Inspection Bookings", icon: CalendarDays },
-  { id: "extensions", label: "Auction Extensions", icon: ExtensionPuzzle },
-  { id: "risk", label: "Risk Monitor", icon: ShieldAlert },
-  { id: "settings", label: "Auction Settings", icon: SettingsIcon },
+  { id: "dashboard", label: "Dashboard" },
+  { id: "auctions", label: "Auctions" },
+  { id: "cars", label: "Cars" },
+  { id: "results", label: "Results" },
+  { id: "payments", label: "Token Payments" },
+  { id: "escrows", label: "Escrow" },
+  { id: "money", label: "Deposits, Fees & Blocks" },
+  { id: "extensions", label: "Auction Extensions" },
+  { id: "risk", label: "Risk Monitor" },
+  { id: "settings", label: "Auction Settings" },
 ];
 
 export default function AuctionManagement() {
+  const [ask, dialog] = useConfirm();
+  const { data: me } = useGetMeQuery();
+  const canManage = hasRolePermission(me, "manageAuctions");
   const [parameters, setParameters] = useSearchParams();
   const activeTab = tabs.some((tab) => tab.id === parameters.get("tab")) ? parameters.get("tab") : "dashboard";
   const setActiveTab = (tab) => setParameters({ tab });
@@ -179,11 +184,11 @@ export default function AuctionManagement() {
 
   const [newAuction, setNewAuction] = useState({ title: "", description: "", startTime: "", durationDays: "", location: "Okara Auction Yard, Punjab" });
 
-  const { data: dashboard, refetch: refetchDash } = useGetAuctionDashboardQuery();
-  const { data: auctions = [], refetch: refetchAuctions } = useAdminGetAuctionsQuery({ status: auctionStatusFilter });
+  const { data: dashboard, isError: dashFailed, error: dashError, refetch: refetchDash } = useGetAuctionDashboardQuery();
+  const { data: auctions = [], isError: auctionsFailed, error: auctionsError, refetch: refetchAuctions } = useAdminGetAuctionsQuery({ status: auctionStatusFilter });
   const [updateAuction] = useAdminUpdateAuctionMutation();
-  const { data: auctionCars = [], refetch: refetchCars } = useAdminGetAllAuctionCarsQuery({});
-  const { data: tokenPayments = [], refetch: refetchPayments } = useAdminGetAllTokenPaymentsQuery({});
+  const { data: auctionCars = [], isError: carsFailed, error: carsError, refetch: refetchCars } = useAdminGetAllAuctionCarsQuery({});
+  const { data: tokenPayments = [], isError: tokensFailed, error: tokensError, refetch: refetchPayments } = useAdminGetAllTokenPaymentsQuery({});
 
   const [createAuction, { isLoading: creating }] = useAdminCreateAuctionMutation();
   const [goLive] = useAdminGoLiveMutation();
@@ -197,7 +202,7 @@ export default function AuctionManagement() {
   const { data: carsData } = useGetCarsQuery({ limit: 200, search: carSearch });
 
   const [escrowStatusFilter, setEscrowStatusFilter] = useState("all");
-  const { data: allEscrows = [], refetch: refetchEscrows } = useAdminGetAllEscrowsQuery(
+  const { data: allEscrows = [], isError: escrowsFailed, error: escrowsError, refetch: refetchEscrows } = useAdminGetAllEscrowsQuery(
     escrowStatusFilter === "overdue" ? { overdue: "true" } : escrowStatusFilter !== "all" ? { status: escrowStatusFilter } : {}
   );
   const [updateEscrowStatus] = useAdminUpdateEscrowStatusMutation();
@@ -206,27 +211,12 @@ export default function AuctionManagement() {
   const { data: paymentStats } = useGetPaymentStatsQuery();
   const { data: auctionSettings, refetch: refetchSettings } = useGetAuctionSettingsQuery();
   const [updateAuctionSettings, { isLoading: savingSettings }] = useUpdateAuctionSettingsMutation();
-  const { data: inspectionBookings = [], refetch: refetchBookings } = useGetInspectionBookingsQuery();
-  const [updateInspectionBooking] = useUpdateInspectionBookingMutation();
   const { data: extensionLog = [] } = useGetAuctionExtensionsQuery();
-  const { data: securityEvents = [] } = useGetSecurityEventsQuery({ limit: 100 });
   const [settingsForm, setSettingsForm] = useState({
     minBidIncrement: 50000,
     auctionDurationDays: "",
-    antiSnipeEnabled: false,
-    antiSnipeTriggerSeconds: 120,
-    antiSnipeExtensionSeconds: 120,
-    paymentWindowHours: 48,
-    tokenDepositPercent: 0,
     maxProxyBid: 100000000,
     activeBidderWindowMinutes: 15,
-    listingFee: 0,
-    buyerFeePercent: 0,
-    sellerCommissionPercent: 0,
-    auctionDepositAmount: 0,
-    auctionEntryFee: 0,
-    dealerSubscriptionFee: 0,
-    tokenDeposit: 10000,
   });
 
   useEffect(() => {
@@ -251,26 +241,26 @@ export default function AuctionManagement() {
     catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
   const handleDays = async (auction) => {
-    const days = window.prompt("How many days should this auction stay open?", auction.durationDays || savedDays || "");
+    const days = await ask({ title: "How long should this auction stay open?", input: { label: "Days", type: "number", value: String(auction.durationDays || savedDays || "") }, confirmText: "Save" });
     if (!days) return;
     try { await updateAuction({ id: auction._id, durationDays: days.trim() }).unwrap(); toast.success("Duration saved"); }
     catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
 
   const handleGoLive = async (id) => {
-    if (!confirm("Go live with this auction?")) return;
+    if (!await ask({ title: "Go live now?", message: "Buyers can bid as soon as the auction is live.", confirmText: "Go live" })) return;
     try { await goLive(id).unwrap(); toast.success("Auction is now LIVE!"); refetchAuctions(); refetchDash(); }
     catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
 
   const handleEnd = async (id) => {
-    if (!confirm("End this auction? Winners will be determined.")) return;
+    if (!await ask({ title: "End this auction now?", message: "Bidding stops and SELLO decides the winners. This cannot be undone.", confirmText: "End auction", danger: true })) return;
     try { await endAuction(id).unwrap(); toast.success("Auction ended"); refetchAuctions(); refetchDash(); }
     catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
 
   const handleCancel = async (id) => {
-    if (!confirm("Cancel this auction? This cannot be undone.")) return;
+    if (!await ask({ title: "Cancel this auction?", message: "Held money goes back to the bidders. This cannot be undone.", confirmText: "Cancel auction", cancelText: "Keep it", danger: true })) return;
     try { await cancelAuction(id).unwrap(); toast.success("Auction cancelled"); refetchAuctions(); refetchDash(); }
     catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
@@ -300,7 +290,7 @@ export default function AuctionManagement() {
   };
 
   const handleVerifyPayment = async (id, action) => {
-    try { await verifyPayment({ id, action }).unwrap(); toast.success(`Payment ${action}d`); refetchPayments(); }
+    try { const result = await verifyPayment({ id, action }).unwrap(); toast.success(result.message || "Payment updated"); refetchPayments(); }
     catch (err) { toast.error(err?.data?.message || "Failed"); }
   };
 
@@ -321,7 +311,7 @@ export default function AuctionManagement() {
   };
 
   const handleDeleteAuctionCar = async (id) => {
-    if (!window.confirm("Are you sure you want to remove this car from the auction? The car listing itself will remain in the marketplace.")) return;
+    if (!await ask({ title: "Remove this vehicle from the auction?", message: "The normal listing stays on the marketplace.", confirmText: "Remove", danger: true })) return;
     try {
       const result = await adminDeleteAuctionCar(id).unwrap();
       toast.success(result?.message || "Car removed from auction");
@@ -362,27 +352,26 @@ export default function AuctionManagement() {
 
   const handleEscrowAction = async (id, status) => {
     const labels = { in_escrow: "Mark as Paid", released: "Release Funds", refunded: "Refund", disputed: "Dispute" };
-    if (!confirm(`${labels[status] || status} this escrow?`)) return;
+    if (!await ask({ title: `${labels[status] || status}?`, message: "This changes the money record of this sale. Check the payment first.", confirmText: labels[status] || "Confirm", danger: status === "refunded" })) return;
     try {
-      await updateEscrowStatus({ id, status }).unwrap();
-      toast.success(`Escrow updated to ${status}`);
+      const saved = await updateEscrowStatus({ id, status }).unwrap();
+      toast.success(saved?.message || "Saved");
       refetchEscrows();
       refetchDash();
     } catch (err) { toast.error(err?.data?.message || "Failed to update escrow"); }
   };
 
   const handleRefundToken = async (id) => {
-    if (!confirm("Refund this token deposit?")) return;
+    if (!await ask({ title: "Refund this token deposit?", message: "The money goes back to the wallet of the bidder.", confirmText: "Refund" })) return;
     try {
-      await refundToken(id).unwrap();
-      toast.success("Token refunded");
+      toast.success((await refundToken(id).unwrap()).message || "Token refunded");
       refetchPayments();
       refetchDash();
     } catch (err) { toast.error(err?.data?.message || "Failed to refund"); }
   };
 
   const handleBulkRefund = async (auctionId) => {
-    if (!confirm("Refund all non-winner token deposits for this auction?")) return;
+    if (!await ask({ title: "Refund every bidder who did not win?", message: "The token deposits go back to their wallets.", confirmText: "Refund all" })) return;
     try {
       const res = await bulkRefundTokens({ auctionId }).unwrap();
       toast.success(res?.message || "Bulk refund processed");
@@ -391,11 +380,13 @@ export default function AuctionManagement() {
     } catch (err) { toast.error(err?.data?.message || "Failed to process bulk refund"); }
   };
 
+  const { withTerms, termsDialog } = useAuctionTerms({ staff: true });
   const handleOfflineBid = async () => {
     if (!selectedAuctionCar || !offlineBidAmount) return toast.error("Enter the bid amount");
     if (!offlineBidderName.trim() || !offlineBidderPhone.trim()) return toast.error("Enter the bidder's name and phone. They are needed if this bid wins.");
     try {
-      await placeOfflineBid({ auctionCarId: selectedAuctionCar, amount: Number(offlineBidAmount), bidderName: offlineBidderName, bidderPhone: offlineBidderPhone }).unwrap().then((result) => toast.success(result?.message || "Yard bid placed"));
+      const placed = await withTerms((acceptTerms) => placeOfflineBid({ auctionCarId: selectedAuctionCar, amount: Number(offlineBidAmount), bidderName: offlineBidderName, bidderPhone: offlineBidderPhone, acceptTerms }).unwrap().then((result) => toast.success(result?.message || "Yard bid placed")));
+      if (!placed) return;
       setShowOfflineBidModal(false);
       setOfflineBidAmount("");
       setOfflineBidderName("");
@@ -408,45 +399,37 @@ export default function AuctionManagement() {
 
   return (
     <AdminLayout>
-    <div className="p-6 overflow-x-hidden min-w-0 max-w-full">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Auction Management</h1>
-          <p className="text-slate-500 dark:text-slate-300">Manage live auctions, cars, bids, and payments</p>
-        </div>
-        <Button onClick={() => setShowCreateModal(true)}><Plus className="w-4 h-4 mr-2" />Create Auction</Button>
-      </div>
+      {termsDialog}{dialog}
+    <div className="overflow-x-hidden min-w-0 max-w-full">
+      <PageHeader title="Auction Management" description="Auctions, vehicles, bids, sale payments and warnings.">
+        {canManage && <Button onClick={() => setShowCreateModal(true)}><Plus aria-hidden="true" className="w-4 h-4 mr-2" />Create Auction</Button>}
+      </PageHeader>
 
-      {/* Tabs - wrap on narrow screens to avoid horizontal page scroll */}
-      <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200 dark:border-slate-700 pb-4">
-        {tabs.map((tab) => (
-          <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${activeTab === tab.id ? "bg-[#FFA602] text-white" : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"}`}>
-            <tab.icon className="w-4 h-4" />{tab.label}
-          </button>
-        ))}
-      </div>
+      {me && !canManage && <p className="mb-4 rounded-lg bg-[#EEEDFE] p-3 text-sm text-[#0B1736]">You can read auctions. Your role cannot change them.</p>}
+      <AdminTabs label="Auction sections" tabs={tabs} value={activeTab} onChange={setActiveTab} />
+      {{ dashboard: dashFailed, auctions: auctionsFailed, cars: carsFailed, payments: tokensFailed, escrows: escrowsFailed }[activeTab] &&
+        <LoadError error={{ dashboard: dashError, auctions: auctionsError, cars: carsError, payments: tokensError, escrows: escrowsError }[activeTab]} what="this list" onRetry={{ dashboard: refetchDash, auctions: refetchAuctions, cars: refetchCars, payments: refetchPayments, escrows: refetchEscrows }[activeTab]} />}
 
       {/* Dashboard */}
       {activeTab === "dashboard" && (
         <div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-6">
             {[
-              { label: "Total Auctions", value: stats.totalAuctions, icon: Gavel, color: "text-[#FFA602]" },
-              { label: "Live Now", value: stats.liveAuctions, icon: Zap, color: "text-red-500" },
-              { label: "Total Cars", value: stats.totalCars, icon: Car, color: "text-blue-500" },
-              { label: "Total Bids", value: stats.totalBids, icon: TrendingUp, color: "text-emerald-500" },
-              { label: "Verified Users", value: stats.totalUsers, icon: Users, color: "text-purple-500" },
-              { label: "Pending Payments", value: stats.pendingPayments, icon: Clock, color: "text-amber-500" },
-              { label: "Average Sale Price", value: stats.averageSalePrice != null ? `PKR ${Number(stats.averageSalePrice).toLocaleString()}` : "—", icon: BarChart3, color: "text-slate-600" },
-              { label: "Bids per Auction", value: stats.bidsPerAuction != null ? Number(stats.bidsPerAuction).toFixed(1) : "—", icon: TrendingUp, color: "text-indigo-500" },
-              { label: "Conversion Rate", value: stats.conversionRate != null ? `${Number(stats.conversionRate).toFixed(1)}%` : "—", icon: BarChart3, color: "text-teal-500" },
-              { label: "Sold", value: stats.soldCount, icon: Check, color: "text-emerald-600" },
-              { label: "Unsold", value: stats.unsoldCount, icon: X, color: "text-slate-500" },
-              { label: "Completed Auctions", value: stats.completedAuctions, icon: Gavel, color: "text-blue-600" },
+              { label: "Total Auctions", value: stats.totalAuctions, icon: Gavel },
+              { label: "Live Now", value: stats.liveAuctions, icon: Zap },
+              { label: "Total Cars", value: stats.totalCars, icon: Car },
+              { label: "Total Bids", value: stats.totalBids, icon: TrendingUp },
+              { label: "Verified Users", value: stats.totalUsers, icon: Users },
+              { label: "Pending Payments", value: stats.pendingPayments, icon: Clock },
+              { label: "Average Sale Price", value: stats.averageSalePrice != null ? `PKR ${Number(stats.averageSalePrice).toLocaleString()}` : "—", icon: BarChart3 },
+              { label: "Bids per Auction", value: stats.bidsPerAuction != null ? Number(stats.bidsPerAuction).toFixed(1) : "—", icon: TrendingUp },
+              { label: "Conversion Rate", value: stats.conversionRate != null ? `${Number(stats.conversionRate).toFixed(1)}%` : "—", icon: BarChart3 },
+              { label: "Sold", value: stats.soldCount, icon: Check },
+              { label: "Unsold", value: stats.unsoldCount, icon: X },
+              { label: "Completed Auctions", value: stats.completedAuctions, icon: Gavel },
             ].map((s, i) => (
               <div key={i} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 p-4 shadow-sm">
-                <s.icon className={`w-6 h-6 ${s.color} mb-2`} />
+                <s.icon aria-hidden="true" className="mb-2 h-6 w-6 text-[#0B1736] dark:text-primary-500" />
                 <p className="text-2xl font-bold text-slate-900 dark:text-slate-100">{s.value ?? 0}</p>
                 <p className="text-xs text-slate-500 dark:text-slate-300">{s.label}</p>
               </div>
@@ -456,22 +439,23 @@ export default function AuctionManagement() {
           {/* Revenue Stats */}
           {paymentStats && (
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-              <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-xl p-5 text-white">
+              <div className="rounded-xl border border-gray-200 bg-white p-5 text-[#0B1736] shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                 <BarChart3 className="w-6 h-6 mb-2 opacity-80" />
-                <p className="text-2xl font-bold">PKR {(paymentStats.totalCollected || 0).toLocaleString()}</p>
-                <p className="text-sm opacity-80">Total Revenue</p>
+                <p className="text-2xl font-bold">PKR {(paymentStats.selloIncome || 0).toLocaleString()}</p>
+                <p className="text-sm">SELLO income from auctions and seller fees</p>
+                <p className="mt-1 text-xs">Customer money held: PKR {Object.values(paymentStats.heldForCustomers || {}).reduce((sum, value) => sum + value, 0).toLocaleString()}</p>
               </div>
-              <div className="bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl p-5 text-white">
+              <div className="rounded-xl border border-gray-200 bg-white p-5 text-[#0B1736] shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                 <ShieldCheck className="w-6 h-6 mb-2 opacity-80" />
                 <p className="text-2xl font-bold">{paymentStats.escrows?.pending?.count || 0}</p>
                 <p className="text-sm opacity-80">Pending Escrows</p>
               </div>
-              <div className="bg-gradient-to-br from-red-500 to-red-600 rounded-xl p-5 text-white">
+              <div className="rounded-xl border border-gray-200 bg-white p-5 text-[#0B1736] shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                 <AlertTriangle className="w-6 h-6 mb-2 opacity-80" />
                 <p className="text-2xl font-bold">{paymentStats.overdueEscrows || 0}</p>
                 <p className="text-sm opacity-80">Overdue Payments</p>
               </div>
-              <div className="bg-gradient-to-br from-amber-500 to-amber-600 rounded-xl p-5 text-white">
+              <div className="rounded-xl border border-gray-200 bg-white p-5 text-[#0B1736] shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                 <Undo className="w-6 h-6 mb-2 opacity-80" />
                 <p className="text-2xl font-bold">{paymentStats.refunds?.count || 0}</p>
                 <p className="text-sm opacity-80">Refunds Processed</p>
@@ -484,14 +468,14 @@ export default function AuctionManagement() {
               <h3 className="font-semibold text-lg mb-4 text-slate-900 dark:text-slate-100">Recent Bids</h3>
               <div className="overflow-x-auto admin-table-scroll">
                 <table className="w-full text-sm text-slate-800 dark:text-slate-200">
-                  <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700"><th className="pb-3">Bidder</th><th className="pb-3">Amount</th><th className="pb-3">Type</th><th className="pb-3">Time</th></tr></thead>
+                  <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700"><th scope="col" className="pb-3">Bidder</th><th scope="col" className="pb-3">Amount</th><th scope="col" className="pb-3">Type</th><th scope="col" className="pb-3">Time</th></tr></thead>
                   <tbody>
                     {dashboard.recentBids.map((bid) => (
                       <tr key={bid._id} className="border-b border-slate-100 dark:border-slate-800">
                         <td className="py-3 font-medium text-slate-900 dark:text-slate-100">{bid.bidder?.name || bid.bidderName}</td>
-                        <td className="py-3 font-semibold text-[#FFA602]">PKR {bid.amount?.toLocaleString()}</td>
-                        <td className="py-3"><Badge className={bid.bidType === "offline" ? "bg-slate-100 text-slate-600" : "bg-blue-100 text-blue-600"}>{bid.bidType}</Badge></td>
-                        <td className="py-3 text-slate-500 dark:text-slate-300">{new Date(bid.createdAt).toLocaleString()}</td>
+                        <td className="py-3 font-semibold text-slate-900 dark:text-slate-100">PKR {bid.amount?.toLocaleString()}</td>
+                        <td className="py-3"><Badge className={bid.bidType === "offline" ? "bg-slate-100 text-slate-600" : "bg-[#EEEDFE] text-[#0B1736]"}>{bid.bidType}</Badge></td>
+                        <td className="py-3 text-slate-500 dark:text-slate-300">{pkDateTime(bid.createdAt)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -511,7 +495,7 @@ export default function AuctionManagement() {
               <button
                 key={s}
                 onClick={() => setAuctionStatusFilter(s)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${auctionStatusFilter === s ? "bg-[#FFA602] text-white" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${auctionStatusFilter === s ? "bg-primary-500 text-[#0B1736]" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >
                 {s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}
               </button>
@@ -546,16 +530,16 @@ export default function AuctionManagement() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2 md:flex-shrink-0">
                   {["draft", "scheduled"].includes(auction.status) && (<>
-                    <Button variant="outline" onClick={() => handleDays(auction)}><Clock className="w-4 h-4 mr-1" />Duration</Button>
-                    <Button variant="outline" onClick={() => handleSchedule(auction)}><CalendarDays className="w-4 h-4 mr-1" />{auction.status === "draft" ? "Schedule" : "Back to draft"}</Button></>)}
+                    <Button disabled={!canManage} variant="outline" onClick={() => handleDays(auction)}><Clock className="w-4 h-4 mr-1" />Duration</Button>
+                    <Button disabled={!canManage} variant="outline" onClick={() => handleSchedule(auction)}><CalendarDays className="w-4 h-4 mr-1" />{auction.status === "draft" ? "Schedule" : "Back to draft"}</Button></>)}
                   {["draft", "scheduled"].includes(auction.status) && (
-                    <Button variant="success" onClick={() => handleGoLive(auction._id)}><Play className="w-4 h-4 mr-1" />Go Live</Button>
+                    <Button disabled={!canManage} variant="success" onClick={() => handleGoLive(auction._id)}><Play className="w-4 h-4 mr-1" />Go Live</Button>
                   )}
                   {auction.status === "live" && (
-                    <Button variant="danger" onClick={() => handleEnd(auction._id)}><Square className="w-4 h-4 mr-1" />End</Button>
+                    <Button disabled={!canManage} variant="danger" onClick={() => handleEnd(auction._id)}><Square className="w-4 h-4 mr-1" />End</Button>
                   )}
                   {!["completed", "cancelled"].includes(auction.status) && (
-                    <Button variant="outline" onClick={() => handleCancel(auction._id)}><Ban className="w-4 h-4 mr-1" />Cancel</Button>
+                    <Button disabled={!canManage} variant="outline" onClick={() => handleCancel(auction._id)}><Ban className="w-4 h-4 mr-1" />Cancel</Button>
                   )}
                 </div>
               </div>
@@ -568,12 +552,12 @@ export default function AuctionManagement() {
       {activeTab === "cars" && (
         <div>
           <div className="flex justify-end mb-4">
-            <Button onClick={() => setShowAddCarModal(true)}><Plus className="w-4 h-4 mr-2" />Add Car to Auction</Button>
+            <Button disabled={!canManage} onClick={() => setShowAddCarModal(true)}><Plus className="w-4 h-4 mr-2" />Add Car to Auction</Button>
           </div>
           <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <table className="w-full text-sm text-slate-800 dark:text-slate-200">
               <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
-                <th className="p-4">Car</th><th className="p-4">Auction</th><th className="p-4">Ends</th><th className="p-4">Starting Bid</th><th className="p-4">Reserve</th><th className="p-4">Highest Bid</th><th className="p-4">Bids</th><th className="p-4">Status</th><th className="p-4">Actions</th>
+                <th scope="col" className="p-4">Car</th><th scope="col" className="p-4">Auction</th><th scope="col" className="p-4">Ends</th><th scope="col" className="p-4">Starting Bid</th><th scope="col" className="p-4">Reserve</th><th scope="col" className="p-4">Highest Bid</th><th scope="col" className="p-4">Bids</th><th scope="col" className="p-4">Status</th><th scope="col" className="p-4">Actions</th>
               </tr></thead>
               <tbody>
                 {auctionCars.length === 0 ? (
@@ -592,22 +576,22 @@ export default function AuctionManagement() {
                       <div className="flex gap-1">
                         {ac.status === "pending" && (
                           <>
-                            <Button variant="success" className="px-2 py-1 text-xs" onClick={() => handleApproveCar(ac._id)} title="Approve"><Check className="w-3 h-3" /></Button>
-                            <Button variant="danger" className="px-2 py-1 text-xs" onClick={() => handleRejectCar(ac._id)} title="Reject"><X className="w-3 h-3" /></Button>
+                            <Button disabled={!canManage} variant="success" className="px-3 text-xs" onClick={() => handleApproveCar(ac._id)} title="Approve"><Check className="w-3 h-3" /></Button>
+                            <Button disabled={!canManage} variant="danger" className="px-3 text-xs" onClick={() => handleRejectCar(ac._id)} title="Reject"><X className="w-3 h-3" /></Button>
                           </>
                         )}
                         {["approved", "live", "unsold"].includes(ac.status) && (
                           <>
-                            <Button variant="outline" className="px-2 py-1 text-xs" onClick={() => handleEditAuctionCar(ac)} title="Edit Auction Details">
+                            <Button disabled={!canManage} variant="outline" className="px-3 text-xs" onClick={() => handleEditAuctionCar(ac)} title="Edit Auction Details">
                               <Edit className="w-3 h-3" />
                             </Button>
-                            <Button variant="danger" className="px-2 py-1 text-xs" onClick={() => handleDeleteAuctionCar(ac._id)} title="Remove from Auction">
+                            <Button disabled={!canManage} variant="danger" className="px-3 text-xs" onClick={() => handleDeleteAuctionCar(ac._id)} title="Remove from Auction">
                               <Trash className="w-3 h-3" />
                             </Button>
                           </>
                         )}
                         {["approved", "live"].includes(ac.status) && ac.auction?.status === "live" && (
-                          <Button variant="outline" className="px-2 py-1 text-xs" onClick={() => { setSelectedAuctionCar(ac._id); setShowOfflineBidModal(true); }}>
+                          <Button disabled={!canManage} variant="outline" className="px-3 text-xs" onClick={() => { setSelectedAuctionCar(ac._id); setShowOfflineBidModal(true); }}>
                             <Gavel className="w-3 h-3 mr-1" />Floor Bid
                           </Button>
                         )}
@@ -627,16 +611,16 @@ export default function AuctionManagement() {
       {activeTab === "payments" && (
         <div>
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div className="flex gap-2 items-center">
+            <div className="flex flex-wrap gap-2 items-center">
               <span className="text-sm text-slate-500 dark:text-slate-300">Filter:</span>
               {["all", "pending", "verified", "rejected", "refunded"].map((s) => (
                 <button key={s} onClick={() => setPaymentStatusFilter(s)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${paymentStatusFilter === s ? "bg-[#FFA602] text-white" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${paymentStatusFilter === s ? "bg-primary-500 text-[#0B1736]" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"}`}
                 >{s === "all" ? "All" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
               ))}
             </div>
             <div className="flex gap-2">
-              <select className="px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200" onChange={(e) => e.target.value && handleBulkRefund(e.target.value)} disabled={bulkRefunding}>
+              <select aria-label="Refund bidders of an ended auction" className="max-w-full px-3 py-1.5 text-xs border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200" onChange={(e) => e.target.value && handleBulkRefund(e.target.value)} disabled={bulkRefunding}>
                 <option value="">Bulk Refund (select auction)</option>
                 {auctions.filter((a) => a.status === "completed").map((a) => (
                   <option key={a._id} value={a._id}>{a.title}</option>
@@ -647,7 +631,7 @@ export default function AuctionManagement() {
           <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <table className="w-full text-sm text-slate-800 dark:text-slate-200">
               <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
-                <th className="p-4">User</th><th className="p-4">Amount</th><th className="p-4">Method</th><th className="p-4">Transaction ID</th><th className="p-4">Receipt</th><th className="p-4">Status</th><th className="p-4">Date</th><th className="p-4">Actions</th>
+                <th scope="col" className="p-4">User</th><th scope="col" className="p-4">Amount</th><th scope="col" className="p-4">Method</th><th scope="col" className="p-4">Transaction ID</th><th scope="col" className="p-4">Receipt</th><th scope="col" className="p-4">Status</th><th scope="col" className="p-4">Date</th><th scope="col" className="p-4">Actions</th>
               </tr></thead>
               <tbody>
                 {(paymentStatusFilter === "all" ? tokenPayments : tokenPayments.filter((p) => p.status === paymentStatusFilter)).length === 0 ? (
@@ -660,25 +644,25 @@ export default function AuctionManagement() {
                     <td className="p-4 font-mono text-xs text-slate-700 dark:text-slate-200">{p.transactionId}</td>
                     <td className="p-4 text-xs">
                       {p.receiptUrl ? (
-                        <a href={p.receiptUrl} target="_blank" rel="noreferrer" className="text-[#FFA602] hover:underline">Open proof</a>
+                        <a href={p.receiptUrl} target="_blank" rel="noreferrer" className="text-slate-900 dark:text-slate-100 hover:underline">Open proof</a>
                       ) : p.receiptStored ? (
-                        <button type="button" onClick={() => handleOpenReceipt(p._id)} className="text-[#FFA602] hover:underline">Open proof</button>
+                        <button type="button" onClick={() => handleOpenReceipt(p._id)} className="text-slate-900 dark:text-slate-100 hover:underline">Open proof</button>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500">Not attached</span>
                       )}
                     </td>
-                    <td className="p-4"><Badge className={statusColors[p.status] || ""}>{p.status}</Badge></td>
-                    <td className="p-4 text-slate-500 dark:text-slate-300">{new Date(p.createdAt).toLocaleDateString()}</td>
+                    <td className="p-4"><Badge className={statusColors[p.status] || ""}>{p.status}</Badge>{p.status === "pending" && p.firstApproval?.name && <p className="mt-1 text-xs">Confirmed by {p.firstApproval.name}. A second staff member must confirm it.</p>}</td>
+                    <td className="p-4 text-slate-500 dark:text-slate-300">{pkDate(p.createdAt)}</td>
                     <td className="p-4">
                       <div className="flex gap-1">
                         {p.status === "pending" && (
                           <>
-                            <Button variant="success" className="px-2 py-1 text-xs" onClick={() => handleVerifyPayment(p._id, "verify")}><Check className="w-3 h-3 mr-1" />Verify</Button>
-                            <Button variant="danger" className="px-2 py-1 text-xs" onClick={() => handleVerifyPayment(p._id, "reject")}><X className="w-3 h-3 mr-1" />Reject</Button>
+                            <Button variant="success" className="px-3 text-xs" onClick={() => handleVerifyPayment(p._id, "verify")}><Check className="w-3 h-3 mr-1" />Verify</Button>
+                            <Button variant="danger" className="px-3 text-xs" onClick={() => handleVerifyPayment(p._id, "reject")}><X className="w-3 h-3 mr-1" />Reject</Button>
                           </>
                         )}
                         {p.status === "verified" && (
-                          <Button variant="outline" className="px-2 py-1 text-xs" onClick={() => handleRefundToken(p._id)}>
+                          <Button variant="outline" className="px-3 text-xs" onClick={() => handleRefundToken(p._id)}>
                             <Undo className="w-3 h-3 mr-1" />Refund
                           </Button>
                         )}
@@ -695,18 +679,18 @@ export default function AuctionManagement() {
       {/* Escrow Management */}
       {activeTab === "escrows" && (
         <div>
-          <div className="flex gap-2 items-center mb-4">
+          <div className="flex flex-wrap gap-2 items-center mb-4">
             <span className="text-sm text-slate-500 dark:text-slate-300">Filter:</span>
             {["all", "pending", "in_escrow", "released", "refunded", "disputed", "expired", "overdue"].map((s) => (
               <button key={s} onClick={() => setEscrowStatusFilter(s)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${escrowStatusFilter === s ? "bg-[#FFA602] text-white" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"}`}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${escrowStatusFilter === s ? "bg-primary-500 text-[#0B1736]" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"}`}
               >{s === "all" ? "All" : s === "in_escrow" ? "In Escrow" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
             ))}
           </div>
           <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
             <table className="w-full text-sm text-slate-800 dark:text-slate-200">
               <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
-                <th className="p-4">Car</th><th className="p-4">Buyer</th><th className="p-4">Amount</th><th className="p-4">Due</th><th className="p-4">Status</th><th className="p-4">Deadline</th><th className="p-4">Actions</th>
+                <th scope="col" className="p-4">Car</th><th scope="col" className="p-4">Buyer</th><th scope="col" className="p-4">Amount</th><th scope="col" className="p-4">Due</th><th scope="col" className="p-4">Status</th><th scope="col" className="p-4">Deadline</th><th scope="col" className="p-4">Actions</th>
               </tr></thead>
               <tbody>
                 {allEscrows.length === 0 ? (
@@ -720,14 +704,14 @@ export default function AuctionManagement() {
                       <td className="p-4 font-medium text-slate-900 dark:text-slate-100">{car.title || `${car.year} ${car.make} ${car.model}`}</td>
                       <td className="p-4"><div><p className="font-medium text-slate-900 dark:text-slate-100">{esc.buyer?.name || (esc.floorBuyer?.name ? `${esc.floorBuyer.name} (yard)` : "Account removed")}</p><p className="text-xs text-slate-500 dark:text-slate-300">{esc.buyer?.email || esc.floorBuyer?.phone}</p></div></td>
                       <td className="p-4 font-semibold text-slate-900 dark:text-slate-100">PKR {esc.amount?.toLocaleString()}</td>
-                      <td className="p-4 font-semibold text-[#FFA602]">PKR {esc.amountDue?.toLocaleString()}</td>
+                      <td className="p-4 font-semibold text-slate-900 dark:text-slate-100">PKR {esc.amountDue?.toLocaleString()}</td>
                       <td className="p-4">
                         <Badge className={statusColors[esc.status] || "bg-slate-100 text-slate-600"}>{esc.status?.replace("_", " ")}</Badge>
                         {isOverdue && <Badge className="bg-red-500 text-white ml-1">Overdue</Badge>}
                         {esc.status === "pending" && esc.failedAttempts > 0 && <p className="mt-1 max-w-48 text-xs text-red-600">Payment failed {esc.failedAttempts}×: {esc.lastFailureReason}</p>}
                       </td>
                       <td className="p-4">
-                        <p className="text-xs">{new Date(esc.paymentDeadline).toLocaleString()}</p>
+                        <p className="text-xs">{pkDateTime(esc.paymentDeadline)}</p>
                         {esc.status === "pending" && !isOverdue && (
                           <p className={`text-xs font-medium ${hoursLeft < 12 ? "text-red-500" : "text-slate-500 dark:text-slate-300"}`}>{hoursLeft}h left</p>
                         )}
@@ -736,26 +720,26 @@ export default function AuctionManagement() {
                         <div className="flex gap-1 flex-wrap">
                           {esc.status === "pending" && (
                             <>
-                              <Button variant="success" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "in_escrow")}><Check className="w-3 h-3 mr-1" />Paid</Button>
-                              <Button variant="danger" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "disputed")}><AlertTriangle className="w-3 h-3 mr-1" />Dispute</Button>
+                              <Button variant="success" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "in_escrow")}><Check className="w-3 h-3 mr-1" />Paid</Button>
+                              <Button variant="danger" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "disputed")}><AlertTriangle className="w-3 h-3 mr-1" />Dispute</Button>
                             </>
                           )}
                           {esc.status === "expired" && (
                             <>
-                              <Button variant="success" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "in_escrow")}><Check className="w-3 h-3 mr-1" />Accept late payment</Button>
-                              <Button variant="outline" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "refunded")}><Undo className="w-3 h-3 mr-1" />Close sale and return held money</Button>
+                              <Button variant="success" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "in_escrow")}><Check className="w-3 h-3 mr-1" />Accept late payment</Button>
+                              <Button variant="outline" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "refunded")}><Undo className="w-3 h-3 mr-1" />Close sale and return held money</Button>
                             </>
                           )}
                           {esc.status === "in_escrow" && (
                             <>
-                              <Button variant="success" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "released")}><Check className="w-3 h-3 mr-1" />Release</Button>
-                              <Button variant="outline" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "refunded")}><Undo className="w-3 h-3 mr-1" />Refund</Button>
+                              <Button variant="success" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "released")}><Check className="w-3 h-3 mr-1" />Release</Button>
+                              <Button variant="outline" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "refunded")}><Undo className="w-3 h-3 mr-1" />Refund</Button>
                             </>
                           )}
                           {esc.status === "disputed" && (
                             <>
-                              <Button variant="success" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "in_escrow")}><Check className="w-3 h-3 mr-1" />Resolve</Button>
-                              <Button variant="outline" className="px-2 py-1 text-xs" onClick={() => handleEscrowAction(esc._id, "refunded")}><Undo className="w-3 h-3 mr-1" />Refund</Button>
+                              <Button variant="success" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "in_escrow")}><Check className="w-3 h-3 mr-1" />Resolve</Button>
+                              <Button variant="outline" className="px-3 text-xs" onClick={() => handleEscrowAction(esc._id, "refunded")}><Undo className="w-3 h-3 mr-1" />Refund</Button>
                             </>
                           )}
                         </div>
@@ -769,48 +753,13 @@ export default function AuctionManagement() {
         </div>
       )}
 
-      {activeTab === "inspections" && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
-          <table className="w-full text-sm text-slate-800 dark:text-slate-200">
-            <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
-              <th className="p-4">User</th><th className="p-4">Car</th><th className="p-4">Date</th><th className="p-4">Time</th><th className="p-4">Status</th><th className="p-4">Action</th>
-            </tr></thead>
-            <tbody>
-              {inspectionBookings.length === 0 ? (
-                <tr><td colSpan="6" className="text-center py-10 text-slate-500 dark:text-slate-300">No inspection bookings</td></tr>
-              ) : inspectionBookings.map((b) => (
-                <tr key={b._id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                  <td className="p-4"><p className="font-medium text-slate-900 dark:text-slate-100">{b.user?.name}</p><p className="text-xs text-slate-500 dark:text-slate-300">{b.user?.email}</p></td>
-                  <td className="p-4 text-slate-700 dark:text-slate-200">{b.car?.title || `${b.car?.make} ${b.car?.model}`}</td>
-                  <td className="p-4 text-slate-700 dark:text-slate-200">{new Date(b.inspectionDate).toLocaleDateString()}</td>
-                  <td className="p-4 text-slate-700 dark:text-slate-200">{b.timeSlot}</td>
-                  <td className="p-4"><Badge className={statusColors[b.status] || "bg-slate-100"}>{b.status}</Badge></td>
-                  <td className="p-4">
-                    {b.status === "pending" && (
-                      <Button className="px-2 py-1 text-xs" onClick={async () => {
-                        try { await updateInspectionBooking({ id: b._id, status: "confirmed" }).unwrap(); toast.success("Booking confirmed"); refetchBookings(); }
-                        catch (e) { toast.error(e?.data?.message || "Failed"); }
-                      }}>Confirm</Button>
-                    )}
-                    {b.status === "confirmed" && (
-                      <Button variant="outline" className="px-2 py-1 text-xs" onClick={async () => {
-                        try { await updateInspectionBooking({ id: b._id, status: "completed" }).unwrap(); toast.success("Marked completed"); refetchBookings(); }
-                        catch (e) { toast.error(e?.data?.message || "Failed"); }
-                      }}>Complete</Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {activeTab === "money" && <AuctionMoneySection />}
 
       {activeTab === "extensions" && (
         <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
           <table className="w-full text-sm text-slate-800 dark:text-slate-200">
             <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
-              <th className="p-4">Auction</th><th className="p-4">Extended by</th><th className="p-4">Minutes</th><th className="p-4">Reason</th><th className="p-4">When</th>
+              <th scope="col" className="p-4">Auction</th><th scope="col" className="p-4">Extended by</th><th scope="col" className="p-4">Minutes</th><th scope="col" className="p-4">Reason</th><th scope="col" className="p-4">When</th>
             </tr></thead>
             <tbody>
               {(extensionLog.length === 0) ? (
@@ -821,7 +770,7 @@ export default function AuctionManagement() {
                   <td className="p-4 text-slate-700 dark:text-slate-200">{e.extendedBy?.name}</td>
                   <td className="p-4 text-slate-700 dark:text-slate-200">+{e.extensionMinutes} min</td>
                   <td className="p-4 text-slate-700 dark:text-slate-200">{e.reason?.replace("_", " ")}</td>
-                  <td className="p-4 text-slate-500 dark:text-slate-300">{new Date(e.createdAt).toLocaleString()}</td>
+                  <td className="p-4 text-slate-500 dark:text-slate-300">{pkDateTime(e.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
@@ -829,28 +778,7 @@ export default function AuctionManagement() {
         </div>
       )}
 
-      {activeTab === "risk" && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-x-auto">
-          <table className="w-full text-sm text-slate-800 dark:text-slate-200">
-            <thead><tr className="text-left text-slate-500 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
-              <th className="p-4">Type</th><th className="p-4">Severity</th><th className="p-4">User</th><th className="p-4">Details</th><th className="p-4">When</th>
-            </tr></thead>
-            <tbody>
-              {securityEvents.length === 0 ? (
-                <tr><td colSpan="5" className="text-center py-10 text-slate-500 dark:text-slate-300">No security events</td></tr>
-              ) : securityEvents.map((e) => (
-                <tr key={e._id} className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                  <td className="p-4 font-medium text-slate-900 dark:text-slate-100">{e.type?.replace(/_/g, " ")}</td>
-                  <td className="p-4"><Badge className={e.severity === "critical" ? "bg-red-100 text-red-700" : e.severity === "high" ? "bg-amber-100 text-amber-700" : "bg-slate-100"}>{e.severity}</Badge></td>
-                  <td className="p-4 text-slate-700 dark:text-slate-200">{e.userId?.name || e.userId?.email || "—"}</td>
-                  <td className="p-4 text-xs text-slate-500 dark:text-slate-300 max-w-xs truncate">{JSON.stringify(e.details || {})}</td>
-                  <td className="p-4 text-slate-500 dark:text-slate-300">{new Date(e.createdAt).toLocaleString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {activeTab === "risk" && <AuctionRiskMonitor canCheck={canManage} />}
 
       {activeTab === "settings" && (
         <div className="max-w-2xl">
@@ -861,36 +789,13 @@ export default function AuctionManagement() {
                 <input type="number" min="1" max="90" step="1" className="mt-1 block w-full max-w-40 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950" value={settingsForm.auctionDurationDays ?? ""} onChange={(e) => setSettingsForm((s) => ({ ...s, auctionDurationDays: e.target.value }))} placeholder="Days" /></label>
               <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">Any whole number from 1 to 90. The clock starts when the auction goes live and bidding closes by itself at the end. Auctions already created keep their own duration. This is separate from the winner&apos;s payment time and the refund target.</p>
             </div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Last-second extensions</h3>
-            <label className="flex items-start gap-3 text-sm text-slate-700 dark:text-slate-200"><input type="checkbox" className="mt-0.5 size-5" checked={settingsForm.antiSnipeEnabled === true} onChange={(e) => setSettingsForm((s) => ({ ...s, antiSnipeEnabled: e.target.checked }))} />
-              Extend an auction when a bid arrives near the end. Keep this off unless the CEO approves it. While it is off, every auction closes exactly at its scheduled time.</label>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Other auction settings</h3>
-            {["minBidIncrement", "antiSnipeTriggerSeconds", "antiSnipeExtensionSeconds", "paymentWindowHours", "tokenDepositPercent", "maxProxyBid", "activeBidderWindowMinutes", "listingFee", "buyerFeePercent", "sellerCommissionPercent", "auctionDepositAmount", "auctionEntryFee", "dealerSubscriptionFee", "tokenDeposit"].map((key) => (
-              <div key={key}>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())}</label>
-                <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={settingsForm[key] ?? ""} onChange={(e) => setSettingsForm((s) => ({ ...s, [key]: Number(e.target.value) }))} />
-              </div>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Bidding rules</h3>
+            {[["minBidIncrement", "Smallest bid step (PKR)"], ["maxProxyBid", "Highest automatic bid (PKR)"], ["activeBidderWindowMinutes", "Minutes a bidder counts as active"]].map(([key, label]) => (
+              <label key={key} className="block text-sm font-medium text-slate-700 dark:text-slate-200">{label}
+                <input type="number" min="1" className="mt-1 w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={settingsForm[key] ?? ""} onChange={(e) => setSettingsForm((s) => ({ ...s, [key]: Number(e.target.value) }))} />
+              </label>
             ))}
-            <fieldset className="space-y-3 border-t border-slate-200 dark:border-slate-700 pt-4">
-              <legend className="text-base font-semibold text-slate-900 dark:text-slate-100">Payment accounts</legend>
-              <p className="text-sm text-slate-500 dark:text-slate-300">Customers send tokens and deposits to these accounts. A method stays hidden until you enter its details and tick the box. Check every number before saving.</p>
-              {[["jazzcash", "JazzCash"], ["easypaisa", "EasyPaisa"], ["bank_transfer", "Bank Transfer"]].map(([method, label]) => {
-                const account = settingsForm.paymentAccounts?.find((row) => row.method === method) || { method, accountName: "", accountValue: "", enabled: false };
-                const change = (value) => setSettingsForm((s) => ({ ...s, paymentAccounts: [...(s.paymentAccounts || []).filter((row) => row.method !== method), { ...account, ...value }] }));
-                const field = "w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100";
-                return (
-                  <div key={method} className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 space-y-2">
-                    <p className="font-medium text-slate-900 dark:text-slate-100">{label}</p>
-                    <input aria-label={`${label} account title`} placeholder="Account title" className={field} value={account.accountName} onChange={(e) => change({ accountName: e.target.value })} />
-                    <input aria-label={`${label} account number`} placeholder={method === "bank_transfer" ? "Bank, account number and IBAN" : "Account number"} className={field} value={account.accountValue} onChange={(e) => change({ accountValue: e.target.value })} />
-                    <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-                      <input type="checkbox" checked={account.enabled} onChange={(e) => change({ enabled: e.target.checked })} />
-                      Show to customers
-                    </label>
-                  </div>
-                );
-              })}
-            </fieldset>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Deposits, penalties, fees, last-second extensions and payment accounts are in Fees & Charges. Only the Super Admin can open it.</p>
             <Button disabled={savingSettings} onClick={async () => {
               try { await updateAuctionSettings(settingsForm).unwrap(); toast.success("Settings saved"); refetchSettings(); }
               catch (e) { toast.error(e?.data?.message || "Failed"); }
@@ -911,16 +816,16 @@ export default function AuctionManagement() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Title *</label>
-                  <input className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={newAuction.title} onChange={(e) => setNewAuction({ ...newAuction, title: e.target.value })} placeholder="e.g. Auction #102" />
+                  <input aria-label="Title" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={newAuction.title} onChange={(e) => setNewAuction({ ...newAuction, title: e.target.value })} placeholder="e.g. Auction #102" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Description</label>
-                  <textarea className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" rows="3" value={newAuction.description} onChange={(e) => setNewAuction({ ...newAuction, description: e.target.value })} />
+                  <textarea aria-label="Description" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" rows="3" value={newAuction.description} onChange={(e) => setNewAuction({ ...newAuction, description: e.target.value })} />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Start Time *</label>
-                    <input type="datetime-local" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={newAuction.startTime} onChange={(e) => setNewAuction({ ...newAuction, startTime: e.target.value })} />
+                    <input aria-label="Start Time" type="datetime-local" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={newAuction.startTime} onChange={(e) => setNewAuction({ ...newAuction, startTime: e.target.value })} />
                   </div>
                   <div>
                     <label htmlFor="auction-days" className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Duration in days {savedDays ? "" : "*"}</label>
@@ -929,7 +834,7 @@ export default function AuctionManagement() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Location</label>
-                  <input className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={newAuction.location} onChange={(e) => setNewAuction({ ...newAuction, location: e.target.value })} />
+                  <input aria-label="Location" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={newAuction.location} onChange={(e) => setNewAuction({ ...newAuction, location: e.target.value })} />
                 </div>
                 <p className="text-sm text-slate-500 dark:text-slate-300">A scheduled auction opens by itself at the start time. The countdown starts at that moment.</p>
                 <div className="grid gap-2 sm:grid-cols-2"><Button variant="outline" onClick={() => handleCreate("draft")} disabled={creating}>Save as draft</Button>
@@ -952,16 +857,16 @@ export default function AuctionManagement() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Bidder Name</label>
-                  <input className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={offlineBidderName} onChange={(e) => setOfflineBidderName(e.target.value)} placeholder="Full name" />
+                  <input aria-label="Bidder Name" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={offlineBidderName} onChange={(e) => setOfflineBidderName(e.target.value)} placeholder="Full name" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Bidder Phone</label>
-                  <input type="tel" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={offlineBidderPhone} onChange={(e) => setOfflineBidderPhone(e.target.value)} placeholder="e.g. 03001234567" />
+                  <input aria-label="Bidder Phone" type="tel" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={offlineBidderPhone} onChange={(e) => setOfflineBidderPhone(e.target.value)} placeholder="e.g. 03001234567" />
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-300">Only SELLO staff see the name and phone. Buyers see &quot;Floor Bid&quot;.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Bid Amount (PKR)</label>
-                  <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={offlineBidAmount} onChange={(e) => setOfflineBidAmount(e.target.value)} step="50000" />
+                  <input aria-label="Bid Amount (PKR)" type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={offlineBidAmount} onChange={(e) => setOfflineBidAmount(e.target.value)} step="50000" />
                 </div>
                 <Button className="w-full" onClick={handleOfflineBid}><Gavel className="w-4 h-4 mr-2" />Place Floor Bid</Button>
               </div>
@@ -982,7 +887,7 @@ export default function AuctionManagement() {
               <div className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Select Auction *</label>
-                  <select className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.auctionId} onChange={(e) => setAddCarData({ ...addCarData, auctionId: e.target.value })}>
+                  <select aria-label="Select Auction" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.auctionId} onChange={(e) => setAddCarData({ ...addCarData, auctionId: e.target.value })}>
                     <option value="">Choose an auction...</option>
                     {auctions.filter((a) => ["draft", "scheduled", "live"].includes(a.status)).map((a) => (
                       <option key={a._id} value={a._id}>{a.title} ({a.status})</option>
@@ -991,9 +896,9 @@ export default function AuctionManagement() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Search Car</label>
-                  <input className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg mb-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" placeholder="Search by make, model..." value={carSearch} onChange={(e) => setCarSearch(e.target.value)} />
+                  <input aria-label="Search Car" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg mb-2 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" placeholder="Search by make, model..." value={carSearch} onChange={(e) => setCarSearch(e.target.value)} />
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Select Car *</label>
-                  <select className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.carId} onChange={(e) => setAddCarData({ ...addCarData, carId: e.target.value })}>
+                  <select aria-label="Select Car" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.carId} onChange={(e) => setAddCarData({ ...addCarData, carId: e.target.value })}>
                     <option value="">Choose a car...</option>
                     {(carsData?.data || carsData?.cars || []).map((c) => (
                       <option key={c._id} value={c._id}>{c.year} {c.make} {c.model} — PKR {c.price?.toLocaleString()}</option>
@@ -1003,11 +908,11 @@ export default function AuctionManagement() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Starting Bid (PKR)</label>
-                    <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.startingBid} onChange={(e) => setAddCarData({ ...addCarData, startingBid: e.target.value })} placeholder="500000" step="50000" />
+                    <input aria-label="Starting Bid (PKR)" type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.startingBid} onChange={(e) => setAddCarData({ ...addCarData, startingBid: e.target.value })} placeholder="500000" step="50000" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Bid Increment Override</label>
-                    <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.bidIncrement} onChange={(e) => setAddCarData({ ...addCarData, bidIncrement: e.target.value })} placeholder="Default logic" step="10000" />
+                    <input aria-label="Bid Increment Override" type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={addCarData.bidIncrement} onChange={(e) => setAddCarData({ ...addCarData, bidIncrement: e.target.value })} placeholder="Default logic" step="10000" />
                   </div>
                 </div>
                 <Button className="w-full" onClick={handleAddCar} disabled={addingCar}>
@@ -1035,26 +940,26 @@ export default function AuctionManagement() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Starting Bid (PKR)</label>
-                    <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.startingBid} onChange={(e) => setEditFormData({ ...editFormData, startingBid: e.target.value })} required />
+                    <input aria-label="Starting Bid (PKR)" type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.startingBid} onChange={(e) => setEditFormData({ ...editFormData, startingBid: e.target.value })} required />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Bid Increment (PKR)</label>
-                    <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.bidIncrement} onChange={(e) => setEditFormData({ ...editFormData, bidIncrement: e.target.value })} placeholder="Leave blank for global default" />
+                    <input aria-label="Bid Increment (PKR)" type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.bidIncrement} onChange={(e) => setEditFormData({ ...editFormData, bidIncrement: e.target.value })} placeholder="Leave blank for global default" />
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Reserve Price (PKR)</label>
-                    <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.reservePrice} onChange={(e) => setEditFormData({ ...editFormData, reservePrice: e.target.value })} />
+                    <input aria-label="Reserve Price (PKR)" type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.reservePrice} onChange={(e) => setEditFormData({ ...editFormData, reservePrice: e.target.value })} />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Buy Now Price (PKR)</label>
-                    <input type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.buyNowPrice} onChange={(e) => setEditFormData({ ...editFormData, buyNowPrice: e.target.value })} />
+                    <input aria-label="Buy Now Price (PKR)" type="number" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.buyNowPrice} onChange={(e) => setEditFormData({ ...editFormData, buyNowPrice: e.target.value })} />
                   </div>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">Status</label>
-                  <select className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.status} onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}>
+                  <select aria-label="Status" className="w-full px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100" value={editFormData.status} onChange={(e) => setEditFormData({ ...editFormData, status: e.target.value })}>
                     <option value="pending">Pending</option>
                     <option value="approved">Approved</option>
                     <option value="live">Live</option>

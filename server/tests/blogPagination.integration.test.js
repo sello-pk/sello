@@ -27,7 +27,7 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
     await writeFile(join(evidence,"results.json"),JSON.stringify({...facts,screenshots},null,2));
     await mongoose.disconnect();console.log(`Blog evidence: ${evidence}`);
   });
-  const admin=await insert("users",{name:`Blog auditor ${prefix}`,email:`${marker}@example.test`,role:"admin",status:"active",isEmailVerified:true});
+  const admin=await insert("users",{name:`Blog auditor ${prefix}`,email:`${marker}@example.test`,role:"admin",adminRole:"Owner",status:"active",isEmailVerified:true});
   const category=[];for(let n=0;n<4;n++)category.push(await insert("categories",{name:`${marker} category ${n}`,slug:`${marker}-category-${n}`,type:"blog",isActive:true,order:n}));
   const baseline={total:await db.collection("blogs").countDocuments(),published:await db.collection("blogs").countDocuments({status:"published"}),
     views:(await db.collection("blogs").aggregate([{$group:{_id:null,total:{$sum:"$views"}}}]).toArray())[0]?.total||0,comments:await db.collection("comments").countDocuments()};
@@ -72,9 +72,8 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
       const pub=await read(`/blogs?${scope}&status=published`);assert.equal(pub.pagination.total,100);
       const privateResponse=await read(`/blogs?${scope}&status=draft`);assert.equal(privateResponse.pagination.total,0,"Anonymous clients must not receive private draft posts");
       const dashboard=facts.small.dashboard;assert.equal(dashboard.totalBlogs,baseline.total+250);assert.equal(dashboard.blogCounts.published,baseline.published+100);
-      assert.equal(dashboard.metrics.find(metric=>metric.title==="Active Blogs").value,baseline.published+100);
-      assert.equal(dashboard.metrics.length,7,"Existing metric array shape remains intact; the web renders additive totalBlogs");
-      assert.deepEqual(dashboard.metrics.slice(0,7).map(row=>row.title),["Total Users","Total Dealers","Active Listings","Active Blogs","Customer Requests","Cars Sold","Total Revenue"],"Existing dashboard metric order stays compatible");
+      assert.equal(dashboard.metrics.find(metric=>metric.title==="Published blogs").value,baseline.published+100);
+      assert.deepEqual(dashboard.metrics.map(row=>row.title),["Users","Active dealers","Live listings","Published blogs","Open requests","Vehicles sold","SELLO income"],"Every dashboard figure is counted from saved records");
     });
     await t.test("expired Admin credentials return 401 instead of silently caching the public count",async()=>{
       const expired=jwt.sign({id:String(admin._id),type:"access",exp:Math.floor(Date.now()/1000)-60},process.env.JWT_SECRET);
@@ -133,7 +132,7 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
           await page.getByPlaceholder("Search blogs by title, excerpt, or author...").fill(corpus[249].title);assert.equal((await(await found).json()).data.pagination.total,1);
           await page.getByText(corpus[249].title,{exact:true}).waitFor();await page.locator("thead").scrollIntoViewIfNeeded();await shot(page,"admin-search-old");
         }
-        await page.goto(web+"/admin/dashboard");await page.getByText(before?"Active Blogs":"Total Blogs",{exact:true}).scrollIntoViewIfNeeded();await shot(page,"admin-dashboard");
+        await page.goto(web+"/admin/dashboard");await page.getByText(before?"Active Blogs":"Published blogs",{exact:true}).scrollIntoViewIfNeeded();await shot(page,"admin-dashboard");
         await page.goto(web+"/admin/blogs/categories");await page.getByText(category[0].name,{exact:true}).scrollIntoViewIfNeeded();await shot(page,"admin-categories");
         await pub.goto(web+`/blog/all?search=${marker}`);await pub.getByRole("link",{name:`Read blog post: ${corpus[0].title}`,exact:true}).waitFor();
         const consent=pub.getByRole("button",{name:"Got it",exact:true});if(await consent.isVisible())await consent.click();

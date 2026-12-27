@@ -1,216 +1,80 @@
+import { handlesSupport } from "../middlewares/permissionMiddleware.js";
+import { sendAutoReply } from "../utils/chatbot.js";
 import { Chat, Message } from "../models/chatModel.js";
 import User from "../models/userModel.js";
+import Notification from "../models/notificationModel.js";
+import CustomerRequest, { REQUEST_AREAS, REQUEST_TYPES } from "../models/customerRequestModel.js";
+import { createAuditLog, escapeRegex, listPage, pageInfo } from "../utils/helpers.js";
 import mongoose from "mongoose";
 import Logger from "../utils/logger.js";
 import { latestMessages } from "./carChatController.js";
 
-/**
- * Create Support Chat (User)
- */
-export const createSupportChat = async (req, res) => {
-  try {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: "Unauthorized. Please login to create a support chat.",
-      });
-    }
-
-    const { subject, message, priority } = req.body;
-
-    if (!subject || !message) {
-      return res.status(400).json({
-        success: false,
-        message: "Subject and initial message are required.",
-      });
-    }
-
-    // Find admin user - get the first admin
-    let admin;
-    try {
-      admin = await User.findOne({ role: "admin" });
-      if (!admin) {
-        Logger.error(
-          "No admin user found in database. Please create an admin user."
-        );
-        return res.status(500).json({
-          success: false,
-          message:
-            "Support system is not available. Please contact support directly.",
-          error: "No admin user found",
-        });
-      }
-      // Found admin user successfully
-    } catch (dbError) {
-      Logger.error("Database error finding admin user:", dbError);
-      return res.status(500).json({
-        success: false,
-        message: "Database error. Please try again later.",
-        error:
-          process.env.NODE_ENV === "development" ? dbError.message : undefined,
-      });
-    }
-
-    // Check if user already has an open support chat
-    const existingChat = await Chat.findOne({
-      chatType: "support",
-      participants: { $all: [req.user._id, admin._id] },
-      status: "open",
-    });
-
-    // Looking for existing chat between user and admin
-
-    if (existingChat) {
-      // Add message to existing chat
-      const newMessage = await Message.create({
-        chat: existingChat._id,
-        sender: req.user._id,
-        message: message,
-        messageType: "text",
-      });
-
-      existingChat.lastMessage = message;
-      existingChat.lastMessageAt = new Date();
-      existingChat.subject = subject; // Update subject if provided
-      if (priority) existingChat.priority = priority;
-
-      // Update unread count for admin
-      if (!existingChat.unreadCount) {
-        existingChat.unreadCount = new Map();
-      }
-      const adminIdStr = admin._id.toString();
-      const currentUnread = existingChat.unreadCount.get(adminIdStr) || 0;
-      existingChat.unreadCount.set(adminIdStr, currentUnread + 1);
-
-      await existingChat.save();
-
-      /* Chatbot disabled per user request
-      try {
-        const { generateChatbotResponse } = await import("../utils/chatbot.js");
-        const chatbotResponse = await generateChatbotResponse(
-          message,
-          existingChat._id
-        );
-        if (chatbotResponse) {
-          const botMessage = await Message.create({
-            chat: existingChat._id,
-            sender: null,
-            message: chatbotResponse,
-            messageType: "text",
-            isBot: true,
-          });
-
-          existingChat.lastMessage = chatbotResponse;
-          existingChat.lastMessageAt = new Date();
-          await existingChat.save();
-
-          // Emit bot message via socket if available
-          const io = req.app.get("io");
-          if (io) {
-            io.to(`chat:${existingChat._id}`).emit("new-message", {
-              message: botMessage,
-              chat: existingChat,
-              chatId: existingChat._id,
-            });
-          }
-        }
-      } catch (botError) {
-        Logger.error("Chatbot error:", botError);
-      }
-      */
-
-      // Convert Map to object for JSON serialization
-      const chatData = existingChat.toObject();
-      if (chatData.unreadCount instanceof Map) {
-        chatData.unreadCount = Object.fromEntries(chatData.unreadCount);
-      }
-
-      return res.status(200).json({
-        success: true,
-        message: "Message added to existing support chat.",
-        data: {
-          chat: chatData,
-          message: newMessage,
-        },
-      });
-    }
-
-    // Create new support chat
-    const chat = await Chat.create({
-      participants: [req.user._id, admin._id],
-      chatType: "support",
-      subject: subject,
-      priority: priority || "medium",
-      status: "open",
-      lastMessage: message,
-      lastMessageAt: new Date(),
-      unreadCount: new Map([[admin._id.toString(), 1]]),
-    });
-
-    // Create initial message
-    const initialMessage = await Message.create({
-      chat: chat._id,
-      sender: req.user._id,
-      message: message,
-      messageType: "text",
-    });
-
-    // Update chat with initial message
-    chat.lastMessage = message;
-    chat.lastMessageAt = new Date();
-    await chat.save();
-
-    // Get populated chat for response
-    const populatedChat = await Chat.findById(chat._id).populate(
-      "participants",
-      "name avatar role"
-    );
-
-    // Emit new chat notification to admin room
-    const io = req.app.get("io");
-    if (io) {
-      io.to("admin:room").emit("new-support-chat", {
-        chat: populatedChat,
-        message: initialMessage,
-        userName: req.user.name,
-      });
-    }
-
-    // Convert Map to object for JSON serialization
-    const chatData = populatedChat.toObject();
-    if (chatData.unreadCount instanceof Map) {
-      chatData.unreadCount = Object.fromEntries(chatData.unreadCount);
-    }
-
-    return res.status(201).json({
-      success: true,
-      message: "Support chat created successfully.",
-      data: {
-        chat: chatData,
-        message: initialMessage,
-      },
-    });
-  } catch (error) {
-    Logger.error("Create Support Chat Error:", error);
-    Logger.error("Error stack:", error.stack);
-
-    // Provide more specific error messages
-    let errorMessage = "Server error. Please try again later.";
-    if (error.name === "ValidationError") {
-      errorMessage = "Invalid data provided. Please check your input.";
-    } else if (error.name === "CastError") {
-      errorMessage = "Invalid ID format.";
-    } else if (error.message) {
-      errorMessage = error.message;
-    }
-
-    return res.status(500).json({
-      success: false,
-      message: errorMessage,
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+const handle = (work) => async (req, res) => {
+  try { await work(req, res); } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    Logger.error("Support chat error", error);
+    return res.status(500).json({ success: false, message: "Server error. Please try again later." });
   }
 };
+const words = (value, max) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const plainChat = (chat) => { const row = chat.toObject ? chat.toObject({ flattenMaps: true }) : chat; return row; };
+const customerOf = (chat) => chat.participants.find((person) => person && person.role !== "admin") || null;
+
+/** Active staff who may read and answer support chats, oldest account first. */
+export const supportStaff = async () => {
+  const staff = await User.find({ role: "admin", status: "active" }).select("name role adminRole roleId permissions status").sort({ createdAt: 1 }).lean(), able = [];
+  for (const person of staff) if (await handlesSupport(person)) able.push({ _id: person._id, name: person.name, adminRole: person.adminRole });
+  return able;
+};
+const findSupportChat = async (id) => {
+  const chat = mongoose.isObjectIdOrHexString(id) ? await Chat.findOne({ _id: id, chatType: "support" }) : null;
+  return chat || fail(404, "Support chat not found.");
+};
+const files = async (req) => {
+  if (!req.files?.length) return [];
+  const { uploadCloudinary } = await import("../utils/cloudinary.js");
+  const links = (await Promise.all(req.files.map((file) => uploadCloudinary(file.buffer).catch((error) => { Logger.error("Support chat file failed", { reason: error.message }); return null; })))).filter(Boolean);
+  return links.length ? links : fail(502, "The file could not be uploaded. Please try again.");
+};
+/** Tells the customer about a staff answer, in the site and in an open chat window. */
+export const tellCustomer = async (chat, staffId, io) => {
+  const title = "SELLO answered you", message = "There is a new message in your support chat.", actionUrl = "/help-center";
+  for (const recipient of chat.participants.filter((id) => String(id) !== String(staffId))) {
+    if (!await User.exists({ _id: recipient, role: { $ne: "admin" } })) continue;
+    // No notice for somebody who has this chat open and sees the answer arrive.
+    const rooms = io?.sockets?.adapter?.rooms, here = rooms?.get(`chat:${chat._id}`);
+    if (here && [...(rooms.get(`user:${recipient}`) || [])].some((id) => here.has(id))) continue;
+    await Notification.create({ recipient, title, message, type: "info", actionUrl, actionText: "Open support" }).catch((error) => Logger.warn("Chat notice failed", { reason: error.message }));
+    io?.to(`user:${recipient}`).emit("new-notification", { title, message, chatId: String(chat._id), actionUrl });
+  }
+};
+
+/** A customer has one open support chat. A new message goes into it, whoever answers it. */
+export const createSupportChat = handle(async (req, res) => {
+  const subject = words(req.body?.subject, 150), message = words(req.body?.message, 4000), io = req.app.get("io");
+  if (!subject || !message) fail(400, "Subject and initial message are required.");
+  const priority = ["low", "medium", "high", "urgent"].includes(req.body.priority) ? req.body.priority : "medium";
+  const now = new Date();
+  let chat = await Chat.findOne({ chatType: "support", participants: req.user._id, status: "open" }).sort({ lastMessageAt: -1 }), created = false;
+  if (!chat) {
+    const [first] = await supportStaff();
+    if (!first) Logger.error("Nobody in the staff can answer support chats. Give somebody a role with support rights.");
+    chat = new Chat({ participants: [req.user._id, ...(first ? [first._id] : [])], chatType: "support", subject, priority, status: "open" });
+    created = true;
+  }
+  Object.assign(chat, { subject, lastMessage: message, lastMessageAt: now, isActive: true });
+  if (req.body.priority) chat.priority = priority;
+  for (const id of chat.participants.map(String)) if (id !== req.user.id) chat.unreadCount.set(id, (chat.unreadCount.get(id) || 0) + 1);
+  await chat.save();
+  const first = await Message.create({ chat: chat._id, sender: req.user._id, message, messageType: "text" });
+  await first.populate("sender", "name avatar role");
+  await chat.populate("participants", "name avatar role");
+  io?.to("support:room").emit("new-support-chat", { chat: plainChat(chat), message: first, chatId: chat.id, userName: req.user.name });
+  io?.to(`chat:${chat._id}`).emit("new-message", { message: first, chatId: chat.id });
+  sendAutoReply(chat, io);
+  res.status(created ? 201 : 200).json({ success: true, message: created ? "Support chat created successfully." : "Message added to existing support chat.", data: { chat: plainChat(chat), message: first } });
+});
 
 /**
  * Get User's Support Chats
@@ -284,9 +148,9 @@ export const getSupportChatMessages = async (req, res) => {
       });
     }
 
-    // Check if user is participant (allow admins to access any chat)
+    // Only the people in a chat, and staff who handle support, can read it.
     if (
-      req.user.role !== "admin" &&
+      !(chat.chatType === "support" && await handlesSupport(req.user)) &&
       !chat.participants.some((p) => p.toString() === req.user._id.toString())
     ) {
       return res.status(403).json({
@@ -345,7 +209,7 @@ export const sendSupportMessage = async (req, res) => {
     }
 
     const { chatId } = req.params;
-    const { message, messageType = "text", attachments = [] } = req.body;
+    const { message } = req.body, messageType = "text";
 
     if (!message || !message.trim()) {
       return res.status(400).json({
@@ -379,25 +243,7 @@ export const sendSupportMessage = async (req, res) => {
       });
     }
 
-    // Handle file uploads if any
-    let uploadedAttachments = [];
-    if (req.files && req.files.length > 0) {
-      const { uploadCloudinary } = await import("../utils/cloudinary.js");
-      uploadedAttachments = await Promise.all(
-        req.files.map(async (file) => {
-          try {
-            const url = await uploadCloudinary(file.buffer);
-            return url;
-          } catch (err) {
-            // Import Logger dynamically to avoid circular dependencies
-            const Logger = (await import("../utils/logger.js")).default;
-            Logger.error("Error uploading attachment in support chat", err);
-            return null;
-          }
-        })
-      );
-      uploadedAttachments = uploadedAttachments.filter((url) => url);
-    }
+    const uploadedAttachments = await files(req);
 
     // Create message
     const newMessage = await Message.create({
@@ -405,10 +251,7 @@ export const sendSupportMessage = async (req, res) => {
       sender: req.user._id,
       message: message.trim(),
       messageType: messageType,
-      attachments:
-        uploadedAttachments.length > 0
-          ? uploadedAttachments
-          : attachments || [],
+      attachments: uploadedAttachments,
       isAdminReply: false,
     });
 
@@ -416,9 +259,7 @@ export const sendSupportMessage = async (req, res) => {
     chat.lastMessage = message.trim();
     chat.lastMessageAt = new Date();
     chat.isActive = true;
-    if (chat.status === "closed") {
-      chat.status = "open"; // Reopen if closed
-    }
+    chat.status = "open"; // A new message opens a finished chat again.
 
     // Update unread count for other participants
     chat.participants.forEach((participantId) => {
@@ -449,7 +290,7 @@ export const sendSupportMessage = async (req, res) => {
       });
 
       // Also emit to admin room for real-time notifications
-      io.to("admin:room").emit("new-support-message", {
+      io.to("support:room").emit("new-support-message", {
         message: populatedMessage,
         chat: chat,
         chatId: chatId,
@@ -458,6 +299,7 @@ export const sendSupportMessage = async (req, res) => {
     } else {
       // Socket.io not available for message emission
     }
+    if (req.user.role !== "admin") sendAutoReply(chat, io);
 
     return res.status(201).json({
       success: true,
@@ -465,6 +307,7 @@ export const sendSupportMessage = async (req, res) => {
       data: populatedMessage,
     });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     Logger.error("Send Support Message Error:", error.message);
     return res.status(500).json({
       success: false,
@@ -474,314 +317,141 @@ export const sendSupportMessage = async (req, res) => {
   }
 };
 
-/*
- * Get All Support Chats (Admin)
- */
-export const getAllSupportChats = async (req, res) => {
-  try {
-    // Getting all support chats for admin
-
-    if (req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Only admins can view all support chats.",
-      });
-    }
-
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
-    const skip = (page - 1) * limit;
-    const { status, priority, search } = req.query;
-
-    const query = { chatType: "support" };
-    if (status && status !== "undefined" && status !== "all") {
-      query.status = status;
-    }
-    if (priority && priority !== "undefined" && priority !== "all") {
-      query.priority = priority;
-    }
-
-    // Querying support chats
-
-    let chats = await Chat.find(query)
-      .populate("participants", "name email avatar role")
-      .skip(skip)
-      .limit(limit)
-      .sort({ lastMessageAt: -1 });
-
-    // Processing found chats
-
-    // Enhance chat data with user information for better frontend handling
-    const enhancedChats = chats.map((chat) => {
-      const chatObj = chat.toObject();
-
-      // Processing participant data
-      chatObj.participants = chatObj.participants.map((p) => ({
-        _id: p._id,
-        name: p.name,
-        role: p.role,
-        email: p.email,
-        avatar: p.avatar,
-      }));
-
-      // Simple approach: Find the user who is NOT the current admin
-      let userParticipant = null;
-
-      if (chatObj.participants && chatObj.participants.length > 0) {
-        // First try to find someone who is not an admin
-        userParticipant = chatObj.participants.find((p) => p.role !== "admin");
-
-        // If no non-admin found, find someone who is not the current admin
-        if (!userParticipant) {
-          userParticipant = chatObj.participants.find(
-            (p) => p._id && p._id.toString() !== req.user._id.toString()
-          );
-        }
-
-        // Last resort: use the first participant
-        if (!userParticipant && chatObj.participants.length > 0) {
-          userParticipant = chatObj.participants[0];
-        }
-      }
-
-      // Add user field for easier frontend access
-      chatObj.user = userParticipant;
-      chatObj.customerName = userParticipant?.name || "User";
-
-      // Final chat processing
-      return chatObj;
-    });
-
-    // Filter by search if provided
-    let filteredChats = enhancedChats;
-    if (search) {
-      filteredChats = enhancedChats.filter((chat) => {
-        const participantNames = chat.participants
-          .filter((p) => p.role !== "admin")
-          .map((p) => p.name)
-          .join(" ");
-        const subject = chat.subject || "";
-        const customerName = chat.customerName || "";
-        return (
-          participantNames.toLowerCase().includes(search.toLowerCase()) ||
-          subject.toLowerCase().includes(search.toLowerCase()) ||
-          customerName.toLowerCase().includes(search.toLowerCase())
-        );
-      });
-    }
-
-    const total = await Chat.countDocuments(query);
-
-    // Convert Maps to objects for JSON serialization
-    const chatsData = filteredChats.map((chat) => {
-      const chatObj = { ...chat };
-      if (chatObj.unreadCount instanceof Map) {
-        chatObj.unreadCount = Object.fromEntries(chatObj.unreadCount);
-      }
-      return chatObj;
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: "Support chats retrieved successfully.",
-      data: {
-        chats: chatsData,
-        pagination: {
-          page,
-          limit,
-          total,
-          pages: Math.ceil(total / limit),
-        },
-      },
-    });
-  } catch (error) {
-    Logger.error("Get All Support Chats Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Server error. Please try again later.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+/** Who wrote last in each chat. The automatic reply does not count as an answer. */
+const lastWriters = async (ids) => {
+  const last = new Map();
+  for (const row of await Message.find({ chat: { $in: ids }, isDeleted: { $ne: true }, isBot: { $ne: true } }).select("chat sender isAdminReply createdAt").sort({ createdAt: 1 }).lean()) {
+    const before = last.get(String(row.chat)), staff = Boolean(row.isAdminReply);
+    // The waiting time starts at the first message after the last answer.
+    last.set(String(row.chat), staff ? { staff } : before && !before.staff ? before : { staff, since: row.createdAt });
   }
+  return last;
 };
 
-/**
- * Send Admin Response (Admin)
- */
-export const sendAdminResponse = async (req, res) => {
-  try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Only admins can send responses.",
-      });
-    }
-
-    const { chatId } = req.params;
-    const { message, messageType = "text", attachments = [] } = req.body;
-
-    if (!message || !message.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Message is required.",
-      });
-    }
-
-    if (!mongoose.Types.ObjectId.isValid(chatId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid chat ID.",
-      });
-    }
-
-    const chat = await Chat.findById(chatId);
-    if (!chat || chat.chatType !== "support") {
-      return res.status(404).json({
-        success: false,
-        message: "Support chat not found.",
-      });
-    }
-
-    // Handle file uploads if any
-    let uploadedAttachments = [];
-    if (req.files && req.files.length > 0) {
-      const { uploadCloudinary } = await import("../utils/cloudinary.js");
-      uploadedAttachments = await Promise.all(
-        req.files.map(async (file) => {
-          try {
-            const url = await uploadCloudinary(file.buffer);
-            return url;
-          } catch (err) {
-            // Import Logger dynamically to avoid circular dependencies
-            const Logger = (await import("../utils/logger.js")).default;
-            Logger.error("Error uploading attachment in support chat", err);
-            return null;
-          }
-        })
-      );
-      uploadedAttachments = uploadedAttachments.filter((url) => url);
-    }
-
-    // Create message
-    const newMessage = await Message.create({
-      chat: chatId,
-      sender: req.user._id,
-      message: message.trim(),
-      messageType: messageType,
-      attachments:
-        uploadedAttachments.length > 0
-          ? uploadedAttachments
-          : attachments || [],
-      isAdminReply: true,
-    });
-
-    // Update chat
-    chat.lastMessage = message.trim();
-    chat.lastMessageAt = new Date();
-    chat.isActive = true;
-
-    // Update unread count for user (not admin)
-    chat.participants.forEach((participantId) => {
-      if (participantId.toString() !== req.user._id.toString()) {
-        const currentUnread =
-          chat.unreadCount.get(participantId.toString()) || 0;
-        chat.unreadCount.set(participantId.toString(), currentUnread + 1);
-      }
-    });
-
-    await chat.save();
-
-    const populatedMessage = await Message.findById(newMessage._id).populate(
-      "sender",
-      "name avatar role"
-    );
-
-    // Emit admin message via socket if available
-    const io = req.app.get("io");
-    if (io) {
-      // Emit to the specific chat room
-      io.to(`chat:${chatId}`).emit("new-message", {
-        message: populatedMessage,
-        chat: chat,
-        chatId: chatId,
-      });
-
-      // Also emit to admin room for real-time updates
-      io.to("admin:room").emit("new-support-message", {
-        message: populatedMessage,
-        chat: chat,
-        chatId: chatId,
-        userName: req.user.name,
-      });
-    }
-
-    return res.status(201).json({
-      success: true,
-      message: "Response sent successfully.",
-      data: populatedMessage,
-    });
-  } catch (error) {
-    Logger.error("Send Admin Response Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Server error. Please try again later.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+export const getAllSupportChats = handle(async (req, res) => {
+  const paging = listPage({ limit: 20, ...req.query }, 100), { status, priority, owner } = req.query;
+  const search = words(req.query.search, 100), query = { chatType: "support" };
+  if (["open", "resolved", "closed"].includes(status)) query.status = status;
+  if (["low", "medium", "high", "urgent"].includes(priority)) query.priority = priority;
+  if (mongoose.isObjectIdOrHexString(req.query.chatId)) query._id = req.query.chatId;
+  if (owner === "me") query.assignedTo = req.user._id;
+  if (owner === "nobody") query.assignedTo = null;
+  if (search) {
+    const pattern = new RegExp(escapeRegex(search), "i");
+    query.$or = [{ subject: pattern }, { lastMessage: pattern }, { participants: { $in: await User.find({ role: { $ne: "admin" }, $or: [{ name: pattern }, { email: pattern }] }).limit(200).distinct("_id") } }];
   }
-};
+  const [rows, total] = await Promise.all([
+    Chat.find(query).populate("participants", "name email avatar role").populate("assignedTo", "name").populate("request", "subject status").sort({ lastMessageAt: -1 }).skip(paging.skip).limit(paging.limit),
+    Chat.countDocuments(query),
+  ]);
+  const last = await lastWriters(rows.map((row) => row._id)), rooms = req.app.get("io")?.sockets?.adapter?.rooms;
+  const chats = rows.map((chat) => {
+    const row = plainChat(chat), user = customerOf(row), writer = last.get(String(row._id));
+    return { ...row, user, customerName: user?.name || "Deleted account", online: user ? Boolean(rooms?.has(`user:${user._id}`)) : false,
+      waitingSince: row.status === "open" && writer && !writer.staff ? writer.since : null };
+  });
+  res.json({ success: true, message: "Support chats retrieved successfully.", data: { chats, pagination: pageInfo(paging, total) } });
+});
 
-/**
- * Update Support Chat Status (Admin)
- */
-export const updateSupportChatStatus = async (req, res) => {
+export const sendAdminResponse = handle(async (req, res) => {
+  const message = words(req.body?.message, 4000), io = req.app.get("io");
+  if (!message && !req.files?.length) fail(400, "Message is required.");
+  const chat = await findSupportChat(req.params.chatId), attachments = await files(req);
+  const saved = await Message.create({ chat: chat._id, sender: req.user._id, message: message || "File", messageType: "text", attachments, isAdminReply: true });
+  // Whoever answers first owns the chat, until it is given to somebody else.
+  if (!chat.assignedTo) chat.assignedTo = req.user._id;
+  if (!chat.participants.some((id) => String(id) === req.user.id)) chat.participants.push(req.user._id);
+  Object.assign(chat, { lastMessage: message || "File", lastMessageAt: new Date(), isActive: true });
+  if (chat.status !== "open") chat.status = "open";
+  for (const id of chat.participants.map(String)) if (id !== req.user.id) chat.unreadCount.set(id, (chat.unreadCount.get(id) || 0) + 1);
+  chat.unreadCount.set(req.user.id, 0);
+  await chat.save();
+  await saved.populate("sender", "name avatar role");
+  io?.to(`chat:${chat._id}`).emit("new-message", { message: saved, chatId: chat.id });
+  io?.to("support:room").emit("new-support-message", { message: saved, chatId: chat.id, userName: req.user.name });
+  await tellCustomer(chat, req.user._id, io);
+  res.status(201).json({ success: true, message: "Response sent successfully.", data: saved });
+});
+
+export const getSupportStaff = handle(async (_req, res) => { res.json({ success: true, data: await supportStaff() }); });
+
+/** Gives a chat to a staff member, or back to nobody. The new owner gets a notice and every change is in the Activity Log. */
+export const assignSupportChat = handle(async (req, res) => {
+  const chat = await findSupportChat(req.params.chatId), to = req.body?.assignedTo || null, before = chat.assignedTo ? String(chat.assignedTo) : null;
+  const person = to ? (await supportStaff()).find((row) => String(row._id) === String(to)) : null;
+  if (to && !person) fail(400, "Choose an active staff member who can answer support chats.");
+  if (String(to || "") === String(before || "")) return res.json({ success: true, message: "Nothing changed." });
+  const saved = await Chat.findOneAndUpdate({ _id: chat._id, assignedTo: chat.assignedTo || null }, { $set: { assignedTo: person?._id || null }, ...(person ? { $addToSet: { participants: person._id } } : {}) }, { new: true });
+  if (!saved) fail(409, "Another staff member just changed the owner. Refresh and look again.");
+  await createAuditLog(req.user, "support_chat_assigned", { chat: chat.id, subject: chat.subject, from: before, to: person ? String(person._id) : null, toName: person?.name || "Nobody" }, null, req);
+  if (person && String(person._id) !== req.user.id) await Notification.create({ recipient: person._id, title: "A support chat was given to you", message: chat.subject || "Support chat", type: "info", actionUrl: `/admin/support-chat?chatId=${chat.id}`, actionText: "Open chat" }).catch((error) => Logger.warn("Chat notice failed", { reason: error.message }));
+  req.app.get("io")?.to("support:room").emit("support-chat-changed", { chatId: chat.id });
+  res.json({ success: true, message: person ? `${person.name} answers this chat now.` : "This chat has no owner now." });
+});
+
+/** Opens a customer request from a chat. The customer, the chat and the words are taken over, and a chat never has two open requests. */
+export const requestFromChat = handle(async (req, res) => {
+  const chat = await findSupportChat(req.params.chatId);
+  await chat.populate("participants", "name role");
+  const customer = customerOf(chat);
+  if (!customer) fail(409, "The customer's account does not exist any more.");
+  const open = async (id) => id && CustomerRequest.findOne({ _id: id, status: { $in: ["open", "in_progress"] } }).select("subject status").lean();
+  const present = await open(chat.request);
+  if (present) return res.json({ success: true, existing: true, message: "This chat already has an open request.", data: present });
+  const { type = "support", area = "other", priority = "medium" } = req.body || {}, subject = words(req.body?.subject, 150) || chat.subject;
+  if (!REQUEST_TYPES.includes(type) || !REQUEST_AREAS.includes(area) || !["low", "medium", "high", "urgent"].includes(priority)) fail(400, "Choose a type, a topic and a priority.");
+  if (subject.length < 5) fail(400, "Write a subject of 5 to 150 characters.");
+  const said = await Message.find({ chat: chat._id, sender: customer._id, isDeleted: { $ne: true } }).sort({ createdAt: -1 }).limit(5).select("message").lean();
+  const _id = new mongoose.Types.ObjectId();
+  // The chat is claimed first, so two staff members who press at the same moment get one request.
+  if (!await Chat.findOneAndUpdate({ _id: chat._id, request: chat.request || null }, { $set: { request: _id } })) fail(409, "Another staff member just opened a request for this chat. Refresh and look again.");
   try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Only admins can update chat status.",
-      });
-    }
+    const row = await CustomerRequest.create({ _id, user: customer._id, type, area, priority, subject, chat: chat._id, assignedTo: chat.assignedTo || req.user._id,
+      description: (said.reverse().map((item) => item.message).join("\n") || subject).slice(0, 4000), history: [{ status: "open", at: new Date(), by: req.user._id, note: "Opened from a support chat." }] });
+    await createAuditLog(req.user, "customer_request_opened_from_chat", { request: row.id, chat: chat.id, subject }, customer._id, req);
+    await Notification.create({ recipient: customer._id, title: "SELLO opened a request for you", message: subject, type: "info", actionUrl: "/my-requests", actionText: "My requests" }).catch((error) => Logger.warn("Request notice failed", { reason: error.message }));
+    res.status(201).json({ success: true, message: "The request is in Customer Requests now.", data: { _id: row._id, subject: row.subject, status: row.status } });
+  } catch (error) { await Chat.updateOne({ _id: chat._id, request: _id }, { $set: { request: chat.request || null } }); throw error; }
+});
 
-    const { chatId } = req.params;
-    const { status, priority } = req.body;
-
-    if (!mongoose.Types.ObjectId.isValid(chatId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid chat ID.",
-      });
-    }
-
-    const chat = await Chat.findById(chatId);
-    if (!chat || chat.chatType !== "support") {
-      return res.status(404).json({
-        success: false,
-        message: "Support chat not found.",
-      });
-    }
-
-    if (status && ["open", "resolved", "closed"].includes(status)) {
-      chat.status = status;
-    }
-    if (priority && ["low", "medium", "high", "urgent"].includes(priority)) {
-      chat.priority = priority;
-    }
-
-    await chat.save();
-
-    return res.status(200).json({
-      success: true,
-      message: "Chat status updated successfully.",
-      data: chat,
-    });
-  } catch (error) {
-    Logger.error("Update Support Chat Status Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Server error. Please try again later.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+/** For supervisors: who is waiting, who owns what and how fast staff answered in the last 30 days. */
+export const getSupportOverview = handle(async (_req, res) => {
+  const since = new Date(Date.now() - 30 * 86_400_000);
+  const [open, staff] = await Promise.all([
+    Chat.find({ chatType: "support", status: "open" }).select("assignedTo subject lastMessageAt participants").populate("participants", "name role").lean(), supportStaff()]);
+  const last = await lastWriters(open.map((row) => row._id));
+  const waiting = open.filter((row) => last.get(String(row._id))?.staff === false).map((row) => ({ _id: row._id, subject: row.subject, customer: customerOf(row)?.name || "Deleted account", since: last.get(String(row._id)).since, owner: row.assignedTo }));
+  const recent = await Chat.find({ chatType: "support", lastMessageAt: { $gte: since } }).distinct("_id"), figures = new Map(), asked = new Map();
+  for (const row of await Message.find({ chat: { $in: recent }, createdAt: { $gte: since }, isBot: { $ne: true } }).select("chat sender isAdminReply createdAt").sort({ createdAt: 1 }).lean()) {
+    const chat = String(row.chat);
+    if (!row.isAdminReply) { if (!asked.has(chat)) asked.set(chat, row.createdAt); continue; }
+    const id = String(row.sender), figure = figures.get(id) || { messages: 0, times: [], chats: new Set() };
+    figure.messages += 1; figure.chats.add(chat);
+    if (asked.has(chat)) { figure.times.push((row.createdAt - asked.get(chat)) / 60_000); asked.delete(chat); }
+    figures.set(id, figure);
   }
-};
+  const middle = (list) => { if (!list.length) return null; const sorted = [...list].sort((a, b) => a - b), half = sorted.length >> 1; return Math.round(sorted.length % 2 ? sorted[half] : (sorted[half - 1] + sorted[half]) / 2); };
+  const names = new Map(staff.map((person) => [String(person._id), person]));
+  for (const person of await User.find({ _id: { $in: [...figures.keys()].filter((id) => !names.has(id)) } }).select("name adminRole").lean()) names.set(String(person._id), { ...person, left: true });
+  const nameOf = (id) => id ? names.get(String(id))?.name || "Former staff member" : null;
+  res.json({ success: true, data: {
+    open: open.length, unowned: open.filter((row) => !row.assignedTo).length, waiting: waiting.length, answerMinutes: middle([...figures.values()].flatMap((row) => row.times)),
+    longest: waiting.sort((a, b) => a.since - b.since).slice(0, 20).map((row) => ({ ...row, owner: nameOf(row.owner) })),
+    staff: [...names.values()].map((person) => { const id = String(person._id), figure = figures.get(id);
+      return { _id: id, name: person.name, role: person.left ? "No support role now" : person.adminRole, open: open.filter((row) => String(row.assignedTo) === id).length, waiting: waiting.filter((row) => String(row.owner) === id).length,
+        chats: figure?.chats.size || 0, messages: figure?.messages || 0, answerMinutes: middle(figure?.times || []) }; }),
+  } });
+});
+
+export const updateSupportChatStatus = handle(async (req, res) => {
+  const chat = await findSupportChat(req.params.chatId), { status, priority } = req.body || {}, before = { status: chat.status, priority: chat.priority };
+  if (["open", "resolved", "closed"].includes(status)) chat.status = status;
+  if (["low", "medium", "high", "urgent"].includes(priority)) chat.priority = priority;
+  await chat.save();
+  await createAuditLog(req.user, "support_chat_changed", { chat: chat.id, subject: chat.subject, before, after: { status: chat.status, priority: chat.priority } }, null, req);
+  req.app.get("io")?.to("support:room").emit("support-chat-changed", { chatId: chat.id });
+  res.json({ success: true, message: "Chat status updated successfully.", data: plainChat(chat) });
+});
 
 /**
  * Delete Support Chat (Admin)

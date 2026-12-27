@@ -7,7 +7,7 @@
 
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { sendSavedSearchAlerts } from '../controllers/userDomainController.js';
+import { sendSavedSearchAlerts } from '../services/savedSearchAlerts.js';
 import connectDB from '../config/db.js';
 import Logger from '../utils/logger.js';
 

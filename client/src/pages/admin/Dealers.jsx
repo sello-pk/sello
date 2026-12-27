@@ -1,3 +1,4 @@
+import { pkDate, LoadError } from "../../components/features/admin/AdminUI";
 import { Fragment, useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import BusinessMembershipAdmin from "./BusinessMembershipAdmin";
@@ -69,7 +70,7 @@ const Dealers = () => {
   const [requestTypeFilter, setRequestTypeFilter] = useState("all");
   const [selectedDealer, setSelectedDealer] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
-  const { data, isLoading, refetch } = useGetAllDealersQuery({
+  const { data, isLoading, isError, error, refetch } = useGetAllDealersQuery({
     page,
     limit: 20,
     search,
@@ -196,12 +197,13 @@ const Dealers = () => {
 
   return (
     <AdminLayout>
-      <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen min-w-0 max-w-full box-border">
+      <div className=" min-w-0 max-w-full box-border">
+        {isError && <LoadError error={error} what="the dealers" onRetry={refetch} />}
         {/* Header */}
         <div className="mb-6 min-w-0">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white break-words">
+          <h1 className="text-2xl font-bold text-[#0B1736] dark:text-white break-words">
             Dealer Management
-          </h2>
+          </h1>
           <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
             Dealers and garages, business verification, membership summaries and feature access
           </p>
@@ -211,7 +213,7 @@ const Dealers = () => {
           {[["accounts", "Accounts"], ["verification", "Verification & access"], ["requests", "Requests"]].map(([id, label]) => {
             const active = id === (verificationTab ? "verification" : requestsTab ? "requests" : "accounts");
             return <button key={id} type="button" aria-current={active ? "page" : undefined} onClick={() => setParameters(id === "accounts" ? {} : { tab: id })}
-              className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold ${active ? "border-[#050B20] bg-[#050B20] text-white" : "border-slate-300 bg-white text-slate-700"}`}>{label}</button>;
+              className={`min-h-11 rounded-lg border px-4 py-2 text-sm font-semibold ${active ? "border-[#0B1736] bg-[#0B1736] text-white" : "border-slate-300 bg-white text-slate-700"}`}>{label}</button>;
           })}
           <Link className="inline-flex min-h-11 items-center px-2 text-sm underline" to="/admin/settings?tab=memberships">Plans are in Settings →</Link>
         </nav>
@@ -230,7 +232,7 @@ const Dealers = () => {
             </h3>
             <div className="flex flex-col gap-1 sm:items-end min-w-0">
               <div className="flex gap-2 flex-wrap justify-end">
-                <select
+                <select aria-label="Request type"
                 value={requestTypeFilter}
                 onChange={(e) => setRequestTypeFilter(e.target.value)}
                 className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm"
@@ -240,7 +242,7 @@ const Dealers = () => {
                 <option value="auctionDealer">Auction Dealer</option>
                 <option value="dealer">Dealer</option>
               </select>
-              <select
+              <select aria-label="Request status"
                 value={requestStatusFilter}
                 onChange={(e) => setRequestStatusFilter(e.target.value)}
                 className="px-3 py-1.5 rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm"
@@ -363,7 +365,7 @@ const Dealers = () => {
                     className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"
                     size={18}
                   />
-                  <input
+                  <input aria-label="Search by name or email"
                     type="text"
                     placeholder="Search by name or email..."
                     value={search}
@@ -434,7 +436,7 @@ const Dealers = () => {
                             <dd><span className={`inline-block rounded-full border px-2 py-0.5 font-medium ${item.tone === "success" ? "border-green-200 bg-green-50 text-green-800" : item.tone === "warning" ? "border-amber-200 bg-amber-50 text-amber-900" : item.tone === "danger" ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-slate-50 text-slate-700"}`}>{item.label}</span></dd>
                           </Fragment>)}
                         </dl>
-                        {dealer.businessMembership?.expiresAt && <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">{dealer.businessMembership.planSnapshot?.name || "Business membership"} · Ends {new Date(dealer.businessMembership.expiresAt).toLocaleDateString()}</p>}
+                        {dealer.businessMembership?.expiresAt && <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">{dealer.businessMembership.planSnapshot?.name || "Business membership"} · Ends {pkDate(dealer.businessMembership.expiresAt)}</p>}
                         {dealer.subscription?.isActive && <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">Old listing package: {dealer.subscription.plan}</p>}
                       </td>
                       <td className="px-4 py-4 text-xs leading-5">
@@ -443,7 +445,7 @@ const Dealers = () => {
                           {[["Documents", `/admin/dealers?tab=verification&owner=${dealer._id}`, dealer.dealerManagementSummary?.verification?.state !== "approved"],
                             ["Membership", `/admin/settings?tab=memberships&view=members&owner=${dealer._id}`, dealer.dealerManagementSummary?.verification?.state === "approved" && dealer.dealerManagementSummary?.membership?.state !== "active"],
                             ["Payments", `/admin/payments?owner=${dealer._id}`, false]].map(([label, to, main]) =>
-                            <Link key={label} to={to} className={`inline-flex min-h-8 items-center rounded-md border px-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ${main ? "border-[#050B20] bg-[#050B20] text-white" : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"}`}>{label}</Link>)}
+                            <Link key={label} to={to} className={`inline-flex min-h-8 items-center rounded-md border px-2.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500 ${main ? "border-[#0B1736] bg-[#0B1736] text-white" : "border-gray-200 bg-white text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"}`}>{label}</Link>)}
                         </div>
                       </td>
                       <td className="px-4 py-4">
@@ -497,7 +499,7 @@ const Dealers = () => {
                           </button>}
                           <button
                             onClick={() => handleViewDetails(dealer._id)}
-                            className="text-blue-600 hover:text-blue-700 transition-colors"
+                            className="text-[#0B1736] underline dark:text-white transition-colors"
                             title="View Details"
                             aria-label={`View details for dealer ${dealer.businessMembership?.name || dealer.dealerInfo?.businessName || dealer.name}`}
                           >
@@ -686,7 +688,7 @@ const Dealers = () => {
                                 href={dealerDetails.dealerInfo.website}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                                className="font-medium text-[#0B1736] underline dark:text-white"
                               >
                                 {dealerDetails.dealerInfo.website}
                               </a>
@@ -732,7 +734,7 @@ const Dealers = () => {
                               }
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block text-blue-600 hover:underline"
+                              className="block text-[#0B1736] underline dark:text-white"
                             >
                               Facebook
                             </a>
@@ -744,7 +746,7 @@ const Dealers = () => {
                               }
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block text-pink-600 hover:underline"
+                              className="block text-[#0B1736] underline dark:text-white"
                             >
                               Instagram
                             </a>
@@ -756,7 +758,7 @@ const Dealers = () => {
                               }
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="block text-blue-400 hover:underline"
+                              className="block text-[#0B1736] underline dark:text-white"
                             >
                               Twitter
                             </a>
@@ -787,7 +789,7 @@ const Dealers = () => {
                                 href={dealerDetails.avatar}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-blue-600 hover:underline text-sm"
+                                className="text-[#0B1736] underline dark:text-white text-sm"
                               >
                                 View Full Image
                               </a>
@@ -831,7 +833,7 @@ const Dealers = () => {
                                     href={dealerDetails.dealerInfo.businessLicense}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-blue-600 hover:underline font-medium"
+                                    className="text-[#0B1736] underline dark:text-white font-medium"
                                   >
                                     View License Document
                                   </a>
@@ -950,9 +952,7 @@ const Dealers = () => {
                         {dealerDetails.dealerInfo?.verifiedAt && (
                           <p className="text-sm text-gray-600">
                             Verified on:{" "}
-                            {new Date(
-                              dealerDetails.dealerInfo.verifiedAt,
-                            ).toLocaleDateString()}
+                            {pkDate(dealerDetails.dealerInfo.verifiedAt)}
                           </p>
                         )}
                       </div>
