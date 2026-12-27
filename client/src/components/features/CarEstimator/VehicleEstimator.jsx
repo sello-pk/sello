@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowRight, Brain, CheckCircle, CheckCircle2, ChevronLeft, Loader2, Tag, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertCircle, ArrowRight, Brain, CheckCircle, CheckCircle2, ChevronDown, ChevronLeft, ChevronUp, Loader2, Tag, TrendingDown, TrendingUp } from "lucide-react";
 import CreatableSelect from "react-select/creatable";
 import Select from "react-select";
 import toast from "react-hot-toast";
@@ -168,11 +168,11 @@ export const VehicleEstimatorForm = ({ category, onEstimate }) => {
             {asked(2).map(question)}
             <Field id="vehicle-city" label={`${city} (optional)`}><Pick id="vehicle-city" options={cityOptions} value={form.registrationCity} onChange={(value) => set({ registrationCity: value })} placeholder="Select registration city" /></Field>
           </div></div>}
-        {step === 3 && <div className="space-y-4"><h2 className="text-2xl font-bold text-gray-900">Condition</h2>
-          <p className="text-gray-600 text-sm">Describe the vehicle as it is today.</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {step === 3 && <div className="space-y-4"><h2 className="text-2xl font-bold text-gray-900">Condition Details</h2>
+          <p className="text-gray-600 text-sm">Rate the key areas that affect valuation.</p>
+          <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 sm:p-5"><div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field id="vehicle-condition" label={rules.condition || "Overall Condition"} needed><Pick id="vehicle-condition" options={conditions.map(([value, text]) => ({ value, label: text }))} value={form.condition} onChange={(value) => set({ condition: value })} placeholder="Select condition" isSearchable={false} /></Field>
-            {asked(3).map(question)}</div></div>}
+            {asked(3).map(question)}</div></div></div>}
         {step === 4 && <div className="space-y-4"><h2 className="text-2xl font-bold text-gray-900">Review & Estimate</h2>
           <p className="text-gray-600 text-sm">Review your inputs and generate AI valuation.</p>
           <div className="rounded-xl border border-blue-200 bg-blue-50 p-4"><div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">{review.map(([label, value]) => <div key={label} className="break-words"><span className="text-blue-700">{label}:</span> <span className="font-semibold">{value}</span></div>)}</div></div></div>}
@@ -219,14 +219,43 @@ export const VehicleResale = ({ result }) => {
     <p className="text-sm text-gray-600">{futureNote} Inflation, new taxes and new models are not included.</p></div>;
 };
 
-const tabs = [["summary", "Summary", "bg-blue-500"], ["trends", "Trends", "bg-orange-500"], ["resale", "Resale", "bg-green-500"], ["basis", "Basis", "bg-purple-500"]];
+// The same four tabs as the Car result. Trends and Resale are at the top of the page, also like the Car.
+const tabs = [["summary", "Summary", "bg-blue-500"], ["condition", "Condition", "bg-green-500"], ["basis", "Basis", "bg-orange-500"], ["tips", "Tips", "bg-purple-500"]];
+/** How an answer about the condition is shown on the Condition tab. It is a picture of the answers and does not change the price. */
+const scores = {
+  overall: { excellent: 95, good: 85, fair: 75, "needs repair": 60 }, engineWork: { original: 90, overhauled: 75, "needs work": 60 }, tyres: { good: 85, worn: 70 }, batteryHealth: { "80 to 100%": 90, "60 to 79%": 75, "below 60%": 50 },
+  accident: { none: 95, minor: 75, major: 60 }, airConditioner: { working: 90, "not working": 60 }, hydraulics: { working: 90, "not working": 60 }, bodyRebuilt: { "factory body": 90, "rebuilt body": 75 },
+};
+const shortNames = { overall: "Overall", engineWork: "Engine", tyres: "Tyres", batteryHealth: "Battery", accident: "Accident", airConditioner: "AC", hydraulics: "Hydraulics", bodyRebuilt: "Body" };
+const ConditionTab = ({ data, rules }) => {
+  const [all, setAll] = useState(false);
+  const rows = Object.entries(scores).map(([key, values]) => {
+    const answer = key === "overall" ? data.overallCondition : data.details?.[key], options = key === "overall" ? conditions : rules?.questions[key]?.options;
+    return { key, score: values[answer], text: options?.find(([value]) => value === answer)?.[1] };
+  }).filter(({ score, text }) => score && text);
+  return <div className="space-y-4">
+    <div className="mb-4 flex items-center justify-between"><h3 className="font-semibold text-gray-900">Condition Breakdown</h3>
+      <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="flex min-h-11 items-center gap-1 text-sm text-primary-600 hover:text-primary-700">{all ? "Show Less" : "Show All"}{all ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}</button></div>
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">{rows.map(({ key, score }) => <div key={key} className="text-center">
+      <div className="relative mb-2 inline-flex h-16 w-16 items-center justify-center"><svg aria-hidden="true" className="h-16 w-16 -rotate-90 transform"><circle cx="32" cy="32" r="28" stroke="#e5e7eb" strokeWidth="8" fill="none" />
+        <circle cx="32" cy="32" r="28" stroke={score >= 85 ? "#10b981" : score >= 75 ? "#f59e0b" : "#ef4444"} strokeWidth="8" fill="none" strokeDasharray={`${(score / 100) * 176} 176`} /></svg><div className="absolute text-sm font-bold">{score}%</div></div>
+      <div className="text-sm font-medium text-gray-900">{shortNames[key]}</div></div>)}</div>
+    {all && <div className="mt-6 space-y-3 border-t pt-4">{rows.map(({ key, score, text }) => <div key={key} className="flex items-center justify-between rounded-lg bg-gray-50 p-3"><div><div className="font-medium text-gray-900">{shortNames[key]}</div><div className="text-xs text-gray-600">{text}</div></div><div className="text-sm font-medium text-gray-700">{score}%</div></div>)}</div>}
+    <p className="text-sm text-gray-600">This shows the condition you entered. An inspection can confirm it.</p></div>;
+};
+const tips = (category) => [
+  category === "E-bike" ? ["Look after the battery", "and keep the original charger with the bike."] : ["Regular maintenance", "to keep the engine in good condition. Keep the service bills."],
+  ["Repair small body and paint marks", "to improve how the vehicle looks to a buyer."],
+  category === "Farm" ? ["Check tyres and hydraulics", "and repair them before you show the tractor."] : ["Check tyres, brakes and lights", "and repair them before you show the vehicle."],
+  ["Keep the papers ready", "such as registration, token tax and biometric verification."],
+];
 export const VehicleEstimatorResult = ({ result, onSave, onSell }) => {
   const [tab, setTab] = useState("summary");
   const { changes = [], prices = [] } = result.guidance || {}, data = result.formData, rules = categories[result.category];
-  const confidence = result.confidence || 0, level = confidence >= 85 ? "High" : confidence >= 65 ? "Medium" : "Low";
+  const confidence = result.confidence || 0, level = confidence >= 85 ? "High" : confidence >= 75 ? "Medium" : "Low";
   const unit = data.usageUnit || "km";
-  const specs = [data.year, data.mileage != null && `${Number(data.mileage).toLocaleString("en-PK")} ${unit}`, data.registrationCity, conditions.find(([id]) => id === data.overallCondition)?.[1],
-    ...Object.entries(rules?.questions || {}).filter(([key]) => data.details?.[key]).map(([key, item]) => `${item.label}: ${item.options?.find(([value]) => value === data.details[key])?.[1] || data.details[key]}`)].filter(Boolean);
+  const specs = [data.year, data.mileage != null && `${Number(data.mileage).toLocaleString("en-PK")} ${unit}`, data.registrationCity,
+    ...Object.entries(rules?.questions || {}).filter(([key, item]) => item.step === 2 && data.details?.[key]).map(([key, item]) => `${item.label}: ${item.options?.find(([value]) => value === data.details[key])?.[1] || data.details[key]}`)].filter(Boolean);
   const boxes = [["Low", result.min, "Conservative", "bg-red-50/40 border-red-100", "text-red-700", "text-red-800", "text-red-600"], ["Average", result.average, "Most Likely", "bg-amber-50/50 border-yellow-100", "text-yellow-700", "text-yellow-800", "text-yellow-700"], ["High", result.max, "Optimistic", "bg-green-50/50 border-green-100", "text-green-700", "text-green-800", "text-green-700"]];
   return (
     <section aria-label="Estimate" className="bg-white rounded-2xl shadow-md border border-gray-200/80 overflow-hidden">
@@ -249,14 +278,16 @@ export const VehicleEstimatorResult = ({ result, onSave, onSell }) => {
           className={`flex-1 min-h-11 py-3 px-2 sm:px-4 rounded-lg font-medium text-sm transition-all duration-200 ${tab === id ? "bg-primary-50 text-primary-700 shadow-sm border border-primary-200" : "text-gray-600 hover:text-gray-800"}`}><span className="flex items-center justify-center gap-2"><span className={`w-2 h-2 rounded-full ${dot}`} />{text}</span></button>)}</div></div>
         <div className="min-h-[240px]">
           {tab === "summary" && <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-4 sm:p-5 shadow-sm"><Heading color="bg-blue-500">{result.isAIPowered ? "AI market summary" : "Estimate summary"}</Heading><p className="rounded-lg border border-blue-100 bg-white p-3 text-sm leading-relaxed text-blue-800 sm:p-4">{result.summary}</p></div>}
-          {tab === "trends" && <VehicleTrends result={result} />}
-          {tab === "resale" && <VehicleResale result={result} />}
+          {tab === "condition" && <ConditionTab data={data} rules={rules} />}
           {tab === "basis" && <div className="space-y-4"><Heading color="bg-orange-500">How this estimate is built</Heading>
+            <p className="text-sm leading-relaxed text-gray-600">Your PKR range is calculated from SELLO listings and other prices in Pakistan where possible, plus {data.usageUnit === "hours" ? "working hours" : "mileage"} and condition. AI checks the market when it is available.</p>
             <Rows rows={[["Mid estimate (average)", pkr(result.average)], ["Similar prices used", result.marketContext?.similarListingsCount ?? 0], ["Method", result.marketContext?.dataSource || "SELLO"]]} />
             <h4 className="font-semibold text-gray-900">What changed the value</h4>
             {changes.length ? <Rows rows={changes.map((row) => [row.label.charAt(0).toUpperCase() + row.label.slice(1), `${row.percent > 0 ? "+" : "−"}${Math.abs(row.percent)}%`])} /> : <p className="text-sm text-gray-600">Nothing. Your vehicle is like the ones we compared.</p>}
             {prices.length > 0 && <><h4 className="font-semibold text-gray-900">Prices we found</h4><ul className="divide-y divide-gray-200 rounded-xl border border-gray-200 bg-white px-4 text-sm">{prices.map((row, index) => <li key={index} className="flex flex-wrap justify-between gap-2 py-3"><span>{row.year}{row.usage ? `, ${row.usage.toLocaleString("en-PK")} ${unit}` : ""}{row.city ? `, ${row.city}` : ""}</span>
               <span><strong>{pkr(row.price)}</strong> {row.source === "SELLO" ? <Link className="underline" to={row.url}>SELLO</Link> : <a className="underline" href={row.url} target="_blank" rel="noopener noreferrer nofollow">{row.source}</a>}</span></li>)}</ul></>}</div>}
+          {tab === "tips" && <div className="space-y-4"><Heading color="bg-purple-500">Value Enhancement Tips</Heading><div className="space-y-3">{tips(result.category).map(([name, text], index) => <div key={name} className="flex gap-4 rounded-xl border border-purple-200 bg-gradient-to-r from-purple-50 to-pink-50 p-4">
+            <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-purple-500 text-sm font-bold text-white shadow-lg">{index + 1}</div><div className="flex-1"><div className="mb-1 font-semibold text-gray-900">{name}</div><div className="text-sm text-gray-600">{text}</div></div></div>)}</div></div>}
         </div>
         <p className="mt-6 rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm text-gray-700"><strong>This is guidance, not a guaranteed selling price.</strong> The real price depends on the vehicle, its papers and the buyer. <Link to="/car-inspection" className="font-semibold underline">Book an inspection</Link> before you buy or sell.</p>
       </div>
