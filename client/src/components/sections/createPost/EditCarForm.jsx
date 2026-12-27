@@ -411,7 +411,8 @@ const EditCarForm = () => {
     try {
       await editCar({ carId: extractedCarId, formData: data }).unwrap();
       toast.success("Car updated successfully!");
-      navigate(buildCarUrl(regularCar));
+      // Staff who came from the Admin list go back to it.
+      navigate(location.state?.adminList && currentUser?.role === "admin" ? `/admin/listings${location.state.adminList}` : buildCarUrl(regularCar));
     } catch (err) {
       toast.error(getErrorMessage(err));
     }

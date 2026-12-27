@@ -59,12 +59,15 @@ export async function allowSignupAgain(userId) {
  * Closes an account without erasing anything. The person can no longer sign in and their ads leave the
  * website, while listings, auctions, payments, memberships and chats stay on record for Admin.
  */
-export async function closeUserAccount(userId, actor) {
+export async function closeUserAccount(userId, actor, { staff = false } = {}) {
   const listings = await mongoose.connection.transaction(async (session) => {
     const user = await User.findById(userId).select("email phone status role deletedAt").session(session);
     if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
-    if (user.role === "admin") refuse("This is a staff account. Suspend it under Settings & Staff, Staff and roles.");
+    if (user.role === "admin" && !staff) refuse("This is a staff account. Delete it under Settings & Staff, Staff and roles.");
     if (user.deletedAt) return [];
+    // Closing an account removes its adverts. SELLO's own adverts must not disappear with a staff member.
+    const adverts = staff ? await Car.countDocuments({ postedBy: user._id, status: { $nin: ["deleted", "sold"] } }).session(session) : 0;
+    if (adverts) refuse(`This account has ${adverts} advert${adverts === 1 ? "" : "s"} on the website. Delete ${adverts === 1 ? "it" : "them"} first, or suspend the account.`);
     // Other people depend on these, so they must be finished first.
     const lots = await AuctionCar.find({
       $or: [{ submittedBy: user._id, status: { $in: ["pending", "approved", "live"] } }, { currentBidder: user._id, status: "live" }],
@@ -92,9 +95,10 @@ export async function closeUserAccount(userId, actor) {
       refuse("SELLO still holds money or a pending payment for this account. Refund or pay it out before deleting the account.");
     }
     const banned = { $in: ["suspended", "revoked"] };
-    const restricted = user.status === "suspended" ||
+    // A staff member who left may still use SELLO as a customer or be invited again.
+    const restricted = !staff && (user.status === "suspended" ||
       await BusinessMembership.exists({ owner: user._id, $or: [{ membership: "suspended" }, { verification: banned }] }).session(session) ||
-      await InspectionProvider.exists({ owner: user._id, status: banned }).session(session);
+      await InspectionProvider.exists({ owner: user._id, status: banned }).session(session));
     const now = new Date();
     const cars = await Car.find({ postedBy: user._id, status: { $ne: "deleted" } }).session(session).lean();
     await Car.updateMany({ _id: { $in: cars.map(({ _id }) => _id) } }, { $set: { status: "deleted", deletedAt: now, deletedBy: actor._id } }, { session });

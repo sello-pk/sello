@@ -18,8 +18,8 @@ const BulkActionsToolbar = ({
 
     return (
         <div className={`bg-primary-50 dark:bg-primary-500/20 border border-primary-200 dark:border-primary-500 rounded-lg p-4 mb-4 ${className}`}>
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                     <span className="text-sm font-medium text-primary-500 dark:text-primary-300">
                         {selectedCount} item{selectedCount !== 1 ? 's' : ''} selected
                     </span>
@@ -31,7 +31,7 @@ const BulkActionsToolbar = ({
                     </button>
                 </div>
                 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {actions.map((action, index) => (
                         <button
                             key={index}

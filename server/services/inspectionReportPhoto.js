@@ -34,6 +34,12 @@ export const getInspectionReportPhotoType = (bytes) => {
 export const reportPhotos = async (booking) => (await InspectionReportPhoto.find({ booking: booking._id, _id: { $in: booking.report.photos || [] } })
   .select("contentType +bytes")).map((photo) => ({ contentType: photo.contentType, base64: photo.bytes.toString("base64") }));
 
+/** The drawn signature of a finished report. Reports made before signatures have none. */
+export const reportSignature = async (booking) => {
+  const row = booking.report?.signature && await InspectionReportPhoto.findOne({ booking: booking._id, _id: booking.report.signature }).select("contentType +bytes");
+  return row ? { contentType: row.contentType, base64: row.bytes.toString("base64") } : undefined;
+};
+
 /** A completed report as another person may see it: findings and checks, never the customer's details. */
 export const sharedReportView = async (bookingId, { identifiers = false, photos = false } = {}) => {
   const booking = await Booking.findOne({ _id: bookingId, status: "completed", "report.completedAt": { $exists: true } })
@@ -46,7 +52,7 @@ export const sharedReportView = async (bookingId, { identifiers = false, photos 
     for (const value of privateValues) text = text.replace(new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), "[private]");
     return text.replace(/https?:\/\/\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{5}-\d{7}-\d\b|\+?\d[\d ()-]{9,}\d/gi, "[private]");
   };
-  const vehicle = Object.fromEntries(["make", "model", "variant", "year", "mileage"].map((key) =>
+  const vehicle = Object.fromEntries(["category", "make", "model", "variant", "year", "mileage"].map((key) =>
     [key, typeof booking.vehicle?.[key] === "string" ? scrub(booking.vehicle[key]) : booking.vehicle?.[key]]));
   if (identifiers) {
     vehicle.registration = scrub(booking.vehicle?.registration);
@@ -57,6 +63,8 @@ export const sharedReportView = async (bookingId, { identifiers = false, photos 
   const modern = report.version === 2 ? {
     version: 2, inspectionDate: report.inspectionDate, registrationCity: report.registrationCity, overallCondition: report.overallCondition, papers: report.papers,
     conditions: report.conditions?.map(({ part, condition, note }) => ({ part, condition, note: scrub(note) })), panels: report.panels?.map(({ panel, state }) => ({ panel, state })),
+    accident: report.accident, findings: report.findings && Object.fromEntries(["engine", "body", "suspension", "electrical"].map((key) => [key, scrub(report.findings[key])])),
+    signature: await reportSignature(booking),
     // The garage is a public business, so its own name, address and logo stay on the report. Its phone does not.
     provider: { name: report.provider?.name, address: report.provider?.address, city: report.provider?.city, logo: report.provider?.logo },
   } : {};

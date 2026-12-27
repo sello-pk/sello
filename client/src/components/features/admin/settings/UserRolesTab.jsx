@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import axios from "axios";
 import { toast } from "react-hot-toast";
 import { FaPlus, FaUserPlus } from "react-icons/fa";
+import { FiEdit2, FiTrash2 } from "react-icons/fi";
 import { API_BASE_URL } from "../../../../redux/config";
 import { useGetMeQuery } from "../../../../redux/services/api";
 import { hasRolePermission, isSuperAdmin } from "../../../../utils/roleAccess";
@@ -14,6 +15,8 @@ const call = async (method, url, data) => (await axios({
   method, url: `${API_BASE_URL}${url}`, data, withCredentials: true, headers: { Authorization: `Bearer ${getAccessToken()}` },
 })).data;
 const problem = (error, fallback) => toast.error(error.response?.data?.message || fallback);
+/** Old role names were saved with "&" written as a code, sometimes many times over. */
+const clean = (text) => typeof text === "string" ? text.replace(/&(?:amp;)+/g, "&") : text;
 const small = `${adminButton.secondary} !px-3`;
 
 const UserRolesTab = () => {
@@ -32,7 +35,7 @@ const UserRolesTab = () => {
     setState((old) => ({ ...old, loading: true }));
     try {
       const [staff, roles, invites] = await Promise.all([call("get", "/roles/staff"), call("get", "/roles"), call("get", "/roles/invites/all")]);
-      setData({ staff: staff.data || [], roles: roles.data || [], invites: invites.data || [] });
+      setData({ staff: (staff.data || []).map((row) => ({ ...row, roleName: clean(row.roleName) })), roles: (roles.data || []).map((row) => ({ ...row, displayName: clean(row.displayName), purpose: clean(row.purpose) })), invites: invites.data || [] });
       setState({ loading: false, error: null });
     } catch (error) { setState({ loading: false, error }); }
   }, []);
@@ -52,8 +55,15 @@ const UserRolesTab = () => {
   };
   const saveRole = async (event) => {
     event.preventDefault();
-    const done = await run(() => call("put", `/roles/assign/${assign.person._id}`, { roleId: assign.roleId, reason: assign.reason }), "Could not change the role");
+    const done = await run(() => call("put", `/roles/assign/${assign.person._id}`, { name: assign.name.trim(), roleId: assign.roleId, reason: assign.reason }), "Could not save this account");
     if (done) setAssign(null);
+  };
+  const removeStaff = async (person) => {
+    const reason = await ask({
+      title: `Delete ${person.name}?`, danger: true, input: { label: "Reason", min: 5, hint: "Saved in the Activity Log." }, confirmText: "Delete",
+      message: "The account leaves the staff list, is signed out everywhere and cannot sign in again. Its past work stays on record. To stop access only for a while, use Suspend.",
+    });
+    if (reason) run(() => call("delete", `/roles/staff/${person._id}`, { reason }), "Could not delete this account");
   };
   const removeRole = async (role) => {
     if (await ask({ title: `Delete the role "${role.displayName}"?`, message: "This works only when nobody has this role.", danger: true, confirmText: "Delete" })) run(() => call("delete", `/roles/${role._id}`), "Could not delete the role");
@@ -96,15 +106,16 @@ const UserRolesTab = () => {
             const self = person._id === me?._id;
             const locked = self || (person.isOwner && !owner);
             return <tr key={person._id}>
-              <td className="px-4 py-3"><strong className="block text-gray-900 dark:text-white">{person.name}{self && " (you)"}</strong><span className="text-gray-600 dark:text-gray-300">{person.email}</span></td>
+              <td className="px-4 py-3"><div className="min-w-0"><strong className="block text-gray-900 dark:text-white">{person.name}{self && " (you)"}</strong><span className="text-gray-600 dark:text-gray-300">{person.email}</span></div></td>
               <td className="px-4 py-3">{person.roleName || "No role"}{person.noAccess && <span className="ml-2"><StatusBadge tone="warn">No access until a role is given</StatusBadge></span>}</td>
               <td className="px-4 py-3"><StatusBadge tone={person.status === "active" ? "good" : "bad"}>{person.status === "active" ? "Active" : person.status === "suspended" ? "Suspended" : "Inactive"}</StatusBadge></td>
               <td className="whitespace-nowrap px-4 py-3">{pkDateTime(person.lastLogin)}</td>
               <td className="whitespace-nowrap px-4 py-3">{pkDate(person.createdAt)}</td>
               <td className="px-4 py-3">{locked ? <span className="text-gray-600 dark:text-gray-300">{self ? "Another Owner changes your account" : "Only an Owner"}</span>
                 : <div className="flex flex-wrap gap-2">
-                  <button type="button" className={small} onClick={() => setAssign({ person, roleId: person.roleId || "", reason: "" })}>Change role</button>
-                  <button type="button" className={person.status === "active" ? `${adminButton.danger} !px-3` : small} onClick={() => changeStatus(person)}>{person.status === "active" ? "Suspend" : "Make active"}</button>
+                  <button type="button" className={small} onClick={() => setAssign({ person, name: person.name || "", roleId: person.roleId || "", reason: "" })}><FiEdit2 aria-hidden="true" /> Edit</button>
+                  <button type="button" className={small} onClick={() => changeStatus(person)}>{person.status === "active" ? "Suspend" : "Make active"}</button>
+                  <button type="button" className={`${adminButton.danger} !px-3`} onClick={() => removeStaff(person)}><FiTrash2 aria-hidden="true" /> Delete</button>
                 </div>}</td>
             </tr>;
           })}</tbody></table>
@@ -116,7 +127,7 @@ const UserRolesTab = () => {
         <div className={`${adminCard} overflow-x-auto !p-0`}><table className="w-full text-sm">
           <thead className="bg-[#EEEDFE] text-[#0B1736]"><tr>{["Email", "Role", "Invited by", "Sent", "Status", "Actions"].map((text) => <th key={text} scope="col" className={head}>{text}</th>)}</tr></thead>
           <tbody className="divide-y divide-gray-200 dark:divide-gray-700">{invites.map((invite) => <tr key={invite._id}>
-            <td className="px-4 py-3">{invite.email}</td><td className="px-4 py-3">{invite.role}</td><td className="px-4 py-3">{invite.invitedBy?.name || "—"}</td>
+            <td className="px-4 py-3">{invite.email}</td><td className="px-4 py-3">{clean(invite.role)}</td><td className="px-4 py-3">{invite.invitedBy?.name || "—"}</td>
             <td className="whitespace-nowrap px-4 py-3">{pkDate(invite.createdAt)}</td>
             <td className="px-4 py-3"><StatusBadge tone={{ pending: "warn", accepted: "good" }[invite.status]}>{invite.status}</StatusBadge></td>
             <td className="px-4 py-3">{invite.status !== "accepted" && <div className="flex flex-wrap gap-2">
@@ -146,7 +157,9 @@ const UserRolesTab = () => {
 
       {assign && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
         <form onSubmit={saveRole} role="dialog" aria-modal="true" aria-labelledby="assign-title" className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-6 shadow-xl dark:bg-gray-800">
-          <h2 id="assign-title" className="text-lg font-bold text-[#0B1736] dark:text-white">Change role for {assign.person.name}</h2>
+          <h2 id="assign-title" className="text-lg font-bold text-[#0B1736] dark:text-white">Edit {assign.person.name}</h2>
+          <label className="mt-4 block text-sm font-semibold">Name
+            <input className={`mt-1 ${adminField}`} required minLength={2} maxLength={80} value={assign.name} onChange={(event) => setAssign({ ...assign, name: event.target.value })} /></label>
           <label className="mt-4 block text-sm font-semibold">Role
             <select required className={`mt-1 ${adminField}`} value={assign.roleId} onChange={(event) => setAssign({ ...assign, roleId: event.target.value })}>
               <option value="">Choose a role</option>
@@ -155,7 +168,7 @@ const UserRolesTab = () => {
           {assign.roleId && <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">{data.roles.find((role) => role._id === assign.roleId)?.purpose}</p>}
           <label className="mt-4 block text-sm font-semibold">Reason
             <input className={`mt-1 ${adminField}`} required minLength={5} maxLength={300} value={assign.reason} onChange={(event) => setAssign({ ...assign, reason: event.target.value })} /></label>
-          <div className="mt-6 flex justify-end gap-3"><button type="button" className={adminButton.secondary} onClick={() => setAssign(null)}>Cancel</button><button type="submit" className={adminButton.primary}>Save role</button></div>
+          <div className="mt-6 flex justify-end gap-3"><button type="button" className={adminButton.secondary} onClick={() => setAssign(null)}>Cancel</button><button type="submit" className={adminButton.primary}>Save</button></div>
         </form></div>}
     </div>
   );

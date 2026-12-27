@@ -136,6 +136,14 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       query: (id) => ({ url: `/inspection-marketplace/direct/${id}`, method: "DELETE" }),
       invalidatesTags: ["InspectionBookings"],
     }),
+    addInspectionPhotos: builder.mutation({
+      query: ({ id, body }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/report-photos`, method: "POST", body }),
+      transformResponse: (response) => response.data,
+    }),
+    removeInspectionPhoto: builder.mutation({
+      query: ({ id, photo }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/report-photos/${photo}`, method: "DELETE" }),
+      transformResponse: (response) => response.data,
+    }),
     completeInspectionReport: builder.mutation({
       query: ({ id, body }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/report`, method: "PUT", body }),
       invalidatesTags: ["InspectionBookings", "InspectionProviders", "InspectionWallet"],

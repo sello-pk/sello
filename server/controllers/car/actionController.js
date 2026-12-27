@@ -3,7 +3,7 @@ import { runInTransaction } from "../../services/auctionHolds.js";
 import Car from "../../models/carModel.js";
 import User from "../../models/userModel.js";
 import { uploadListingImagesToCloudinary } from "../../utils/cloudinary.js";
-import Logger from "../../utils/logger.js";
+import Logger, { createAuditLog } from "../../utils/logger.js";
 import mongoose from "mongoose";
 import { 
   validateRequiredFields, 
@@ -406,6 +406,10 @@ export const editCar = async (req, res) => {
 
     const updated = await Car.findByIdAndUpdate(id, finalUpdateData, { new: true, runValidators: true });
     onListingSeoChange(updated);
+    if (String(car.postedBy) !== String(req.user._id)) {
+      const changed = Object.keys(finalUpdateData).filter((key) => JSON.stringify(car[key] ?? null) !== JSON.stringify(updated[key] ?? null));
+      await createAuditLog(req.user, "listing_edited", { listing: car.id, title: updated.title, changed, ...(car.price !== updated.price && { previousPrice: car.price, price: updated.price }) }, car.postedBy, req);
+    }
     return res.status(200).json({ success: true, data: updated });
   } catch (error) {
     Logger.error("Edit Car Error", error);

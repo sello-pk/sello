@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
-import { FiDownload } from "react-icons/fi";
+import { FiDownload, FiEdit2, FiTrash2 } from "react-icons/fi";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import ListingReports from "../../components/features/admin/ListingReports";
 import Pagination from "../../components/features/admin/Pagination";
@@ -38,11 +38,13 @@ const small = `${adminButton.secondary} !px-3`;
 
 const Listings = () => {
   const [params, setParams] = useSearchParams();
+  const { search: listQuery } = useLocation();
   const status = params.get("status") || "all";
   const { data: me } = useGetMeQuery();
   const can = (...rights) => rights.some((right) => hasRolePermission(me, right));
   const canApprove = can("approveListings", "editListings");
   const canFeature = can("featureListings", "editListings");
+  const canEdit = can("editListings");
   const canDelete = can("deleteListings", "editListings");
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -131,18 +133,19 @@ const Listings = () => {
                 <tbody className="divide-y divide-gray-200 dark:divide-gray-700">{cars.map((car) => {
                   const [label, tone] = listingState(car);
                   const open = !["deleted", "sold"].includes(car.status);
-                  return <tr key={car._id} className={selected.has(car._id) ? "bg-[#EEEDFE] dark:bg-gray-700" : ""}>
+                  return <tr key={car._id} className={selected.has(car._id) ? "bg-amber-50 dark:bg-gray-700" : ""}>
                     <td className="px-4 py-3"><input type="checkbox" className="h-5 w-5" aria-label={`Select ${listingName(car)}`} checked={selected.has(car._id)} onChange={() => toggle(car._id)} /></td>
                     <td className="px-4 py-3"><span className="flex items-center gap-3">{car.images?.[0] ? <img src={car.images[0]} alt="" loading="lazy" className="h-12 w-16 rounded-lg object-cover" /> : <span className="grid h-12 w-16 place-items-center rounded-lg bg-gray-200 text-xs text-gray-700">No photo</span>}
                       <Link to={`/cars/${car.slug || car._id}`} className="font-semibold text-gray-900 underline dark:text-white">{listingName(car)}</Link></span></td>
                     <td className="whitespace-nowrap px-4 py-3">{pkr(car.price)}</td><td className="px-4 py-3">{car.city || "—"}</td>
-                    <td className="px-4 py-3"><StatusBadge tone={tone}>{label}</StatusBadge>{car.featured && <span className="ml-1"><StatusBadge tone="info">Featured</StatusBadge></span>}{label === "Rejected" && car.rejectionReason && <span className="mt-1 block max-w-[16rem] text-gray-600 dark:text-gray-300">{car.rejectionReason}</span>}</td>
+                    <td className="px-4 py-3"><div><StatusBadge tone={tone}>{label}</StatusBadge>{car.featured && <span className="ml-1"><StatusBadge tone="info">Featured</StatusBadge></span>}{label === "Rejected" && car.rejectionReason && <span className="mt-1 block max-w-[16rem] text-gray-600 dark:text-gray-300">{car.rejectionReason}</span>}</div></td>
                     <td className="px-4 py-3">{car.postedBy?.name || "—"}</td><td className="whitespace-nowrap px-4 py-3">{pkDate(car.createdAt)}</td>
                     <td className="px-4 py-3"><div className="flex flex-wrap gap-2">
+                      {open && canEdit && <Link to={`/edit-car/${car._id}`} state={{ adminList: listQuery || "?" }} aria-label={`Edit ${listingName(car)}`} className={small}><FiEdit2 aria-hidden="true" /> Edit</Link>}
                       {open && canApprove && (car.isApproved ? <button type="button" disabled={working} className={small} onClick={() => reject([car._id])}>Reject</button> : <>
                         <button type="button" disabled={working} className={small} onClick={() => approve([car._id])}>Approve</button>{!car.approvedAt && <button type="button" disabled={working} className={small} onClick={() => reject([car._id])}>Reject</button>}</>)}
                       {open && canFeature && car.isApproved && <button type="button" disabled={working} className={small} onClick={() => run([car._id], (carId) => featureCar({ carId, featured: !car.featured }), car.featured ? "removed from featured" : "featured for 7 days")}>{car.featured ? "Stop featuring" : "Feature 7 days"}</button>}
-                      {car.status !== "deleted" && canDelete && <button type="button" disabled={working} className={small} onClick={() => remove([car._id])}>Delete</button>}
+                      {car.status !== "deleted" && canDelete && <button type="button" disabled={working} className={`${adminButton.danger} !px-3`} onClick={() => remove([car._id])}><FiTrash2 aria-hidden="true" /> Delete</button>}
                     </div></td></tr>;
                 })}</tbody></table></div>)}
         <Pagination currentPage={page} totalPages={data?.pagination?.pages || 1} onPageChange={setPage} itemsPerPage={20} totalItems={total} />

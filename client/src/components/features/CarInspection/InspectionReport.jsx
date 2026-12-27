@@ -3,10 +3,11 @@ import { inspectionInput, inspectionPrimary, inspectionSecondary, inspectionDang
 import InspectionLoading from "./InspectionLoading";
 import toast from "react-hot-toast";
 import { useState } from "react";
+import { normalizePakistanPhone } from "../../../utils/pakistanPhone.js";
 import { FiDownload, FiFileText } from "react-icons/fi";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
 import { createInspectionPdf } from "./inspectionPdf";
-import { allPanels, conditionLabels, inspectionLayout, panelLabels, paperChecks, paperLabels } from "../../../utils/inspectionForm.js";
+import { accidentLabels, allPanels, conditionLabels, conditionSections, inspectionLayout, inspectionReference, panelLabels, paperChecks, paperLabels, usageName, usageText } from "../../../utils/inspectionForm.js";
 import selloLogo from "../../../assets/images/logo.png";
 
 const sections = {
@@ -35,7 +36,7 @@ const vehicleFields = (vehicle = {}) => [
 ].filter(([, value]) => value != null && value !== "" && value !== "N/A");
 
 const toneOf = { excellent: "bg-emerald-100 text-emerald-900", good: "bg-emerald-100 text-emerald-900", original: "bg-emerald-100 text-emerald-900", yes: "bg-emerald-100 text-emerald-900", ok: "bg-emerald-100 text-emerald-900",
-  fair: "bg-amber-100 text-amber-900", repainted: "bg-amber-100 text-amber-900", needs_repair: "bg-rose-100 text-rose-900", damaged: "bg-rose-100 text-rose-900", no: "bg-rose-100 text-rose-900", attention: "bg-rose-100 text-rose-900" };
+  fair: "bg-amber-100 text-amber-900", none: "bg-emerald-100 text-emerald-900", minor: "bg-amber-100 text-amber-900", major: "bg-rose-100 text-rose-900", repainted: "bg-amber-100 text-amber-900", needs_repair: "bg-rose-100 text-rose-900", damaged: "bg-rose-100 text-rose-900", no: "bg-rose-100 text-rose-900", attention: "bg-rose-100 text-rose-900" };
 const Chip = ({ value, labels }) => <span className={`inline-block shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${toneOf[value] || "bg-slate-100 text-slate-700"}`}>{labels[value] || "Not recorded"}</span>;
 const Facts = ({ rows }) => <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">{rows.filter(([, value]) => value != null && value !== "").map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-slate-600">{label}</dt><dd className="break-words font-semibold">{value}</dd></div>)}</dl>;
 
@@ -45,6 +46,7 @@ function CurrentReport({ report, headingLevel: Heading }) {
   const partName = Object.fromEntries(inspectionLayout(vehicle.category).parts);
   const direct = report.source === "direct";
   const title = "mb-2 font-bold text-[#0B1736]";
+  const conditionOf = Object.fromEntries((report.conditions || []).map((row) => [row.part, row]));
   return <article className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
     <header className="border-b border-t-4 border-slate-200 border-t-primary-500 bg-slate-50 p-5">
       <img src={selloLogo} alt="SELLO" className="h-9 w-auto object-contain" />
@@ -52,14 +54,16 @@ function CurrentReport({ report, headingLevel: Heading }) {
       <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">Vehicle inspection report <span className="rounded-full bg-[#EEEDFE] px-2.5 py-1 text-xs font-semibold text-[#0B1736]">{direct ? "Dealer Direct" : "Booking-based"}</span>{direct && "Not a SELLO booking"}</p>
     </header>
     <div className="space-y-5 p-5">
-      <section className={`rounded-lg p-4 ${toneOf[report.overallCondition] || "bg-slate-50"}`}><h4 className="font-bold">Overall condition: {conditionLabels[report.overallCondition]}</h4><p className="mt-1 whitespace-pre-wrap break-words">{report.overall}</p></section>
-      <section><h4 className={title}>Customer, garage and vehicle</h4><Facts rows={[["Customer", report.customer?.name], ["Phone", report.customer?.phone], ["Email", report.customer?.email], ["Inspection date", reportDate(`${report.inspectionDate || report.completedAt}`)], ["Garage", report.provider?.name || report.providerName], ["Inspector", report.inspector], ["Garage address", [report.provider?.address, report.provider?.city].filter(Boolean).join(", ")], ["Garage phone", report.provider?.phone],
-        ["Vehicle type", vehicle.category], ["Registration number", vehicle.registration], ["Registration city", report.registrationCity], ["Mileage", vehicle.mileage != null ? `${Number(vehicle.mileage).toLocaleString("en-PK")} km` : null], ["Chassis number", vehicle.vin], ["Report ID", report.id]]} /></section>
-      <section><h4 className={title}>Condition</h4><ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 px-4 text-sm">{(report.conditions || []).map(({ part, condition, note }) => <li key={part} className="flex flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0"><strong>{partName[part] || part}</strong>{note && <span className="block break-words text-slate-700">{note}</span>}</span><Chip value={condition} labels={conditionLabels} /></li>)}</ul></section>
-      <section><h4 className={title}>Body and paint</h4><ul className="grid gap-x-6 text-sm sm:grid-cols-2 lg:grid-cols-3">{(report.panels || []).map(({ panel, state }) => <li key={panel} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5">{allPanels[panel] || panel}<Chip value={state} labels={panelLabels} /></li>)}</ul></section>
-      <section><h4 className={title}>Documents</h4><ul className="grid gap-x-6 text-sm sm:grid-cols-2">{Object.entries(paperChecks).map(([key, label]) => <li key={key} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5">{label}<Chip value={report.papers?.[key]} labels={paperLabels} /></li>)}</ul></section>
+      <section className={`rounded-lg p-4 ${toneOf[report.overallCondition] || "bg-slate-50"}`}><h4 className="font-bold">Overall Vehicle Condition / Inspection Summary: {conditionLabels[report.overallCondition]}</h4><p className="mt-1 whitespace-pre-wrap break-words">{report.overall}</p></section>
+      <section><h4 className={title}>Customer / vehicle owner, garage and vehicle</h4><Facts rows={[["Inspection reference", inspectionReference(report.id)], ["Customer / Vehicle Owner", report.customer?.name], ["Contact Number", report.customer?.phone], ["Email", report.customer?.email], ["Inspection date", reportDate(`${report.inspectionDate || report.completedAt}`)], ["Garage", report.provider?.name || report.providerName], ["Inspector", report.inspector], ["Garage address", [report.provider?.address, report.provider?.city].filter(Boolean).join(", ")], ["Garage phone", report.provider?.phone],
+        ["Vehicle type", vehicle.category], ["Registration number", vehicle.registration], ["Registration city", report.registrationCity], [usageName(vehicle.category), usageText(vehicle)], ["Chassis number", vehicle.vin]]} /></section>
+      {conditionSections.map(([section, name, keys], index) => <section key={section}><h4 className={title}>{index + 1}. {name}</h4><ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 px-4 text-sm">{keys.map((key) => conditionOf[key]).filter(Boolean).map(({ part, condition, note }) => <li key={part} className="flex flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0"><strong>{partName[part] || part}</strong>{note && <span className="block break-words text-slate-700">{note}</span>}</span><Chip value={condition} labels={conditionLabels} /></li>)}
+        {section === "body" && report.accident && <li className="flex flex-wrap items-center justify-between gap-2 py-2"><strong>Accident history</strong><Chip value={report.accident} labels={accidentLabels} /></li>}</ul>
+        {section === "body" && <ul className="mt-2 grid gap-x-6 text-sm sm:grid-cols-2 lg:grid-cols-3">{(report.panels || []).map(({ panel, state }) => <li key={panel} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5">{allPanels[panel] || panel}<Chip value={state} labels={panelLabels} /></li>)}</ul>}
+        {report.findings?.[section] && <p className="mt-2 whitespace-pre-wrap break-words text-sm"><strong>Findings and observations: </strong>{report.findings[section]}</p>}</section>)}
+      <section><h4 className={title}>Vehicle documentation checks</h4><ul className="grid gap-x-6 text-sm sm:grid-cols-2">{Object.entries(paperChecks).filter(([key]) => report.papers?.[key]).map(([key, label]) => <li key={key} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5">{label}<Chip value={report.papers?.[key]} labels={paperLabels} /></li>)}</ul></section>
       {report.checklist?.length > 0 && <section><h4 className={title}>Extra checks of this garage</h4><ul className="grid gap-x-6 text-sm sm:grid-cols-2">{report.checklist.map(({ item, result }) => <li key={item} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5"><span className="min-w-0 break-words">{item}</span><Chip value={result} labels={checklistResults} /></li>)}</ul></section>}
-      {report.remarks && <section><h4 className={title}>Remarks</h4><p className="whitespace-pre-wrap break-words text-sm">{report.remarks}</p></section>}
+      {report.remarks && <section><h4 className={title}>Inspector’s Observations / Remarks</h4><p className="whitespace-pre-wrap break-words text-sm">{report.remarks}</p></section>}
       {report.photos?.length > 0 && <section><h4 className={title}>Photographs</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{report.photos.map((photo, i) => <img key={i} src={`data:${photo.contentType};base64,${photo.base64}`} alt={`Inspection photograph ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full rounded-lg border bg-slate-100 object-contain" />)}</div></section>}
       <SignedBy report={report} />
       <p className="border-t border-slate-200 pt-3 text-sm text-slate-600">{disclaimer}</p>
@@ -72,8 +76,9 @@ const SignedBy = ({ report }) => {
   const logo = report.completedAt && report.provider?.logo, garage = report.provider?.name || report.providerName;
   return <section aria-label="Inspector signature" className="flex flex-wrap items-end justify-between gap-5 rounded-lg border border-slate-200 p-4">
     <div className="min-w-0 text-sm"><p className="text-slate-600">Inspected and signed by</p>
-      <p className="break-words border-b border-slate-400 pb-1 pr-8 font-serif text-2xl italic text-[#0B1736]">{report.inspector || "Not recorded"}</p>
-      <p className="mt-1 text-slate-700">{[garage, report.completedAt && reportDate(report.completedAt)].filter(Boolean).join(", ")}</p></div>
+      {report.signature ? <img src={`data:${report.signature.contentType};base64,${report.signature.base64}`} alt="Inspector signature" className="h-16 w-auto max-w-full border-b border-slate-400" />
+        : <p className="break-words border-b border-slate-400 pb-1 pr-8 font-serif text-2xl italic text-[#0B1736]">{report.inspector || "Not recorded"}</p>}
+      <p className="mt-1 text-slate-700">{[report.signature && report.inspector, garage, report.completedAt && reportDate(report.completedAt)].filter(Boolean).join(", ")}</p></div>
     {logo && <img src={logo} alt={garage} className="h-14 w-auto max-w-[9rem] object-contain" />}
   </section>;
 };
@@ -155,7 +160,7 @@ export function LotInspectionReport({ id }) {
     {open && data?.report && <InspectionReportPreview report={data.report} />}</div>;
 }
 
-export function DownloadInspectionReport({ id, admin = false, share = false }) {
+export function DownloadInspectionReport({ id, admin = false, share = false, recipient = null }) {
   const [load, { isFetching, currentData, isError }] = inspectionApi.useLazyInspectionReportQuery();
   const [createShare, { isLoading: sharing }] = inspectionApi.useCreateInspectionShareLinkMutation();
   const [revokeShare, { isLoading: revoking }] = inspectionApi.useRevokeInspectionShareLinkMutation();
@@ -193,7 +198,8 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
     }
   };
   const deliver = (pdf, reportId, forSharing) => {
-    const filename = `SELLO-inspection-${reportId}.pdf`;
+    const filename = `SELLO-inspection-${inspectionReference(reportId)}.pdf`;
+    if (forSharing?.location) { forSharing.location.href = pdf.output("bloburl"); return; }
     if (!forSharing) return pdf.save(filename);
     const file = new File([pdf.output("blob")], filename, { type: "application/pdf" });
     if (navigator.canShare?.({ files: [file] })) return setShareFile(file);
@@ -280,18 +286,22 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       }
       deliver(pdf, report.id, forSharing);
     } catch (error) {
+      forSharing?.close?.();
       toast.error(error?.data?.message || "Could not generate the inspection PDF.");
     } finally {
       setGenerating(false);
     }
   };
-  const message = encodeURIComponent(`SELLO vehicle inspection report: ${shareLink || ""}`);
+  const message = encodeURIComponent(`SELLO vehicle inspection report ${inspectionReference(id)}: ${shareLink || ""}`);
+  // For an inspection the garage made itself, the owner written on it is filled in as the person to send it to.
+  const phone = normalizePakistanPhone(recipient?.phone)?.slice(1) || "", email = /^\S+@\S+\.\S+$/.test(recipient?.email || "") ? encodeURIComponent(recipient.email) : "";
   return <div className="space-y-3">
     <div className="flex flex-wrap items-center gap-3 text-sm">
     <button type="button" aria-expanded={open} disabled={isFetching} className={inspectionPrimary} onClick={() => {
       if (!open && !currentData) load({ id, admin });
       setOpen(!open);
     }}><FiFileText aria-hidden /> {open ? "Hide report" : "View inspection report"}</button>
+    <button type="button" disabled={isFetching || generating} className={inspectionSecondary} onClick={() => { const tab = window.open("", "_blank"); if (!tab) return toast.error("Allow pop-ups for this site to preview the PDF, or download it."); tab.document.title = "Inspection report"; tab.document.body.textContent = "Preparing the PDF…"; generate(tab); }}><FiFileText aria-hidden /> Preview PDF</button>
     <button type="button" disabled={isFetching || generating} className={inspectionSecondary} onClick={() => generate()}><FiDownload aria-hidden /> Download PDF</button>
     {share && <>
       <button type="button" className={inspectionLink} disabled={isFetching || generating} onClick={async () => {
@@ -315,8 +325,8 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
         <button type="button" className={inspectionDanger} disabled={revoking} onClick={stopSharing}>{revoking ? "Stopping…" : "Stop sharing"}</button>
       </div>
       <div className="flex flex-wrap gap-3">
-        <a className={inspectionLink} href={`mailto:?subject=SELLO%20inspection%20report&body=${message}`}>Share via email</a>
-        <a className={inspectionLink} href={`https://wa.me/?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp</a>
+        <a className={inspectionLink} href={`mailto:${email}?subject=SELLO%20inspection%20report&body=${message}`}>Share via email{email && ` with ${recipient.name}`}</a>
+        <a className={inspectionLink} href={`https://wa.me/${phone}?text=${message}`} target="_blank" rel="noopener noreferrer">Share via WhatsApp{phone && ` with ${recipient.name}`}</a>
       </div>
     </div>}
     {open && isFetching && <InspectionLoading>Loading inspection report…</InspectionLoading>}

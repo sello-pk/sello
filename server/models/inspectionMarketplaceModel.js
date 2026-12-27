@@ -155,6 +155,11 @@ const bookingSchema = new mongoose.Schema({
     conditions: { type: [{ _id: false, part: String, condition: { type: String, enum: ["excellent", "good", "fair", "needs_repair", "not_checked"] }, note: String }], default: undefined },
     panels: { type: [{ _id: false, panel: String, state: { type: String, enum: ["original", "repainted", "damaged", "not_checked"] } }], default: undefined },
     papers: { type: new mongoose.Schema(Object.fromEntries(["originalPapers", "smartCard", "biometric", "tokenTax"].map((key) => [key, { type: String, enum: ["yes", "no", "not_checked"] }])), { _id: false }), default: undefined },
+    accident: { type: String, enum: ["none", "minor", "major", "not_checked"] },
+    /** What the inspector wrote for each of the four condition sections. */
+    findings: { type: new mongoose.Schema(Object.fromEntries(["engine", "body", "suspension", "electrical"].map((key) => [key, String])), { _id: false }), default: undefined },
+    /** The drawn signature, kept with the report photos. */
+    signature: { type: ObjectId, ref: "InspectionReportPhoto" },
     overallCondition: { type: String, enum: ["excellent", "good", "fair", "needs_repair"] },
     provider: { name: String, address: String, city: String, phone: String, logo: String },
     documentation: {

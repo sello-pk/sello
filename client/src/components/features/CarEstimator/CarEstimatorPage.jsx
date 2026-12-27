@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import CarEstimatorForm from "./CarEstimatorForm";
 import CarEstimatorResult from "./CarEstimatorResult";
-import { EstimatorCategoryPicker, VehicleEstimatorForm, VehicleEstimatorResult, estimatorCategories } from "./VehicleEstimator";
+import { EstimatorCategoryPicker, VehicleEstimatorForm, VehicleEstimatorResult, VehicleResale, VehicleTrends, estimatorCategories } from "./VehicleEstimator";
 import estimatorHero from "../../../assets/images/estimatorHero.webp";
 import EstimatorBlogsSection from "./EstimatorBlogsSection";
 import EstimatorFaqSection from "./EstimatorFaqSection";
@@ -949,6 +949,14 @@ const CarEstimatorPage = ({ initialGuideId }) => {
     setActiveTab("result");
   };
 
+  // Trends and Resale show the vehicle of the last estimate. The two Car tools stay for cars.
+  const vehicleOnly = (Panel) => (
+    <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100">
+      {result?.category === category ? <Panel result={result} /> : <><p className="mb-4 text-sm text-gray-600">Make an estimate for this vehicle first. This page then shows its numbers.</p>
+        <button type="button" onClick={() => setActiveTab("estimate")} className="min-h-11 rounded-lg bg-primary-500 px-5 font-semibold text-white hover:opacity-90">Go to the estimate</button></>}
+    </div>
+  );
+
   const handleReset = () => {
     setResult(null);
   };
@@ -1256,10 +1264,10 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.3 }}
               >
-                <TrendsTool
+                {category !== "Car" ? vehicleOnly(VehicleTrends) : <TrendsTool
                   savedValuations={savedValuations.filter((row) => !row.category || row.category === "Car")}
                   currentFormData={result?.category ? undefined : result?.formData}
-                />
+                />}
               </motion.div>
             )}
 
@@ -1271,7 +1279,7 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.3 }}
               >
-                <ResaleTool />
+                {category !== "Car" ? vehicleOnly(VehicleResale) : <ResaleTool />}
               </motion.div>
             )}
           </AnimatePresence>

@@ -376,6 +376,8 @@ if (servesClient) {
     const query = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';
     res.redirect(301, `/listings${query}`);
   });
+  // Mail apps show these pictures from another address, so only this folder may be used there.
+  app.use("/email", (_req, res, next) => { res.set("Cross-Origin-Resource-Policy", "cross-origin"); next(); });
   app.use(express.static(clientDist));
   // SPA fallback: every non-API GET returns the app shell.
   // Prefer a build-time SEO shell when present; otherwise inject meta quickly
