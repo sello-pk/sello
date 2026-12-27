@@ -337,7 +337,7 @@ export const ROLE_FORM_MODULES = [
   },
   {
     id: "support-chat",
-    label: "Support Chat",
+    label: "Live Chat",
     keys: {
       view: ["manageSupportTickets", "respondToInquiries"],
       create: ["createSupportTickets"],

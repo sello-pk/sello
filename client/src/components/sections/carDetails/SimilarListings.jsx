@@ -70,6 +70,7 @@ const SimilarListings = ({ carId }) => {
                   Boosted
                 </span>
               )}
+              {!car.isSold && car.saleInProgress && <span className="absolute left-2 top-2 rounded bg-[#EEEDFE] px-2 py-1 text-xs font-semibold text-[#0B1736]">Sale in progress</span>}
               {car.isSold && (
                 <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
                   <span className="bg-red-500 text-white px-4 py-2 rounded font-semibold">

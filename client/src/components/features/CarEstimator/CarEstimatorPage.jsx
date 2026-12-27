@@ -1,6 +1,6 @@
 import PublicStat from "../../common/PublicStat";
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import Select from "react-select";
@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import CarEstimatorForm from "./CarEstimatorForm";
 import CarEstimatorResult from "./CarEstimatorResult";
+import { EstimatorCategoryPicker, VehicleEstimatorForm, VehicleEstimatorResult, estimatorCategories } from "./VehicleEstimator";
 import estimatorHero from "../../../assets/images/estimatorHero.webp";
 import EstimatorBlogsSection from "./EstimatorBlogsSection";
 import EstimatorFaqSection from "./EstimatorFaqSection";
@@ -929,6 +930,8 @@ const CarEstimatorPage = ({ initialGuideId }) => {
   const navigate = useNavigate();
   const [result, setResult] = useState(null);
   const [activeTab, setActiveTab] = useState("estimate");
+  const [parameters] = useSearchParams();
+  const [category, setCategory] = useState(estimatorCategories.some(([id]) => id === parameters.get("category")) ? parameters.get("category") : "Car");
   const [savedValuations, setSavedValuations] = useState([]);
   const MotionDiv = motion.div;
 
@@ -973,6 +976,7 @@ const CarEstimatorPage = ({ initialGuideId }) => {
   const handleSellCar = () => {
     if (!result?.formData) return;
     const prefill = {
+      ...(result.category && { vehicleType: result.category }),
       make: result.formData.make || "",
       model: result.formData.model || "",
       variant: result.formData.variant || "",
@@ -1023,7 +1027,7 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 transition={{ delay: 0.1 }}
                 className="mb-2 text-balance text-xl font-bold leading-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl"
               >
-                Get Your Car's True Value
+                Get Your Vehicle's True Value
               </motion.h1>
 
               <motion.p
@@ -1032,9 +1036,8 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 transition={{ delay: 0.2 }}
                 className="mx-auto mb-5 max-w-3xl px-0 text-sm leading-relaxed text-gray-100 sm:mb-8 sm:text-sm lg:text-base"
               >
-                PKR ranges are built from similar active listings on Sello,
-                standard depreciation rules, and an AI-driven refinement tuned
-                for the Pakistani market.
+                Free price guidance in PKR for cars, bikes, e-bikes, tractors, buses,
+                trucks and vans in Pakistan. Choose your vehicle and see its value today.
               </motion.p>
 
               <div className="mb-5 flex w-full flex-col justify-center gap-2.5 min-[420px]:w-auto min-[420px]:flex-row sm:mb-8">
@@ -1156,10 +1159,11 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 transition={{ duration: 0.3 }}
               >
                 <div className="w-full">
-                  <CarEstimatorForm
+                  <EstimatorCategoryPicker value={category} onChange={(id) => { setCategory(id); window.history.replaceState(window.history.state, "", `${window.location.pathname}${id === "Car" ? "" : `?category=${id}`}`); }} />
+                  {category !== "Car" ? <VehicleEstimatorForm key={category} category={category} onEstimate={handleEstimate} /> : <CarEstimatorForm
                     onEstimate={handleEstimate}
                     onReset={handleReset}
-                  />
+                  />}
                 </div>
               </motion.div>
             )}
@@ -1172,12 +1176,12 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.3 }}
               >
-                <CarEstimatorResult
+                {result.category ? <VehicleEstimatorResult result={result} onSave={handleSaveValuation} onSell={handleSellCar} /> : <CarEstimatorResult
                   result={result}
                   onSave={handleSaveValuation}
                   onSellCar={handleSellCar}
                   fullWidth={true}
-                />
+                />}
               </motion.div>
             )}
 
@@ -1253,8 +1257,8 @@ const CarEstimatorPage = ({ initialGuideId }) => {
                 transition={{ duration: 0.3 }}
               >
                 <TrendsTool
-                  savedValuations={savedValuations}
-                  currentFormData={result?.formData}
+                  savedValuations={savedValuations.filter((row) => !row.category || row.category === "Car")}
+                  currentFormData={result?.category ? undefined : result?.formData}
                 />
               </motion.div>
             )}

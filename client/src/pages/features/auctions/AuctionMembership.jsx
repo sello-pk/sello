@@ -32,7 +32,7 @@ export function AuctionMembershipAdmin({ embedded = false }) {
     }
   };
   return <Layout><main className="space-y-4 p-4">
-    <h1 className="text-xl font-semibold">Auction Membership</h1>
+    <h2 className="text-xl font-semibold">Auction Membership</h2>
     <p className="max-w-3xl text-sm text-slate-600">Closed to new sales. Auctions are now part of Business Membership. These earlier plans and memberships are kept for the record, and members keep their access until their term ends.</p>
     {isLoading && <p>Loading plans and approvals…</p>}
     {isError && <button className={button} onClick={refetch}>Retry loading plans</button>}

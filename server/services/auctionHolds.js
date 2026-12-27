@@ -30,13 +30,13 @@ export const parseMoney = (value) => {
  * so update the wallet first. currentBalance (before the change) may be passed instead.
  */
 export async function logWalletTxn({
-  user, type, amount, reference, referenceModel, description, status = "completed", currentBalance, session = null,
+  user, type, amount, reference, referenceModel, description, status = "completed", currentBalance, session = null, staff = {},
 }) {
   const balance = typeof currentBalance === "number"
     ? currentBalance + amount
     : Number((await Wallet.findOne({ user }).session(session).select("balance").lean())?.balance || 0);
   return new WalletTransaction({
-    user, type, amount, balance, reference, referenceModel, description, status,
+    user, type, amount, balance, reference, referenceModel, description, status, ...staff,
   }).save({ session });
 }
 

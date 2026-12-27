@@ -1,5 +1,5 @@
 /**
- * Auction Financial Settings and every money rule that depends on them.
+ * Fees & Charges Management and every money rule that depends on them.
  * Only the Super Admin can read or change the settings. Nothing here has a preset rate that is switched on.
  */
 import { createHash } from "node:crypto";
@@ -17,13 +17,10 @@ import { getFeeSettings, saveFeeRule } from "./saleFees.js";
 
 const pkr = (value) => `PKR ${Number(value || 0).toLocaleString("en-PK")}`;
 export const VEHICLE_CATEGORIES = Car.schema.path("vehicleType").enumValues;
-/** The long-standing SELLO buyer fee. It fills the form, but it is charged only after the Super Admin turns it on. */
-const ESTABLISHED_BUYER_FEE = 2000;
-
 /** Reads the account again from the database, so neither a changed request nor an old session can pass. */
 export async function assertSuperAdmin(actor) {
   const user = actor?._id && await User.findById(actor._id).select("role adminRole status").lean();
-  if (!isSuperAdmin(user)) throw refuse("Only the Super Admin can open or change Auction Financial Settings", 403);
+  if (!isSuperAdmin(user)) throw refuse("Only the Super Admin can open or change Fees & Charges Management", 403);
   return user;
 }
 
@@ -48,6 +45,14 @@ const flag = (value, name) => {
   if (typeof value !== "boolean") throw refuse(`Choose whether ${name} is on or off`);
   return value;
 };
+/** A rule may start on a later date. Auctions that open before it do not get the rule. */
+const startDate = (body) => {
+  if (!has(body.effectiveFrom)) return null;
+  const date = new Date(body.effectiveFrom);
+  if (Number.isNaN(+date)) throw refuse("Enter a valid start date");
+  return date;
+};
+const started = (rule, now) => rule?.enabled && !(rule.effectiveFrom && new Date(rule.effectiveFrom) > now) ? rule : { ...rule, enabled: false };
 const limits = (body) => {
   const range = { minPkr: amount(body.minPkr, "The lowest amount"), maxPkr: amount(body.maxPkr, "The highest amount") };
   if (range.minPkr && range.maxPkr && range.minPkr > range.maxPkr) throw refuse("The lowest amount cannot be above the highest amount");
@@ -58,13 +63,18 @@ const readers = {
   deposit(body) {
     const mode = body.mode || null;
     if (mode && !["fixed", "percent"].includes(mode)) throw refuse("Choose a fixed or a percentage deposit");
-    const rule = { enabled: flag(body.enabled, "the deposit rule"), mode, fixedPkr: amount(body.fixedPkr, "The deposit"), percent: percent(body.percent, "The deposit"), ...limits(body), categories: [] };
+    const rule = { enabled: flag(body.enabled, "the deposit rule"), mode, fixedPkr: amount(body.fixedPkr, "The deposit"), percent: percent(body.percent, "The deposit"), ...limits(body), effectiveFrom: startDate(body), categories: [] };
     for (const row of Array.isArray(body.categories) ? body.categories : []) {
-      if (!has(row?.fixedPkr)) continue;
+      if (!has(row?.fixedPkr) && typeof row?.enabled !== "boolean") continue;
       if (!VEHICLE_CATEGORIES.includes(row.category) || rule.categories.some(({ category }) => category === row.category)) throw refuse("Choose each vehicle category once");
-      rule.categories.push({ category: row.category, fixedPkr: amount(row.fixedPkr, `The ${row.category} deposit`) });
+      rule.categories.push({ category: row.category, enabled: row.enabled !== false, fixedPkr: amount(row.fixedPkr, `The ${row.category} deposit`) });
     }
-    if (rule.enabled && (!mode || !(mode === "fixed" ? rule.fixedPkr : rule.percent))) throw refuse("Enter the deposit before turning it on");
+    // A type without its own amount uses the general deposit, so that one is needed unless every type is off or has an amount.
+    const general = mode && (mode === "fixed" ? rule.fixedPkr : rule.percent), own = rule.categories.filter((row) => row.enabled);
+    if (rule.enabled && !general) {
+      if (rule.categories.length < VEHICLE_CATEGORIES.length || own.some((row) => !row.fixedPkr)) throw refuse("Enter the deposit before turning it on");
+      if (!own.length) throw refuse("Turn on the deposit for at least one vehicle type");
+    }
     return rule;
   },
   penalty(body) {
@@ -72,7 +82,7 @@ const readers = {
     if (mode && !["fixed", "percent", "full"].includes(mode)) throw refuse("Choose a fixed, percentage or full deposit penalty");
     const rule = { enabled: flag(body.enabled, "the penalty"), mode, fixedPkr: amount(body.fixedPkr, "The penalty"), percent: percent(body.percent, "The penalty"),
       percentOf: body.percentOf || "winning_bid", ...limits(body), refundRemaining: body.refundRemaining !== false,
-      selloSharePercent: percent(body.selloSharePercent, "The SELLO share", { zero: true }) };
+      selloSharePercent: percent(body.selloSharePercent, "The SELLO share", { zero: true }), effectiveFrom: startDate(body) };
     if (!["winning_bid", "deposit"].includes(rule.percentOf)) throw refuse("Choose what the percentage is taken from");
     if (rule.enabled) {
       if (!mode || (mode === "fixed" && !rule.fixedPkr) || (mode === "percent" && !rule.percent)) throw refuse("Enter the penalty before turning it on");
@@ -81,7 +91,7 @@ const readers = {
     return rule;
   },
   buyerFee(body) {
-    const rule = { enabled: flag(body.enabled, "the buyer fee"), amountPkr: amount(body.amountPkr, "The buyer fee") };
+    const rule = { enabled: flag(body.enabled, "the buyer fee"), amountPkr: amount(body.amountPkr, "The buyer fee"), effectiveFrom: startDate(body) };
     if (rule.enabled && !rule.amountPkr) throw refuse("Enter the buyer fee before turning it on");
     return rule;
   },
@@ -151,7 +161,7 @@ export async function getFinanceSettings(actor) {
     AuctionFinanceChange.find().sort({ at: -1 }).limit(100).populate("by", "name email").lean(),
   ]);
   const data = Object.fromEntries(sections);
-  data.buyerFee = { amountPkr: ESTABLISHED_BUYER_FEE, enabled: false, ...data.buyerFee };
+  data.buyerFee = { enabled: false, amountPkr: 2000, ...data.buyerFee }; // The CEO's proposed amount fills the empty form. It is off and charges nothing until it is saved and turned on.
   return { ...data, sellerFees, changes, categories: VEHICLE_CATEGORIES, paymentHours: AUCTION_CONFIG.MAX_PAYMENT_HOURS };
 }
 
@@ -218,8 +228,9 @@ const clamp = (value, { minPkr, maxPkr }) => Math.min(Math.max(value, minPkr || 
 /** The category amount comes first, then the fixed amount or percentage. The limits apply to all of them. */
 export function depositFor(rule, vehicleValue, category) {
   if (!rule?.enabled) return 0;
-  const special = rule.categories?.find((row) => row.category === category)?.fixedPkr;
-  return clamp(special || (rule.mode === "fixed" ? rule.fixedPkr : Math.round(vehicleValue * rule.percent / 100)), rule);
+  const own = rule.categories?.find((row) => row.category === category);
+  if (own?.enabled === false) return 0; // This vehicle type is switched off.
+  return clamp(own?.fixedPkr || (rule.mode === "fixed" ? rule.fixedPkr : Math.round(vehicleValue * rule.percent / 100)), rule);
 }
 /** Never more than the deposit is taken. What is missing is only written down for review. */
 export function penaltyFor(rule, winningBid, deposit) {
@@ -242,7 +253,9 @@ export async function previewFinance(body, actor) {
 
 /** Copied to an auction when it opens. Later changes never reach an auction that is already open. */
 export async function currentAuctionPolicy() {
-  const { deductions, ...policy } = await loadPolicy();
+  const { deductions, ...policy } = await loadPolicy(), now = new Date();
+  for (const key of ["deposit", "penalty", "buyerFee"]) policy[key] = started(policy[key], now);
+  if (!policy.deposit.enabled) policy.penalty = { ...policy.penalty, enabled: false }; // The penalty can only be taken from the deposit.
   return { ...policy, losingBidderPkr: deductions.losingBidderEnabled ? deductions.losingBidderPkr : 0, lockedAt: new Date() };
 }
 
@@ -388,6 +401,8 @@ export async function recordBuyerFeeOutside(id, body, by) {
   const reference = String(body?.reference || "").trim().slice(0, 100), status = body?.status;
   if (!["paid", "refunded"].includes(status)) throw refuse("Choose paid or refunded");
   if (reference.length < 3) throw refuse("Enter the payment reference");
+  const own = await AuctionBuyerFee.exists({ _id: id, account: by });
+  if (own) throw refuse("This is your own account. Another staff member must do this.", 403);
   const fee = await AuctionBuyerFee.findOneAndUpdate({ _id: id, ...(status === "paid" ? { status: "payable" } : { status: "paid", method: "outside" }) }, {
     $set: { status, ...(status === "paid" ? { paidAt: new Date(), method: "outside", reference } : {}) }, $push: { history: { status, at: new Date(), by, note: `Reference ${reference}` } },
   }, { new: true });
@@ -443,6 +458,7 @@ export async function decidePenalty(id, body, actor) {
   return runInTransaction(async (session) => {
     const row = await AuctionPenalty.findById(id).session(session);
     if (!row) throw refuse("Penalty not found", 404);
+    if ([row.account, row.dealer].some((owner) => owner && String(owner) === String(by))) throw refuse("This is your own account. Another staff member must do this.", 403);
     if (row.status === "reversed") throw refuse("This penalty was already reversed", 409);
     const kept = row.remaining > 0 && !row.remainingReturned;
     const entry = { reference: row._id, referenceModel: "AuctionPenalty", session };

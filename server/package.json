@@ -13,6 +13,7 @@
     "start": "node server.js",
     "start:prod": "NODE_ENV=production node ./scripts/startProduction.js",
     "check:prod": "NODE_ENV=production node ./scripts/checkProduction.js",
+    "assign:owner": "node ./scripts/assignOwner.js",
     "reset:subscription-settings": "node ./scripts/resetSubscriptionSettings.js",
     "cron:auto-delete-sold": "node ./scripts/autoDeleteSoldCars.js",
     "validate-env": "node ./scripts/validateEnv.js",

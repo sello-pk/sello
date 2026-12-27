@@ -1,3 +1,4 @@
+import { pkDate, LoadError } from "../../components/features/admin/AdminUI";
 import { useState, useMemo, useCallback } from "react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { usePolling } from "../../hooks/usePolling";
@@ -54,7 +55,7 @@ const AccountDeletionRequests = () => {
     [page, search, statusFilter],
   );
 
-  const { data, isLoading, refetch } =
+  const { data, isLoading, isError, error, refetch } =
     useGetAllDeletionRequestsQuery(queryParams);
   const [reviewDeletionRequest] = useReviewDeletionRequestMutation();
   const { data: statsData } =
@@ -213,7 +214,7 @@ const AccountDeletionRequests = () => {
       label: "Requested",
       render: (request) => (
         <div className="text-sm text-gray-900">
-          {new Date(request.createdAt).toLocaleDateString()}
+          {pkDate(request.createdAt)}
           <div className="text-xs text-gray-500">
             {new Date(request.createdAt).toLocaleTimeString()}
           </div>
@@ -226,7 +227,7 @@ const AccountDeletionRequests = () => {
       render: (request) =>
         request.reviewedAt ? (
           <div className="text-sm text-gray-900">
-            {new Date(request.reviewedAt).toLocaleDateString()}
+            {pkDate(request.reviewedAt)}
             <div className="text-xs text-gray-500">
               {request.reviewedBy?.name}
             </div>
@@ -304,13 +305,14 @@ const AccountDeletionRequests = () => {
 
   return (
     <AdminLayout>
-      <div className="p-3 sm:p-6 space-y-6 bg-gray-50 min-h-screen">
+      <div className="space-y-6">
+        {isError && <LoadError error={error} what="the requests" onRetry={refetch} />}
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">
+            <h1 className="text-2xl font-bold text-[#0B1736]">
               Account Deletion Requests
-            </h2>
+            </h1>
             <p className="text-sm text-gray-700 mt-1">
               Manage user account deletion requests
             </p>
@@ -463,7 +465,7 @@ const AccountDeletionRequests = () => {
                   <label className="block text-sm font-medium text-gray-700 mb-2">
                     Review Notes (optional)
                   </label>
-                  <textarea
+                  <textarea aria-label="Review Notes"
                     value={reviewNotes}
                     onChange={(e) => setReviewNotes(e.target.value)}
                     rows={3}
@@ -519,9 +521,7 @@ const AccountDeletionRequests = () => {
                       </p>
                       <p className="text-sm">
                         <span className="font-medium">Member Since:</span>{" "}
-                        {new Date(
-                          selectedRequest.user?.createdAt,
-                        ).toLocaleDateString()}
+                        {pkDate(selectedRequest.user?.createdAt)}
                       </p>
                     </div>
                   </div>
@@ -540,9 +540,7 @@ const AccountDeletionRequests = () => {
                       </p>
                       <p className="text-sm">
                         <span className="font-medium">Requested:</span>{" "}
-                        {new Date(
-                          selectedRequest.createdAt,
-                        ).toLocaleDateString()}
+                        {pkDate(selectedRequest.createdAt)}
                       </p>
                       <p className="text-sm">
                         <span className="font-medium">IP Address:</span>{" "}

@@ -140,34 +140,6 @@ const NotificationBell = () => {
 
     setIsOpen(false);
 
-    // Check if this is an old promotion notification by URL pattern
-    if (
-      notification.actionUrl &&
-      notification.actionUrl.includes("/promotions/")
-    ) {
-      // Create mock promotion data for old notifications
-      const mockPromotionData = {
-        promotionId: notification.actionUrl.split("/").pop(),
-        title: notification.title.replace("🎉 New Promotion: ", ""),
-        description: "Click to view promotion details",
-        promoCode: "PROMO123", // Default code
-        discountType: "percentage",
-        discountValue: 10,
-        minPurchaseAmount: 0,
-        maxDiscountAmount: null,
-        usageLimit: 100,
-        usedCount: 0,
-        startDate: new Date(),
-        endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days from now
-        status: "active",
-        targetAudience: "all",
-      };
-
-      setSelectedPromotion(mockPromotionData);
-      setShowPromotionModal(true);
-      return;
-    }
-
     // Show promotion modal for promotion notifications
     if (notification.type === "promotion" && notification.metadata) {
       setSelectedPromotion(notification.metadata);

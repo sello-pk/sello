@@ -1,6 +1,8 @@
 import Valuation from "../models/valuationModel.js";
 import Logger from "../utils/logger.js";
 import { calculateEstimation } from "../utils/valuationHelper.js";
+import { VALUATION_CATEGORIES, estimateVehicle, readVehicle } from "../utils/vehicleValuation.js";
+import { escapeRegex, listPage } from "../utils/helpers.js";
 
 const parseMileageInput = (input) => {
   if (typeof input === "number" && Number.isFinite(input)) return input;
@@ -42,7 +44,16 @@ const normalizeConditionForStorage = (conditionInput) => {
  */
 export const createValuation = async (req, res) => {
   try {
-    const vehicleData = req.body;
+    // Cars keep the original calculation below. Every other category has its own questions and rules.
+    if (req.body?.category && req.body.category !== "Car") {
+      const { usage, condition, ...vehicle } = await readVehicle(req.body);
+      const estimation = await estimateVehicle({ ...vehicle, usage, condition });
+      if (estimation.insufficient) return res.json({ success: true, data: estimation });
+      const record = await Valuation.create({ userId: req.user?._id, estimation,
+        vehicleData: { ...vehicle, mileage: usage ?? undefined, overallCondition: condition, usageUnit: VALUATION_CATEGORIES[vehicle.category].unit } });
+      return res.status(201).json({ success: true, data: record });
+    }
+    const vehicleData = { ...req.body, category: "Car" };
 
     // Validate required fields
     const requiredFields = [
@@ -116,6 +127,7 @@ export const createValuation = async (req, res) => {
       data: valuation,
     });
   } catch (error) {
+    if (error.statusCode === 400) return res.status(400).json({ success: false, message: error.message });
     Logger.error("createValuation Error:", error);
     res.status(500).json({
       success: false,
@@ -152,20 +164,20 @@ export const getUserValuationHistory = async (req, res) => {
  */
 export const getAllValuationsAdmin = async (req, res) => {
   try {
-    const valuations = await Valuation.find()
-      .populate("userId", "name email")
-      .sort({ createdAt: -1 });
-
-    res.status(200).json({
-      success: true,
-      count: valuations.length,
-      data: valuations,
-    });
+    const { page, limit, skip } = listPage(req.query);
+    const filter = {};
+    const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 80) : "";
+    if (search) filter.$or = ["make", "model"].map((key) => ({ [`vehicleData.${key}`]: { $regex: escapeRegex(search), $options: "i" } }));
+    if (req.query.category === "Car") filter["vehicleData.category"] = { $in: [null, "Car"] };
+    else if (Object.hasOwn(VALUATION_CATEGORIES, req.query.category)) filter["vehicleData.category"] = req.query.category;
+    const [valuations, total] = await Promise.all([
+      Valuation.find(filter).populate("userId", "name email").sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Valuation.countDocuments(filter),
+    ]);
+    res.json({ success: true, data: { valuations, total, pages: Math.max(1, Math.ceil(total / limit)) } });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: "Admin fetch error",
-    });
+    Logger.error("getAllValuationsAdmin Error:", error);
+    res.status(500).json({ success: false, message: "Could not load the estimates" });
   }
 };
 
@@ -228,7 +240,7 @@ export const calculateMaintenanceCost = async (req, res) => {
       mg: { base: 100000, ageMultiplier: 6500, mileageMultiplier: 0.18 },
     };
 
-    const carData = baseCosts[make?.toLowerCase()] || baseCosts.toyota;
+    const carData = baseCosts[make.toLowerCase()] || baseCosts.toyota;
     const currentYear = new Date().getFullYear();
     const age = currentYear - year;
     
@@ -256,7 +268,6 @@ export const calculateMaintenanceCost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Internal server error",
-      error: error.message,
     });
   }
 };
@@ -266,7 +277,8 @@ export const calculateMaintenanceCost = async (req, res) => {
  */
 export const calculateFuelCost = async (req, res) => {
   try {
-    const { monthlyKms, mileage, fuelPrice } = req.body;
+    const [monthlyKms, mileage, fuelPrice] = ["monthlyKms", "mileage", "fuelPrice"].map((key) => Number(req.body?.[key]));
+    if (!(monthlyKms > 0 && mileage > 0 && fuelPrice > 0)) return res.status(400).json({ success: false, message: "Enter the monthly distance, the mileage and the fuel price." });
 
     const monthlyFuelLiters = monthlyKms / mileage;
     const monthlyCost = Math.round(monthlyFuelLiters * fuelPrice);
@@ -288,7 +300,6 @@ export const calculateFuelCost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Internal server error",
-      error: error.message,
     });
   }
 };
@@ -298,7 +309,9 @@ export const calculateFuelCost = async (req, res) => {
  */
 export const calculateResaleValue = async (req, res) => {
   try {
-    const { currentValue, years, make, model } = req.body;
+    const currentValue = Number(req.body?.currentValue), years = Number(req.body?.years), make = String(req.body?.make || "");
+    // The answer has one row for each year, so the number of years must have a limit.
+    if (!(currentValue > 0) || !Number.isInteger(years) || years < 1 || years > 30) return res.status(400).json({ success: false, message: "Enter the value of the car and 1 to 30 years." });
 
     // Brand-specific depreciation rates for Pakistani market
     const depreciationRates = {
@@ -310,7 +323,7 @@ export const calculateResaleValue = async (req, res) => {
       default: 0.12,     // 12% default
     };
 
-    const depRate = depreciationRates[make?.toLowerCase()] || depreciationRates.default;
+    const depRate = depreciationRates[make.toLowerCase()] || depreciationRates.default;
     
     const yearData = Array.from({ length: years + 1 }, (_, i) => ({
       year: i,
@@ -337,7 +350,6 @@ export const calculateResaleValue = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Internal server error",
-      error: error.message,
     });
   }
 };
@@ -384,7 +396,6 @@ export const calculateOwnershipCost = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Internal server error",
-      error: error.message,
     });
   }
 };
@@ -408,6 +419,7 @@ export const getPriceTrends = async (req, res) => {
       "vehicleData.make": { $regex: new RegExp(make, 'i') },
       "vehicleData.model": { $regex: new RegExp(model, 'i') },
       "vehicleData.year": { $gte: yearNum - 2, $lte: yearNum + 2 },
+      "vehicleData.category": { $in: [null, "Car"] },
       status: "active",
     };
 

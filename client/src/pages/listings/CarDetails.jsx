@@ -338,7 +338,7 @@ const CarDetails = () => {
       {/* Hero Section */}
       <CarDetailsHeroSection key={`hero-${routeParam}`} />
       {featuredCheckoutEnabled && viewer?._id && viewer._id === (car.postedBy?._id ?? car.postedBy) &&
-        car.status === "active" && car.isApproved !== false && !car.isSold && !car.featured && (
+        car.status === "active" && car.isApproved !== false && !car.isSold && !car.saleInProgress && !car.featured && (
         <div className="mx-auto max-w-7xl px-4 py-4 md:px-20">
           <FeaturedListingOffer
             key={car._id}

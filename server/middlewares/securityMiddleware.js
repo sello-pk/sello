@@ -3,6 +3,7 @@
  * File upload validation, ObjectId checks, and rate limiting (no extra file).
  */
 
+import { recordBlockedLogin, recordRisk } from "../services/riskEvents.js";
 import rateLimit from "express-rate-limit";
 import Logger from "../utils/logger.js";
 import { isValidObjectId } from "./sanitizeMiddleware.js";
@@ -37,6 +38,7 @@ const accountLimiter = (options) => rateLimit({
   legacyHeaders: false,
   handler: (req, res, _next, { message }) => {
     Logger.warn("Sign-in rate limit exceeded", { ip: req.ip, path: req.originalUrl.split("?")[0] });
+    if (req.path === "/login") void recordBlockedLogin(accountKey(req));
     res.status(429).json({ success: false, message });
   },
   ...options,
@@ -78,6 +80,7 @@ export const bidRateLimiter = rateLimit({
   },
   handler: (req, res, _next, options) => {
     Logger.warn("Bid rate limit exceeded", { userId: req.user?._id, path: req.originalUrl });
+    if (req.user) void recordRisk({ type: "rapid_bidding", userId: req.user._id, auctionCarId: /^[a-f0-9]{24}$/i.test(req.body?.auctionCarId) ? req.body.auctionCarId : undefined, details: { note: "More than 5 bids in 10 seconds" } });
     res.status(429).json(options.message);
   },
 });

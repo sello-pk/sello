@@ -41,7 +41,7 @@ const ReviewSliderBanner = () => {
               </span>
             </div>
             <h2 className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-gray-900 mb-4">
-              Trusted by Car Buyers & Sellers
+              What Our Customers Say
             </h2>
             <div className="flex items-center justify-center gap-3 mb-6">
               <div className="w-24 h-1.5 bg-gradient-to-r from-primary-500 to-primary-500 rounded-full" />

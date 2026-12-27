@@ -14,9 +14,10 @@ test("Admin consolidation retains old-screen permissions and denies every ordina
   const code = (await readFile(new URL("../../client/src/utils/roleAccess.js", import.meta.url), "utf8"))
     .replace('"../constants/rbacPolicy.js"', JSON.stringify(policyUrl.href));
   const { canAccessMenu } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
-  for (const user of [{ role: "admin" }, { role: "admin", adminRole: "Owner" }]) {
+  // An Admin account without a role has no rights any more. Only the Owner role opens everything.
+  for (const [user, open] of [[{ role: "admin" }, false], [{ role: "admin", adminRole: "Owner" }, true]]) {
     for (const path of ["/admin/business-membership", "/admin/auction-membership", "/admin/dealers", "/admin/settings", "/admin/payments"])
-      assert.equal(canAccessMenu(user, path), true, `${user.adminRole || "legacy Admin"}: ${path}`);
+      assert.equal(canAccessMenu(user, path), open, `${user.adminRole || "Admin without a role"}: ${path}`);
   }
   // Payment staff keep the payment screens. Dealer Management needs its own permission, as the server also requires.
   const finance = { role: "admin", adminRole: "Finance Manager", permissions: { managePayments: true } };
@@ -573,7 +574,7 @@ test("production approval and login recordings: guarded real UI regressions", {
     collections.add(name); const row = { ...data, _id: new mongoose.Types.ObjectId(), [markerKey]: prefix };
     await db.collection(name).insertOne(row); return row;
   };
-  const admin = await insert("users", { name: "Incident Admin", email: `${prefix}.admin@example.test`, role: "admin", status: "active" });
+  const admin = await insert("users", { name: "Incident Admin", email: `${prefix}.admin@example.test`, role: "admin", adminRole: "Owner", status: "active" });
   const { default: bcrypt } = await import("bcrypt");
   const password = randomBytes(18).toString("hex"), hash = await bcrypt.hash(password, 10);
   const dealer = await insert("users", { name: "Incident Dealer", email: `${prefix}.dealer@example.test`, role: "dealer", status: "active",

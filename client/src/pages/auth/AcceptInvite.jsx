@@ -87,6 +87,10 @@ const AcceptInvite = () => {
       const userData = res.user;
       const tokenData = res.token;
 
+      if (res.signIn) {
+        toast.success("Your account is ready. Sign in to continue.");
+        return navigate("/login", { replace: true });
+      }
       if (!userData || !tokenData) {
         throw new Error("Invalid response from server");
       }

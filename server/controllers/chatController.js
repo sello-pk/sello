@@ -3,6 +3,7 @@ import User from '../models/userModel.js';
 import Car from '../models/carModel.js';
 import mongoose from 'mongoose';
 import Logger from '../utils/logger.js';
+import { createAuditLog, escapeRegex, listPage } from '../utils/helpers.js';
 
 /**
  * Get All Chats (Admin - Chat Monitoring)
@@ -16,33 +17,30 @@ export const getAllChats = async (req, res) => {
             });
         }
 
-        const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 20;
-        const skip = (page - 1) * limit;
-        const { reported, isActive, search } = req.query;
+        const { page, limit, skip } = listPage({ limit: 20, ...req.query }, 100);
+        const { reported, isActive, type } = req.query;
+        const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
 
         const query = {};
+        if (["car", "support"].includes(type)) query.chatType = type;
         if (reported !== undefined) query.reported = reported === 'true';
         if (isActive !== undefined) query.isActive = isActive === 'true';
-
-        let chats = await Chat.find(query)
-            .populate("participants", "name email avatar role")
-            .populate("car", "title make model price images")
-            .skip(skip)
-            .limit(limit)
-            .sort({ lastMessageAt: -1 });
-
-        // Filter by search if provided
         if (search) {
-            chats = chats.filter(chat => {
-                const participantNames = chat.participants.map(p => p.name).join(' ');
-                const carTitle = chat.car ? chat.car.title : '';
-                return participantNames.toLowerCase().includes(search.toLowerCase()) ||
-                       carTitle.toLowerCase().includes(search.toLowerCase());
-            });
+            const pattern = new RegExp(escapeRegex(search), "i");
+            const [people, cars] = await Promise.all([User.find({ $or: [{ name: pattern }, { email: pattern }] }).limit(200).distinct("_id"), Car.find({ title: pattern }).limit(200).distinct("_id")]);
+            query.$or = [{ subject: pattern }, { participants: { $in: people } }, { car: { $in: cars } }];
         }
 
-        const total = await Chat.countDocuments(query);
+        const [chats, total] = await Promise.all([
+            Chat.find(query)
+                .populate("participants", "name email avatar role")
+                .populate("car", "title make model price images")
+                .populate("assignedTo", "name")
+                .skip(skip)
+                .limit(limit)
+                .sort({ lastMessageAt: -1 }),
+            Chat.countDocuments(query),
+        ]);
 
         return res.status(200).json({
             success: true,
@@ -91,8 +89,11 @@ export const getChatMessages = async (req, res) => {
             });
         }
 
+        // Reading other people's messages is written down once per opening, not for every page.
+        if (page === 1) await createAuditLog(req.user, "chat_opened", { chat: chatId, screen: "Chat Monitoring" }, null, req);
+
         const messages = await Message.find({ chat: chatId, isDeleted: false })
-            .populate("sender", "name email avatar")
+            .populate("sender", "name email avatar role")
             .skip(skip)
             .limit(limit)
             .sort({ createdAt: -1 });

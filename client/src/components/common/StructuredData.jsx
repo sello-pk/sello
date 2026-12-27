@@ -223,7 +223,7 @@ export const VehicleSchema = ({ car }) => {
     const availability =
       car.isSold || car.status === "sold"
         ? "https://schema.org/SoldOut"
-        : "https://schema.org/InStock";
+        : car.saleInProgress ? "https://schema.org/Reserved" : "https://schema.org/InStock";
     const priceValidUntil = car.expiryDate
       ? String(car.expiryDate).slice(0, 10)
       : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)
@@ -698,7 +698,7 @@ export const HomePageSchema = () => {
             "@id": `${baseUrl}/#logo`,
           },
           description:
-            "Find the best car for sale in Pakistan on Sello.pk. Buy or sell used cars in Karachi, Lahore, Islamabad & beyond with verified sellers and fair pricing.",
+            "Find the best car for sale in Pakistan on Sello.pk. Buy or sell used cars in Karachi, Lahore, Islamabad & beyond and compare prices from dealers and private sellers.",
           email: "info@sello.pk",
           priceRange: "PKR",
           address: {
@@ -721,7 +721,7 @@ export const HomePageSchema = () => {
           url: baseUrl,
           name: "Car for Sale in Pakistan | Buy & Sell Used Cars – Sello.pk",
           description:
-            "Find the best car for sale in Pakistan on Sello.pk. Buy or sell used cars in Karachi, Lahore, Islamabad & beyond with verified sellers and fair pricing.",
+            "Find the best car for sale in Pakistan on Sello.pk. Buy or sell used cars in Karachi, Lahore, Islamabad & beyond and compare prices from dealers and private sellers.",
           publisher: {
             "@id": `${baseUrl}/#organization`,
           },
@@ -946,7 +946,7 @@ export const ListingsPageSchema = ({ cars = [] }) => {
               availability:
                 car.isSold || car.status === "sold"
                   ? "https://schema.org/SoldOut"
-                  : "https://schema.org/InStock",
+                  : car.saleInProgress ? "https://schema.org/Reserved" : "https://schema.org/InStock",
               priceValidUntil: car.expiryDate
                 ? String(car.expiryDate).slice(0, 10)
                 : defaultPriceValidUntil,
@@ -1027,7 +1027,7 @@ export const ListingsPageSchema = ({ cars = [] }) => {
           "@type": "ItemList",
           "@id": `${listUrl}/#itemlist`,
           name: "Verified Vehicles for Sale in Pakistan",
-          description: "Latest verified cars listed on Sello.pk",
+          description: "Latest cars listed on Sello.pk",
           itemListOrder: "https://schema.org/ItemListOrderDescending",
           numberOfItems: listItems.length,
           itemListElement: listItems,
@@ -1146,7 +1146,7 @@ export const CarEstimatorPageSchema = () => {
               name: "Is the car price valuation free on Sello.pk?",
               acceptedAnswer: {
                 "@type": "Answer",
-                text: "Yes, Sello.pk provides 100% free car valuations for buyers and sellers across Pakistan.",
+                text: "Yes, Sello.pk provides free car valuations for buyers and sellers across Pakistan.",
               },
             },
             {
@@ -1478,7 +1478,7 @@ export const AuctionsPageSchema = ({ auction, cars = [] }) => {
           url: pageUrl,
           name: "Online Auctions in Pakistan | Bid & Win Deals – Sello.pk",
           description:
-            "Explore online auctions on Sello.pk. Bid on cars, electronics & more. Get the best deals with secure bidding and verified listings across Pakistan.",
+            "Explore online auctions on Sello.pk. Bid on cars, electronics & more. Get the best deals with online bidding across Pakistan.",
           isPartOf: { "@id": `${baseUrl}/#website` },
           breadcrumb: { "@id": `${pageUrl}/#breadcrumb` },
           inLanguage: "en-PK",
@@ -1887,6 +1887,7 @@ export const ContactPageSchema = () => {
               telephone: phone,
               contactType: "customer support",
               email: "support@sello.pk",
+              hoursAvailable: { "@type": "OpeningHoursSpecification", opens: "08:00", closes: "22:00" },
               areaServed: "PK",
               availableLanguage: ["en", "ur"],
             },
@@ -1951,7 +1952,7 @@ export const ContactPageSchema = () => {
           "@type": "ContactPage",
           "@id": `${pageUrl}/#webpage`,
           url: pageUrl,
-          name: "Contact Us | 24/7 Car Marketplace Support – Sello.pk",
+          name: "Contact Us | Car Marketplace Support – Sello.pk",
           description:
             "Need help buying or selling a car in Pakistan? Contact Sello.pk for fast, reliable support. We're here to guide you every step of the way.",
           isPartOf: { "@id": `${baseUrl}/#website` },

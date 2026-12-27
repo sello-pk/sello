@@ -52,6 +52,11 @@ const notificationSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
+    /** A notice planned for later. Until then only staff see it. */
+    scheduledFor: { type: Date, default: null },
+    delivery: { type: String, enum: ["scheduled", "sent", "cancelled"], default: "sent" },
+    deliveredAt: { type: Date, default: null },
+    /** After this time the notice is no longer shown. */
     expiresAt: {
       type: Date,
       default: null,
@@ -68,6 +73,7 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ recipient: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index({ type: 1, createdAt: -1 });
+notificationSchema.index({ delivery: 1, scheduledFor: 1 }, { partialFilterExpression: { delivery: "scheduled" } });
 notificationSchema.index({ "metadata.emailPending": 1 }, { sparse: true });
 
 const Notification = mongoose.model("Notification", notificationSchema);

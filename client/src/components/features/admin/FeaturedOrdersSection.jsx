@@ -1,3 +1,4 @@
+import { pkDateTime } from "./AdminUI";
 import { useState } from "react";
 import { useDispatch } from "react-redux";
 import toast from "react-hot-toast";
@@ -113,8 +114,8 @@ const FeaturedOrdersSection = () => {
           <p>{order.buyer?.email || "Customer unavailable"} · PKR {(order.amountPaisas / 100).toLocaleString()} · {statusLabels[order.status]}</p>
           <p className="break-all text-gray-600">{order._id}</p>
           {order.safepayTracker && <p className="break-all">Safepay tracker: {order.safepayTracker}</p>}
-          {order.payment?.lastFailureAt && <p>Last failed attempt: {new Date(order.payment.lastFailureAt).toLocaleString()}</p>}
-          {order.fulfillment?.status === "active" && order.fulfillment.expiresAt && <p>{new Date(order.fulfillment.expiresAt) > new Date() ? "Featured until" : "Featured expired"} {new Date(order.fulfillment.expiresAt).toLocaleString()}</p>}
+          {order.payment?.lastFailureAt && <p>Last failed attempt: {pkDateTime(order.payment.lastFailureAt)}</p>}
+          {order.fulfillment?.status === "active" && order.fulfillment.expiresAt && <p>{new Date(order.fulfillment.expiresAt) > new Date() ? "Featured until" : "Featured expired"} {pkDateTime(order.fulfillment.expiresAt)}</p>}
           {order.fulfillment?.status === "needs_review" && <p>Paid. Placement needs review.</p>}
           {order.adjustment?.state && <p>Adjustment: {order.adjustment.state.replaceAll("_", " ")} · {order.adjustment.reference}</p>}
           {["paid", "disputed"].includes(order.status) && (

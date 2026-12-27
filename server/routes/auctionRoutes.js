@@ -5,7 +5,7 @@ import {
   requireAuctionBidAccess,
 } from "../middlewares/authMiddleware.js";
 import { bidRateLimiter } from "../middlewares/securityMiddleware.js";
-import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
+import { hasAnyPermission, hasPermission } from "../middlewares/permissionMiddleware.js";
 import { upload, auctionSubmitCarUpload } from "../middlewares/multer.js";
 import {
   getAuctions,
@@ -66,7 +66,7 @@ import {
   adminGetLotBids,
   getLotInspectionReport,
   adminGetSecurityEvents,
-  getInspectionTimeSlots,
+  adminResolveSecurityEvent,
   bookInspection,
   getMyInspectionBookings,
 } from "../controllers/auctionController.js";
@@ -79,7 +79,7 @@ router.post(
   "/admin/create",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "manageListings"),
+  hasPermission("manageAuctions"),
   createAuction,
 );
 router.get(
@@ -145,14 +145,14 @@ router.post(
   "/admin/offline-bid",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "managePayments"),
+  hasPermission("manageAuctions"),
   placeOfflineBid,
 );
 router.post(
   "/admin/add-car",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "manageListings"),
+  hasPermission("manageAuctions"),
   adminAddCarToAuction,
 );
 router.put(
@@ -166,7 +166,7 @@ router.delete(
   "/admin/car/:id",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "manageListings"),
+  hasPermission("manageAuctions"),
   adminDeleteAuctionCar,
 );
 router.get(
@@ -232,32 +232,33 @@ router.get(
   hasAnyPermission("viewAuctions", "viewAuditLogs"),
   adminGetSecurityEvents,
 );
+router.put("/admin/security-events/:id", auth, authorize("admin"), hasPermission("manageAuctions"), adminResolveSecurityEvent);
 router.put(
   "/admin/:id/go-live",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "manageListings"),
+  hasPermission("manageAuctions"),
   goLive,
 );
 router.put(
   "/admin/:id/end",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "manageListings"),
+  hasPermission("manageAuctions"),
   endAuction,
 );
 router.put(
   "/admin/:id/cancel",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "manageListings"),
+  hasPermission("manageAuctions"),
   cancelAuction,
 );
 router.put(
   "/admin/:id",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageAuctions", "manageListings"),
+  hasPermission("manageAuctions"),
   updateAuction,
 );
 
@@ -337,7 +338,6 @@ router.post("/:id/extend", auth, extendAuction);
 router.get("/:id", getAuctionById);
 
 // Inspection routes (mounted at /inspections in index)
-inspectionRouter.get("/time-slots", getInspectionTimeSlots);
 inspectionRouter.post("/book", auth, bookInspection);
 inspectionRouter.get("/my-bookings", auth, getMyInspectionBookings);
 

@@ -1,3 +1,4 @@
+import PromoCodeField from "../../payments/PromoCodeField";
 import toast from "react-hot-toast";
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -217,6 +218,7 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
   const [refreshPayment, { isLoading: checkingPayment }] = api.useRefreshBusinessPaymentMutation();
   const [error, setError] = useState("");
   const [searchParams] = useSearchParams();
+  const [promoCode, setPromoCode] = useState("");
   const keys = useRef(new Map());
   const business = data?.business;
   const pending = data?.orders.find((order) => ["draft", "awaiting_payment"].includes(order.status));
@@ -240,14 +242,16 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
   const pay = async (plan, orderId) => {
     setError("");
     try {
-      if (!keys.current.has(plan._id)) keys.current.set(plan._id, crypto.randomUUID());
-      const { url } = await checkout({ planId: plan._id, orderId, key: keys.current.get(plan._id) }).unwrap();
+      const code = orderId ? "" : promoCode;
+      const keyName = `${plan._id}|${code}`;
+      if (!keys.current.has(keyName)) keys.current.set(keyName, crypto.randomUUID());
+      const { url } = await checkout({ planId: plan._id, orderId, promoCode: code, key: keys.current.get(keyName) }).unwrap();
       const next = new URL(url);
       if (!["https://sandbox.api.getsafepay.com", "https://api.getsafepay.com"].includes(next.origin)) throw Error("Invalid checkout URL.");
       window.location.assign(next.href);
     } catch (failure) {
       if (failure?.status === 409) {
-        keys.current.delete(plan._id);
+        keys.current.clear();
         refetch();
       }
       setError(failure?.data?.message || failure.message || "Could not start checkout.");
@@ -315,6 +319,7 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
             <p className="text-2xl font-bold tracking-tight">{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
             {(plan.benefits || []).length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{plan.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>}
             {!canPay && <p className="text-sm text-slate-600">You can pay after SELLO approves your documents.</p>}
+            {canPay && !pending && data.checkoutEnabled !== false && data.checkoutAvailable !== false && <PromoCodeField product="membership" amount={(plan.pricePaisas - plan.discountPaisas) / 100} disabled={paying} onChange={setPromoCode} />}
             <button type="button" className={businessButton + " w-full"} disabled={paying || !canPay || Boolean(pending) || data.checkoutEnabled === false || data.checkoutAvailable === false} onClick={() => pay(plan)}>{business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
           </article> : <p className="text-sm text-slate-600">The paid plan is not on sale right now. Contact SELLO about your membership.</p>)}
           <details className="group/accordion rounded-xl border border-slate-200 p-4"><AccordionSummary>Membership payment history</AccordionSummary><div className="mt-3 divide-y divide-slate-100">

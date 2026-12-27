@@ -87,6 +87,7 @@ const Btns = () => {
   };
 
   const isSold = !!(car?.isSold || car?.status === "sold");
+  const inProgress = !isSold && car?.saleInProgress === true;
 
   const handleChat = () => {
     if (!currentUser) {
@@ -99,6 +100,10 @@ const Btns = () => {
     }
     if (isSold) {
       toast.error("This car has been sold. Chat is disabled.");
+      return;
+    }
+    if (inProgress) {
+      toast.error("This vehicle was won in an auction. Its sale is in progress.");
       return;
     }
     setShowChat(true);
@@ -130,7 +135,7 @@ const Btns = () => {
         <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between w-full min-w-0">
           {/* Left Side - Action Buttons */}
           <div className="flex flex-wrap gap-2 sm:gap-3 md:gap-4 items-center min-w-0">
-            {!isSold && car?.postedBy?._id && (currentUser?._id === car?.postedBy?._id
+            {!isSold && !inProgress && car?.postedBy?._id && (currentUser?._id === car?.postedBy?._id
               ? <span className="px-3 py-2 text-sm text-slate-600">Your listing</span>
               : <button type="button" onClick={handleChat} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary-500 px-5 py-3 font-semibold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">
                 <FaCommentDots aria-hidden /> {currentUser ? "Contact Seller" : "Sign in to chat"}
@@ -165,6 +170,7 @@ const Btns = () => {
 
           {/* Right Side - Status & Report */}
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 shrink-0">
+            {inProgress && <span className="rounded-lg bg-[#EEEDFE] px-4 py-2 font-semibold text-[#0B1736]">Sale in progress</span>}
             {isSold && (
               <span className="px-4 py-2 bg-red-100 text-red-600 rounded-lg font-semibold">
                 Sold

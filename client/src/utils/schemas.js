@@ -205,7 +205,7 @@ export const generateVehicleSchema = (car, carUrl) => {
 
   const availability = car.isSold || car.status === "sold"
     ? "https://schema.org/SoldOut"
-    : "https://schema.org/InStock";
+    : car.saleInProgress ? "https://schema.org/Reserved" : "https://schema.org/InStock";
 
   const additionalProperty = [];
 

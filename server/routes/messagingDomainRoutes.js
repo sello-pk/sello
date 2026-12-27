@@ -1,11 +1,15 @@
 import express from "express";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
-import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
+import { hasAnyPermission, hasPermission } from "../middlewares/permissionMiddleware.js";
 import { upload } from "../middlewares/multer.js";
 
 // Import Controllers
 import {
-    createSupportChat, getUserSupportChats, getSupportChatMessages, sendSupportMessage, getAllSupportChats, sendAdminResponse, updateSupportChatStatus, editSupportMessage, deleteSupportMessage
+    createSupportChat, getUserSupportChats, getSupportChatMessages, sendSupportMessage, getAllSupportChats,
+  getSupportStaff,
+  getSupportOverview,
+  assignSupportChat,
+  requestFromChat, sendAdminResponse, updateSupportChatStatus, editSupportMessage, deleteSupportMessage
 } from "../controllers/supportChatController.js";
 import {
     createCarChat, getCarChats, getSellerBuyerChats, getCarChatMessages, sendCarChatMessage, editCarChatMessage, deleteCarChatMessage, getCarChatByCarId, blockUserInChat, unblockUser, getBlockedUsers
@@ -17,7 +21,7 @@ import {
     submitContactForm, getAllContactForms as getAllSubmissions, getContactFormById as getSubmissionById, updateContactFormStatus as updateSubmissionStatus, deleteContactForm as deleteSubmission, convertToChat
 } from "../controllers/contactFormController.js";
 import {
-    getAllCustomerRequests, getCustomerRequestById, createCustomerRequest, updateCustomerRequest, addResponse as addCustomerResponse, deleteCustomerRequest, getCustomerRequestStatistics
+    getAllCustomerRequests, getCustomerRequestById, createCustomerRequest, getMyCustomerRequests, replyToMyRequest, getRequestOwners, updateCustomerRequest, addResponse as addCustomerResponse, deleteCustomerRequest, getCustomerRequestStatistics
 } from "../controllers/customerRequestController.js";
 import {
     getChatbotConfig, updateChatbotConfig, getChatbotStats, getQuickReplies, createQuickReply, updateQuickReply, deleteQuickReply, useQuickReply
@@ -48,6 +52,11 @@ router.post(
   upload.array("attachments", 5),
   sendAdminResponse,
 );
+const supportStaffOnly = [auth, authorize("admin"), hasAnyPermission("manageSupportTickets", "respondToInquiries")];
+router.get("/support-chat/admin/staff", supportStaffOnly, getSupportStaff);
+router.get("/support-chat/admin/overview", auth, authorize("admin"), hasPermission("viewChatbotLogs"), getSupportOverview);
+router.put("/support-chat/:chatId/assign", supportStaffOnly, assignSupportChat);
+router.post("/support-chat/:chatId/request", supportStaffOnly, requestFromChat);
 router.put(
   "/support-chat/:chatId/status",
   auth,
@@ -187,6 +196,9 @@ router.post(
 
 /* --------------------------- CUSTOMER REQUESTS ---------------------------- */
 router.post("/customer-requests", auth, createCustomerRequest);
+router.get("/customer-requests/mine", auth, getMyCustomerRequests);
+router.post("/customer-requests/mine/:requestId/reply", auth, replyToMyRequest);
+router.get("/customer-requests/owners", auth, authorize("admin"), hasAnyPermission("editInquiries", "respondToInquiries"), getRequestOwners);
 // Admin
 router.get(
   "/customer-requests/statistics",
@@ -235,7 +247,7 @@ router.delete(
 router.use("/chatbot", auth, authorize("admin"));
 router.get(
   "/chatbot/config",
-  hasAnyPermission("accessChatbot", "viewChatbotLogs"),
+  hasAnyPermission("accessChatbot", "viewChatbotLogs", "manageSupportTickets"),
   getChatbotConfig,
 );
 router.put(
@@ -250,7 +262,7 @@ router.get(
 );
 router.get(
   "/chatbot/quick-replies",
-  hasAnyPermission("accessChatbot", "viewChatbotLogs"),
+  hasAnyPermission("accessChatbot", "viewChatbotLogs", "manageSupportTickets", "respondToInquiries"),
   getQuickReplies,
 );
 router.post(

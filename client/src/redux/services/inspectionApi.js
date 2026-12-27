@@ -122,6 +122,20 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       query: ({ id, ...body }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/decision`, method: "PATCH", body }),
       invalidatesTags: ["InspectionBookings"],
     }),
+    directInspectionAccess: builder.query({
+      query: () => "/inspection-marketplace/direct/access",
+      transformResponse: (response) => response.data,
+      providesTags: ["InspectionProviders"],
+    }),
+    saveDirectInspection: builder.mutation({
+      query: ({ id, key, ...body }) => id ? { url: `/inspection-marketplace/direct/${id}`, method: "PUT", body } : { url: "/inspection-marketplace/direct", method: "POST", headers: { "Idempotency-Key": key }, body },
+      transformResponse: (response) => response.data,
+      invalidatesTags: ["InspectionBookings"],
+    }),
+    stopDirectInspection: builder.mutation({
+      query: (id) => ({ url: `/inspection-marketplace/direct/${id}`, method: "DELETE" }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
     completeInspectionReport: builder.mutation({
       query: ({ id, body }) => ({ url: `/inspection-marketplace/provider/bookings/${id}/report`, method: "PUT", body }),
       invalidatesTags: ["InspectionBookings", "InspectionProviders", "InspectionWallet"],

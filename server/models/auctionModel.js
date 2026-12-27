@@ -208,6 +208,9 @@ const tokenPaymentSchema = new mongoose.Schema(
       default: null,
     },
     verifiedAt: { type: Date, default: null },
+    /** The first of two staff members who confirmed the payment. No money moves before the second one. */
+    firstApproval: { by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, at: Date },
+    refundConfirmation: { by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, at: Date },
     walletCreditedAt: { type: Date, default: null, index: true },
     walletTransactionId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -293,6 +296,8 @@ const escrowSchema = new mongoose.Schema(
     paymentDeadline: { type: Date, required: true },
     paidAt: { type: Date, default: null },
     releasedAt: { type: Date, default: null },
+    /** A large payout or refund: the first staff member asks, a second one confirms. */
+    confirmation: { status: String, by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, at: Date },
     /** Buyer-initiated dispute (admin reviews in dashboard). */
     disputeReason: { type: String, default: "" },
     disputedAt: { type: Date, default: null },
@@ -330,7 +335,7 @@ const walletTransactionSchema = new mongoose.Schema(
     amount: { type: Number, required: true },
     balance: { type: Number, required: true },
     reference: { type: mongoose.Schema.Types.ObjectId, refPath: "referenceModel" },
-    referenceModel: { type: String, enum: ["TokenPayment", "Escrow", "Auction", "AuctionCar", "Deposit", "RefundRequest", "Wallet", "Bid", "MarketplaceInspectionBooking", "AuctionPenalty"] },
+    referenceModel: { type: String, enum: ["TokenPayment", "Escrow", "Auction", "AuctionCar", "Deposit", "RefundRequest", "Wallet", "Bid", "MarketplaceInspectionBooking", "AuctionPenalty", "WalletAdjustment"] },
     inspectionPayout: {
       key: String, state: { type: String, enum: ["requested", "approved", "rejected", "paid"] },
       destination: { type: String, select: false }, reference: String, reason: String,
@@ -338,6 +343,13 @@ const walletTransactionSchema = new mongoose.Schema(
       reviewedAt: Date, paidAt: Date,
     },
     description: { type: String, default: "" },
+    /** The staff member behind a manual change, who confirmed it, and why. */
+    actor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    actorName: String,
+    actorRole: String,
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    approvedByName: String,
+    reason: String,
     status: {
       type: String,
       enum: ["completed", "pending", "failed"],

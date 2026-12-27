@@ -1,14 +1,13 @@
-import { useNavigate } from "react-router-dom";
-import { useGetMeQuery, useLazyGetLotInspectionReportQuery } from "../../../redux/services/api";
+import { useLazyGetLotInspectionReportQuery } from "../../../redux/services/api";
 import { inspectionInput, inspectionPrimary, inspectionSecondary, inspectionDanger, inspectionLink } from "./inspectionStyles";
 import InspectionLoading from "./InspectionLoading";
 import toast from "react-hot-toast";
 import { useState } from "react";
 import { FiDownload, FiFileText } from "react-icons/fi";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
-import { prepareInspectionPhoto } from "./inspectionPhoto";
+import { createInspectionPdf } from "./inspectionPdf";
+import { allPanels, conditionLabels, inspectionLayout, panelLabels, paperChecks, paperLabels } from "../../../utils/inspectionForm.js";
 import selloLogo from "../../../assets/images/logo.png";
-import AccordionSummary from "../../common/AccordionSummary";
 
 const sections = {
   mechanical: "Engine and mechanical condition",
@@ -19,7 +18,6 @@ const sections = {
   remarks: "Inspector observations and remarks",
   overall: "Overall condition",
 };
-const ratedSections = ["mechanical", "body", "tyres", "electrical", "interior"];
 const ratings = { good: "Good", fair: "Fair", poor: "Poor" };
 const ratingStyles = { good: "bg-emerald-100 text-emerald-900", fair: "bg-amber-100 text-amber-900", poor: "bg-rose-100 text-rose-900" };
 const checks = {
@@ -36,7 +34,57 @@ const vehicleFields = (vehicle = {}) => [
   ["Registration", vehicle.registration], ["Mileage", vehicle.mileage != null ? `${vehicle.mileage} km` : null], ["VIN", vehicle.vin],
 ].filter(([, value]) => value != null && value !== "" && value !== "N/A");
 
+const toneOf = { excellent: "bg-emerald-100 text-emerald-900", good: "bg-emerald-100 text-emerald-900", original: "bg-emerald-100 text-emerald-900", yes: "bg-emerald-100 text-emerald-900", ok: "bg-emerald-100 text-emerald-900",
+  fair: "bg-amber-100 text-amber-900", repainted: "bg-amber-100 text-amber-900", needs_repair: "bg-rose-100 text-rose-900", damaged: "bg-rose-100 text-rose-900", no: "bg-rose-100 text-rose-900", attention: "bg-rose-100 text-rose-900" };
+const Chip = ({ value, labels }) => <span className={`inline-block shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${toneOf[value] || "bg-slate-100 text-slate-700"}`}>{labels[value] || "Not recorded"}</span>;
+const Facts = ({ rows }) => <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">{rows.filter(([, value]) => value != null && value !== "").map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-slate-600">{label}</dt><dd className="break-words font-semibold">{value}</dd></div>)}</dl>;
+
+/** The report of the current form. It is the same for a SELLO booking and a Dealer Direct inspection, and always says which one it is. */
+function CurrentReport({ report, headingLevel: Heading }) {
+  const vehicle = report.vehicle || {};
+  const partName = Object.fromEntries(inspectionLayout(vehicle.category).parts);
+  const direct = report.source === "direct";
+  const title = "mb-2 font-bold text-[#0B1736]";
+  return <article className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
+    <header className="border-b border-t-4 border-slate-200 border-t-primary-500 bg-slate-50 p-5">
+      <img src={selloLogo} alt="SELLO" className="h-9 w-auto object-contain" />
+      <Heading className="mt-3 break-words text-2xl font-bold tracking-tight text-[#0B1736]">{[vehicle.year, vehicle.make, vehicle.model, vehicle.variant].filter(Boolean).join(" ")}</Heading>
+      <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">Vehicle inspection report <span className="rounded-full bg-[#EEEDFE] px-2.5 py-1 text-xs font-semibold text-[#0B1736]">{direct ? "Dealer Direct" : "Booking-based"}</span>{direct && "Not a SELLO booking"}</p>
+    </header>
+    <div className="space-y-5 p-5">
+      <section className={`rounded-lg p-4 ${toneOf[report.overallCondition] || "bg-slate-50"}`}><h4 className="font-bold">Overall condition: {conditionLabels[report.overallCondition]}</h4><p className="mt-1 whitespace-pre-wrap break-words">{report.overall}</p></section>
+      <section><h4 className={title}>Customer, garage and vehicle</h4><Facts rows={[["Customer", report.customer?.name], ["Phone", report.customer?.phone], ["Email", report.customer?.email], ["Inspection date", reportDate(`${report.inspectionDate || report.completedAt}`)], ["Garage", report.provider?.name || report.providerName], ["Inspector", report.inspector], ["Garage address", [report.provider?.address, report.provider?.city].filter(Boolean).join(", ")], ["Garage phone", report.provider?.phone],
+        ["Vehicle type", vehicle.category], ["Registration number", vehicle.registration], ["Registration city", report.registrationCity], ["Mileage", vehicle.mileage != null ? `${Number(vehicle.mileage).toLocaleString("en-PK")} km` : null], ["Chassis number", vehicle.vin], ["Report ID", report.id]]} /></section>
+      <section><h4 className={title}>Condition</h4><ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 px-4 text-sm">{(report.conditions || []).map(({ part, condition, note }) => <li key={part} className="flex flex-wrap items-center justify-between gap-2 py-2"><span className="min-w-0"><strong>{partName[part] || part}</strong>{note && <span className="block break-words text-slate-700">{note}</span>}</span><Chip value={condition} labels={conditionLabels} /></li>)}</ul></section>
+      <section><h4 className={title}>Body and paint</h4><ul className="grid gap-x-6 text-sm sm:grid-cols-2 lg:grid-cols-3">{(report.panels || []).map(({ panel, state }) => <li key={panel} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5">{allPanels[panel] || panel}<Chip value={state} labels={panelLabels} /></li>)}</ul></section>
+      <section><h4 className={title}>Documents</h4><ul className="grid gap-x-6 text-sm sm:grid-cols-2">{Object.entries(paperChecks).map(([key, label]) => <li key={key} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5">{label}<Chip value={report.papers?.[key]} labels={paperLabels} /></li>)}</ul></section>
+      {report.checklist?.length > 0 && <section><h4 className={title}>Extra checks of this garage</h4><ul className="grid gap-x-6 text-sm sm:grid-cols-2">{report.checklist.map(({ item, result }) => <li key={item} className="flex items-center justify-between gap-2 border-b border-slate-200 py-1.5"><span className="min-w-0 break-words">{item}</span><Chip value={result} labels={checklistResults} /></li>)}</ul></section>}
+      {report.remarks && <section><h4 className={title}>Remarks</h4><p className="whitespace-pre-wrap break-words text-sm">{report.remarks}</p></section>}
+      {report.photos?.length > 0 && <section><h4 className={title}>Photographs</h4><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{report.photos.map((photo, i) => <img key={i} src={`data:${photo.contentType};base64,${photo.base64}`} alt={`Inspection photograph ${i + 1}`} loading="lazy" className="aspect-[4/3] w-full rounded-lg border bg-slate-100 object-contain" />)}</div></section>}
+      <SignedBy report={report} />
+      <p className="border-t border-slate-200 pt-3 text-sm text-slate-600">{disclaimer}</p>
+    </div>
+  </article>;
+}
+
+/** The end of a submitted report. The garage's logo is shown here only, and never on a report that is still being written. */
+const SignedBy = ({ report }) => {
+  const logo = report.completedAt && report.provider?.logo, garage = report.provider?.name || report.providerName;
+  return <section aria-label="Inspector signature" className="flex flex-wrap items-end justify-between gap-5 rounded-lg border border-slate-200 p-4">
+    <div className="min-w-0 text-sm"><p className="text-slate-600">Inspected and signed by</p>
+      <p className="break-words border-b border-slate-400 pb-1 pr-8 font-serif text-2xl italic text-[#0B1736]">{report.inspector || "Not recorded"}</p>
+      <p className="mt-1 text-slate-700">{[garage, report.completedAt && reportDate(report.completedAt)].filter(Boolean).join(", ")}</p></div>
+    {logo && <img src={logo} alt={garage} className="h-14 w-auto max-w-[9rem] object-contain" />}
+  </section>;
+};
+
 export function InspectionReportPreview({ report, headingLevel = "h3" }) {
+  if (report.version === 2) return <CurrentReport report={report} headingLevel={headingLevel} />;
+  return <OlderReport report={report} headingLevel={headingLevel} />;
+}
+
+/** Reports made before the current form keep their own layout, so nothing they say is lost. */
+function OlderReport({ report, headingLevel }) {
   const Heading = headingLevel;
   return <article className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
     <header className="space-y-4 border-b border-t-4 border-t-primary-500 bg-slate-50 p-5 sm:p-7">
@@ -144,10 +192,19 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
       toast.error("Copy the link manually from the field.");
     }
   };
+  const deliver = (pdf, reportId, forSharing) => {
+    const filename = `SELLO-inspection-${reportId}.pdf`;
+    if (!forSharing) return pdf.save(filename);
+    const file = new File([pdf.output("blob")], filename, { type: "application/pdf" });
+    if (navigator.canShare?.({ files: [file] })) return setShareFile(file);
+    pdf.save(filename);
+    toast("PDF downloaded. Attach it in the app you want to share it through.");
+  };
   const generate = async (forSharing = false) => {
     setGenerating(true);
     try {
       const report = await load({ id, admin }).unwrap();
+      if (report.version === 2) return deliver(await createInspectionPdf(report), report.id, forSharing);
       const { jsPDF } = await import("jspdf");
       const pdf = new jsPDF({ format: "a4", unit: "mm", compress: true });
       const page = () => {
@@ -221,15 +278,7 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
         pdf.setTextColor(71, 85, 105);
         pdf.text(`SELLO Inspection  |  ${pageNumber} / ${pdf.getNumberOfPages()}`, 18, 287);
       }
-      const filename = `SELLO-inspection-${report.id}.pdf`;
-      if (forSharing) {
-        const file = new File([pdf.output("blob")], filename, { type: "application/pdf" });
-        if (navigator.canShare?.({ files: [file] })) setShareFile(file);
-        else {
-          pdf.save(filename);
-          toast("PDF downloaded. Attach it in the app you want to share it through.");
-        }
-      } else pdf.save(filename);
+      deliver(pdf, report.id, forSharing);
     } catch (error) {
       toast.error(error?.data?.message || "Could not generate the inspection PDF.");
     } finally {
@@ -274,70 +323,4 @@ export function DownloadInspectionReport({ id, admin = false, share = false }) {
     {open && isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">The report could not be loaded. <button type="button" className={inspectionLink} onClick={() => load({ id, admin })}>Try again</button></p>}
     {open && currentData && !isError && <InspectionReportPreview report={currentData} />}
   </div>;
-}
-
-export function InspectionReportForm({ id, template, checklist = [] }) {
-  const navigate = useNavigate();
-  const { data: user } = useGetMeQuery();
-  const [complete, { isLoading }] = inspectionApi.useCompleteInspectionReportMutation();
-  const { data: draft, isError } = inspectionApi.useInspectionReportDraftQuery(id);
-  const [saveDraft, { isLoading: savingDraft }] = inspectionApi.useSaveInspectionReportDraftMutation();
-  const [preparing, setPreparing] = useState(false);
-  const draftFields = ["inspector", ...Object.keys(sections), ...Object.keys(checks), ...ratedSections.map((key) => `${key}Rating`)];
-  return (
-    <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950">
-      <AccordionSummary>Complete inspection report</AccordionSummary>
-      {template?.instructions && <p className="mt-2 whitespace-pre-wrap">{template.instructions}</p>}
-      {isError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">The report draft could not be loaded.</p>}
-      {!draft && !isError && <InspectionLoading>Loading report draft…</InspectionLoading>}
-      {draft && <form className="mt-4 space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6" onSubmit={async (event) => {
-        event.preventDefault();
-        const data = new FormData(event.currentTarget);
-        const documentation = Object.fromEntries(Object.keys(checks).map((key) => [key, data.get(key) === "yes"]));
-        const report = Object.fromEntries(["inspector", ...Object.keys(sections)].map((key) => [key, data.get(key)]));
-        const sectionRatings = Object.fromEntries(ratedSections.map((key) => [key, data.get(`${key}Rating`)]));
-        const photos = data.getAll("photos").filter((file) => file.size);
-        if (photos.length > 5) return toast.error("Choose up to five photos.");
-        const body = new FormData();
-        body.set("report", JSON.stringify({ ...report, documentation, ratings: sectionRatings, checklist: checklist.map((_, index) => data.get(`checklist-${index}`)) }));
-        setPreparing(true);
-        try { for (const file of photos) body.append("photos", await prepareInspectionPhoto(file)); }
-        catch (error) { return toast.error(error.message || "A photo could not be prepared. Choose a JPG or PNG photo."); }
-        finally { setPreparing(false); }
-        try { await complete({ id, body }).unwrap(); toast.success("Inspection completed. Report ready.");
-          navigate(user?.role === "admin" ? "/admin/inspection-marketplace?status=completed" : user?.role === "dealer" ? "/dealer/dashboard?tab=inspections" : "/garage/dashboard?tab=inspections", { replace: true }); }
-        catch (error) { toast.error(error?.data?.message || "Could not complete the inspection."); }
-      }}>
-        <label className="block text-sm font-medium">Inspector name<input name="inspector" defaultValue={draft.inspector} required maxLength={120} className={inspectionInput + " mt-1.5"} /></label>
-        {checklist.length > 0 && <fieldset className="space-y-2 rounded-lg border border-slate-200 p-3"><legend className="px-1 font-semibold">Inspection checklist</legend>
-          {checklist.map((item, index) => <label key={item} className="grid items-center gap-1.5 text-sm font-medium sm:grid-cols-[minmax(0,1fr)_12rem]"><span className="min-w-0 break-words">{item}</span>
-            <select name={`checklist-${index}`} required defaultValue={draft.checklist?.[index] || ""} className={inspectionInput}><option value="">Select</option>
-              {Object.entries(checklistResults).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>)}
-        </fieldset>}
-        {Object.entries(sections).map(([key, label]) => <div className="space-y-2 rounded-lg border border-slate-200 p-3" key={key}>
-          {ratedSections.includes(key) && <fieldset><legend className="text-sm font-medium">{label} rating</legend>
-            <div className="mt-1 flex flex-wrap gap-4">{Object.entries(ratings).map(([value, text]) => <label key={value} className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="radio" name={`${key}Rating`} value={value} required defaultChecked={draft[`${key}Rating`] === value} className="size-5" />{text}</label>)}</div>
-          </fieldset>}
-          <label className="block text-sm font-medium">{label}<textarea name={key} defaultValue={draft[key]} required maxLength={2000} className={inspectionInput + " mt-1.5"} /></label>
-        </div>)}
-        <label className="block text-sm font-medium">Inspection photos (up to five JPG or PNG files; large photos are resized for you)
-          <input className={inspectionInput + " mt-1.5"} name="photos" type="file" accept="image/jpeg,image/png" required={template?.requirePhotos} multiple />
-        </label>
-        <fieldset className="grid gap-3 sm:grid-cols-3">
-          <legend className="font-semibold">Documentation checks</legend>
-          {Object.entries(checks).map(([key, label]) => <label key={key}>{label}
-            <select name={key} required defaultValue={draft[key] || ""} className={inspectionInput + " mt-1.5"}><option value="">Select</option><option value="yes">Yes</option><option value="no">No</option></select>
-          </label>)}
-        </fieldset>
-        <button type="submit" disabled={isLoading || preparing} className={inspectionPrimary}>{preparing ? "Preparing photos…" : isLoading ? "Submitting…" : "Submit report"}</button>
-        <button type="button" className={inspectionSecondary + " ml-2"} disabled={savingDraft} onClick={async (event) => {
-          const values = new FormData(event.currentTarget.form);
-          const input = { ...Object.fromEntries(draftFields.map(key => [key, values.get(key)])), checklist: checklist.map((_, index) => values.get(`checklist-${index}`)) };
-          try { await saveDraft({ id, draft: input }).unwrap(); toast.success("Text and documentation draft saved. Attach photos when submitting."); }
-          catch (error) { toast.error(error?.data?.message || "Could not save the report draft."); }
-        }}>Save draft</button>
-      </form>}
-    </details>
-  );
 }

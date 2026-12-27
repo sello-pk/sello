@@ -485,7 +485,7 @@ export const api = createApi({
       };
     }
   },
-  tagTypes: [
+  tagTypes: ["SavedSearches", 
     "User",
     "SupportChat",
     "CarChat",
@@ -560,6 +560,16 @@ export const api = createApi({
         }
         return response;
       },
+    }),
+    getSavedSearches: builder.query({ query: () => "/saved-searches", transformResponse: (response) => response.data, providesTags: ["SavedSearches"] }),
+    saveSearch: builder.mutation({ query: (body) => ({ url: "/saved-searches", method: "POST", body }), invalidatesTags: ["SavedSearches"] }),
+    updateSavedSearch: builder.mutation({ query: ({ id, ...body }) => ({ url: `/saved-searches/${id}`, method: "PUT", body }), invalidatesTags: ["SavedSearches"] }),
+    deleteSavedSearch: builder.mutation({ query: (id) => ({ url: `/saved-searches/${id}`, method: "DELETE" }), invalidatesTags: ["SavedSearches"] }),
+    useSearchEmailLink: builder.mutation({ query: (body) => ({ url: "/saved-searches/email-link", method: "POST", body }) }),
+    staffLoginCode: builder.mutation({
+      query: (body) => ({ url: "/auth/login/code", method: "POST", body }),
+      invalidatesTags: ["User"],
+      transformResponse: (response) => response.data,
     }),
     googleLogin: builder.mutation({
       query: (payload) => {
@@ -1058,11 +1068,12 @@ export const api = createApi({
       },
     }),
     sendSupportMessage: builder.mutation({
-      query: ({ chatId, message }) => ({
-        url: `/support-chat/${chatId}/messages`,
-        method: "POST",
-        body: { message },
-      }),
+      query: ({ chatId, message, files = [] }) => {
+        const body = new FormData();
+        body.append("message", message || "");
+        files.forEach((file) => body.append("attachments", file));
+        return { url: `/support-chat/${chatId}/messages`, method: "POST", body: files.length ? body : { message } };
+      },
       invalidatesTags: ["SupportChat"],
     }),
 
@@ -1483,12 +1494,29 @@ export const api = createApi({
       },
       providesTags: ["FeaturedPackages"],
     }),
+    myRequests: builder.query({
+      query: (params) => ({ url: "/customer-requests/mine", params }),
+    }),
+    openRequest: builder.mutation({
+      query: (body) => ({ url: "/customer-requests", method: "POST", body }),
+    }),
+    replyToRequest: builder.mutation({
+      query: ({ id, message }) => ({ url: `/customer-requests/mine/${id}/reply`, method: "POST", body: { message } }),
+    }),
+    getHomeBanners: builder.query({
+      query: () => "/banners/home",
+      transformResponse: (response) => response.data,
+    }),
+    checkPromoCode: builder.mutation({
+      query: (body) => ({ url: "/billing/promotions/validate", method: "POST", body }),
+      transformResponse: (response) => response.data,
+    }),
     createFeaturedOrder: builder.mutation({
-      query: ({ carId, packageId, idempotencyKey }) => ({
+      query: ({ carId, packageId, promoCode, idempotencyKey }) => ({
         url: "/featured/orders",
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey },
-        body: { carId, packageId },
+        body: { carId, packageId, ...(promoCode && { promoCode }) },
       }),
       transformResponse: (response) => response.data,
     }),
@@ -1653,7 +1681,7 @@ export const api = createApi({
     // Report endpoints
     createReport: builder.mutation({
       query: (data) => ({
-        url: "/users/report",
+        url: "/reports",
         method: "POST",
         body: data,
       }),
@@ -2122,23 +2150,6 @@ export const api = createApi({
       providesTags: ["Auction"],
       transformResponse: (response) => response?.data || response,
     }),
-    getInspectionTimeSlots: builder.query({
-      query: () => "/inspections/time-slots",
-      transformResponse: (response) => response?.data || response,
-    }),
-    bookInspection: builder.mutation({
-      query: (data) => ({
-        url: "/inspections/book",
-        method: "POST",
-        body: data,
-      }),
-      invalidatesTags: ["Auction"],
-    }),
-    getMyInspectionBookings: builder.query({
-      query: () => "/inspections/my-bookings",
-      providesTags: ["Auction"],
-      transformResponse: (response) => response?.data || response,
-    }),
 
     // ═══════════════════════════ Payment / Wallet Endpoints ════════════════════
     getMyWallet: builder.query({
@@ -2186,6 +2197,12 @@ export const {
   useRegisterUserMutation,
   useLoginUserMutation,
   useGoogleLoginMutation,
+  useStaffLoginCodeMutation,
+  useGetSavedSearchesQuery,
+  useSaveSearchMutation,
+  useUpdateSavedSearchMutation,
+  useDeleteSavedSearchMutation,
+  useUseSearchEmailLinkMutation,
   useForgotPasswordMutation,
   useVerifyOTPMutation,
   useResendOTPMutation,
@@ -2245,6 +2262,11 @@ export const {
   useBoostPostMutation,
   useGetFeaturedPackagesQuery,
   useCreateFeaturedOrderMutation,
+  useCheckPromoCodeMutation,
+  useGetHomeBannersQuery,
+  useMyRequestsQuery,
+  useOpenRequestMutation,
+  useReplyToRequestMutation,
   useStartFeaturedCheckoutMutation,
   useGetFeaturedOrderQuery,
   useSubmitFeaturedReceiptMutation,
@@ -2303,9 +2325,6 @@ export const {
   useGetAuctionStatsQuery,
   useExtendAuctionMutation,
   useGetMyAuctionAnalyticsQuery,
-  useGetInspectionTimeSlotsQuery,
-  useBookInspectionMutation,
-  useGetMyInspectionBookingsQuery,
   useGetMyWalletQuery,
   useCreateDepositMutation,
   useGetMyDepositsQuery,

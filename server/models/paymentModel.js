@@ -46,6 +46,8 @@ const depositSchema = new mongoose.Schema(
       default: "pending",
       index: true,
     },
+    /** The first of two staff members who confirmed the payment. No money moves before the second one. */
+    firstApproval: { by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, at: Date },
     processedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     processedAt: { type: Date, default: null },
     rejectionReason: { type: String, default: "" },
@@ -56,6 +58,21 @@ const depositSchema = new mongoose.Schema(
 
 depositSchema.index({ user: 1, status: 1 });
 depositSchema.index({ status: 1, createdAt: -1 });
+
+// ─── Wallet adjustment (a manual change by staff) ───────────────────────────
+const staffStampFields = { by: { type: mongoose.Schema.Types.ObjectId, ref: "User" }, name: String, role: String, at: Date };
+const walletAdjustmentSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
+    type: { type: String, enum: ["credit", "debit"], required: true },
+    amount: { type: Number, required: true, min: 1 },
+    reason: { type: String, required: true, trim: true, minlength: 10, maxlength: 300 },
+    status: { type: String, enum: ["pending", "applied", "rejected"], default: "pending", index: true },
+    requested: staffStampFields,
+    decided: { ...staffStampFields, note: { type: String, default: "" } },
+  },
+  { timestamps: true }
+);
 
 // ─── Refund Request ─────────────────────────────────────────────────────────
 const refundRequestSchema = new mongoose.Schema(
@@ -125,6 +142,7 @@ const platformSettingsSchema = new mongoose.Schema(
 
 // ─── Exports ────────────────────────────────────────────────────────────────
 export const Wallet = mongoose.model("Wallet", walletSchema);
+export const WalletAdjustment = mongoose.model("WalletAdjustment", walletAdjustmentSchema);
 export const Deposit = mongoose.model("Deposit", depositSchema);
 export const RefundRequest = mongoose.model("RefundRequest", refundRequestSchema);
 export const PlatformSettings = mongoose.model("PlatformSettings", platformSettingsSchema);

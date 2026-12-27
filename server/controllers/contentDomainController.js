@@ -10,6 +10,7 @@ import mongoose from "mongoose";
 import { uploadCloudinary } from "../utils/cloudinary.js";
 import sendEmail from "../utils/sendEmail.js";
 import Logger from "../utils/logger.js";
+import { escapeRegex, listPage } from "../utils/helpers.js";
 import { createBaseController } from "../utils/baseController.js";
 
 /* -------------------------------------------------------------------------- */
@@ -20,17 +21,36 @@ const bannerBase = createBaseController(Banner, {
   resourceName: "Banner",
   populateFields: [{ path: "createdBy", select: "name email" }],
   adminOnlyFields: ["createdBy"],
-  publicFilter: { isActive: true },
+  publicFilter: { isActive: true, placement: "home" },
   useCloudinary: true,
 });
 
-export const {
-  getAll: getAllBanners,
-  getById: getBannerById,
-  create: createBanner,
-  update: updateBanner,
-  delete: deleteBanner,
-} = bannerBase;
+/** Banners for the homepage: switched on, inside their dates, in the chosen order. */
+export const getHomeBanners = async (_req, res) => {
+  try {
+    const now = new Date();
+    const data = await Banner.find({ isActive: true, placement: "home", startDate: { $lte: now }, $or: [{ endDate: null }, { endDate: { $gte: now } }] })
+      .select("title image linkUrl").sort({ order: 1, createdAt: -1 }).limit(8).lean();
+    res.set("Cache-Control", "public, max-age=60");
+    return res.json({ success: true, data });
+  } catch (error) {
+    Logger.error("Home banners failed", error);
+    return res.status(500).json({ success: false, message: "Server error." });
+  }
+};
+
+const saveBanner = (save) => (req, res) => {
+  const link = String(req.body.linkUrl || "").trim();
+  if (link && !/^(\/(?!\/)|https:\/\/)/.test(link)) return res.status(400).json({ success: false, message: "The link must start with / or https://" });
+  const { title, isActive, order, startDate, endDate, placement } = req.body;
+  if (endDate && startDate && new Date(endDate) <= new Date(startDate)) return res.status(400).json({ success: false, message: "The end must be after the start." });
+  req.body = { title, linkUrl: link || null, order: Number(order) || 0, placement: placement === "home" ? "home" : null, isActive: isActive === true || isActive === "true", startDate: startDate || new Date(), endDate: endDate || null };
+  return save(req, res);
+};
+
+export const { getAll: getAllBanners, getById: getBannerById, delete: deleteBanner } = bannerBase;
+export const createBanner = saveBanner(bannerBase.create);
+export const updateBanner = saveBanner(bannerBase.update);
 
 /* -------------------------------------------------------------------------- */
 /*                            TESTIMONIAL SECTION                             */
@@ -205,11 +225,13 @@ export const unsubscribeNewsletter = async (req, res) => {
 
 export const getAllSubscribers = async (req, res) => {
   try {
-    const { status, page = 1, limit = 50 } = req.query;
-    const query = status ? { status } : {};
+    const { limit, skip } = listPage({ limit: 50, ...req.query }, 100);
+    const status = ["subscribed", "unsubscribed", "pending"].includes(req.query.status) ? req.query.status : null;
+    const search = String(req.query.search || "").trim().slice(0, 100);
+    const query = { ...(status ? { status } : {}), ...(search ? { email: new RegExp(escapeRegex(search), "i") } : {}) };
     const subscribers = await Newsletter.find(query)
       .sort({ subscribedAt: -1 })
-      .skip((page - 1) * limit)
+      .skip(skip)
       .limit(limit);
     const total = await Newsletter.countDocuments(query);
     return res.status(200).json({
@@ -420,6 +442,10 @@ export const getAllBlogs = async (req, res) => {
       metrics.totalViews += group.views || 0;
     }
     if (isAdmin) { metrics.totalComments = comments; metrics.totalCategories = categories; }
+    if (isAdmin && blogs.length) {
+      const counts = new Map((await Comment.aggregate([{ $match: { blog: { $in: blogs.map((blog) => blog._id) } } }, { $group: { _id: "$blog", count: { $sum: 1 } } }])).map((row) => [String(row._id), row.count]));
+      for (const blog of blogs) blog.commentCount = counts.get(String(blog._id)) || 0;
+    }
     return res.status(200).json({ success: true, data: {
       blogs: blogs.map((blog) => blogForReader(blog, isAdmin)), pagination: { total, page, pages: Math.ceil(total / limit), limit }, stats: metrics,
     } });

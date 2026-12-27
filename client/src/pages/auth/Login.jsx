@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import {
   useLoginUserMutation,
   useGoogleLoginMutation,
+  useStaffLoginCodeMutation,
 } from "../../redux/services/api";
 import { applyLoginSession } from "../../utils/tokenManager.js";
 import { Spinner } from "../../components/ui/Loading";
@@ -31,9 +32,11 @@ const Login = () => {
     ? state.reviewListing : null;
   const [loginUser, { isLoading }] = useLoginUserMutation();
   const [googleLogin] = useGoogleLoginMutation();
+  const [checkStaffCode, { isLoading: checkingCode }] = useStaffLoginCodeMutation();
   const googleRequest = useRef(false);
   const [googleError, setGoogleError] = useState("");
   const [loginError, setLoginError] = useState("");
+  const [staffStep, setStaffStep] = useState(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -54,6 +57,7 @@ const Login = () => {
       if (!res) {
         throw new Error("Empty response from server");
       }
+      if (res.data?.codeRequired) return setStaffStep({ challenge: res.data.challenge, code: "" });
 
       // Validate response structure
       if (!res || (!res.token && !res.data?.token)) {
@@ -118,6 +122,19 @@ const Login = () => {
     }
   };
 
+  /** Staff only: the code from their email. */
+  const handleStaffCode = async (event) => {
+    event.preventDefault();
+    setLoginError("");
+    try {
+      const res = await checkStaffCode({ challenge: staffStep.challenge, code: staffStep.code.trim() }).unwrap();
+      applyLoginSession(res.token, res.user);
+      navigate("/admin/dashboard");
+    } catch (err) {
+      setLoginError(err?.data?.message || "The code could not be checked. Please try again.");
+    }
+  };
+
   const handleGoogleLoginSuccess = async (credentialResponse) => {
     if (googleRequest.current) return;
     googleRequest.current = true;
@@ -133,6 +150,7 @@ const Login = () => {
         idToken ? idToken : { token: googleAccessToken, tokenType: "access" },
       ).unwrap();
 
+      if (res?.data?.codeRequired) return setStaffStep({ challenge: res.data.challenge, code: "" });
       // Check response structure - handle both transformed and raw responses
       const responseToken = res?.token || res?.accessToken || res?.data?.token;
       const responseUser = res?.user || res?.data?.user;
@@ -224,7 +242,16 @@ const Login = () => {
               Please enter your details.
             </p>
 
-            <form onSubmit={handleSubmit} className="w-full">
+            {staffStep ? <form onSubmit={handleStaffCode} className="w-full space-y-4">
+              <p className="text-sm text-gray-700">We emailed a six-digit code to your staff address. It works for 10 minutes.</p>
+              <label className="block text-sm font-medium text-gray-700">Code
+                <input autoFocus required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={staffStep.code}
+                  onChange={(event) => setStaffStep({ ...staffStep, code: event.target.value })}
+                  className="mt-1 w-full rounded border border-gray-300 px-3 py-2 text-lg tracking-widest focus:outline-none focus:ring-2 focus:ring-primary-500" /></label>
+              {loginError && <p role="alert" className="text-sm text-red-700">{loginError}</p>}
+              <button type="submit" disabled={checkingCode} className="min-h-11 w-full rounded bg-primary-500 px-4 font-semibold text-[#0B1736] disabled:opacity-50">{checkingCode ? "Checking…" : "Sign in"}</button>
+              <button type="button" className="min-h-11 w-full text-sm underline" onClick={() => { setStaffStep(null); setLoginError(""); }}>Back to sign in</button>
+            </form> : <form onSubmit={handleSubmit} className="w-full">
               {/* Email Field */}
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -365,7 +392,7 @@ const Login = () => {
                   Sign up now
                 </Link>
               </p>
-            </form>
+            </form>}
           </div>
         </div>
       </div>

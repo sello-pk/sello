@@ -174,7 +174,7 @@ const scrubVehicleData = (vehicleType, data) => {
     "geoLocation",
   ]);
   // Owner, approval, sale, view count and featured fields are set by the server only.
-  const serverOnly = ["postedBy", "status", "listingType", "isApproved", "approvedBy", "isSold", "soldAt", "soldDate", "autoDeleteDate",
+  const serverOnly = ["postedBy", "status", "listingType", "isApproved", "approvedBy", "isSold", "saleInProgress", "soldAt", "soldDate", "autoDeleteDate",
     "expiryDate", "actualSalePrice", "views", "featured", "paidFeatured", "featuredUntil", "rejectionReason", "deletedAt", "deletedBy"];
   for (const field of serverOnly) allowed.delete(field);
 
@@ -319,7 +319,7 @@ export const editCar = async (req, res) => {
       return res.status(400).json({ success: false, message: "This listing was deleted." });
     }
     if ((await findOpenAuctionLots([car._id])).length) {
-      return res.status(409).json({ success: false, message: "This vehicle is in an auction. Change it from the auction submission, or contact SELLO." });
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction or its sale is in progress. Change it from the auction submission, or contact SELLO." });
     }
 
     if (req.body.contactNumber !== undefined) {
@@ -450,7 +450,7 @@ export const markCarAsSold = async (req, res) => {
     const { isSold, actualSalePrice } = req.body;
     const markSold = isSold === true || isSold === "true";
     if (markSold && (await findOpenAuctionLots([car._id])).length) {
-      return res.status(409).json({ success: false, message: "This vehicle is in an auction, so it cannot be marked as sold here." });
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction or its sale is in progress, so it cannot be marked as sold here." });
     }
 
     // A seller fee exists only after an Admin turns one on. The seller must see it and agree before the sale is recorded.
@@ -528,6 +528,9 @@ export const relistCar = async (req, res) => {
         success: false,
         message: "Cannot relist a deleted listing",
       });
+    }
+    if ((await findOpenAuctionLots([car._id])).length) {
+      return res.status(409).json({ success: false, message: "This vehicle is in an auction or its sale is in progress, so it cannot be offered again." });
     }
 
     car.isSold = false;

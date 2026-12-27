@@ -122,7 +122,7 @@ export const versionSeo = {
       "Every used Mehran VXR in our Pakistan showroom passes a strict quality check before listing. Browse the stock now and book your test drive today.",
   },
   gli: {
-    title: "Buy Used Corolla GLi in Pakistan | Best Prices Guaranteed",
+    title: "Buy Used Corolla GLi in Pakistan | Compare Prices",
     description:
       "Each used Corolla GLi listed here has been carefully inspected for safety and reliability. Contact us now to schedule a viewing at your convenience.",
   },

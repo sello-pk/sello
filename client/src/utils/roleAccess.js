@@ -23,22 +23,13 @@ const hasAnyPermission = (userPermissions = {}, keys = []) =>
 export const isSuperAdmin = (user) => {
   if (!user || user.role !== "admin") return false;
 
-  const adminRole = normalizeRoleName(user.adminRole || "");
-  const hasExplicitPermissions = Object.keys(user.permissions || {}).length > 0;
-
-  // Backward-compatible fallback for legacy full-admin accounts created
-  // before adminRole/permission-scoped staff accounts were introduced.
-  if (!adminRole && !hasExplicitPermissions) {
-    return true;
-  }
-
-  return FULL_ACCESS_ROLE_NAMES.includes(adminRole);
+  return FULL_ACCESS_ROLE_NAMES.includes(normalizeRoleName(user.adminRole || ""));
 };
 
 const FINANCE_PATH = "/admin/auction-financial-settings";
-/** Auction money settings are for the Super Admin only. An old Admin account without a role does not count. The server checks this too. */
+/** Auction money settings are for the Super Admin only. The server checks this too. */
 export const canChangeAuctionFinance = (user) =>
-  user?.role === "admin" && FULL_ACCESS_ROLE_NAMES.includes(normalizeRoleName(user.adminRole || ""));
+  Boolean(isSuperAdmin(user));
 
 export const hasRolePermission = (user, permission) =>
   Boolean(user && user.role === "admin" && (isSuperAdmin(user) || user.permissions?.[permission]));

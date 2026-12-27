@@ -134,38 +134,41 @@ export const resolveCanonicalRoleName = (roleName = "") =>
 
 export const hasAdminFullAccess = (user) => {
   if (!user || user.role !== "admin") return false;
-  const roleName = resolveCanonicalRoleName(user.adminRole || "");
-  if (SYSTEM_FULL_ACCESS_ROLE_NAMES.includes(roleName)) return true;
-  // Old Admin accounts without a role have full access. Set REQUIRE_ADMIN_ROLE=true to end this,
-  // but only after "npm run check:prod" shows that every such account has been given a role.
-  if (process.env.REQUIRE_ADMIN_ROLE === "true") return false;
-  const hasScopedRole = Boolean(user.adminRole || user.roleId || Object.keys(user.permissions || {}).length);
-  return !hasScopedRole;
+  // An Admin account without a role has no staff access at all. "npm run check:prod" lists such accounts,
+  // and "npm run assign:owner" names the first Owner on the server before a release.
+  return SYSTEM_FULL_ACCESS_ROLE_NAMES.includes(resolveCanonicalRoleName(user.adminRole || ""));
 };
 
-/** The Super Admin only: an account whose role is Owner (shown as Super Admin). An old Admin account without a role does not count. */
+/** What a staff member may do. A role is the whole truth: old copies saved on the account never add to it. */
+export const resolveStaffPermissions = (user, roleDoc = null) => {
+  if (!user || user.role !== "admin") return {};
+  if (roleDoc?.isActive) return sanitizePermissionMap(roleDoc.permissions?.toObject?.() || roleDoc.permissions || {});
+  if (!user.adminRole) return {}; // Rights saved on an account without a role do not count.
+  const preset = CANONICAL_ROLE_PRESETS[resolveCanonicalRoleName(user.adminRole)];
+  return preset ? { ...preset.permissions } : sanitizePermissionMap(user.permissions || {});
+};
+
+/** The Super Admin only: an active account whose role is Owner (shown as Super Admin). */
 export const isSuperAdmin = (user) => user?.role === "admin" && user.status === "active" &&
   SYSTEM_FULL_ACCESS_ROLE_NAMES.includes(resolveCanonicalRoleName(user.adminRole || ""));
 
 export const isFullAccessRoleName = (roleName = "") =>
   SYSTEM_FULL_ACCESS_ROLE_NAMES.some((name) => name.toLowerCase() === String(roleName).trim().toLowerCase());
 
-const ROLE_CONTROL_KEYS = ["createRoles", "editRoles", "deleteRoles"];
-
 /**
  * Why this admin may not give, change or remove this access, or null when it is allowed.
- * Only the Owner manages Owner access and role control. Nobody else can change their own role.
+ * Only the Owner manages Owner access. Nobody can change their own role, and nobody can give a right they do not hold.
  */
-export const staffRoleRefusal = (actor, { target, roleNames = [], permissions } = {}) => {
+export const staffRoleRefusal = (actor, { target, roleNames = [], permissions } = {}, held = actor?.staffPermissions || actor?.permissions || {}) => {
+  if (target && String(target._id) === String(actor._id)) return "You cannot change your own role. Another Owner must do this.";
   if (hasAdminFullAccess(actor)) return null;
   if (roleNames.some(isFullAccessRoleName)) return "Only the Owner can give or change Owner access.";
   if (target) {
-    if (String(target._id) === String(actor._id)) return "You cannot change your own role. Ask the Owner.";
     if (hasAdminFullAccess(target)) return "Only the Owner can change this account.";
     if (target.status && target.status !== "active") return "This account is suspended or inactive. Only the Owner can make it active staff.";
   }
-  const added = ROLE_CONTROL_KEYS.some((key) => permissions?.[key] && !actor.permissions?.[key]);
-  return added ? "Only the Owner can give permission to manage roles." : null;
+  const added = PERMISSION_KEYS.filter((key) => permissions?.[key] && !held[key]);
+  return added.length ? `You cannot give rights you do not have yourself (${added.slice(0, 3).join(", ")}${added.length > 3 ? ", …" : ""}). Ask the Owner.` : null;
 };
 
 const ownerPermissions = createPermissionMap(PERMISSION_KEYS);
@@ -284,7 +287,6 @@ const listingsModeratorPermissions = createPermissionMap([
   "featureListings",
   "viewDealers",
   "viewAuctions",
-  "manageAuctions",
 ]);
 
 const supportAgentPermissions = createPermissionMap([
@@ -378,7 +380,7 @@ export const CANONICAL_ROLE_PRESETS = {
     name: "Listings Moderator",
     displayName: "Listings Moderator",
     accessLevel: "MEDIUM_HIGH",
-    purpose: "Moderates listings and auction lifecycle operations.",
+    purpose: "Moderates listings. Can see auctions, but cannot start, end or change them.",
     permissions: listingsModeratorPermissions,
     restrictions: ["No role, payment, or platform settings access"],
     isPreset: true,

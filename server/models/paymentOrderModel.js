@@ -12,6 +12,8 @@ const paymentOrderSchema = new mongoose.Schema(
       type: Number, required: true, min: 1, validate: Number.isSafeInteger, immutable: true,
     },
     currency: { type: String, default: "PKR", enum: ["PKR"], immutable: true },
+    /** The promo code used, with the discount that was worked out by the server. */
+    promotion: { type: new mongoose.Schema({ id: { type: ObjectId, ref: "Promotion" }, code: String, discountPaisas: Number, fullPricePaisas: Number }, { _id: false }), default: undefined, immutable: true },
     productSnapshot: { type: mongoose.Schema.Types.Mixed, required: true, immutable: true },
     idempotencyKey: { type: String, required: true, maxlength: 128, immutable: true },
     status: { type: String, enum: ["draft", "awaiting_payment", "manual_review", "rejected", "paid", "cancelled", "expired", "refunded", "disputed"], default: "draft" },
@@ -51,6 +53,8 @@ const paymentOrderSchema = new mongoose.Schema(
       reference: String,
       reason: String,
     },
+    /** The first of two staff members, when the refund is above the approval limit. */
+    refundConfirmation: { by: { type: ObjectId, ref: "User" }, name: String, at: Date },
     membershipRefund: {
       requestedAt: Date,
       requestedBy: { type: ObjectId, ref: "User" },
@@ -81,5 +85,7 @@ paymentOrderSchema.index({ type: 1, target: 1 }, {
   unique: true,
   partialFilterExpression: { checkoutReserved: true },
 });
+
+paymentOrderSchema.index({ "promotion.id": 1 }, { sparse: true });
 
 export default mongoose.model("PaymentOrder", paymentOrderSchema);

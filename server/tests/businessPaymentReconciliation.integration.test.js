@@ -58,7 +58,7 @@ test("completed Safepay membership payments recover without a webhook on guarded
   const request = (path, user, method = "GET", body) => fetch(api + path, { method,
     headers: { ...(user && { Authorization: `Bearer ${token(user)}` }), ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
   const insert = async (name, row) => { collections.add(name); const document = { ...row, _id: row._id || new mongoose.Types.ObjectId(), _testRunPrefix: marker }; await db.collection(name).insertOne(document); return document; };
-  const admin = await insert("users", { name: marker + " admin", email: marker + ".admin@example.test", role: "admin", status: "active" });
+  const admin = await insert("users", { name: marker + " admin", email: marker + ".admin@example.test", role: "admin", adminRole: "Owner", status: "active" });
   const fixture = async (verification = "pending", renewal = false) => {
     const user = await insert("users", { name: marker + (++sequence), email: `${marker}.${sequence}@example.test`, role: "dealer", status: "active", isEmailVerified: true, dealerInfo: { verified: true, membershipEligibilityRequired: true } });
     const business = await insert("businessmemberships", { owner: user._id, name: user.name, kind: "dealer", membership: "enabled", verification, history: [], createdAt: new Date(), updatedAt: new Date(),

@@ -108,11 +108,12 @@ const WhatsAppChatWidget = () => {
       setSocketConnected(false);
     });
 
-    newSocket.on("joined-chat", () => {});
+    let typingEnd;
 
     newSocket.on("new-message", (data) => {
       const messageChatId = data.chatId || data.chat?._id;
       if (messageChatId === selectedChat) {
+        setTypingUsers([]);
         setMessages((prev) => {
           const exists = prev.find((m) => m._id === data.message._id);
           if (exists) return prev;
@@ -141,8 +142,13 @@ const WhatsAppChatWidget = () => {
 
     newSocket.on("typing", (data) => {
       if (data.chatId === selectedChat) {
-        setTypingUsers(data.userNames || []);
+        setTypingUsers(["SELLO"]);
+        clearTimeout(typingEnd);
+        typingEnd = setTimeout(() => setTypingUsers([]), 4000);
       }
+    });
+    newSocket.on("stop-typing", (data) => {
+      if (data.chatId === selectedChat) setTypingUsers([]);
     });
 
     newSocket.on("message-seen", (data) => {
@@ -267,7 +273,6 @@ const WhatsAppChatWidget = () => {
 
     typingTimeoutRef.current = setTimeout(() => {
       setIsTyping(false);
-      socket.emit("typing", { chatId: selectedChat, isTyping: false });
     }, 1000);
   };
 
@@ -359,23 +364,18 @@ const WhatsAppChatWidget = () => {
     const files = Array.from(e.target.files);
     if (files.length === 0) return;
 
-    const formData = new FormData();
-    formData.append("message", "📎 Attachment");
-    files.forEach((file) => {
-      formData.append("attachments", file);
-    });
-
     try {
       // Use REST API for file uploads
       await sendMessage({
         chatId: selectedChat,
-        message: "📎 Attachment",
-        attachments: files,
+        message: "File",
+        files: files.slice(0, 5),
       }).unwrap();
+      e.target.value = "";
       refetchMessages();
       refetchChats();
-    } catch {
-      toast.error("Failed to upload file");
+    } catch (error) {
+      toast.error(error?.data?.message || "The file was not sent");
     }
   };
 
@@ -431,7 +431,7 @@ const WhatsAppChatWidget = () => {
       aria-label="Support chat"
     >
       {/* Header — always visible; panel is bottom-anchored within the viewport */}
-      <div className="bg-primary-500 text-white p-3 sm:p-4 flex justify-between items-center shrink-0">
+      <div className="bg-primary-500 text-[#0B1736] p-3 sm:p-4 flex justify-between items-center shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/20 flex items-center justify-center shrink-0">
             <FiMessageSquare aria-hidden />
@@ -442,7 +442,7 @@ const WhatsAppChatWidget = () => {
               <div
                 className={`w-2 h-2 rounded-full shrink-0 ${socketConnected ? "bg-green-400" : "bg-gray-400"}`}
               />
-              <p className="text-xs text-white/90 truncate">
+              <p className="text-xs truncate">
                 {socketConnected ? "Live" : "Polling"}
               </p>
             </div>
@@ -468,7 +468,7 @@ const WhatsAppChatWidget = () => {
             <button
               type="button"
               onClick={() => setShowCreateForm(true)}
-              className="w-full bg-primary-500 text-white py-2.5 px-4 rounded-lg hover:opacity-90 transition"
+              className="w-full bg-primary-500 text-[#0B1736] py-2.5 px-4 rounded-lg hover:opacity-90 transition"
             >
               Start New Chat
             </button>
@@ -567,7 +567,7 @@ const WhatsAppChatWidget = () => {
             <div className="flex flex-col sm:flex-row gap-2">
               <button
                 type="submit"
-                className="flex-1 bg-primary-500 text-white py-2 px-4 rounded-lg hover:opacity-90 transition"
+                className="flex-1 bg-primary-500 text-[#0B1736] py-2 px-4 rounded-lg hover:opacity-90 transition"
               >
                 Submit
               </button>
@@ -588,13 +588,13 @@ const WhatsAppChatWidget = () => {
       ) : (
         <>
           {/* Chat Header */}
-          <div className="p-4 border-b border-gray-200 bg-primary-500 text-white">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="font-semibold">
+          <div className="shrink-0 border-b border-gray-200 bg-white px-4 py-2 text-[#0B1736]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">
                   {selectedChatData?.subject || "Support Chat"}
                 </p>
-                <p className="text-xs text-white/80">
+                <p className="text-xs capitalize text-gray-600">
                   {selectedChatData?.status || "open"}
                 </p>
               </div>
@@ -603,7 +603,7 @@ const WhatsAppChatWidget = () => {
                   setSelectedChat(null);
                   setShowCreateForm(false);
                 }}
-                className="text-white hover:text-white/80"
+                className="min-h-11 shrink-0 px-2 text-sm font-semibold underline"
               >
                 Back
               </button>
@@ -640,14 +640,14 @@ const WhatsAppChatWidget = () => {
                       key={msg._id}
                       className={`flex ${isUser ? "justify-end" : "justify-start"} group`}
                     >
-                      <div className="flex items-end gap-2 max-w-[80%]">
+                      <div className="flex min-w-0 max-w-[85%] items-end gap-2">
                         {!isUser && !isBot && (
                           <div className="w-8 h-8 rounded-full bg-gray-300 flex items-center justify-center text-xs text-gray-600 flex-shrink-0">
                             {msg.sender?.name?.charAt(0) || "A"}
                           </div>
                         )}
                         <div
-                          className={`rounded-lg px-3 py-2 ${
+                          className={`min-w-0 rounded-lg px-3 py-2 ${
                             isUser
                               ? "bg-primary-100 rounded-tr-none"
                               : isBot
@@ -674,7 +674,7 @@ const WhatsAppChatWidget = () => {
                             </div>
                           )}
                           <p
-                            className={`text-sm ${isUser ? "text-gray-800" : "text-gray-800"}`}
+                            className="whitespace-pre-line break-words text-sm text-gray-800"
                           >
                             {msg.message}
                           </p>
@@ -704,8 +704,10 @@ const WhatsAppChatWidget = () => {
                             )}
                             {isUser && (
                               <button
+                                type="button"
+                                aria-label="Delete message"
                                 onClick={() => handleDeleteMessage(msg._id)}
-                                className="opacity-0 group-hover:opacity-100 ml-1 text-red-500 hover:text-red-700"
+                                className="ml-1 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 text-red-500 hover:text-red-700"
                               >
                                 <FiTrash2 size={12} />
                               </button>
@@ -736,11 +738,15 @@ const WhatsAppChatWidget = () => {
               <input
                 ref={fileInputRef}
                 type="file"
+                accept="image/*"
+                aria-label="Choose a picture"
                 multiple
                 className="hidden"
                 onChange={handleFileUpload}
               />
               <button
+                type="button"
+                aria-label="Send a picture"
                 onClick={() => fileInputRef.current?.click()}
                 className="p-2 text-gray-600 hover:text-gray-800"
               >
@@ -748,6 +754,7 @@ const WhatsAppChatWidget = () => {
               </button>
               <input
                 type="text"
+                aria-label="Type a message"
                 value={message}
                 onChange={(e) => {
                   setMessage(e.target.value);
@@ -763,9 +770,11 @@ const WhatsAppChatWidget = () => {
                 className="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
               <button
+                type="button"
+                aria-label="Send message"
                 onClick={handleSendMessage}
                 disabled={!message.trim()}
-                className="p-2 bg-primary-500 text-white rounded-full hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="p-2 bg-primary-500 text-[#0B1736] rounded-full hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <FiSend size={20} />
               </button>

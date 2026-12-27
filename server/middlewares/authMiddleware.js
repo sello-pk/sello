@@ -1,10 +1,15 @@
 import { activeBlock, blockMessage } from "../services/auctionFinance.js";
 import jwt from 'jsonwebtoken';
 import User from '../models/userModel.js';
+import { isStaffWithoutRights } from "./permissionMiddleware.js";
+import { logStaffChange } from "../utils/helpers.js";
 import Logger from '../utils/logger.js';
 import { evaluateAuctionBidAccess } from "../utils/auctionAccess.js";
 import { passesAuctionMembershipGate } from "../services/auctionMembership.js";
 import { loadAccountFeatureEligibility } from "../services/dealerFeatureEligibility.js";
+
+/** All that a staff account without a role may use: sign-in, its own profile and its own notices. */
+const OWN_ACCOUNT_PATH = /^\/api\/(auth|users\/(me|profile)|notifications(\/me|\/read-all|\/[a-f0-9]{24}\/read)?)(\/|\?|$)/i;
 
 /**
  * Authentication Middleware
@@ -91,8 +96,13 @@ export const auth = async (req, res, next) => {
             });
         }
 
+        if (await isStaffWithoutRights(user) && !OWN_ACCOUNT_PATH.test(req.originalUrl)) {
+            return res.status(403).json({ success: false, message: "Your staff account has no role yet. Ask the Owner to give you one." });
+        }
+
         // Attach user to request
         req.user = user;
+        logStaffChange(req, res);
         next();
     } catch (error) {
         Logger.error("Auth Middleware Error", error);
@@ -165,7 +175,7 @@ export const optionalAuth = async (req, res, next) => {
     if (decoded?.type && decoded.type !== "access") return next();
 
     const user = await User.findById(decoded.id).select("-password -otp -otpExpiry");
-    if (user && !["suspended", "inactive"].includes(user.status)) {
+    if (user && !["suspended", "inactive"].includes(user.status) && !(await isStaffWithoutRights(user))) {
       req.user = user;
     }
   } catch {

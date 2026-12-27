@@ -12,6 +12,10 @@ import {
   sendPhoneVerification,
   verifyPhone,
   logoutAllDevices,
+  verifyStaffLoginCode,
+  getStaffLoginCode,
+  testStaffLoginCode,
+  setStaffLoginCode,
 } from "../controllers/authController.js";
 import { upload } from "../middlewares/multer.js";
 import { auth } from "../middlewares/authMiddleware.js";
@@ -33,6 +37,10 @@ router.post(
   register
 );
 router.post("/login", loginLimiter, login);
+router.post("/login/code", loginLimiter, verifyStaffLoginCode);
+router.get("/staff-login-code", auth, getStaffLoginCode);
+router.post("/staff-login-code/test", auth, resetCodeLimiter, testStaffLoginCode);
+router.put("/staff-login-code", auth, setStaffLoginCode);
 router.post("/refresh-token", refreshToken); // Refresh token endpoint
 router.post("/forgot-password", resetCodeLimiter, forgotPassword);
 router.post("/verify-otp", verifyOtp);

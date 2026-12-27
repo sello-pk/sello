@@ -4,6 +4,7 @@ import BusinessMembershipAdmin from "./BusinessMembershipAdmin";
 import { AuctionMembershipAdmin } from "../features/auctions/AuctionMembership";
 import FeaturedPackagesSection from "../../components/features/admin/FeaturedPackagesSection";
 import { SubscriptionPlansSettings } from "./Payments";
+import { AdminTabs, PageHeader } from "../../components/features/admin/AdminUI";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import GeneralSettingsTab from "../../components/features/admin/settings/GeneralSettingsTab";
 import UserRolesTab from "../../components/features/admin/settings/UserRolesTab";
@@ -24,43 +25,9 @@ const Settings = () => {
   return (
     <AdminLayout>
       <div className="max-w-7xl mx-auto">
-        {/* Page Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-800 dark:text-white">
-              Settings
-            </h2>
-            <p className="text-gray-700 dark:text-gray-300 mt-1">
-              Configure your marketplace settings
-            </p>
-          </div>
-
-          {/* Tab Switcher */}
-          <div className="bg-gray-100 dark:bg-gray-800 p-1 rounded-lg flex w-full md:w-auto overflow-x-auto">
-            <button type="button" onClick={() => setActiveTab("memberships")} aria-current={activeTab === "memberships" ? "page" : undefined}
-              className={`whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium ${activeTab === "memberships" ? "bg-[#050B20] text-white" : "text-gray-600 dark:text-gray-300"}`}>Plans & Memberships</button>
-            <button
-              onClick={() => setActiveTab("general")}
-              className={`whitespace-nowrap px-4 sm:px-6 py-2 rounded-md font-medium text-sm transition-all ${
-                activeTab === "general"
-                  ? "bg-white dark:bg-gray-700 text-gray-800 dark:text-white shadow-sm"
-                  : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-              }`}
-            >
-              General Settings
-            </button>
-            <button
-              onClick={() => setActiveTab("roles")}
-              className={`whitespace-nowrap px-4 sm:px-6 py-2 rounded-md font-medium text-sm transition-all ${
-                activeTab === "roles"
-                  ? "bg-primary-500 dark:bg-primary-500 text-white shadow-sm"
-                  : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-              }`}
-            >
-              User Role
-            </button>
-          </div>
-        </div>
+        <PageHeader title="Settings & Staff" description="General rules, staff access, and the plans SELLO sells." />
+        <AdminTabs label="Settings sections" value={["memberships", "roles"].includes(activeTab) ? activeTab : "general"} onChange={setActiveTab}
+          tabs={[{ id: "general", label: "General settings" }, { id: "roles", label: "Staff and roles" }, { id: "memberships", label: "Plans and memberships" }]} />
 
         {/* Content Area */}
         <div className="animate-fade-in">
@@ -77,7 +44,7 @@ const Settings = () => {
             </details>
             <nav aria-label="Plan categories" className="flex flex-wrap gap-2">
               {[["business-plans", "Business plans"], ["members", "Business memberships"], ...(auctionAccess.showTab ? [["auction", "Old auction access"]] : []), ["featured", "Featured packages"], ...(canManagePayments ? [["listing", "Old listing packages"]] : [])].map(([key, label]) =>
-                <button key={key} type="button" aria-current={view === key ? "page" : undefined} className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${view === key ? "bg-[#050B20] text-white" : "bg-white dark:bg-slate-900"}`}
+                <button key={key} type="button" aria-current={view === key ? "page" : undefined} className={`min-h-11 rounded-lg border px-4 py-2 text-sm ${view === key ? "bg-[#0B1736] text-white" : "bg-white dark:bg-slate-900"}`}
                   onClick={() => setParameters({ tab: "memberships", view: key })}>{label}</button>)}
             </nav>
             {view === "business-plans" && <BusinessMembershipAdmin embedded area="plans" />}

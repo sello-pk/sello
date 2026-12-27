@@ -13,13 +13,18 @@ import {
     sendEmail,
     generateOtp,
     isValidEmail,
+    createAuditLog,
     sendVerificationCode,
     parseArray,
     parseRequestTypesInput,
     DEALER_LICENSE_FIELDS,
 } from "../utils/helpers.js";
-import { getPasswordResetTemplate, getWelcomeTemplate } from "../utils/emailTemplates.js";
+import { getPasswordResetTemplate, getStaffCodeTemplate, getWelcomeTemplate } from "../utils/emailTemplates.js";
 import client from "../config/googleClient.js";
+import { getUserPermissions } from "../middlewares/permissionMiddleware.js";
+import { isSuperAdmin } from "../config/rbacPolicy.js";
+import { STAFF_CODE_KEY, staffEmailReady, staffLoginCodeOn } from "../services/staffControls.js";
+import Settings from "../models/settingsModel.js";
 import { assertSignupAllowed } from "../services/accountDeletion.js";
 import { AUCTION_REQUEST_TYPES } from "../utils/auctionAccess.js";
 
@@ -74,6 +79,13 @@ const normalizeEmail = (email) => (typeof email === "string" ? email.toLowerCase
 const sameCode = (saved, given) => {
     const [a, b] = [saved, given].map((value) => Buffer.from(String(value ?? "")));
     return a.length > 0 && a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
+/** The Admin setting "Allow new registrations". Existing accounts can always sign in. */
+const assertRegistrationOpen = async () => {
+    if ((await Settings.findOne({ key: "allowRegistration" }).lean())?.value === false) {
+        throw Object.assign(new Error("New registrations are closed at the moment. Please try again later."), { status: 403 });
+    }
 };
 
 /** Save a new six-digit code. It replaces any earlier code and reset permission. */
@@ -146,6 +158,7 @@ const AuthService = {
         const normalizedPassword = normalizeMultipartScalar(password);
         const normalizedRole = normalizeMultipartScalar(role) || "individual";
 
+        await assertRegistrationOpen();
         if (!normalizedName || !normalizedEmail || !normalizedPassword) {
             throw new Error("Missing name, email or password");
         }
@@ -275,6 +288,92 @@ const AuthService = {
 };
 
 /* -------------------------------------------------------------------------- */
+/*                         SECOND LOGIN STEP FOR STAFF                        */
+/* -------------------------------------------------------------------------- */
+
+const sessionUser = async (user) => ({ _id: user._id, name: user.name, email: user.email, role: user.role, avatar: user.avatar, status: user.status,
+    adminRole: user.adminRole, roleId: user.roleId, permissions: user.role === "admin" ? await getUserPermissions(user) : user.permissions || {},
+    dealerInfo: { verified: user.dealerInfo?.verified === true } });
+
+const startSession = async (req, res, user, days) => {
+    const { accessToken, refreshToken, ttlDays } = await AuthService.generateTokens(user._id, user.email, req.headers["user-agent"], req.ip, days);
+    setAuthCookies(res, accessToken, refreshToken, ttlDays);
+    return { user: await sessionUser(user), token: accessToken, accessToken };
+};
+
+const codeHash = (challenge, code) => hashToken(`${challenge}:${String(code).trim()}`);
+
+/** Email a six-digit code. The browser gets a challenge, and both are needed to sign in. */
+const sendStaffCode = async (user, remember) => {
+    // Five unused codes in an hour, so nobody who knows a password can keep asking for new codes to guess.
+    const since = new Date(Date.now() - 60 * 60 * 1000);
+    const sentBefore = ((await User.findById(user._id).select("+loginCodesSent").lean())?.loginCodesSent || []).filter((at) => at > since);
+    if (sentBefore.length >= 5) throw Object.assign(new Error("Too many codes were requested for this account. Please try again in an hour."), { status: 429 });
+    const [challenge, code] = [crypto.randomBytes(32).toString("hex"), generateOtp()];
+    await User.updateOne({ _id: user._id }, { $set: { loginCodesSent: [...sentBefore, new Date()], loginCode: { challenge: hashToken(challenge), code: codeHash(challenge, code),
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000), attempts: 0, remember: Boolean(remember) } } });
+    const sent = await sendEmail(user.email, "Your SELLO Admin sign-in code", getStaffCodeTemplate(user.name, code)).catch(() => null);
+    if (!sent?.actuallySent) throw Object.assign(new Error("The sign-in code could not be emailed. Please try again, or contact the server administrator."), { status: 503 });
+    return challenge;
+};
+
+/** Check a code once. Every try is counted before the code is compared. */
+const useStaffCode = async (challenge, code) => {
+    if (typeof challenge !== "string" || typeof code !== "string") return null;
+    const user = await User.findOneAndUpdate(
+        { "loginCode.challenge": hashToken(challenge), "loginCode.expiresAt": { $gt: new Date() }, "loginCode.attempts": { $lt: MAX_OTP_ATTEMPTS }, role: "admin", status: "active" },
+        { $inc: { "loginCode.attempts": 1 } }, { new: true },
+    ).select("+loginCode");
+    if (!user || !sameCode(user.loginCode?.code, codeHash(challenge, code))) return null;
+    const used = await User.updateOne({ _id: user._id, "loginCode.code": user.loginCode.code }, { $unset: { loginCode: 1, loginCodesSent: 1 } });
+    return used.modifiedCount ? user : null;
+};
+
+const askForStaffCode = async (res, user, remember) => {
+    const challenge = await sendStaffCode(user, remember);
+    return res.status(200).json({ success: true, message: "Enter the code we emailed you.", data: { codeRequired: true, challenge } });
+};
+
+export const verifyStaffLoginCode = async (req, res) => {
+    try {
+        const user = await useStaffCode(req.body.challenge, req.body.code);
+        if (!user) return res.status(401).json({ success: false, message: "This code is wrong or has expired. Sign in again to get a new one." });
+        return res.status(200).json({ success: true, message: "Logged in successfully", data: await startSession(req, res, user, user.loginCode.remember ? 30 : 7) });
+    } catch (error) {
+        Logger.error("Staff code error", error);
+        return res.status(500).json({ success: false, message: "Failed to check the code" });
+    }
+};
+
+/** Settings: the code is mandatory. The Super Admin can prove that the email arrives, but nobody can switch the code off here. */
+export const getStaffLoginCode = async (req, res) => {
+    if (!isSuperAdmin(req.user)) return res.status(403).json({ success: false, message: "Only the Super Admin can see this setting." });
+    return res.json({ success: true, data: { enabled: await staffLoginCodeOn(), stoppedOnServer: process.env.STAFF_LOGIN_CODE === "off", emailReady: staffEmailReady() } });
+};
+export const testStaffLoginCode = async (req, res) => {
+    try {
+        if (!isSuperAdmin(req.user)) return res.status(403).json({ success: false, message: "Only the Super Admin can change this setting." });
+        return res.json({ success: true, message: "A code was sent to your email.", data: { challenge: await sendStaffCode(req.user) } });
+    } catch (error) {
+        return res.status(error.status || 500).json({ success: false, message: error.status === 429 ? error.message : error.status ? "The email could not be sent. Staff cannot sign in on the live server until this works." : "Failed to send the code" });
+    }
+};
+export const setStaffLoginCode = async (req, res) => {
+    try {
+        if (!isSuperAdmin(req.user)) return res.status(403).json({ success: false, message: "Only the Super Admin can change this setting." });
+        if (req.body.enabled !== true) return res.status(400).json({ success: false, message: "The emailed code is mandatory for all staff, so it cannot be switched off." });
+        const user = await useStaffCode(req.body.challenge, req.body.code);
+        if (String(user?._id) !== String(req.user._id)) return res.status(400).json({ success: false, message: "This code is wrong or has expired." });
+        await Settings.findOneAndUpdate({ key: STAFF_CODE_KEY }, { value: true, type: "boolean", category: "general", description: "Email code when staff sign in", updatedBy: req.user._id }, { upsert: true });
+        await createAuditLog(req.user, "settings_changed", { operation: "staff_login_code_checked", next: true }, null, req);
+        return res.json({ success: true, message: "The email arrives. Staff need an emailed code to sign in.", data: { enabled: true } });
+    } catch (error) {
+        Logger.error("Staff code setting error", error);
+        return res.status(500).json({ success: false, message: "Failed to save the setting" });
+    }
+};
+
+/* -------------------------------------------------------------------------- */
 /*                              AUTH CONTROLLERS                              */
 /* -------------------------------------------------------------------------- */
 
@@ -324,23 +423,11 @@ export const login = async (req, res) => {
         if (!email || !password) return res.status(400).json({ success: false, message: "Email and password required" });
 
         const user = await AuthService.login(email, password);
-        const { accessToken, refreshToken, ttlDays } = await AuthService.generateTokens(user._id, user.email, req.headers["user-agent"], req.ip, rememberMe ? 30 : 7);
-
-        setAuthCookies(res, accessToken, refreshToken, ttlDays);
-
-        return res.status(200).json({
-            success: true,
-            message: "Logged in successfully",
-            data: { 
-                user: { _id: user._id, name: user.name, email: user.email, role: user.role, avatar: user.avatar,
-                    status: user.status, adminRole: user.adminRole, roleId: user.roleId, permissions: user.permissions || {} },
-                token: accessToken,
-                accessToken
-            }
-        });
+        if (user.role === "admin" && await staffLoginCodeOn()) return await askForStaffCode(res, user, rememberMe);
+        return res.status(200).json({ success: true, message: "Logged in successfully", data: await startSession(req, res, user, rememberMe ? 30 : 7) });
     } catch (error) {
         Logger.error("Login Error", error);
-        return res.status(401).json({ success: false, message: error.message });
+        return res.status(error.status || 401).json({ success: false, message: error.message });
     }
 };
 
@@ -587,6 +674,7 @@ export const googleLogin = async (req, res) => {
             return res.status(403).json({ success: false, message: "Use an existing SELLO account for this login check." });
         }
         if (!user) {
+            await assertRegistrationOpen();
             await assertSignupAllowed({ email });
             const name = typeof profile.name === "string" ? profile.name.trim().slice(0, 50) : "";
             const fallback = email.split("@")[0].slice(0, 50);
@@ -616,16 +704,11 @@ export const googleLogin = async (req, res) => {
                 type: "info", recipient: user._id,
             }).catch((error) => Logger.warn("Google sign-in notice failed", { message: error.message }));
         }
-        const { accessToken, refreshToken, ttlDays } = await AuthService.generateTokens(user._id, user.email, req.headers["user-agent"], req.ip);
-        setAuthCookies(res, accessToken, refreshToken, ttlDays);
-        return res.status(200).json({ success: true, data: {
-            user: { _id: user._id, name: user.name, email: user.email, avatar: user.avatar, status: user.status,
-                role: user.role, adminRole: user.adminRole, roleId: user.roleId, permissions: user.permissions,
-                dealerInfo: { verified: user.dealerInfo?.verified === true } },
-            token: accessToken, accessToken,
-        } });
+        if (user.role === "admin" && await staffLoginCodeOn()) return await askForStaffCode(res, user, false);
+        return res.status(200).json({ success: true, data: await startSession(req, res, user, 7) });
     } catch (error) {
         if (error.status === 403) return res.status(403).json({ success: false, message: error.message });
+        if ([429, 503].includes(error.status)) return res.status(error.status).json({ success: false, message: error.message });
         Logger.error("Google sign-in account or session error", { name: error.name, code: error.code });
         return res.status(503).json({ success: false, message: "SELLO could not start your session. Please try again shortly." });
     }

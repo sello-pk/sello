@@ -209,7 +209,7 @@ const CustomerReview = ({ placement = "home" }) => {
 
         {/* Only claims supported by public aggregates; never synthetic satisfaction figures. */}
         {publicStats && <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16 max-w-4xl mx-auto">
-          {[{ metric: "registeredUsers", label: "Registered users" }, { metric: "carsSold", label: "Cars sold" }, { metric: "publishedReviews", label: "Published reviews" }].map(item =>
+          {[{ metric: "registeredUsers", label: "Registered users" }, { metric: "carsSold", label: "Vehicles sold" }, { metric: "publishedReviews", label: "Published reviews" }].map(item =>
             <div key={item.metric} className="text-center"><div data-public-stat={item.metric} className="text-3xl md:text-4xl font-bold text-slate-900 mb-2">{formatPublicCount(publicStats[item.metric])}</div><div className="text-sm text-slate-600">{item.label}</div></div>)}
         </div>}
       </div>

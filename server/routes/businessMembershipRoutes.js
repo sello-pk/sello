@@ -1,3 +1,4 @@
+import { priceWithPromotion } from "../services/promotions.js";
 import { requirePaymentsEnabled, platformPaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { notifyBusinessEvent } from "../services/businessMembershipEvents.js";
 import express from "express";
@@ -8,6 +9,7 @@ import { auth, authorize } from "../middlewares/authMiddleware.js";
 import { hasPermission, hasAnyPermission, userHasPermission } from "../middlewares/permissionMiddleware.js";
 import { BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS, businessMembershipActionCapability } from "../config/businessMembershipAdminAccess.js";
 import { createAuditLog } from "../utils/helpers.js";
+import { SECOND_PERSON_MESSAGE, waitsForSecondRefundPerson } from "../services/staffControls.js";
 import User from "../models/userModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import Settings from "../models/settingsModel.js";
@@ -373,9 +375,9 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
     if (!await checkoutEnabled()) fail(409, "New membership checkout is paused.");
     const plan = await offeredPlan();
     if (!plan?._id.equals(planId)) fail(404, "This membership plan is unavailable.");
+    const price = await priceWithPromotion({ code: req.body?.promoCode, user: req.user, product: "membership", amountPaisas: plan.pricePaisas - plan.discountPaisas });
     order = await PaymentOrder.create({
-      ...lookup, checkoutReserved: true, product: plan._id,
-      amountPaisas: plan.pricePaisas - plan.discountPaisas,
+      ...lookup, checkoutReserved: true, product: plan._id, ...price,
       productSnapshot: { name: plan.name, planId: plan._id, period: plan.period, durationDays: plan.durationDays,
         graceDays: plan.graceDays, pricePaisas: plan.pricePaisas, discountPaisas: plan.discountPaisas, benefits: plan.benefits },
     });
@@ -552,12 +554,17 @@ router.post("/admin/business-membership/orders/:id/refund", ...adminPayments, ha
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
   if (!reason || reason.length > 500) fail(400, "Enter a refund reason.");
   const order = await refundOrder(req.params.id);
+  if (String(order.buyer) === String(req.user._id)) fail(403, "This is your own account. Another staff member must do this.");
   if (order.status !== "paid" || order.fulfillment?.status || order.adjustment?.state) fail(409, "Only a verified payment that has not started a membership can be refunded here.");
   if (order.membershipRefund?.status === "pending") fail(409, "A refund is already in progress. Check its status.");
   const config = getSafepayConfig();
   if (!order.safepayTracker || !config || config.environment !== order.safepayEnvironment) fail(409, "Refund this payment from the Safepay dashboard.");
   const tracker = await fetchOrderTracker(order).catch(() => fail(502, "Could not verify the original Safepay payment."));
   if (tracker?.state !== "TRACKER_ENDED") fail(409, "Safepay does not report an unrefunded captured payment. Check the refund status.");
+  if (await waitsForSecondRefundPerson(PaymentOrder, order, req.user, order.amountPaisas / 100)) {
+    await createAuditLog(req.user, "financial_access", { operation: "membership_refund_first_confirmation", order: order.id, amountPaisas: order.amountPaisas, reason }, null, req);
+    return send(res, { status: "waiting", message: SECOND_PERSON_MESSAGE }, 202);
+  }
   const claim = await PaymentOrder.updateOne({
     _id: order._id, status: "paid", "fulfillment.status": { $exists: false }, "adjustment.state": { $exists: false },
     "membershipRefund.status": { $in: [null, "needs_review"] },

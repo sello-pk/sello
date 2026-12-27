@@ -95,7 +95,7 @@ const CarCard = ({
   const displayMileage = car?.mileage ?? "—";
   const displayFuel = car?.fuelType ?? "—";
   const displayTransmission = car?.transmission ?? "—";
-  const displayTag = car?.isSold ? "sold" : isAuction ? "auction" : car?.featured ? "featured" : "for_sale";
+  const displayTag = car?.isSold ? "sold" : car?.saleInProgress ? "in_progress" : isAuction ? "auction" : car?.featured ? "featured" : "for_sale";
   
   const isSaved = id ? savedCars.includes(id) : false;
 
@@ -134,8 +134,8 @@ const CarCard = ({
   const whatsappUrl = contacts.whatsapp || "";
   const callSellerLabel = "Call seller";
   const whatsappSellerLabel = displayTitle ? `WhatsApp seller about ${displayTitle}` : "WhatsApp seller";
-  const showPhone = showContactButtons && !car?.isSold && !!phoneUrl;
-  const showWhatsAppBtn = showContactButtons && !car?.isSold && !!whatsappUrl;
+  const showPhone = showContactButtons && !car?.isSold && !car?.saleInProgress && !!phoneUrl;
+  const showWhatsAppBtn = showContactButtons && !car?.isSold && !car?.saleInProgress && !!whatsappUrl;
 
   const displayTitleShort =
     car && (car.make || car.model)
@@ -146,6 +146,8 @@ const CarCard = ({
   const tagLabel =
     displayTag === "sold"
       ? "SOLD"
+      : displayTag === "in_progress"
+        ? "Sale in progress"
       : displayTag === "auction"
         ? "Auction"
         : displayTag === "featured"
@@ -156,6 +158,7 @@ const CarCard = ({
 
   const tagStyles = {
     sold: "bg-[#111827] text-white",
+    in_progress: "bg-[#EEEDFE] text-[#0B1736]",
     auction: "bg-amber-900 text-white",
     featured: "bg-neutral-900 text-white",
     verified: "bg-[#15803d] text-white",

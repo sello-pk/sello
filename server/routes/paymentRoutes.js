@@ -9,6 +9,8 @@ import {
   getMyRefundRequests,
   adminGetAllWallets,
   adminUpdateWalletBalance,
+  adminGetWalletAdjustments,
+  adminDecideWalletAdjustment,
   adminGetAllDeposits,
   adminProcessDeposit,
   adminGetAllRefunds,
@@ -37,9 +39,11 @@ router.put(
   "/admin/wallet/:userId",
   auth,
   authorize("admin"),
-  hasAnyPermission("manageCommission", "managePayments"),
+  hasPermission("managePayments"),
   adminUpdateWalletBalance,
 );
+router.get("/admin/wallet-adjustments", auth, authorize("admin"), hasAnyPermission("viewFinancialReports", "managePayments"), adminGetWalletAdjustments);
+router.put("/admin/wallet-adjustments/:id", auth, authorize("admin"), hasPermission("managePayments"), adminDecideWalletAdjustment);
 router.get(
   "/admin/deposits",
   auth,

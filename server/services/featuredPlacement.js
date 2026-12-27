@@ -4,7 +4,7 @@ import PaymentOrder from "../models/paymentOrderModel.js";
 import { invalidateCache } from "../middlewares/cacheMiddleware.js";
 
 export const hasPaidFeatured = (car, now = new Date()) =>
-  car.status === "active" && !car.isSold && car.isApproved !== false &&
+  car.status === "active" && !car.isSold && !car.saleInProgress && car.isApproved !== false &&
   car.paidFeatured?.expiresAt > now;
 
 const invalidatePlacement = (carId) => Promise.all([
@@ -33,7 +33,7 @@ export const fulfillFeaturedOrder = async (orderId) => {
       const expiresAt = new Date(now.getTime() + durationDays * 86_400_000);
       const car = await Car.updateOne({
         _id: order.target, postedBy: order.buyer, status: "active",
-        isSold: { $ne: true }, isApproved: { $ne: false }, featured: { $ne: true },
+        isSold: { $ne: true }, saleInProgress: { $ne: true }, isApproved: { $ne: false }, featured: { $ne: true },
         $or: [
           { "paidFeatured.expiresAt": { $exists: false } },
           { "paidFeatured.expiresAt": { $lte: now } },

@@ -519,29 +519,6 @@ export const whyUs = {
   title: "Get A Fair Price For Your Car Sell To Us Today",
   description:
     "We are committed to providing our customers with exceptional service, competitive pricing, and wide range of.",
-  whatWeOffer: [
-    "We are the UK's largest provider, with more patrols in more places",
-    "You get 24/7 roadside assistance",
-    "We fix 4 out 5 cars at the roadside",
-  ],
-  ourAchievementsData: [
-    {
-      value: 836,
-      caption: "Cars for sale",
-    },
-    {
-      value: 738,
-      caption: "Dealer Reviewss",
-    },
-    {
-      value: 100,
-      caption: "Victory per day",
-    },
-    {
-      value: 238,
-      caption: "Verified Dealer",
-    },
-  ],
   whyChooseUs: [
     {
       image: why1,
@@ -553,7 +530,7 @@ export const whyUs = {
       image: why2,
       title: "Your Trusted Dealership Partner",
       description:
-        "Built on honesty and reliability, we’ve earned the trust of thousands by delivering quality vehicles and exceptional customer care.",
+        "Built on honesty and reliability, we earn trust by delivering quality vehicles and exceptional customer care.",
     },
     {
       image: why3,
@@ -691,7 +668,7 @@ export const goThemBuyOrSell = [
     image: electricSvg2,
     redirect: "/create-post",
     description:
-      "Sell into the large market by putting your car for sale in Pakistan on our nationwide trusted platform. We put you in front of thousands of serious buyers looking for cars for sale in Pakistan which includes in Karachi, Islamabad and the used car for sale in Lahore. List in minutes, we give you maximum exposure and support you to sell out with reliable support at each step.",
+      "Sell into the large market by putting your car for sale in Pakistan on our nationwide trusted platform. We put you in front of serious buyers looking for cars for sale in Pakistan which includes in Karachi, Islamabad and the used car for sale in Lahore. List in minutes, we give you maximum exposure and support you to sell out with reliable support at each step.",
   },
 ];
 
@@ -884,42 +861,6 @@ export const categoriesBlogsImages = {
   bikeCatBlog,
   bikeCatBlog2,
 };
-
-// Customer reviews data
-export const reviews = [
-  {
-    name: "Ahmed Hassan",
-    role: "Car Dealer",
-    review:
-      "Sello.pk has revolutionized our car dealership business. The platform is user-friendly and connects us with serious buyers across Pakistan. Highly recommended!",
-    image:
-      "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&h=150&fit=crop&crop=face&auto=format",
-  },
-  {
-    name: "Sara Khan",
-    role: "Individual Seller",
-    review:
-      "I sold my car within 3 days of listing on Sello.pk. The process was smooth and the support team was very helpful throughout the transaction.",
-    image:
-      "https://images.unsplash.com/photo-1494790108755-2616b332c2ca?w=150&h=150&fit=crop&crop=face&auto=format",
-  },
-  {
-    name: "Muhammad Ali",
-    role: "Car Buyer",
-    review:
-      "Found my dream car at a great price through Sello.pk. The verified listings and detailed information made the buying process secure and transparent.",
-    image:
-      "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&h=150&fit=crop&crop=face&auto=format",
-  },
-  {
-    name: "Fatima Sheikh",
-    role: "Regular Customer",
-    review:
-      "As someone who buys and sells cars frequently, Sello.pk is my go-to platform. The AI car estimator feature is incredibly accurate and helpful.",
-    image:
-      "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop&crop=face&auto=format",
-  },
-];
 
 // Individual blog image exports for direct import
 export {

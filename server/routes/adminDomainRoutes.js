@@ -8,7 +8,7 @@ import {
   getDashboardStats, getAllUsers, getUserById, updateUser, deleteUser, eraseUserPersonalData, getAccountFileCleanup, runAccountFileCleanup, allowUserSignup, approveCar, deleteCar, getAllCars, featureCar, getAllDealers, verifyUser, verifyDealer, getListingHistory, getAuditLogsController, getAnalyticsSummary, trackAnalyticsEvent, getAuctionAccessRequests, reviewAuctionAccessRequest
 } from "../controllers/adminController.js";
 import {
-  getAllRoles, getRoleById, createRole, updateRole, deleteRole, inviteUser, getAllInvites, updateInvite, deleteInvite, resendInvite, cancelInvite, getPermissionMatrix, getInviteByToken, acceptInvite, assignUserRole, fixCustomRoles
+  getAllRoles, getRoleById, createRole, updateRole, deleteRole, inviteUser, getAllInvites, updateInvite, deleteInvite, resendInvite, cancelInvite, getPermissionMatrix, getInviteByToken, acceptInvite, assignUserRole, fixCustomRoles, getStaff, setStaffStatus
 } from "../controllers/roleController.js";
 import {
   getAllSettings, getSetting, upsertSetting, deleteSetting
@@ -97,12 +97,15 @@ router.get("/roles", hasAnyPermission("manageUsers", "createRoles"), getAllRoles
 router.get("/roles/matrix", hasAnyPermission("manageUsers", "createRoles"), getPermissionMatrix);
 router.get("/roles/invites/all", hasPermission("manageUsers"), getAllInvites);
 
+router.get("/roles/staff", hasPermission("manageUsers"), getStaff);
+router.put("/roles/staff/:userId/status", hasPermission("manageUsers"), setStaffStatus);
+
 // Roles CRUD
 router.post("/roles", hasPermission("createRoles"), createRole);
 router.get("/roles/:roleId", hasAnyPermission("manageUsers", "createRoles"), getRoleById);
 router.put("/roles/:roleId", hasPermission("editRoles"), updateRole);
 router.delete("/roles/:roleId", hasPermission("deleteRoles"), deleteRole);
-router.post("/roles/normalize", hasAnyPermission("editRoles", "manageUsers"), fixCustomRoles);
+router.post("/roles/normalize", hasPermission("editRoles"), fixCustomRoles);
 
 // Invites management
 router.post("/roles/invite", hasPermission("inviteUsers"), inviteUser);

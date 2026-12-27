@@ -49,7 +49,9 @@ export const convertToCSV = (data, headers) => {
           value = JSON.stringify(value);
         }
 
-        return `"${String(value).replace(/"/g, '""')}"`;
+        // Text that starts like a formula is kept as plain text when the file is opened in Excel.
+        const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
+        return `"${safe.replace(/"/g, '""')}"`;
       })
       .join(",");
   });
@@ -106,12 +108,26 @@ export const exportToCSV = (data, headers, filename) => {
 };
 
 /**
+ * Collect every row that matches the filters, page by page. `load(page, limit)` answers { rows, total }.
+ */
+export const collectAllRows = async (load, { limit = 100, max = 50000 } = {}) => {
+  const rows = [];
+  for (let page = 1; rows.length < max; page += 1) {
+    const result = await load(page, limit);
+    rows.push(...result.rows);
+    if (!result.rows.length || rows.length >= result.total) break;
+  }
+  return rows;
+};
+
+/**
  * Format date for export
  */
 export const formatDateForExport = (date) => {
   if (!date) return "";
   const d = new Date(date);
-  return d.toLocaleDateString("en-US", {
+  return d.toLocaleDateString("en-GB", {
+    timeZone: "Asia/Karachi",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -121,12 +137,9 @@ export const formatDateForExport = (date) => {
 /**
  * Format currency for export
  */
-export const formatCurrencyForExport = (amount, currency = "USD") => {
+export const formatCurrencyForExport = (amount, currency = "PKR") => {
   if (amount === null || amount === undefined) return "";
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: currency,
-  }).format(amount);
+  return `${currency} ${Number(amount).toLocaleString("en-US")}`;
 };
 
 // Default export for backward compatibility

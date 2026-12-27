@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
 
+/** Cars must have these answers. The other categories have their own questions. */
+function isCar() {
+  return (this.get ? this.get("vehicleData.category") : this.category || "Car") === "Car";
+}
+
 const valuationSchema = new mongoose.Schema(
   {
     userId: {
@@ -8,14 +13,20 @@ const valuationSchema = new mongoose.Schema(
       required: false, // Allow anonymous valuations if needed, or require for history
     },
     vehicleData: {
+      /** Car, or one of the other categories. Records without it are cars. */
+      category: { type: String, enum: ["Car", "Bus", "Truck", "Van", "Bike", "E-bike", "Farm"], default: "Car" },
+      /** Answers that belong to one category, such as battery health or working hours. */
+      details: { type: mongoose.Schema.Types.Mixed },
+      usageUnit: { type: String, enum: ["km", "hours"], default: "km" },
+      overallCondition: { type: String },
       make: { type: String, required: true },
       model: { type: String, required: true },
       year: { type: Number, required: true },
-      mileage: { type: Number, required: true },
+      mileage: { type: Number, required: isCar },
       variant: { type: String },
       registrationCity: { type: String },
-      engineType: { type: String, required: true },
-      transmission: { type: String, required: true },
+      engineType: { type: String, required: isCar },
+      transmission: { type: String, required: isCar },
       engineCapacity: { type: String },
       exteriorColor: { type: String },
       condition: {
@@ -50,10 +61,12 @@ const valuationSchema = new mongoose.Schema(
         dataSource: { type: String },
         baselineSource: {
           type: String,
-          enum: ["similar_listings", "make_broader", "static_year_table"],
+          enum: ["similar_listings", "make_broader", "static_year_table", "market_prices"],
         },
       },
       isAIPowered: { type: Boolean, default: false },
+      /** What changed the value, future values and the prices behind it. Not used for cars. */
+      guidance: { type: mongoose.Schema.Types.Mixed },
     },
     status: {
       type: String,

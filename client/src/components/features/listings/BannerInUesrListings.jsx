@@ -45,7 +45,7 @@ const BannerInUesrListings = () => {
               {/* Center Text */}
               <div className="text-center md:text-left min-w-0">
                 <h3 className="text-2xl md:text-4xl font-semibold mb-4 text-white">
-                  Search Thousands of Vehicles
+                  Search Vehicles Across Pakistan
                 </h3>
                 <p className="text-white text-base md:text-lg leading-relaxed">
                   Explore a wide selection of trusted used cars and vans from a

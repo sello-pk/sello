@@ -184,7 +184,7 @@ const InviteUserModal = ({ isOpen, onClose, onInviteSuccess, roles }) => {
             <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1">
               Full Name
             </label>
-            <input
+            <input aria-label="Full Name"
               type="text"
               name="fullName"
               value={formData.fullName}
@@ -198,7 +198,7 @@ const InviteUserModal = ({ isOpen, onClose, onInviteSuccess, roles }) => {
             <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1">
               Email Address
             </label>
-            <input
+            <input aria-label="Email Address"
               type="email"
               name="email"
               value={formData.email}
@@ -213,7 +213,7 @@ const InviteUserModal = ({ isOpen, onClose, onInviteSuccess, roles }) => {
               Phone Number{" "}
               <span className="text-gray-400 dark:text-gray-500 text-xs">(Optional)</span>
             </label>
-            <input
+            <input aria-label="Phone Number"
               type="tel"
               name="phone"
               value={formData.phone}
@@ -225,10 +225,10 @@ const InviteUserModal = ({ isOpen, onClose, onInviteSuccess, roles }) => {
 
           <div>
             <label className="block text-sm font-semibold text-gray-700 dark:text-gray-200 mb-1">
-              User Role
+              Role
             </label>
             <div className="relative">
-              <select
+              <select aria-label="Role"
                 name="role"
                 value={formData.roleId || ""}
                 onChange={handleChange}

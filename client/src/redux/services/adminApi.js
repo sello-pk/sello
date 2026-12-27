@@ -325,14 +325,24 @@ export const adminApi = createApi({
       }),
       invalidatesTags: ["Cars"],
     }),
-    promoteCar: builder.mutation({
-      query: ({ carId, duration = 7, chargeUser = true, priority = 100 }) => ({
-        url: `/cars/${carId}/admin-promote`,
-        method: "POST",
-        body: { duration, chargeUser, priority },
-      }),
+    listingReports: builder.query({
+      query: (params) => ({ url: "/listing-feedback/admin/reports", params }),
+      providesTags: ["Cars"],
+    }),
+    decideListingReports: builder.mutation({
+      query: ({ carId, ...body }) => ({ url: `/listing-feedback/admin/reports/${carId}`, method: "PUT", body }),
       invalidatesTags: ["Cars"],
-      transformResponse: (response) => response?.data || response,
+    }),
+    /** kind is "vehicle" (a review of one advert) or "seller" (a review of a person). */
+    adminReviews: builder.query({
+      query: ({ kind, ...params }) => ({ url: kind === "seller" ? "/reviews/admin/all" : "/listing-feedback/admin/reviews", params }),
+      providesTags: ["Testimonials"],
+    }),
+    moderateReview: builder.mutation({
+      query: ({ kind, id, hide, reason }) => kind === "seller"
+        ? { url: `/reviews/admin/moderate/${id}`, method: "PUT", body: { isApproved: !hide, reason } }
+        : { url: `/listing-feedback/admin/reviews/${id}`, method: "PUT", body: { hide, reason } },
+      invalidatesTags: ["Testimonials"],
     }),
     getListingHistory: builder.query({
       query: (params = {}) => {
@@ -505,12 +515,12 @@ export const adminApi = createApi({
 
     // Notifications
     getAllNotifications: builder.query({
-      query: (params = {}) => {
-        const searchParams = new URLSearchParams(params).toString();
-        return `/notifications?${searchParams}`;
-      },
+      query: (params = {}) => ({ url: "/notifications/admin", params }),
       providesTags: ["Notifications"],
-      transformResponse: (response) => response?.data || response,
+    }),
+    newsletterSubscribers: builder.query({
+      query: (params) => ({ url: "/newsletter/subscribers", params }),
+      transformResponse: (response) => response.data,
     }),
     createNotification: builder.mutation({
       query: (data) => ({
@@ -594,12 +604,9 @@ export const adminApi = createApi({
 
     // Promotions
     getAllPromotions: builder.query({
-      query: (params = {}) => {
-        const searchParams = new URLSearchParams(params).toString();
-        return `/billing/promotions?${searchParams}`;
-      },
+      query: (params = {}) => ({ url: "/billing/promotions", params }),
       providesTags: ["Promotions"],
-      transformResponse: (response) => response?.data || response,
+      transformResponse: (response) => ({ promotions: response.data, pagination: response.pagination }),
     }),
     getPromotionById: builder.query({
       query: (promotionId) => `/billing/promotions/${promotionId}`,
@@ -711,28 +718,23 @@ export const adminApi = createApi({
       },
     }),
     getSupportChatMessagesAdmin: builder.query({
-      query: (chatId) => `/support-chat/${chatId}/messages`,
+      query: ({ chatId, limit = 50 }) => `/support-chat/${chatId}/messages?limit=${limit}`,
       providesTags: ["SupportChat"],
-      transformResponse: (response) => {
-        // Handle response format: { success, message, data: [...] }
-        if (response?.data && Array.isArray(response.data)) {
-          return response.data;
-        }
-        // If already an array, return as is
-        if (Array.isArray(response)) {
-          return response;
-        }
-        return [];
-      },
+      transformResponse: (response) => ({ messages: response?.data || [], hasMore: Boolean(response?.hasMore) }),
     }),
     sendAdminResponse: builder.mutation({
-      query: ({ chatId, message }) => ({
-        url: `/support-chat/${chatId}/admin-response`,
-        method: "POST",
-        body: { message },
-      }),
+      query: ({ chatId, message, files = [] }) => {
+        const body = new FormData();
+        body.append("message", message || "");
+        files.forEach((file) => body.append("attachments", file));
+        return { url: `/support-chat/${chatId}/admin-response`, method: "POST", body: files.length ? body : { message } };
+      },
       invalidatesTags: ["SupportChat"],
     }),
+    supportStaff: builder.query({ query: () => "/support-chat/admin/staff", transformResponse: (response) => response.data }),
+    supportOverview: builder.query({ query: () => "/support-chat/admin/overview", providesTags: ["SupportChat"], transformResponse: (response) => response.data }),
+    assignSupportChat: builder.mutation({ query: ({ chatId, assignedTo }) => ({ url: `/support-chat/${chatId}/assign`, method: "PUT", body: { assignedTo } }), invalidatesTags: ["SupportChat"] }),
+    requestFromChat: builder.mutation({ query: ({ chatId, ...body }) => ({ url: `/support-chat/${chatId}/request`, method: "POST", body }), invalidatesTags: ["SupportChat", "CustomerRequests"] }),
     updateSupportChatStatus: builder.mutation({
       query: ({ chatId, status, priority }) => ({
         url: `/support-chat/${chatId}/status`,
@@ -795,22 +797,18 @@ export const adminApi = createApi({
 
     // Customer Requests
     getAllCustomerRequests: builder.query({
-      query: (params = {}) => {
-        const searchParams = new URLSearchParams(params).toString();
-        return `/customer-requests?${searchParams}`;
-      },
+      query: (params = {}) => ({ url: "/customer-requests", params }),
       providesTags: ["CustomerRequests"],
-      transformResponse: (response) => response?.data || response,
+      transformResponse: (response) => response.data,
     }),
-    getCustomerRequestById: builder.query({
-      query: (requestId) => `/customer-requests/${requestId}`,
-      providesTags: ["CustomerRequests"],
-      transformResponse: (response) => response?.data || response,
+    requestOwners: builder.query({
+      query: () => "/customer-requests/owners",
+      transformResponse: (response) => response.data,
     }),
     getCustomerRequestStatistics: builder.query({
       query: () => "/customer-requests/statistics",
       providesTags: ["CustomerRequests"],
-      transformResponse: (response) => response?.data || response,
+      transformResponse: (response) => response.data,
     }),
     updateCustomerRequest: builder.mutation({
       query: ({ requestId, ...data }) => ({
@@ -1456,11 +1454,11 @@ export const adminApi = createApi({
       transformResponse: (response) => response?.data || response,
     }),
     updateInspectionBooking: builder.mutation({
-      query: ({ id, status }) => ({
-        url: `/admin/inspection-bookings/${id}`,
-        method: "PATCH",
-        body: { status },
-      }),
+      query: ({ id, status }) => ({ url: `/admin/inspection-bookings/${id}`, method: "PATCH", body: { status } }),
+      invalidatesTags: ["Auctions"],
+    }),
+    checkSecurityEvent: builder.mutation({
+      query: ({ id, note }) => ({ url: `/auctions/admin/security-events/${id}`, method: "PUT", body: { note } }),
       invalidatesTags: ["Auctions"],
     }),
     getAuctionExtensions: builder.query({
@@ -1490,10 +1488,20 @@ export const adminApi = createApi({
         const searchParams = new URLSearchParams();
         if (params.page) searchParams.append("page", params.page);
         if (params.limit) searchParams.append("limit", params.limit);
+        if (params.search) searchParams.append("search", params.search);
         return `/payments/admin/wallets?${searchParams.toString()}`;
       },
       providesTags: ["Auctions"],
       transformResponse: (response) => response?.data || response,
+    }),
+    adminWalletAdjustments: builder.query({
+      query: (params = {}) => ({ url: "/payments/admin/wallet-adjustments", params }),
+      providesTags: ["Auctions"],
+      transformResponse: (response) => response.data,
+    }),
+    adminDecideWalletAdjustment: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/payments/admin/wallet-adjustments/${id}`, method: "PUT", body }),
+      invalidatesTags: ["Auctions"],
     }),
     adminUpdateWalletBalance: builder.mutation({
       query: ({ userId, ...data }) => ({
@@ -1554,6 +1562,7 @@ export const adminApi = createApi({
 export const {
   useGetDashboardStatsQuery,
   useGetAllUsersQuery,
+  useLazyGetAllUsersQuery,
   useGetUserByIdQuery,
   useUpdateUserMutation,
   useDeleteUserMutation,
@@ -1562,10 +1571,14 @@ export const {
   useRunAccountFileCleanupMutation,
   useAllowUserRegistrationMutation,
   useGetAllListingsQuery,
+  useLazyGetAllListingsQuery,
+  useListingReportsQuery,
+  useDecideListingReportsMutation,
+  useAdminReviewsQuery,
+  useModerateReviewMutation,
   useApproveCarMutation,
   useFeatureCarMutation,
   useDeleteCarMutation,
-  usePromoteCarMutation,
   useGetAllDealersQuery,
   useVerifyDealerMutation,
   useGetAuctionAccessRequestsQuery,
@@ -1585,6 +1598,8 @@ export const {
   useDeleteCommentMutation,
   useGetBlogAnalyticsQuery,
   useGetAllNotificationsQuery,
+  useNewsletterSubscribersQuery,
+  useLazyNewsletterSubscribersQuery,
   useCreateNotificationMutation,
   useDeleteNotificationMutation,
   useGetAllChatsQuery,
@@ -1614,13 +1629,17 @@ export const {
   useGetSupportChatMessagesAdminQuery,
   useSendAdminResponseMutation,
   useUpdateSupportChatStatusMutation,
+  useSupportStaffQuery,
+  useSupportOverviewQuery,
+  useAssignSupportChatMutation,
+  useRequestFromChatMutation,
   useGetAllContactFormsQuery,
   useGetContactFormByIdQuery,
   useConvertToChatMutation,
   useUpdateContactFormStatusMutation,
   useDeleteContactFormMutation,
   useGetAllCustomerRequestsQuery,
-  useGetCustomerRequestByIdQuery,
+  useRequestOwnersQuery,
   useGetCustomerRequestStatisticsQuery,
   useUpdateCustomerRequestMutation,
   useAddCustomerRequestResponseMutation,
@@ -1706,11 +1725,14 @@ export const {
   useGetAuctionSettingsQuery,
   useUpdateAuctionSettingsMutation,
   useGetInspectionBookingsQuery,
+  useCheckSecurityEventMutation,
   useUpdateInspectionBookingMutation,
   useGetAuctionExtensionsQuery,
   useGetSecurityEventsQuery,
   useAdminGetAllWalletsQuery,
   useAdminUpdateWalletBalanceMutation,
+  useAdminWalletAdjustmentsQuery,
+  useAdminDecideWalletAdjustmentMutation,
   useAdminGetAllDepositsQuery,
   useAdminProcessDepositMutation,
   useAdminGetAllRefundsQuery,

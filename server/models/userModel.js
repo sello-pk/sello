@@ -85,6 +85,9 @@ const userSchema = new mongoose.Schema(
       default: 0,
       select: false,
     },
+    // The second step when a staff member signs in.
+    loginCodesSent: { type: [Date], default: undefined, select: false },
+    loginCode: { type: new mongoose.Schema({ challenge: String, code: String, expiresAt: Date, attempts: Number, remember: Boolean }, { _id: false }), default: undefined, select: false },
     otpVerified: {
       type: Boolean,
       default: false,
@@ -346,7 +349,7 @@ const userSchema = new mongoose.Schema(
 );
 
 // A second guard: even a fully loaded user never sends sign-in secrets to a browser.
-const SECRET_FIELDS = ["password", "otp", "otpExpiry", "otpAttempts", "otpVerified", "resetTokenHash", "phoneVerificationCode", "phoneVerificationExpiry"];
+const SECRET_FIELDS = ["password", "otp", "otpExpiry", "otpAttempts", "otpVerified", "resetTokenHash", "phoneVerificationCode", "phoneVerificationExpiry", "loginCode", "loginCodesSent"];
 const hideSecrets = (_doc, data) => {
   for (const field of SECRET_FIELDS) delete data[field];
   return data;

@@ -122,7 +122,7 @@ const CarListings = () => {
           <div className="mx-auto flex w-full max-w-3xl flex-col items-center justify-center text-center">
             <h1 className="mb-2 max-w-3xl text-balance text-center text-xl font-bold leading-tight text-white sm:mb-3 sm:text-2xl lg:text-3xl">
               Find the Best Cars for Sale in Pakistan with{" "}
-              <span className="text-primary-500">Verified Listings</span> &
+              <span className="text-primary-500">Clear Listings</span> &
               Great Details
             </h1>
 

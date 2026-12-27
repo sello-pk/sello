@@ -1,4 +1,7 @@
 import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
+import ReviewModeration from "../../components/features/admin/ReviewModeration";
+import { AdminTabs, LoadError, PageHeader, adminButton } from "../../components/features/admin/AdminUI";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import {
     useGetAllTestimonialsQuery,
@@ -41,7 +44,9 @@ const Testimonials = () => {
         image: null,
     });
 
-    const { currentData: data, isFetching, refetch } = useGetAllTestimonialsQuery({ page: currentPage, limit: pageSize });
+    const [params, setParams] = useSearchParams();
+    const tab = ["seller", "vehicle"].includes(params.get("tab")) ? params.get("tab") : "testimonials";
+    const { currentData: data, isFetching, isError, error, refetch } = useGetAllTestimonialsQuery({ page: currentPage, limit: pageSize });
     const [createTestimonial, { isLoading: isCreating }] = useCreateTestimonialMutation();
     const [updateTestimonial, { isLoading: isUpdating }] = useUpdateTestimonialMutation();
     const [deleteTestimonial, { isLoading: isDeleting }] = useDeleteTestimonialMutation();
@@ -180,24 +185,16 @@ const Testimonials = () => {
 
     return (
         <AdminLayout>
-            <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
-                {/* Header */}
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-                    <div>
-                        <h2 className="text-2xl font-bold text-gray-900 dark:text-white">Testimonials Management</h2>
-                        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Manage customer testimonials and reviews</p>
-                    </div>
-                    <button
-                        onClick={handleOpenModal}
-                        className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:opacity-90 flex items-center gap-2"
-                    >
-                        <FiPlus size={18} />
-                        Add Testimonial
-                    </button>
-                </div>
+            <div>
+                <PageHeader title="Reviews & Testimonials" description="Testimonials are written by SELLO staff or sent in by customers for the website. Seller and vehicle reviews come from customers.">
+                    {tab === "testimonials" && <button type="button" onClick={handleOpenModal} className={adminButton.primary}><FiPlus aria-hidden="true" /> Add testimonial</button>}
+                </PageHeader>
+                <AdminTabs label="Review types" value={tab} onChange={(id) => setParams(id === "testimonials" ? {} : { tab: id })} tabs={[{ id: "testimonials", label: "Testimonials" }, { id: "seller", label: "Seller reviews" }, { id: "vehicle", label: "Vehicle reviews" }]} />
+                {tab !== "testimonials" && <ReviewModeration key={tab} kind={tab} />}
+                {tab === "testimonials" && isError && <LoadError what="testimonials" error={error} onRetry={refetch} />}
 
                 {/* Testimonials Grid */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <div hidden={tab !== "testimonials"} className={tab === "testimonials" ? "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" : "hidden"}>
                     {isFetching ? (
                         <div className="col-span-full flex justify-center items-center h-64">
                             <Spinner fullScreen={false} />
@@ -292,7 +289,7 @@ const Testimonials = () => {
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                         Name *
                                     </label>
-                                    <input
+                                    <input aria-label="Name"
                                         type="text"
                                         name="name"
                                         value={formData.name}
@@ -307,7 +304,7 @@ const Testimonials = () => {
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                             Role
                                         </label>
-                                        <input
+                                        <input aria-label="Role"
                                             type="text"
                                             name="role"
                                             value={formData.role}
@@ -321,7 +318,7 @@ const Testimonials = () => {
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                             Company
                                         </label>
-                                        <input
+                                        <input aria-label="Company"
                                             type="text"
                                             name="company"
                                             value={formData.company}
@@ -336,7 +333,7 @@ const Testimonials = () => {
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                         Testimonial Text *
                                     </label>
-                                    <textarea
+                                    <textarea aria-label="Testimonial Text"
                                         name="text"
                                         value={formData.text}
                                         onChange={handleInputChange}
@@ -351,7 +348,7 @@ const Testimonials = () => {
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                         Rating
                                     </label>
-                                    <select
+                                    <select aria-label="Rating"
                                         name="rating"
                                         value={formData.rating}
                                         onChange={handleInputChange}
@@ -369,7 +366,7 @@ const Testimonials = () => {
                                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                         User Image
                                     </label>
-                                    <input
+                                    <input aria-label="User Image"
                                         type="file"
                                         name="image"
                                         onChange={handleInputChange}
@@ -407,7 +404,7 @@ const Testimonials = () => {
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                             Order
                                         </label>
-                                        <input
+                                        <input aria-label="Order"
                                             type="number"
                                             name="order"
                                             value={formData.order}
@@ -421,7 +418,7 @@ const Testimonials = () => {
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                             Status
                                         </label>
-                                        <select
+                                        <select aria-label="Status"
                                             name="isActive"
                                             value={formData.isActive}
                                             onChange={(e) => setFormData(prev => ({ ...prev, isActive: e.target.value === "true" }))}
@@ -436,7 +433,7 @@ const Testimonials = () => {
                                         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                                             Featured
                                         </label>
-                                        <select
+                                        <select aria-label="Featured"
                                             name="featured"
                                             value={formData.featured}
                                             onChange={(e) => setFormData(prev => ({ ...prev, featured: e.target.value === "true" }))}

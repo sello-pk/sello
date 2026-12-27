@@ -38,7 +38,7 @@ export default function SaleFeesSection({ accountType }) {
   const { rows = [], totals = {} } = ledger.data?.data || {}, pages = ledger.data?.pagination?.pages || 1;
   return <section className="space-y-5">
     <div><h2 className="text-xl font-semibold text-slate-900 dark:text-slate-100">{label} fees</h2>
-      <p className="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">These records are only for {accountType === "dealer" ? "approved Dealers" : "Normal Users, and to dealers who are not approved yet"}. A fee is recorded as money owed. It is never taken from a wallet, a deposit or a payout. Each sale is charged once: a vehicle sold in an auction follows the auction fee only. Only the Super Admin can set the fees, in Auction Financial Settings.</p></div>
+      <p className="mt-1 max-w-3xl text-sm text-slate-600 dark:text-slate-300">These records are only for {accountType === "dealer" ? "approved Dealers" : "Normal Users, and to dealers who are not approved yet"}. A fee is recorded as money owed. It is never taken from a wallet, a deposit or a payout. Each sale is charged once: a vehicle sold in an auction follows the auction fee only. Only the Super Admin can set the fees, in Fees & Charges.</p></div>
     <div className="grid grid-cols-2 gap-3 md:grid-cols-5">{Object.entries(feeStates).map(([key, [name]]) => <div key={key} className={box}><p className="text-sm text-slate-600 dark:text-slate-300">{name}</p>
       <p className="mt-1 text-lg font-semibold tabular-nums">{money(totals[key]?.amount || 0)}</p><p className="text-xs text-slate-500 dark:text-slate-400">{totals[key]?.count || 0} records</p></div>)}</div>
     <div className={`${box} space-y-4`}>

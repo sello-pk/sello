@@ -4,7 +4,9 @@ import SubscriptionPlan from "../models/subscriptionPlanModel.js";
 import Promotion from "../models/promotionModel.js";
 import Notification from "../models/notificationModel.js";
 import Settings from "../models/settingsModel.js";
-import { Logger, sendEmail, createAuditLog } from "../utils/helpers.js";
+import PaymentOrder from "../models/paymentOrderModel.js";
+import { checkPromotion, priceWithPromotion, promotionInput, promotionUses } from "../services/promotions.js";
+import { Logger, sendEmail, createAuditLog, listPage, pageInfo } from "../utils/helpers.js";
 import { EMAIL_CONFIG } from "../config/index.js";
 import mongoose from "mongoose";
 import {
@@ -48,7 +50,7 @@ export const SUBSCRIPTION_PLANS = {
     name: "Dealer",
     price: 149.99,
     duration: 30,
-    features: ["Unlimited listings", "24/7 priority support", "50 boost credits/month", "Featured listing badge", "Analytics dashboard", "Advanced search filters", "Dealer verification badge", "Bulk listing tools"],
+    features: ["Unlimited listings", "Priority support", "50 boost credits/month", "Featured listing badge", "Analytics dashboard", "Advanced search filters", "Dealer verification badge", "Bulk listing tools"],
     maxListings: -1,
     boostCredits: 50,
   },
@@ -329,88 +331,86 @@ export const verifyPaymentSession = async (req, res) => {
 /*                             PROMOTIONS SECTION                             */
 /* -------------------------------------------------------------------------- */
 
-export const createPromotion = async (req, res) => {
-  try {
-    const promotion = await Promotion.create({ ...req.body, createdBy: req.user._id });
-    return res.status(201).json({ success: true, data: promotion });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: "Server error" });
+const promotionAnswer = (work, message) => async (req, res) => {
+  try { await work(req, res); } catch (error) {
+    if (error.code === 11000) return res.status(409).json({ success: false, message: "This promo code already exists." });
+    if (error.name === "ValidationError" || error.name === "CastError") return res.status(400).json({ success: false, message: "Check the promotion details." });
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
+    Logger.error("Promotion error", error);
+    return res.status(500).json({ success: false, message });
   }
 };
-
-export const getAllPromotions = async (req, res) => {
-  try {
-    const promos = await Promotion.find().sort({ createdAt: -1 });
-    return res.status(200).json({ success: true, data: promos });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: "Server error" });
-  }
+const withUses = async (rows) => {
+  const uses = await promotionUses(rows.map(({ _id }) => _id));
+  const now = new Date();
+  return rows.map((row) => ({ ...row, usedCount: uses.get(String(row._id))?.used || 0, discountGivenPkr: uses.get(String(row._id))?.discountPkr || 0,
+    state: row.status === "inactive" || !row.isActive ? "off" : row.endDate < now ? "ended" : row.startDate > now ? "planned" : "active" }));
 };
+const promotionLog = (req, operation, before, after) => createAuditLog(req.user, "promotion_changed", { operation, code: (after || before).promoCode, before, after }, null, req);
 
-export const validatePromoCode = async (req, res) => {
-  try {
-    const { amount } = req.body;
-    const promoCode = String(req.body.promoCode || "").trim().toUpperCase();
-    const promotion = promoCode && await Promotion.findOne({ promoCode });
-    if (!promotion || !promotion.canBeUsed()) return res.status(400).json({ success: false, message: "Invalid/Expired code" });
-    const discount = promotion.calculateDiscount(amount || 0);
-    return res.status(200).json({ success: true, data: { discount } });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: "Server error" });
-  }
-};
+export const createPromotion = promotionAnswer(async (req, res) => {
+  const promotion = new Promotion({ ...promotionInput(req.body), createdBy: req.user._id });
+  await promotion.validate();
+  checkPromotion(promotion);
+  await promotion.save();
+  await promotionLog(req, "promotion_created", null, promotion.toObject());
+  return res.status(201).json({ success: true, data: promotion });
+}, "Failed to create the promotion");
 
-export const getActivePromotions = async (req, res) => {
-  try {
-    const promos = await Promotion.find({ status: "active", endDate: { $gte: new Date() } }).select("title description discountType discountValue startDate endDate targetAudience status minPurchaseAmount maxDiscountAmount");
-    return res.status(200).json({ success: true, data: promos });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: "Server error" });
-  }
-};
+export const getAllPromotions = promotionAnswer(async (req, res) => {
+  const paging = listPage({ limit: 50, ...req.query }, 100);
+  const [rows, total] = await Promise.all([Promotion.find().sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit).lean(), Promotion.countDocuments()]);
+  return res.status(200).json({ success: true, data: await withUses(rows), pagination: pageInfo(paging, total) });
+}, "Failed to load promotions");
 
-export const applyPromoCode = async (req, res) => {
-  try {
-    const { amount } = req.body;
-    const promoCode = String(req.body.promoCode || "").trim().toUpperCase();
-    const promotion = promoCode && await Promotion.findOne({ promoCode });
-    if (!promotion || !promotion.canBeUsed()) return res.status(400).json({ success: false, message: "Invalid code" });
-    // This only works out the price. A use must be counted when a payment is confirmed, never here.
-    const discount = promotion.calculateDiscount(Number(amount) || 0);
-    return res.status(200).json({ success: true, data: { discount, finalAmount: (Number(amount) || 0) - discount } });
-  } catch (error) {
-    return res.status(500).json({ success: false, message: "Server error" });
-  }
-};
+/** Shows the customer the price with a code before paying. The real price is worked out again when the order is made. */
+export const validatePromoCode = promotionAnswer(async (req, res) => {
+  const amountPaisas = Math.round(Number(req.body.amount) * 100);
+  if (!(amountPaisas > 0) || !req.body.promoCode) return res.status(400).json({ success: false, message: "Enter a promo code." });
+  const price = await priceWithPromotion({ code: req.body.promoCode, user: req.user, product: req.body.product, amountPaisas });
+  return res.status(200).json({ success: true, data: { discount: price.promotion.discountPaisas / 100, finalAmount: price.amountPaisas / 100 } });
+}, "Failed to check the code");
+export const applyPromoCode = validatePromoCode;
 
-export const getPromotionById = async (req, res) => {
-    try {
-        const promo = await Promotion.findById(req.params.promotionId);
-        return res.status(200).json({ success: true, data: promo });
-    } catch (error) { return res.status(500).json({ success: false }); }
-};
+export const getActivePromotions = promotionAnswer(async (_req, res) => {
+  const now = new Date();
+  const promos = await Promotion.find({ status: "active", isActive: true, startDate: { $lte: now }, endDate: { $gte: now }, "appliesTo.0": { $exists: true } })
+    .select("title description discountType discountValue startDate endDate targetAudience minPurchaseAmount maxDiscountAmount appliesTo").limit(50).lean();
+  return res.status(200).json({ success: true, data: promos });
+}, "Failed to load promotions");
 
-export const updatePromotion = async (req, res) => {
-    try {
-        const promo = await Promotion.findByIdAndUpdate(req.params.promotionId, req.body, { new: true });
-        return res.status(200).json({ success: true, data: promo });
-    } catch (error) { return res.status(500).json({ success: false }); }
-};
+export const getPromotionById = promotionAnswer(async (req, res) => {
+  const promotion = await Promotion.findById(req.params.promotionId).lean();
+  if (!promotion) return res.status(404).json({ success: false, message: "Promotion not found." });
+  return res.status(200).json({ success: true, data: (await withUses([promotion]))[0] });
+}, "Failed to load the promotion");
 
-export const getPromotionStats = async (req, res) => {
-    try {
-      const total = await Promotion.countDocuments();
-      const active = await Promotion.countDocuments({ status: "active" });
-      return res.status(200).json({ success: true, data: { total, active } });
-    } catch (error) { return res.status(500).json({ success: false }); }
-};
+export const updatePromotion = promotionAnswer(async (req, res) => {
+  const promotion = await Promotion.findById(req.params.promotionId);
+  if (!promotion) return res.status(404).json({ success: false, message: "Promotion not found." });
+  const before = promotion.toObject();
+  promotion.set(promotionInput(req.body));
+  if (promotion.isModified("promoCode") && await PaymentOrder.exists({ "promotion.id": promotion._id })) return res.status(409).json({ success: false, message: "This code was already used, so it cannot be renamed." });
+  await promotion.validate();
+  if (promotion.status !== "inactive") checkPromotion(promotion);
+  await promotion.save();
+  await promotionLog(req, "promotion_updated", before, promotion.toObject());
+  return res.status(200).json({ success: true, data: promotion });
+}, "Failed to save the promotion");
 
-export const deletePromotion = async (req, res) => {
-    try {
-      await Promotion.findByIdAndDelete(req.params.promotionId);
-      return res.status(200).json({ success: true, message: "Deleted" });
-    } catch (error) { return res.status(500).json({ success: false }); }
-};
+export const getPromotionStats = promotionAnswer(async (_req, res) => {
+  const rows = await withUses(await Promotion.find().lean());
+  return res.status(200).json({ success: true, data: { total: rows.length, active: rows.filter(({ state }) => state === "active").length, used: rows.reduce((sum, row) => sum + row.usedCount, 0), discountGivenPkr: rows.reduce((sum, row) => sum + row.discountGivenPkr, 0) } });
+}, "Failed to load promotion numbers");
+
+export const deletePromotion = promotionAnswer(async (req, res) => {
+  const promotion = await Promotion.findById(req.params.promotionId).lean();
+  if (!promotion) return res.status(404).json({ success: false, message: "Promotion not found." });
+  if (await PaymentOrder.exists({ "promotion.id": promotion._id })) return res.status(409).json({ success: false, message: "This code is part of real payments. Turn it off instead of deleting it." });
+  await Promotion.deleteOne({ _id: promotion._id });
+  await promotionLog(req, "promotion_deleted", promotion, null);
+  return res.status(200).json({ success: true, message: "Promotion deleted" });
+}, "Failed to delete the promotion");
 
 /* -------------------------------------------------------------------------- */
 /*                          SUBSCRIPTION PLANS SECTION                        */

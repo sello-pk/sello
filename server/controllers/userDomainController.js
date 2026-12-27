@@ -4,8 +4,10 @@ import Notification from "../models/notificationModel.js";
 import Verification from "../models/verificationModel.js";
 import AccountDeletionRequest from "../models/accountDeletionRequestModel.js";
 import SavedSearch from "../models/savedSearchModel.js";
+import { savedSearchEmailsOn, searchFilter, useEmailLink } from "../services/savedSearchAlerts.js";
 import Review from "../models/reviewModel.js";
 import Report from "../models/reportModel.js";
+import { ListingReport } from "../models/listingFeedbackModel.js";
 import Car from "../models/carModel.js";
 import {
   uploadCloudinary,
@@ -17,11 +19,15 @@ import {
   sendEmail,
   parseArray,
   buildCarQuery,
+  escapeRegex,
+  createAuditLog,
   parseRequestTypesInput,
   DEALER_LICENSE_FIELDS,
 } from "../utils/helpers.js";
 import mongoose from "mongoose";
+import { pushNotice, visibleNow } from "../services/notificationDelivery.js";
 import { AUCTION_REQUEST_TYPES, normalizeAuctionCapabilities } from "../utils/auctionAccess.js";
+import { getUserPermissions } from "../middlewares/permissionMiddleware.js";
 import { closeUserAccount } from "../services/accountDeletion.js";
 import { PUBLIC_SELLER_SELECT, publicListing, publicMember, publicRecordFilter } from "../services/publicRecordVisibility.js";
 import { loadAccountFeatureEligibility } from "../services/dealerFeatureEligibility.js";
@@ -40,13 +46,7 @@ export const getUserProfile = async (req, res) => {
 
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
 
-    let effectivePermissions = user.permissions || {};
-    if (user.role === "admin" && user.roleId) {
-      const roleDoc = await Role.findById(user.roleId).select("permissions isActive");
-      if (roleDoc?.isActive) {
-        effectivePermissions = { ...(roleDoc.permissions || {}), ...(user.permissions || {}) };
-      }
-    }
+    const effectivePermissions = await getUserPermissions(user);
 
     return res.status(200).json({
       success: true,
@@ -94,18 +94,18 @@ export const updateProfile = async (req, res) => {
 /*                            NOTIFICATIONS SECTION                           */
 /* -------------------------------------------------------------------------- */
 
-const notificationAudience = user => ({ $or: [
+const notificationAudience = user => ({ $and: [{ $or: [
   { recipient: user._id },
   { recipient: null, targetRole: { $in: [null, user.role] } },
-] });
+] }, visibleNow()] });
 // A notice to one person has one read mark. A site-wide notice keeps a list of the people who read it.
 const readFilter = (user, read) => read
   ? { $or: [{ isRead: true }, { readBy: user._id }] }
   : { isRead: false, readBy: { $ne: user._id } };
 const markNoticesRead = async (user, filter = {}) => {
-  const mine = await Notification.updateMany({ ...filter, recipient: user._id, isRead: false }, { isRead: true, readAt: new Date() });
+  const mine = await Notification.updateMany({ ...filter, ...visibleNow(), recipient: user._id, isRead: false }, { isRead: true, readAt: new Date() });
   const shared = await Notification.updateMany(
-    { ...filter, recipient: null, targetRole: { $in: [null, user.role] }, isRead: false, readBy: { $ne: user._id } },
+    { ...filter, ...visibleNow(), recipient: null, targetRole: { $in: [null, user.role] }, isRead: false, readBy: { $ne: user._id } },
     { $addToSet: { readBy: user._id } },
   );
   return mine.modifiedCount + shared.modifiedCount;
@@ -646,7 +646,7 @@ export const getMyAuctionAccessStatus = async (req, res) => {
 /*                           SAVED CARS & SEARCHES                            */
 /* -------------------------------------------------------------------------- */
 
-const SAVED_CAR_FIELDS = "title make model year price images city location status isSold featured condition fuelType transmission mileage postedBy createdAt views vehicleType listingType bodyType engineCapacity";
+const SAVED_CAR_FIELDS = "title make model year price images city location status isSold saleInProgress featured condition fuelType transmission mileage postedBy createdAt views vehicleType listingType bodyType engineCapacity";
 
 export const saveCar = async (req, res) => {
   try {
@@ -693,18 +693,23 @@ export const getSavedSearches = async (req, res) => {
   }
 };
 
+const EMAILS_OFF = "Emails for saved searches are not available yet.";
 export const createSavedSearch = async (req, res) => {
   try {
-    const { name, searchCriteria, emailAlerts, alertFrequency } = req.body;
+    const { name, searchCriteria, emailAlerts, alertFrequency } = req.body ?? {};
+    if (emailAlerts === true && !await savedSearchEmailsOn()) return res.status(409).json({ success: false, message: EMAILS_OFF });
+    if (await SavedSearch.countDocuments({ user: req.user._id, isActive: true }) >= 20) return res.status(409).json({ success: false, message: "You can keep 20 saved searches. Delete one first." });
     const search = await SavedSearch.create({
       name,
       searchCriteria,
-      emailAlerts,
-      alertFrequency,
+      emailAlerts: emailAlerts === true,
+      alertsFrom: new Date(),
+      alertFrequency: alertFrequency === "weekly" ? "weekly" : "daily",
       user: req.user._id,
     });
     return res.status(201).json({ success: true, data: search });
   } catch (error) {
+    if (error.name === "ValidationError") return res.status(400).json({ success: false, message: "Give the search a name of up to 100 characters." });
     Logger.error("createSavedSearch error", error);
     return res.status(500).json({ success: false, message: "Failed to save search" });
   }
@@ -725,6 +730,7 @@ const updateSellerRating = async (targetUserId) => {
 
 const moderate = async (req) => {
   const review = await Review.findByIdAndUpdate(req.params.reviewId, {
+    moderationReason: String(req.body.reason || "").slice(0, 300) || null,
     isApproved: req.body.isApproved === true || req.body.isApproved === "true", moderatedBy: req.user._id, moderatedAt: new Date(),
   }, { new: true });
   if (review) await updateSellerRating(review.targetUser);
@@ -760,18 +766,25 @@ export const addReview = async (req, res) => {
   }
 };
 
+const LISTING_REASONS = { Spam: "other", "Inappropriate Content": "inappropriate", "Misleading Information": "misleading", "Fake Listing": "fraud", Harassment: "other", Other: "other" };
+
+/** Reports about a vehicle go to the one list that Admin works through. Other reports keep their own record. */
 export const createReport = async (req, res) => {
   try {
-    const { targetType, targetId, reason, description } = req.body;
-    const report = await Report.create({
-      targetType,
-      targetId,
-      reason,
-      description,
-      reporter: req.user._id,
-    });
-    return res.status(201).json({ success: true, message: "Reported", data: report });
+    const { targetType, targetId, reason } = req.body;
+    const description = String(req.body.description || "").trim().slice(0, 1000);
+    if (!mongoose.isObjectIdOrHexString(targetId)) return res.status(400).json({ success: false, message: "Choose what you want to report." });
+    if (targetType === "Car") {
+      if (!await Car.exists({ _id: targetId })) return res.status(404).json({ success: false, message: "Vehicle listing not found." });
+      await ListingReport.updateOne({ listing: targetId, reporterKey: `user:${req.user._id}` },
+        { $setOnInsert: { reporter: req.user._id, reason: LISTING_REASONS[reason] || "other", description } }, { upsert: true, runValidators: true });
+      return res.status(201).json({ success: true, message: "Report received. Thank you for letting us know." });
+    }
+    const report = await Report.create({ targetType, targetId, reason, description, reporter: req.user._id });
+    return res.status(201).json({ success: true, message: "Reported", data: { _id: report._id } });
   } catch (error) {
+    if (error.code === 11000) return res.status(201).json({ success: true, message: "You already reported this. Thank you." });
+    if (error.name === "ValidationError") return res.status(400).json({ success: false, message: "Choose a reason for your report." });
     Logger.error("createReport error", error);
     return res.status(500).json({ success: false, message: "Failed to create report" });
   }
@@ -844,35 +857,69 @@ export const getDeletionRequestStatus = async (req, res) => {
 /*                                ADMIN SECTION                               */
 /* -------------------------------------------------------------------------- */
 
+/** Notices written by staff. System messages about bookings and payments are not listed here. */
 export const getAllNotifications = async (req, res) => {
   try {
-    const paging = listPage(req.query);
-    const [notifications, total] = await Promise.all([
-      Notification.find().select("-readBy").populate("recipient", "name email").sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit).lean(),
-      Notification.estimatedDocumentCount(),
+    const paging = listPage({ limit: 20, ...req.query }, 100);
+    const filter = { createdBy: { $ne: null }, ...(["scheduled", "sent", "cancelled"].includes(req.query.delivery) ? { delivery: req.query.delivery } : {}) };
+    const [notifications, total, waiting] = await Promise.all([
+      Notification.aggregate([{ $match: filter }, { $sort: { createdAt: -1 } }, { $skip: paging.skip }, { $limit: paging.limit },
+        { $addFields: { readCount: { $cond: [{ $eq: ["$recipient", null] }, { $size: { $ifNull: ["$readBy", []] } }, { $cond: ["$isRead", 1, 0] }] } } }, { $project: { readBy: 0 } }]),
+      Notification.countDocuments(filter), Notification.countDocuments({ delivery: "scheduled" }),
     ]);
-    return res.status(200).json({ success: true, data: notifications, pagination: pageInfo(paging, total) });
+    await Notification.populate(notifications, [{ path: "recipient", select: "name email" }, { path: "createdBy", select: "name" }]);
+    return res.status(200).json({ success: true, data: notifications, waiting, pagination: pageInfo(paging, total) });
   } catch (error) {
     Logger.error("getAllNotifications error", error);
     return res.status(500).json({ success: false, message: "Failed to fetch notifications" });
   }
 };
 
+const NOTICE_AUDIENCES = { all: null, individual: "individual", dealer: "dealer", admin: "admin" };
+
 export const createNotification = async (req, res) => {
   try {
-    const { readBy: _readBy, isRead: _isRead, readAt: _readAt, ...details } = req.body;
-    const notification = await Notification.create({ ...details, createdBy: req.user._id });
-    return res.status(201).json({ success: true, data: notification });
+    const { audience, recipientEmail, type } = req.body;
+    const [title, message, actionUrl, actionText] = ["title", "message", "actionUrl", "actionText"].map((key) => String(req.body[key] || "").trim());
+    const refuse = (text) => res.status(400).json({ success: false, message: text });
+    if (title.length < 3 || title.length > 120 || message.length < 3 || message.length > 1000) return refuse("Write a title (up to 120 characters) and a message (up to 1,000 characters).");
+    if (actionUrl && !/^(\/(?!\/)|https:\/\/)/.test(actionUrl)) return refuse("The link must start with / or https://");
+    if (audience !== "person" && !Object.hasOwn(NOTICE_AUDIENCES, audience)) return refuse("Choose who gets this notification.");
+    let recipient = null;
+    if (audience === "person") {
+      recipient = await User.findOne({ email: String(recipientEmail || "").trim().toLowerCase(), deletedAt: null }).select("_id").lean();
+      if (!recipient) return refuse("No account uses this email.");
+    }
+    const dates = {};
+    for (const key of ["scheduledFor", "expiresAt"]) if (req.body[key]) {
+      dates[key] = new Date(req.body[key]);
+      if (Number.isNaN(+dates[key]) || dates[key] <= new Date()) return refuse(key === "scheduledFor" ? "The sending time must be in the future." : "The end time must be in the future.");
+    }
+    if (dates.expiresAt && dates.scheduledFor && dates.expiresAt <= dates.scheduledFor) return refuse("The end time must be after the sending time.");
+    const notification = await Notification.create({
+      title, message, type, actionUrl: actionUrl || null, actionText: actionText || null, createdBy: req.user._id,
+      recipient: recipient?._id || null, targetRole: recipient ? null : NOTICE_AUDIENCES[audience], ...dates,
+      delivery: dates.scheduledFor ? "scheduled" : "sent", deliveredAt: dates.scheduledFor ? null : new Date(),
+    });
+    await createAuditLog(req.user, "notification_created", { title, audience, recipient: recipient && String(recipient._id), scheduledFor: dates.scheduledFor, expiresAt: dates.expiresAt }, null, req);
+    if (!dates.scheduledFor) pushNotice(req.app.get("io"), notification);
+    return res.status(201).json({ success: true, data: notification, message: dates.scheduledFor ? "Saved. It is sent at the time you chose." : "Sent." });
   } catch (error) {
+    if (error.name === "ValidationError") return res.status(400).json({ success: false, message: "Check the notification details." });
     Logger.error("createNotification error", error);
     return res.status(500).json({ success: false, message: "Failed to create notification" });
   }
 };
 
+/** A planned notice is cancelled and stays in the list. A sent one is removed from everybody's list. */
 export const deleteNotification = async (req, res) => {
   try {
-    await Notification.findByIdAndDelete(req.params.notificationId);
-    return res.status(200).json({ success: true, message: "Deleted" });
+    const _id = req.params.notificationId;
+    const cancelled = await Notification.findOneAndUpdate({ _id, delivery: "scheduled" }, { $set: { delivery: "cancelled" } }, { new: true }).lean();
+    const removed = cancelled || await Notification.findOneAndDelete({ _id }).lean();
+    if (!removed) return res.status(404).json({ success: false, message: "Notification not found." });
+    await createAuditLog(req.user, cancelled ? "notification_cancelled" : "notification_deleted", { title: removed.title, message: removed.message }, null, req);
+    return res.status(200).json({ success: true, message: cancelled ? "Cancelled. It will not be sent." : "Deleted" });
   } catch (error) {
     Logger.error("deleteNotification error", error);
     return res.status(500).json({ success: false, message: "Failed to delete notification" });
@@ -1010,7 +1057,7 @@ export const getReports = async (req, res) => {
 
 export const updateReportStatus = async (req, res) => {
     try {
-        const report = await Report.findByIdAndUpdate(req.params.reportId, { ...req.body, reviewedBy: req.user._id, reviewedAt: new Date() }, { new: true });
+        const report = await Report.findByIdAndUpdate(req.params.reportId, { status: req.body.status, adminNotes: req.body.adminNotes, reviewedBy: req.user._id, reviewedAt: new Date() }, { new: true, runValidators: true });
         return res.status(200).json({ success: true, data: report });
     } catch (error) {
         Logger.error("updateReportStatus error", error);
@@ -1401,10 +1448,12 @@ export const reportReview = async (req, res) => {
 
 export const getAllReviews = async (req, res) => {
     try {
-        const paging = listPage(req.query);
+        const paging = listPage(req.query, 100);
+        const search = String(req.query.search || "").trim().slice(0, 100);
+        const filter = { ...(req.query.status === "hidden" ? { isApproved: false } : req.query.status === "reported" ? { isReported: true } : {}), ...(search ? { comment: new RegExp(escapeRegex(search), "i") } : {}) };
         const [reviews, total] = await Promise.all([
-          Review.find().populate("reviewer", "name email").populate("targetUser", "name email").sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit),
-          Review.estimatedDocumentCount(),
+          Review.find(filter).populate("reviewer", "name email").populate("targetUser", "name email").sort({ createdAt: -1 }).skip(paging.skip).limit(paging.limit),
+          Review.countDocuments(filter),
         ]);
         return res.status(200).json({ success: true, data: reviews, pagination: pageInfo(paging, total) });
     } catch (error) {
@@ -1450,6 +1499,8 @@ const ownSearch = (req) => SavedSearch.findOne({ _id: req.params.searchId, user:
 const updateOwnSearch = (req) => {
     const { name, searchCriteria, emailAlerts, alertFrequency, isActive } = req.body ?? {};
     const changes = Object.fromEntries(Object.entries({ name, searchCriteria, emailAlerts, alertFrequency, isActive }).filter(([, value]) => value !== undefined));
+    // Only adverts after this moment are sent. Turning the emails on again never sends old ones.
+    if (changes.emailAlerts === true) Object.assign(changes, { alertsFrom: new Date(), nextAlertAt: null });
     return SavedSearch.findOneAndUpdate({ _id: req.params.searchId, user: req.user._id }, { $set: changes }, { new: true });
 };
 
@@ -1460,8 +1511,22 @@ export const getSavedSearch = async (req, res) => {
     }
 };
 
+/** A link from an email: confirm or stop the emails of one search. No sign-in is needed. */
+export const useSavedSearchLink = async (req, res) => {
+    try {
+        const search = await useEmailLink(req.body ?? {});
+        return search ? res.json({ success: true }) : res.status(400).json({ success: false, message: "This link does not work any more." });
+    } catch (error) {
+        Logger.error("useSavedSearchLink error", error);
+        return res.status(500).json({ success: false, message: "Please try again." });
+    }
+};
+
 export const updateSavedSearch = async (req, res) => {
-    try { return res.status(200).json({ success: true, data: await updateOwnSearch(req) }); } catch (error) {
+    try {
+        if (req.body?.emailAlerts === true && !await savedSearchEmailsOn()) return res.status(409).json({ success: false, message: EMAILS_OFF });
+        return res.status(200).json({ success: true, data: await updateOwnSearch(req) });
+    } catch (error) {
         Logger.error("updateSavedSearch error", error);
         return res.status(500).json({ success: false, message: "Failed to update saved search" });
     }
@@ -1478,8 +1543,7 @@ export const executeSavedSearch = async (req, res) => {
     try {
         const search = await ownSearch(req);
         if (!search) return res.status(404).json({ success: false, message: "Saved search not found" });
-        const { filter } = buildCarQuery(search.searchCriteria);
-        const cars = await Car.find({ $and: [filter, publicRecordFilter(), { status: "active", isApproved: { $ne: false } }] })
+        const cars = await Car.find({ $and: [...searchFilter(search.searchCriteria.toObject()), publicRecordFilter(), { status: "active", isApproved: { $ne: false } }] })
           .select(SAVED_CAR_FIELDS).populate("postedBy", PUBLIC_SELLER_SELECT).sort({ createdAt: -1 }).limit(20).lean();
         return res.status(200).json({ success: true, data: { cars: cars.map(publicListing) } });
     } catch (error) {
@@ -1490,27 +1554,4 @@ export const executeSavedSearch = async (req, res) => {
 
 export const logout = async (req, res) => {
   return res.status(200).json({ success: true, message: "Logged out" });
-};
-
-export const sendSavedSearchAlerts = async () => {
-    try {
-        const activeSearches = await SavedSearch.find({ isActive: true, emailAlerts: true });
-        let sentCount = 0;
-        
-        for (const search of activeSearches) {
-            // Placeholder logic: check if there are new listings based on search criteria
-            // In a real implementation, you'd find cars created since search.lastAlertSent
-            // and send emails if results are found.
-            
-            // For now, we just update the lastAlertSent
-            search.lastAlertSent = new Date();
-            await search.save();
-            sentCount++;
-        }
-        
-        return { success: true, sent: sentCount, total: activeSearches.length };
-    } catch (error) {
-        Logger.error("sendSavedSearchAlerts Error", error);
-        throw error;
-    }
 };

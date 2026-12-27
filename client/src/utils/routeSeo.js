@@ -46,7 +46,7 @@ const adminSections = {
   "activity-log": ["Activity Log", "Review administrative activity"],
   "account-deletion-requests": ["Account Deletion Requests", "Review requests to delete user accounts"],
   "chat-monitoring": ["Chat Monitoring", "Review marketplace conversations"],
-  "support-chat": ["Support Chat", "Manage customer support conversations"],
+  "support-chat": ["Live Chat", "Manage customer support conversations"],
   "customer-requests": ["Customer Requests", "Review and respond to customer requests"],
   banners: ["Banners", "Manage marketplace banners"],
   testimonials: ["Testimonials", "Manage published customer testimonials"],
@@ -92,7 +92,7 @@ const routeSeoConfigs = [
       const categoryName = prettifySlug(categoryType);
       return {
         title: `${categoryName} for Sale in Pakistan | ${categoryName} Listings – Sello.pk`,
-        description: `Browse ${categoryName.toLowerCase()} listings in Pakistan on Sello.pk. Compare prices, explore features, and connect with verified sellers.`,
+        description: `Browse ${categoryName.toLowerCase()} listings in Pakistan on Sello.pk. Compare prices, explore features, and contact sellers directly.`,
       };
     },
   },
@@ -307,7 +307,7 @@ const routeSeoConfigs = [
   {
     path: "/auctions",
     seo: {
-      title: "Car Auctions in Pakistan | Bid on Verified Cars – Sello.pk",
+      title: "Car Auctions in Pakistan | Bid on Cars Online – Sello.pk",
       description:
         "Join car auctions in Pakistan on Sello.pk. Discover verified vehicles, upcoming events, hybrid bidding, and trusted auction support.",
     },
@@ -543,6 +543,13 @@ const routeSeoConfigs = [
         "Edit Auction Car Submission | Update Auction Listing – Sello.pk",
       description:
         "Modify your auction car submission, pricing, images, and supporting details on Sello.pk.",
+    },
+  },
+  {
+    path: "/my-requests",
+    seo: {
+      title: "Help Requests – Sello.pk",
+      description: "Ask SELLO for help and follow the answers to your requests.",
     },
   },
   {

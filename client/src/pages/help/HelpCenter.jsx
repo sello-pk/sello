@@ -18,6 +18,13 @@ import SEO from "../../components/common/SEO";
 
 const topics = [
   {
+    title: "My help requests",
+    description: "Ask SELLO for help, make a complaint and follow the answers.",
+    icon: MessageCircle,
+    to: "/my-requests",
+    keywords: "support ticket complaint dispute problem contact",
+  },
+  {
     title: "Frequently asked questions",
     description: "Find answers about using SELLO, listings and transactions.",
     icon: CircleHelp,

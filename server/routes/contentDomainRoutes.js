@@ -4,6 +4,7 @@ import { hasAnyPermission, hasPermission } from "../middlewares/permissionMiddle
 import { upload } from "../middlewares/multer.js";
 import {
   getAllBanners,
+  getHomeBanners,
   getBannerById,
   createBanner,
   updateBanner,
@@ -41,6 +42,7 @@ const blogReadAuth = (req, res, next) => req.headers.authorization ? auth(req, r
 
 
 /* -------------------------------- BANNERS --------------------------------- */
+router.get("/banners/home", getHomeBanners);
 router.get("/banners", optionalAuth, getAllBanners);
 router.get("/banners/:bannerId", optionalAuth, getBannerById);
 router.post(

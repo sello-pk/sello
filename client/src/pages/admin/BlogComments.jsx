@@ -1,3 +1,4 @@
+import { LoadError } from "../../components/features/admin/AdminUI";
 import { useState } from "react";
 import {
   useGetAllCommentsQuery,
@@ -8,7 +9,7 @@ import AdminLayout from "../../components/features/admin/AdminLayout";
 import { Spinner } from "../../components/ui/Loading";
 import toast from "react-hot-toast";
 import { FiCheck, FiX, FiTrash2, FiSearch, FiMessageSquare, FiAlertCircle } from "react-icons/fi";
-import ConfirmationModal from "../../components/features/admin/ConfirmationModal";
+import ConfirmModal from "../../components/features/admin/ConfirmModal";
 import { formatDate } from "../../utils";
 import { Link } from "react-router-dom";
 
@@ -19,7 +20,7 @@ const BlogComments = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [commentToDelete, setCommentToDelete] = useState(null);
 
-  const { data, isLoading, refetch } = useGetAllCommentsQuery({
+  const { data, isLoading, isError, error, refetch } = useGetAllCommentsQuery({
     status: filter,
     search,
     page,
@@ -81,11 +82,12 @@ const BlogComments = () => {
 
   return (
     <AdminLayout>
-      <div className="p-3 sm:p-6 bg-gray-50 min-h-screen">
+      <div>
+        {isError && <LoadError error={error} what="the comments" onRetry={refetch} />}
         {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
           <div>
-            <h2 className="text-2xl font-bold text-gray-900">Blog Comments</h2>
+            <h1 className="text-2xl font-bold text-[#0B1736]">Blog Comments</h1>
             <p className="text-sm text-gray-500 mt-1">
               Manage and moderate comments on your blog posts
             </p>
@@ -112,7 +114,7 @@ const BlogComments = () => {
             </div>
             <div className="relative w-full md:w-64">
               <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-              <input
+              <input aria-label="Search content"
                 type="text"
                 placeholder="Search content..."
                 value={search}
@@ -242,14 +244,13 @@ const BlogComments = () => {
         </div>
 
         {/* Delete Modal */}
-        <ConfirmationModal
+        <ConfirmModal
           isOpen={showDeleteModal}
           onClose={() => setShowDeleteModal(false)}
           onConfirm={handleDeleteConfirm}
           title="Delete Comment"
           message="Are you sure you want to delete this comment? This action cannot be undone."
           confirmText="Delete"
-          confirmButtonClass="bg-red-500 hover:bg-red-600"
         />
       </div>
     </AdminLayout>

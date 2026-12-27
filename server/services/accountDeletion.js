@@ -61,8 +61,9 @@ export async function allowSignupAgain(userId) {
  */
 export async function closeUserAccount(userId, actor) {
   const listings = await mongoose.connection.transaction(async (session) => {
-    const user = await User.findById(userId).select("email phone status deletedAt").session(session);
+    const user = await User.findById(userId).select("email phone status role deletedAt").session(session);
     if (!user) throw Object.assign(new Error("User not found"), { status: 404 });
+    if (user.role === "admin") refuse("This is a staff account. Suspend it under Settings & Staff, Staff and roles.");
     if (user.deletedAt) return [];
     // Other people depend on these, so they must be finished first.
     const lots = await AuctionCar.find({

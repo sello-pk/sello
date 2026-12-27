@@ -65,7 +65,7 @@ const FilterPanel = ({
                             {filter.label}
                         </label>
                         {filter.type === 'select' && (
-                            <select
+                            <select aria-label={filter.label}
                                 value={localFilters[filter.id] || ''}
                                 onChange={(e) => handleFilterChange(filter.id, e.target.value)}
                                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white text-sm"
@@ -93,7 +93,7 @@ const FilterPanel = ({
                         )}
                         {filter.type === 'text' && (
                             <input
-                                type="text"
+                                aria-label={filter.label} type="text"
                                 value={localFilters[filter.id] || ''}
                                 onChange={(e) => handleFilterChange(filter.id, e.target.value)}
                                 placeholder={filter.placeholder || 'Enter value...'}
@@ -102,7 +102,7 @@ const FilterPanel = ({
                         )}
                         {filter.type === 'number' && (
                             <div className="flex gap-2">
-                                <input
+                                <input aria-label="Min"
                                     type="number"
                                     value={localFilters[filter.id]?.min || ''}
                                     onChange={(e) => handleFilterChange(filter.id, {
@@ -112,7 +112,7 @@ const FilterPanel = ({
                                     placeholder="Min"
                                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white text-sm"
                                 />
-                                <input
+                                <input aria-label="Max"
                                     type="number"
                                     value={localFilters[filter.id]?.max || ''}
                                     onChange={(e) => handleFilterChange(filter.id, {
@@ -207,7 +207,7 @@ const DateRangeFilter = ({ value = { start: '', end: '' }, onChange }) => {
         <div className="flex gap-2">
             <div className="flex-1">
                 <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">From</label>
-                <input
+                <input aria-label="From"
                     type="date"
                     value={value.start || ''}
                     onChange={(e) => onChange({ ...value, start: e.target.value })}
@@ -216,7 +216,7 @@ const DateRangeFilter = ({ value = { start: '', end: '' }, onChange }) => {
             </div>
             <div className="flex-1">
                 <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">To</label>
-                <input
+                <input aria-label="To"
                     type="date"
                     value={value.end || ''}
                     onChange={(e) => onChange({ ...value, end: e.target.value })}

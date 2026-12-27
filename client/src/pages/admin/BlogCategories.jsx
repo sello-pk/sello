@@ -1,3 +1,4 @@
+import { LoadError, PageHeader, StatusBadge, adminButton } from "../../components/features/admin/AdminUI";
 import { useState } from "react";
 import {
     useGetAllCategoriesQuery,
@@ -8,8 +9,8 @@ import {
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { Spinner } from "../../components/ui/Loading";
 import toast from "react-hot-toast";
-import { FiPlus, FiEdit, FiTrash2, FiX, FiBook } from "react-icons/fi";
-import ConfirmationModal from "../../components/features/admin/ConfirmationModal";
+import { FiPlus, FiX, FiBook } from "react-icons/fi";
+import ConfirmModal from "../../components/features/admin/ConfirmModal";
 import ActionDropdown from "../../components/features/admin/ActionDropdown";
 
 const BlogCategories = () => {
@@ -25,7 +26,7 @@ const BlogCategories = () => {
         imagePreview: null,
     });
 
-    const { data, isLoading, refetch } = useGetAllCategoriesQuery({ type: "blog" });
+    const { data, isLoading, isError, error, refetch } = useGetAllCategoriesQuery({ type: "blog" });
     const [createCategory] = useCreateCategoryMutation();
     const [updateCategory] = useUpdateCategoryMutation();
     const [deleteCategory] = useDeleteCategoryMutation();
@@ -143,21 +144,11 @@ const BlogCategories = () => {
 
     return (
         <AdminLayout>
-            <div className="p-3 sm:p-6 bg-gray-50 min-h-screen">
-            {/* Header */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
-                <div>
-                    <h2 className="text-2xl font-bold text-gray-900">Blog Categories</h2>
-                    <p className="text-sm text-gray-500 mt-1">Organize your blog posts with categories.</p>
-                </div>
-                <button
-                    onClick={handleOpenModal}
-                    className="px-4 py-2 bg-primary-500 text-white rounded-lg hover:opacity-90 flex items-center gap-2"
-                >
-                    <FiPlus size={18} />
-                    Categories
-                </button>
-            </div>
+            <div>
+            <PageHeader title="Blog categories" description="Groups for the blog articles.">
+                <button type="button" onClick={handleOpenModal} className={adminButton.primary}><FiPlus aria-hidden size={18} /> Add a category</button>
+            </PageHeader>
+            {isError && <LoadError error={error} what="the categories" onRetry={refetch} />}
 
             {/* Categories Table */}
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
@@ -165,13 +156,13 @@ const BlogCategories = () => {
                     <table className="w-full min-w-[760px]">
                         <thead>
                             <tr className="bg-gray-50 border-b border-gray-200">
-                                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
-                                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Slug</th>
-                                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Image</th>
-                                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Posts</th>
-                                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Type</th>
-                                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Order</th>
-                                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Action</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Name</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Slug</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Image</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Posts</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Type</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Order</th>
+                                <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">Action</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-200">
@@ -213,14 +204,7 @@ const BlogCategories = () => {
                                             {category.postCount || 0}
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                                                category.type === "blog" ? "bg-blue-100 text-blue-800" :
-                                                category.type === "car" ? "bg-green-100 text-green-800" :
-                                                category.type === "location" ? "bg-purple-100 text-purple-800" :
-                                                "bg-gray-100 text-gray-800"
-                                            }`}>
-                                                {category.type}
-                                            </span>
+                                            <StatusBadge tone="info">{category.type}</StatusBadge>
                                         </td>
                                         <td className="px-6 py-4 text-gray-600">
                                             {category.order || 0}
@@ -262,7 +246,7 @@ const BlogCategories = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-1">
                                     Category Name *
                                 </label>
-                                <input
+                                <input aria-label="Category Name"
                                     type="text"
                                     name="name"
                                     value={formData.name}
@@ -276,7 +260,7 @@ const BlogCategories = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-1">
                                     Slug
                                 </label>
-                                <input
+                                <input aria-label="Slug"
                                     type="text"
                                     name="slug"
                                     value={formData.slug}
@@ -290,7 +274,7 @@ const BlogCategories = () => {
                                 <label className="block text-sm font-medium text-gray-700 mb-1">
                                     Description
                                 </label>
-                                <textarea
+                                <textarea aria-label="Description"
                                     name="description"
                                     value={formData.description}
                                     onChange={handleInputChange}
@@ -369,14 +353,13 @@ const BlogCategories = () => {
             )}
 
             {/* Delete Confirmation Modal */}
-            <ConfirmationModal
+            <ConfirmModal
                 isOpen={showDeleteModal}
                 onClose={() => setShowDeleteModal(false)}
                 onConfirm={handleDeleteConfirm}
                 title="Delete Category"
                 message="Are you sure you want to delete this category? This action cannot be undone."
                 confirmText="Delete"
-                confirmButtonClass="bg-red-500 hover:bg-red-600"
             />
             </div>
         </AdminLayout>

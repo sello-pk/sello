@@ -33,6 +33,9 @@ const chatSchema = new mongoose.Schema(
       ref: "Car",
       default: null,
     },
+    /** Support chats only: the staff member who answers, and the customer request opened from this chat. */
+    assignedTo: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    request: { type: mongoose.Schema.Types.ObjectId, ref: "CustomerRequest", default: null },
     lastMessage: {
       type: String,
       default: "",

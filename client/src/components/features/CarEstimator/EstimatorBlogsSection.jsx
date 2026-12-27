@@ -71,7 +71,7 @@ Every car is different. We have included:
 - **Condition score**
 - **City-based demand**
 
-This we guarantee to give you real world used car price estimates which are not at all generic.
+This helps us to give you used car price estimates based on real adverts. An estimate is not a guaranteed price.
 
 ### 3. Location-Based Price Adjustment (Pakistan-Specific)
 
@@ -741,7 +741,7 @@ In Pakistan used car prices are fluctuating which makes it easy to guess but als
 ## What Is AI Car Pricing?
 
 AI car prices we see which models and which for which factors are being analyzed:
-- **Thousands of market listings**
+- **Market listings**
 - **Demand and supply trends**
 - **Car condition, age, and mileage**
 - **Regional pricing behavior**
@@ -927,11 +927,11 @@ We continuously update prices to match:
 - **New car launches**
 - **Seasonal buying trends**
 
-This guarantees that the car prices which Pakistani users see are currently not out of date.
+This helps to keep the prices that users in Pakistan see up to date.
 
 ## AI-Based Analysis With Human Oversight
 
-Our AI looks at thousands of data points, also we:
+Our AI looks at market data, also we:
 - **Monitor anomalies**
 - **Adjust for unusual spikes**
 - **Prevent sudden unrealistic price jumps**
@@ -1017,7 +1017,7 @@ Yes we see that these numbers are based on real market conditions.
 
 Fair pricing builds a healthy market.
 
-Through use of real data, AI powered analysis, and clear logic, at Sello.pk we guarantee that each car price we present is true in the Pakistani market and not some guesswork or hype.
+Through use of real data, AI powered analysis, and clear logic, Sello.pk gives an estimated price for the Pakistani market. It is guidance and not a guaranteed price.
 
 Whether you are a buyer or a seller you deserve clarity which is what we provide.`,
     image: howWeKeep,
@@ -1123,8 +1123,7 @@ export default function EstimatorBlogsSection({ initialGuideId }) {
                 </h3>
                 <p className="text-base sm:text-xl mb-8 sm:mb-10 text-white/90 max-w-2xl mx-auto leading-relaxed">
                   Try our AI-powered car price estimator and get instant,
-                  accurate valuations trusted by thousands of Pakistani buyers
-                  and sellers
+                  accurate valuations for buyers and sellers in Pakistan
                 </p>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                   <button

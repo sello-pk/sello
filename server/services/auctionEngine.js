@@ -25,11 +25,34 @@ import {
   changeWalletBalance, creditVerifiedTokenPayment, getHeldAmountForBid, parseMoney, releaseBidHold, runInTransaction,
 } from "./auctionHolds.js";
 import { sendAuctionReminders, sendExpiredPaymentNotices, sendResultNotices } from "./auctionNotices.js";
+import { checkRepeatUnpaid } from "./riskEvents.js";
 import { activeBlock, applyUnpaidPenalty, currentAuctionPolicy, lockAuctionTerms, lotTerms, recordBuyerFee, returnDeposits } from "./auctionFinance.js";
 import { AuctionParticipation } from "../models/auctionFinanceModel.js";
 import Logger from "../utils/logger.js";
+import { invalidateCache } from "../middlewares/cacheMiddleware.js";
 
 const { MIN_BID_INCREMENT, MAX_PAYMENT_HOURS } = AUCTION_CONFIG;
+
+/** While the payment is in one of these states, the vehicle belongs to the winner's sale. */
+export const OPEN_SALE = ["pending", "in_escrow", "disputed"];
+
+/**
+ * Show a won vehicle as "Sale in progress" until its payment is released, returned or expired.
+ * It reads the payment records each time, so it can run again at any moment and also corrects older records.
+ * Without cars it checks every vehicle.
+ */
+export async function syncSaleInProgress(cars = null, session = null) {
+  const lots = cars && await AuctionCar.distinct("_id", { car: { $in: cars }, status: "sold" }).session(session);
+  const paying = await Escrow.distinct("auctionCar", { status: { $in: OPEN_SALE }, ...(lots && { auctionCar: { $in: lots } }) }).session(session);
+  const held = paying.length ? await AuctionCar.distinct("car", { _id: { $in: paying }, status: "sold" }).session(session) : [];
+  const [started, ended] = [
+    held.length ? await Car.updateMany({ _id: { $in: held }, saleInProgress: { $ne: true }, isSold: { $ne: true }, status: { $nin: ["sold", "deleted"] } }, { $set: { saleInProgress: true } }, { session }) : null,
+    await Car.updateMany({ saleInProgress: true, _id: { ...(cars && { $in: cars }), $nin: held } }, { $unset: { saleInProgress: 1 } }, { session }),
+  ];
+  if (started?.modifiedCount || ended.modifiedCount) {
+    await Promise.all([invalidateCache("cache:cars:list:*"), ...(cars || []).map((car) => invalidateCache(`cache:cars:${car}`))]).catch(() => {});
+  }
+}
 
 const SETTINGS_DEFAULTS = {
   minBidIncrement: AUCTION_CONFIG.MIN_BID_INCREMENT ?? 50000,
@@ -358,6 +381,7 @@ export async function settleLot(lotId, deps) {
       { session, paymentHours, ...(floor && { floorBuyer: { name: lot.floorWinner.name, phone: lot.floorWinner.phone } }) },
     );
     await recordBuyerFee(lot, escrow, session, { floorAccepted: topBid.floorTermsAccepted });
+    await syncSaleInProgress([lot.car], session);
     // Everyone else's deposit returns now. The winner's stays until the winning payment is made.
     await returnDeposits(lot._id, session, escrow.amountDue > 0 ? { except: topBid.bidder } : {});
     if (held > 0) {
@@ -613,10 +637,14 @@ export async function processExpiredEscrows({ io } = {}) {
     try {
       const done = await runInTransaction(async (session) => {
         const escrow = await Escrow.findOneAndUpdate({ _id, ...unpaid }, { $set: { status: "expired", expiredAt: now } }, { new: true, session }).lean();
-        return escrow && { escrow, penalty: await applyUnpaidPenalty(escrow, session) };
+        if (!escrow) return null;
+        const penalty = await applyUnpaidPenalty(escrow, session);
+        await syncSaleInProgress([(await AuctionCar.findById(escrow.auctionCar).select("car").session(session).lean())?.car].filter(Boolean), session);
+        return { escrow, penalty };
       });
       if (!done) continue;
       expired++;
+      await checkRepeatUnpaid(done.escrow.buyer, done.escrow.auctionCar);
       Logger.warn(`Escrow ${_id} expired: the winner did not pay before the deadline`);
       await sendExpiredPaymentNotices(done.escrow, io, done.penalty).catch((error) => Logger.error("Payment expiry notice failed", error));
     } catch (error) {

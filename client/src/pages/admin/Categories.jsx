@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect, Fragment } from "react";
+import { AdminTabs, EmptyState, LoadError, PageHeader, StatusBadge, adminButton, adminCard, adminField } from "../../components/features/admin/AdminUI";
+import { useState, useMemo, useEffect } from "react";
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import {
   useGetAllCategoriesQuery,
@@ -10,11 +11,8 @@ import { Spinner } from "../../components/ui/Loading";
 import Pagination from "../../components/features/admin/Pagination";
 import toast from "react-hot-toast";
 import {
-  FiGrid,
   FiUpload,
   FiX,
-  FiEdit2,
-  FiTrash2,
   FiEye,
   FiEyeOff,
 } from "react-icons/fi";
@@ -52,7 +50,7 @@ const Categories = () => {
   const [categoryToDelete, setCategoryToDelete] = useState(null);
 
   // Fetch all categories (excluding blogs for this view)
-  const { data, isLoading, refetch } = useGetAllCategoriesQuery({
+  const { data, isLoading, isError, error, refetch } = useGetAllCategoriesQuery({
     // We'll leave this empty for now but ensure memory filtering is robust,
     // as this page handles multiple types (car, location).
   });
@@ -426,76 +424,15 @@ const Categories = () => {
 
   return (
     <AdminLayout>
-      <div className="p-3 sm:p-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
-        {/* Header */}
-        <div className="mb-6">
-          <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Category Management
-          </h2>
-          <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-            Manage car brands, models, and years
-          </p>
-        </div>
-
-        {/* Tabs and Add Button */}
-        <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 mb-6">
-          <div className="p-4">
-            <div className="flex flex-col gap-4">
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
-                {["brands", "models", "years", "country", "state", "city"].map(
-                  (tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setActiveTab(tab)}
-                      className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                        activeTab === tab
-                          ? "bg-primary-500 text-white"
-                          : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                      }`}
-                    >
-                      {tab.charAt(0).toUpperCase() + tab.slice(1)}
-                    </button>
-                  ),
-                )}
-              </div>
-              {/* Vehicle Type Filter for Car Categories */}
-              {["brands", "models"].includes(activeTab) && (
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full">
-                  <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Vehicle Type:
-                  </label>
-                  <select
-                    value={selectedVehicleType}
-                    onChange={(e) => setSelectedVehicleType(e.target.value)}
-                    className="w-full sm:w-auto px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white"
-                  >
-                    <option value="">All Types</option>
-                    {vehicleTypes.map((vt) => (
-                      <option key={vt} value={vt}>
-                        {vt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full">
-                <input
-                  type="text"
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search by name"
-                  className="w-full sm:flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 dark:bg-gray-700 dark:text-white"
-                />
-                <button
-                  onClick={handleOpenModal}
-                  className="w-full sm:w-auto justify-center px-4 py-2 bg-gray-900 dark:bg-primary-500 text-white rounded-lg hover:opacity-90 flex items-center gap-2 text-sm"
-                >
-                  <span className="text-lg">+</span>
-                  Add New Category
-                </button>
-              </div>
-            </div>
-          </div>
+      <div>
+        <PageHeader title="Categories" description="Makes, models, years and places that customers choose from in an advert.">
+          <button type="button" onClick={handleOpenModal} className={adminButton.primary}>Add a category</button>
+        </PageHeader>
+        {isError && <LoadError error={error} what="the categories" onRetry={refetch} />}
+        <AdminTabs label="Category type" value={activeTab} onChange={setActiveTab} tabs={[["brands", "Makes"], ["models", "Models"], ["years", "Years"], ["country", "Countries"], ["state", "Provinces"], ["city", "Cities"]].map(([id, label]) => ({ id, label }))} />
+        <div className={`${adminCard} mb-6 grid gap-4 text-sm font-semibold sm:grid-cols-2`}>
+          <label>Search<input type="search" placeholder="Name" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className={`mt-1 ${adminField}`} /></label>
+          {["brands", "models"].includes(activeTab) && <label>Vehicle type<select value={selectedVehicleType} onChange={(e) => setSelectedVehicleType(e.target.value)} className={`mt-1 ${adminField}`}><option value="">All</option>{vehicleTypes.map((vt) => <option key={vt} value={vt}>{vt}</option>)}</select></label>}
         </div>
 
         {/* Table */}
@@ -504,18 +441,14 @@ const Categories = () => {
             <Spinner fullScreen={false} />
           </div>
         ) : processedCategories.length === 0 ? (
-          <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
-            <p className="text-gray-500 dark:text-gray-400 text-lg">
-              No categories found
-            </p>
-          </div>
+          <EmptyState>No category here.</EmptyState>
         ) : (
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
             <div className="overflow-x-auto admin-table-scroll">
               <table className="w-full min-w-[760px]">
                 <thead>
                   <tr className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-                    <th
+                    <th scope="col"
                       className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer"
                       onClick={() => {
                         setSortField("name");
@@ -527,16 +460,16 @@ const Categories = () => {
                       Name
                     </th>
                     {["brands", "models"].includes(activeTab) && (
-                      <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                         Vehicle Type
                       </th>
                     )}
                     {activeTab === "brands" && (
-                      <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                         Logo
                       </th>
                     )}
-                    <th
+                    <th scope="col"
                       className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer"
                       onClick={() => {
                         setSortField("status");
@@ -550,7 +483,7 @@ const Categories = () => {
                     {(activeTab === "models" ||
                       activeTab === "state" ||
                       activeTab === "city") && (
-                      <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                         {activeTab === "models"
                           ? "Brand"
                           : activeTab === "state"
@@ -558,10 +491,10 @@ const Categories = () => {
                             : "State"}
                       </th>
                     )}
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Display
                     </th>
-                    <th className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <th scope="col" className="px-6 py-3 text-left text-xs font-semibold text-gray-700 dark:text-gray-300">
                       Actions
                     </th>
                   </tr>
@@ -588,9 +521,7 @@ const Categories = () => {
                       </td>
                       {["brands", "models"].includes(activeTab) && (
                         <td className="px-6 py-4">
-                          <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300">
-                            {category.vehicleType || "N/A"}
-                          </span>
+                          <StatusBadge tone="info">{category.vehicleType || "N/A"}</StatusBadge>
                         </td>
                       )}
                       {activeTab === "brands" && (
@@ -609,15 +540,7 @@ const Categories = () => {
                         </td>
                       )}
                       <td className="px-6 py-4">
-                        <span
-                          className={`px-2 py-1 rounded-full text-xs font-medium ${
-                            category.isActive
-                              ? "bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300"
-                              : "bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-300"
-                          }`}
-                        >
-                          {category.isActive ? "Active" : "Inactive"}
-                        </span>
+                        <StatusBadge tone={category.isActive ? "good" : "quiet"}>{category.isActive ? "Active" : "Hidden"}</StatusBadge>
                       </td>
                       {(activeTab === "models" ||
                         activeTab === "state" ||
@@ -635,23 +558,9 @@ const Categories = () => {
                       <td className="px-6 py-4">
                         <button
                           onClick={() => handleToggleStatus(category)}
-                          className={`flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
-                            category.isActive
-                              ? "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-900/50"
-                              : "bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
-                          }`}
+                          className={`${adminButton.secondary} !px-3`}
                         >
-                          {category.isActive ? (
-                            <>
-                              <FiEye size={14} />
-                              Show
-                            </>
-                          ) : (
-                            <>
-                              <FiEyeOff size={14} />
-                              Hide
-                            </>
-                          )}
+                          {category.isActive ? <><FiEyeOff aria-hidden size={14} /> Hide</> : <><FiEye aria-hidden size={14} /> Show</>}
                         </button>
                       </td>
                       <td className="px-6 py-4">
@@ -718,7 +627,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Vehicle Type *
                       </label>
-                      <select
+                      <select aria-label="Vehicle Type"
                         name="vehicleType"
                         value={formData.vehicleType}
                         onChange={handleInputChange}
@@ -737,7 +646,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Brand Name *
                       </label>
-                      <input
+                      <input aria-label="Brand Name"
                         type="text"
                         name="name"
                         value={capitalize(formData.name)}
@@ -803,7 +712,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Status
                       </label>
-                      <select
+                      <select aria-label="Status"
                         name="status"
                         value={formData.status}
                         onChange={handleInputChange}
@@ -822,7 +731,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Vehicle Type *
                       </label>
-                      <select
+                      <select aria-label="Vehicle Type"
                         name="vehicleType"
                         value={formData.vehicleType}
                         onChange={handleInputChange}
@@ -841,7 +750,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Brand *
                       </label>
-                      <select
+                      <select aria-label="Brand"
                         name="brand"
                         value={formData.brand}
                         onChange={handleInputChange}
@@ -865,7 +774,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Model Name *
                       </label>
-                      <input
+                      <input aria-label="Model Name"
                         type="text"
                         name="name"
                         value={capitalize(formData.name)}
@@ -879,7 +788,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Display
                       </label>
-                      <select
+                      <select aria-label="Display"
                         name="display"
                         value={formData.display}
                         onChange={handleInputChange}
@@ -893,7 +802,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Status
                       </label>
-                      <select
+                      <select aria-label="Status"
                         name="status"
                         value={formData.status}
                         onChange={handleInputChange}
@@ -912,7 +821,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Year *
                       </label>
-                      <input
+                      <input aria-label="Year"
                         type="number"
                         name="year"
                         value={formData.year || formData.name}
@@ -934,7 +843,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Status
                       </label>
-                      <select
+                      <select aria-label="Status"
                         name="status"
                         value={formData.status}
                         onChange={handleInputChange}
@@ -953,7 +862,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         City Name *
                       </label>
-                      <input
+                      <input aria-label="City Name"
                         type="text"
                         name="name"
                         value={capitalize(formData.name)}
@@ -967,7 +876,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Country * (Select first if not choosing state)
                       </label>
-                      <select
+                      <select aria-label="Country * (Select first if not choosing state)"
                         name="country"
                         value={formData.country}
                         onChange={handleInputChange}
@@ -986,7 +895,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         State (Optional - filters cities by state)
                       </label>
-                      <select
+                      <select aria-label="State"
                         name="state"
                         value={formData.state}
                         onChange={handleInputChange}
@@ -1013,7 +922,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Status
                       </label>
-                      <select
+                      <select aria-label="Status"
                         name="status"
                         value={formData.status}
                         onChange={handleInputChange}
@@ -1032,7 +941,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         State Name *
                       </label>
-                      <input
+                      <input aria-label="State Name"
                         type="text"
                         name="name"
                         value={capitalize(formData.name)}
@@ -1046,7 +955,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Country *
                       </label>
-                      <select
+                      <select aria-label="Country"
                         name="country"
                         value={formData.country}
                         onChange={handleInputChange}
@@ -1065,7 +974,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Status
                       </label>
-                      <select
+                      <select aria-label="Status"
                         name="status"
                         value={formData.status}
                         onChange={handleInputChange}
@@ -1084,7 +993,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Country Name *
                       </label>
-                      <input
+                      <input aria-label="Country Name"
                         type="text"
                         name="name"
                         value={capitalize(formData.name)}
@@ -1098,7 +1007,7 @@ const Categories = () => {
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
                         Status
                       </label>
-                      <select
+                      <select aria-label="Status"
                         name="status"
                         value={formData.status}
                         onChange={handleInputChange}

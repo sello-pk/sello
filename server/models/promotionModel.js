@@ -57,6 +57,8 @@ const promotionSchema = new mongoose.Schema({
         enum: ["active", "inactive", "expired"],
         default: "active"
     },
+    // Where the code works. Codes from before December 2026 have none, so they work nowhere until staff choose.
+    appliesTo: { type: [{ type: String, enum: ["featured", "membership"] }], default: [] },
     minPurchaseAmount: {
         type: Number,
         default: 0,
@@ -84,50 +86,6 @@ const promotionSchema = new mongoose.Schema({
 promotionSchema.index({ promoCode: 1, status: 1 });
 promotionSchema.index({ startDate: 1, endDate: 1 });
 promotionSchema.index({ status: 1, isActive: 1 });
-
-// Virtual to check if promotion is currently valid
-promotionSchema.virtual('isValid').get(function () {
-    const now = new Date();
-    return (
-        this.status === 'active' &&
-        this.isActive &&
-        this.usedCount < this.usageLimit &&
-        this.startDate <= now &&
-        this.endDate >= now
-    );
-});
-
-// Method to check if promotion can be used
-promotionSchema.methods.canBeUsed = function () {
-    const now = new Date();
-    return (
-        this.status === 'active' &&
-        this.isActive &&
-        this.usedCount < this.usageLimit &&
-        this.startDate <= now &&
-        this.endDate >= now
-    );
-};
-
-// Method to calculate discount
-promotionSchema.methods.calculateDiscount = function (amount) {
-    if (!this.canBeUsed()) {
-        return 0;
-    }
-
-    let discount = 0;
-
-    if (this.discountType === 'percentage') {
-        discount = (amount * this.discountValue) / 100;
-        if (this.maxDiscountAmount && discount > this.maxDiscountAmount) {
-            discount = this.maxDiscountAmount;
-        }
-    } else {
-        discount = this.discountValue;
-    }
-
-    return Math.min(discount, amount); // Discount can't exceed the amount
-};
 
 // Pre-save middleware to update status based on dates
 promotionSchema.pre('save', function () {

@@ -108,6 +108,7 @@ const SignUp = () => {
         idToken ? idToken : { token: googleAccessToken, tokenType: "access" },
       ).unwrap();
 
+      if (res?.data?.codeRequired) { toast("Staff accounts sign in on the Sign in page."); return navigate("/login"); }
       // Check response structure - handle both transformed and raw responses
       const responseToken = res?.token || res?.accessToken || res?.data?.token;
       const responseUser = res?.user || res?.data?.user;

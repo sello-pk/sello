@@ -6,7 +6,7 @@ const ReviewsAnalysis = () => {
   const stats = [
     { label: "Active listings", value: formatPublicCount(data?.activeListings), sub: "Published on SELLO" },
     { label: "Registered users", value: formatPublicCount(data?.registeredUsers), sub: "Accounts on SELLO" },
-    { label: "Marked sold", value: formatPublicCount(data?.carsSold), sub: "Listings marked sold" },
+    { label: "Vehicles sold", value: formatPublicCount(data?.carsSold), sub: "Marked sold or sold in an auction" },
     { label: "Verified dealers", value: formatPublicCount(data?.verifiedDealers), sub: "Approved by SELLO" },
     { label: "Cities", value: formatPublicCount(data?.listingCities), sub: "With active listings" },
   ].filter(item => item.value !== null);

@@ -2,7 +2,7 @@ import toast from "react-hot-toast";
 import { inspectionInput as input, inspectionPrimary as button, inspectionSecondary as secondary, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
   FiArrowRight,
   FiArrowLeft,
@@ -31,7 +31,7 @@ const draftKey = "inspection-booking";
 const bookingSteps = [
   { title: "Vehicle", heading: "Tell us about your vehicle", description: "We use this to find the right inspector." },
   { title: "City", heading: "Where is the vehicle?", description: "We show the inspectors near this place." },
-  { title: "Inspector", heading: "Choose an inspector near you", description: "Tap a logo on the map or a card in the list." },
+  { title: "Inspector", heading: "Choose an inspector near you", description: "Tap a pin on the map or a card in the list." },
   { title: "Time", heading: "Choose a time", description: "Pick a day, a free time and a place." },
   { title: "Pay", heading: "Check your booking and pay", description: "Make sure everything is correct." },
 ];
@@ -61,9 +61,8 @@ const readDraft = () => {
 const availability = (next) => !next ? { label: "Unavailable", style: "bg-slate-200 text-slate-700" }
   : new Date(next) - Date.now() < 48 * 3600000 ? { label: "Available", style: "bg-emerald-100 text-emerald-800" }
     : { label: "Busy", style: "bg-amber-100 text-amber-800" };
-const Logo = ({ item, size = "size-14" }) => item.avatar
-  ? <img src={item.avatar} alt="" className={`${size} shrink-0 rounded-full border border-slate-200 bg-white object-cover`} />
-  : <span aria-hidden className={`${size} grid shrink-0 place-items-center rounded-full bg-primary-50 text-lg font-bold text-[#050B20]`}>{item.name.trim().charAt(0).toUpperCase()}</span>;
+/** The first letter only. A garage's logo belongs on its finished report, not on booking pages. */
+const Logo = ({ item, size = "size-14" }) => <span aria-hidden className={`${size} grid shrink-0 place-items-center rounded-full bg-primary-50 text-lg font-bold text-[#0B1736]`}>{item.name.trim().charAt(0).toUpperCase()}</span>;
 const money = (amount) =>
   amount ? `PKR ${(amount / 100).toLocaleString("en-PK")}` : "Free";
 const inspectionTime = (date) =>
@@ -303,7 +302,8 @@ const InspectionMarketplace = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnedOrder = searchParams.get("checkout") === "returned" ? searchParams.get("orderId") : null;
-  const [draft, setDraft] = useState(readDraft);
+  const { state: fromPage } = useLocation();
+  const [draft, setDraft] = useState(() => fromPage?.auctionCar?.id ? { ...fresh, step: 0, auctionCar: fromPage.auctionCar } : readDraft());
   const [bookingStep, setBookingStep] = useState(draft.step);
   const [visitType, setVisitType] = useState("");
   const [sort, setSort] = useState("");
@@ -393,12 +393,13 @@ const InspectionMarketplace = () => {
   const savedVehicle = savedVehicles.find((visit) => visit.id === draft.savedBookingId)?.vehicle;
   const savedBookingId = savedVehicle ? draft.savedBookingId : "";
   const listingId = myCars.some((car) => car._id === draft.listingId) ? draft.listingId : "";
-  const vehicleName = listingId
+  const auctionCar = draft.auctionCar?.id ? draft.auctionCar : null;
+  const vehicleName = auctionCar ? auctionCar.name : listingId
     ? myCars.find((car) => car._id === draft.listingId)?.title
     : [savedVehicle || draft.vehicle].flatMap(({ year, make, model, variant }) => [year, make, model, variant])
         .filter(Boolean)
         .join(" ");
-  const vehicleCategory = listingId ? myCars.find((car) => car._id === listingId)?.vehicleType || "Car" : savedVehicle ? savedVehicle.category || "Car" : category;
+  const vehicleCategory = auctionCar ? auctionCar.category || "Car" : listingId ? myCars.find((car) => car._id === listingId)?.vehicleType || "Car" : savedVehicle ? savedVehicle.category || "Car" : category;
   const visibleProviders = providers.flatMap((item) => {
     if (!(item.vehicleCategories?.length ? item.vehicleCategories : ["Car"]).includes(vehicleCategory)) return [];
     const offers = item.services
@@ -455,7 +456,7 @@ const InspectionMarketplace = () => {
     carCategoriesQuery.isLoading || yearCategoriesQuery.isLoading;
   const catalogError =
     carCategoriesQuery.isError || yearCategoriesQuery.isError;
-  const hasVehicle = listingId || savedBookingId
+  const hasVehicle = auctionCar || listingId || savedBookingId
     ? true
     : Boolean(
         selectedMake &&
@@ -626,7 +627,7 @@ const InspectionMarketplace = () => {
       key.current ||= crypto.randomUUID();
       const booking = await reserve({
         ...draft,
-        savedBookingId, listingId,
+        savedBookingId, listingId, auctionCarId: auctionCar?.id, auctionCar: undefined,
         vehicle: { ...draft.vehicle, category: vehicleCategory },
         expectedTotalPaisas: option.totalPaisas,
         visitCoordinates: origin && draft.mode === "mobile" ? { latitude: origin[0], longitude: origin[1] } : undefined,
@@ -713,7 +714,7 @@ const InspectionMarketplace = () => {
     <main className="bg-slate-50 text-slate-900">
       <SEO {...inspectionPageSeo} exactTitle robots="noindex, follow" keywords="" />
       <script type="application/ld+json">{JSON.stringify(inspectionStructuredData)}</script>
-      {bookingStep === 0 && <header className="bg-[#050B20] px-4 pb-16 pt-8 text-center text-white sm:pb-20 sm:pt-12">
+      {bookingStep === 0 && <header className="bg-[#0B1736] px-4 pb-16 pt-8 text-center text-white sm:pb-20 sm:pt-12">
         <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-4xl">Get your vehicle checked by an expert</h1>
         <p className="mx-auto mt-2 max-w-xl text-pretty text-sm text-slate-200 sm:text-base">Tell us your vehicle, choose an inspector near you, and get a clear report.</p>
       </header>}
@@ -766,10 +767,10 @@ const InspectionMarketplace = () => {
                 <button type="button" aria-current={bookingStep === index ? "step" : undefined} disabled={index > bookingStep || reserving || paying} onClick={() => goToStep(index)}
                   className="grid min-h-11 w-full content-center gap-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500">
                   <span className={`h-1.5 rounded-full ${index <= bookingStep ? "bg-primary-500" : "bg-slate-200"}`} />
-                  <span className={`truncate text-xs ${index === bookingStep ? "font-bold text-[#050B20]" : "text-slate-600"}`}>{index < bookingStep && <FiCheck className="mr-0.5 inline" aria-label="Done" />}{title}</span>
+                  <span className={`truncate text-xs ${index === bookingStep ? "font-bold text-[#0B1736]" : "text-slate-600"}`}>{index < bookingStep && <FiCheck className="mr-0.5 inline" aria-label="Done" />}{title}</span>
                 </button></li>)}
             </ol></nav>
-            <div><h2 ref={stepHeading} tabIndex={-1} className="text-2xl font-bold tracking-tight text-[#050B20] outline-none">{bookingSteps[bookingStep].heading}</h2>
+            <div><h2 ref={stepHeading} tabIndex={-1} className="text-2xl font-bold tracking-tight text-[#0B1736] outline-none">{bookingSteps[bookingStep].heading}</h2>
               <p className="mt-1 text-sm text-slate-600">{bookingSteps[bookingStep].description}</p></div>
             {bookingStep === 2 && <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm"><span className="font-medium">{vehicleName}</span>
               <button type="button" className="min-h-11 font-semibold underline underline-offset-4" onClick={() => goToStep(1)}><FiMapPin className="mr-1 inline" aria-hidden />{draft.city.trim() || "Near you"} · Change</button></p>}
@@ -777,11 +778,13 @@ const InspectionMarketplace = () => {
           <form noValidate onSubmit={submit} className="accent-primary-500 space-y-5 p-4 sm:p-6 [&_[role=combobox]]:min-h-11 [&_[role=option]]:min-h-11 [&_[role=combobox]_button]:min-h-11 [&_[role=combobox]_button]:min-w-11">
             {bookingStep === 0 && (
                 <div className="space-y-4">
-                  {!listingId && !savedBookingId && allCategories.length > 1 && <label className="grid gap-1.5 text-sm font-medium">Type of vehicle
+                  {auctionCar && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#EEEDFE] p-4 text-sm text-[#0B1736]"><p><strong>{auctionCar.name}</strong><br />This vehicle is in a SELLO auction. The details are filled in for you.</p>
+                    <button type="button" className="min-h-11 font-semibold underline" onClick={() => update({ auctionCar: null })}>Choose another vehicle</button></div>}
+                  {!auctionCar && !listingId && !savedBookingId && allCategories.length > 1 && <label className="grid gap-1.5 text-sm font-medium">Type of vehicle
                     <select className={input} value={category} onChange={(event) => update({ vehicle: { ...fresh.vehicle, category: event.target.value } })}>
                       {allCategories.map((name) => <option key={name} value={name}>{name}</option>)}
                     </select></label>}
-                  {authenticated && Boolean(myCars.length || savedVehicles.length) && (
+                  {!auctionCar && authenticated && Boolean(myCars.length || savedVehicles.length) && (
                     <label className="grid gap-1.5 text-sm font-medium">
                       Use a vehicle you added before
                       <select
@@ -807,7 +810,7 @@ const InspectionMarketplace = () => {
                       </select>
                     </label>
                   )}
-                  {!listingId && !savedBookingId && (
+                  {!auctionCar && !listingId && !savedBookingId && (
                     <>
                       {catalogError && (
                         <p role="alert" className="text-sm text-red-700">
@@ -897,7 +900,7 @@ const InspectionMarketplace = () => {
                     <label className="grid gap-1.5 text-sm font-medium">Number plate (optional)
                       <input className={input} maxLength={40} placeholder="For example, LEB-1234" value={draft.vehicle.registration || ""} onChange={(event) => update({ vehicle: { ...draft.vehicle, registration: event.target.value } })} />
                     </label>
-                    {!listingId && !savedBookingId && <label className="grid gap-1.5 text-sm font-medium">Kilometres driven (optional)
+                    {!auctionCar && !listingId && !savedBookingId && <label className="grid gap-1.5 text-sm font-medium">Kilometres driven (optional)
                       <input className={input} inputMode="numeric" maxLength={7} placeholder="For example, 45000" value={draft.vehicle.mileage || ""} onChange={(event) => update({ vehicle: { ...draft.vehicle, mileage: event.target.value.replace(/\D/g, "") } })} />
                     </label>}
                   </div>
@@ -1206,7 +1209,7 @@ const InspectionMarketplace = () => {
         </a>}
         {bookingStep === 0 && <ol aria-label="How it works" className="grid gap-3 sm:grid-cols-3">
           {howItWorks.map(([title, text], index) => <li key={title} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-500 font-bold text-[#050B20]">{index + 1}</span>
+            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-primary-500 font-bold text-[#0B1736]">{index + 1}</span>
             <div className="min-w-0"><h2 className="font-semibold">{title}</h2><p className="mt-0.5 text-sm text-slate-600">{text}</p></div>
           </li>)}
         </ol>}

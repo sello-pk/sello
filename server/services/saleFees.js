@@ -141,11 +141,12 @@ export async function saveFeeRule(accountType, channel, body, by) {
 }
 
 const NEXT = { pending: ["payable", "waived", "reversed"], payable: ["paid", "waived", "reversed"], paid: ["reversed"], waived: ["reversed"], reversed: [] };
-export async function changeFeeStatus(id, body, by) {
+export async function changeFeeStatus(id, body, by, checkOwner = () => {}) {
   const status = body?.status;
   const note = String(body?.note || "").trim().slice(0, 500);
   const current = await SaleFee.findById(id);
   if (!current) throw refuse("Fee not found", 404);
+  checkOwner(current.account);
   if (!NEXT[current.status].includes(status)) throw refuse(`A ${current.status} fee cannot become ${status}`);
   if (["waived", "reversed"].includes(status) && note.length < 3) throw refuse("Write a short reason");
   const set = { status };

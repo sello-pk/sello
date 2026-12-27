@@ -1,108 +1,30 @@
 import mongoose from "mongoose";
 import { Chat, Message, QuickReply } from "../models/chatModel.js";
 import Logger from "../utils/logger.js";
+import { readAutoReply, saveAutoReply } from "../utils/chatbot.js";
 
 /**
  * Chatbot Controller
  * Handles chatbot configuration, statistics, and quick replies
  */
 
-/**
- * Get Chatbot Configuration
- */
+/** The automatic reply of Support Chat: on or off, and its text. */
 export const getChatbotConfig = async (req, res) => {
   try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Only admins can access chatbot configuration.",
-      });
-    }
-
-    // Placeholder configuration
-    const config = {
-      enabled: true,
-      welcomeMessage: "Welcome to SELLO! How can we help you today?",
-      autoResponse: true,
-      workingHours: {
-        enabled: false,
-        start: "09:00",
-        end: "18:00",
-        timezone: "UTC",
-      },
-      responses: {
-        greeting: "Hello! Welcome to SELLO. How can we assist you today?",
-        help: "We can help you with car listings, pricing, and general inquiries.",
-        default:
-          "Could you please rephrase your request? An agent will be with you shortly.",
-      },
-    };
-
-    return res.status(200).json({
-      success: true,
-      message: "Chatbot configuration retrieved successfully.",
-      data: config,
-    });
+    res.json({ success: true, data: await readAutoReply() });
   } catch (error) {
-            Logger.error("Get Chatbot Config Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Server error. Please try again later.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    Logger.error("Get auto reply error", { reason: error.message });
+    res.status(500).json({ success: false, message: "Could not load the automatic reply" });
   }
 };
 
-/**
- * Update Chatbot Configuration
- */
 export const updateChatbotConfig = async (req, res) => {
   try {
-    if (req.user.role !== "admin") {
-      return res.status(403).json({
-        success: false,
-        message: "Only admins can update chatbot configuration.",
-      });
-    }
-
-    const { enabled, welcomeMessage, autoResponse, workingHours, responses } =
-      req.body;
-
-    // In a real implementation, this would save to database
-    // For now, just return success
-    const config = {
-      enabled: enabled !== undefined ? enabled : true,
-      welcomeMessage:
-        welcomeMessage || "Welcome to SELLO! How can we help you today?",
-      autoResponse: autoResponse !== undefined ? autoResponse : true,
-      workingHours: workingHours || {
-        enabled: false,
-        start: "09:00",
-        end: "18:00",
-        timezone: "UTC",
-      },
-      responses: responses || {
-        greeting: "Hello! Welcome to SELLO. How can we assist you today?",
-        help: "We can help you with car listings, pricing, and general inquiries.",
-        default:
-          "An agent will be with you shortly. How can we help you today?",
-      },
-      updatedAt: new Date(),
-      updatedBy: req.user._id,
-    };
-
-    return res.status(200).json({
-      success: true,
-      message: "Chatbot configuration updated successfully.",
-      data: config,
-    });
+    const data = await saveAutoReply(req.body || {}, req.user);
+    res.json({ success: true, message: data.enabled ? "Automatic reply is on" : "Automatic reply is off", data });
   } catch (error) {
-            Logger.error("Update Chatbot Config Error:", error.message);
-    return res.status(500).json({
-      success: false,
-      message: "Server error. Please try again later.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    if (error.statusCode !== 400) Logger.error("Save auto reply error", { reason: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.statusCode ? error.message : "Could not save the automatic reply" });
   }
 };
 

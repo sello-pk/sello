@@ -3,6 +3,10 @@ import { BusinessMembership } from "../models/businessMembershipModel.js";
 import { getBusinessFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { getDealerOnboarding } from "../services/dealerOnboarding.js";
 import { getDealerManagementSummary } from "../services/dealerManagementSummary.js";
+import Promotion from "../models/promotionModel.js";
+import { userHasPermission } from "../middlewares/permissionMiddleware.js";
+import { endLiveConnections } from "../services/staffControls.js";
+import { lastMonths, moneySummary } from "../services/moneySummary.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import mongoose from "mongoose";
 import Car from "../models/carModel.js";
@@ -11,7 +15,7 @@ import { Blog } from "../models/blogModel.js";
 import CustomerRequest from "../models/customerRequestModel.js";
 import Invite from "../models/inviteModel.js";
 import AuditLog from "../models/auditLogModel.js";
-import { Logger, sendEmail, createAuditLog, escapeRegex } from "../utils/helpers.js";
+import { Logger, sendEmail, createAuditLog, escapeRegex, listPage } from "../utils/helpers.js";
 import {
   getCarApprovedTemplate,
   getCarRejectedTemplate,
@@ -31,187 +35,39 @@ import { onListingSeoChange } from "../utils/listingSeoNotify.js";
 const privateUserFields = "-password -otp -otpExpiry -phoneVerificationCode -phoneVerificationExpiry +deletedEmail";
 
 const AdminService = {
-  getStats: async () => {
-    const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
-
-    // Basic counts
-    const [users, cars, dealers, sold, blogs, requests, revenueData] =
-      await Promise.all([
-        User.countDocuments({ deletedAt: null }),
-        Car.countDocuments({ isApproved: true, status: "active" }),
-        User.countDocuments({ role: "dealer", status: "active" }),
-        Car.countDocuments({ status: "sold" }),
-        Blog.countDocuments({ status: "published" }),
-        CustomerRequest.countDocuments({ status: "open" }),
-        User.aggregate([
-          { $group: { _id: null, total: { $sum: "$totalSpent" } } },
-        ]),
-      ]);
-
-    const [totalBlogs, blogGroups] = await Promise.all([
+  getStats: async ({ money = false } = {}) => {
+    const months = lastMonths(7);
+    const start = new Date(`${months[0]}-01T00:00:00+05:00`);
+    const live = { isApproved: true, status: "active" };
+    // Real monthly numbers for one list. A chart never shows anything that was not counted.
+    const series = async (Model, match, field = "createdAt") => {
+      const rows = await Model.aggregate([{ $match: { ...match, [field]: { $gte: start } } },
+        { $group: { _id: { $dateToString: { date: `$${field}`, format: "%Y-%m", timezone: "Asia/Karachi" } }, count: { $sum: 1 } } }]);
+      return months.map((month) => rows.find(({ _id }) => _id === month)?.count || 0);
+    };
+    const people = { deletedAt: null, role: { $ne: "admin" } };
+    const [users, cars, dealers, sold, blogs, requests, totalBlogs, blogGroups, userSeries, dealerSeries, customerSeries, carSeries, soldSeries, blogSeries, requestSeries, income] = await Promise.all([
+      User.countDocuments(people), Car.countDocuments(live), User.countDocuments({ role: "dealer", status: "active", deletedAt: null }),
+      Car.countDocuments({ status: "sold" }), Blog.countDocuments({ status: "published" }), CustomerRequest.countDocuments({ status: "open" }),
       Blog.countDocuments({}), Blog.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+      series(User, people), series(User, { ...people, role: "dealer" }), series(User, { ...people, role: "individual" }),
+      series(Car, {}), series(Car, { status: "sold" }, "soldAt"), series(Blog, { status: "published" }), series(CustomerRequest, {}),
+      money ? moneySummary() : null,
     ]);
     const blogCounts = { published: 0, draft: 0, scheduled: 0, pending: 0, archived: 0 };
     for (const group of blogGroups) { const status = group._id || "pending"; blogCounts[status] = (blogCounts[status] || 0) + group.count; }
-    const totalRevenue = revenueData[0]?.total || 0;
-
-    // Growth Percentage helper
-    const getGrowth = async (Model, query, dateField = "createdAt") => {
-      const [current, previous] = await Promise.all([
-        Model.countDocuments({
-          ...query,
-          [dateField]: { $gte: thirtyDaysAgo },
-        }),
-        Model.countDocuments({
-          ...query,
-          [dateField]: { $gte: sixtyDaysAgo, $lt: thirtyDaysAgo },
-        }),
-      ]);
-      if (previous === 0) return current > 0 ? 100 : 0;
-      return parseFloat((((current - previous) / previous) * 100).toFixed(1));
-    };
-
-    const changes = {
-      users: await getGrowth(User, { deletedAt: null }),
-      dealers: await getGrowth(User, { role: "dealer", status: "active" }),
-      cars: await getGrowth(Car, { isApproved: true, status: "active" }),
-      blogs: await getGrowth(Blog, { status: "published" }),
-      totalBlogs: await getGrowth(Blog, {}),
-      requests: await getGrowth(CustomerRequest, { status: "open" }),
-      sold: await getGrowth(Car, { status: "sold" }, "soldAt"),
-      revenue: 0,
-    };
-
-    // Revenue growth aggregation
-    const revGrowth = await User.aggregate([
-      { $unwind: "$paymentHistory" },
-      { $match: { "paymentHistory.status": "completed" } },
-      {
-        $facet: {
-          current: [
-            { $match: { "paymentHistory.createdAt": { $gte: thirtyDaysAgo } } },
-            {
-              $group: { _id: null, total: { $sum: "$paymentHistory.amount" } },
-            },
-          ],
-          previous: [
-            {
-              $match: {
-                "paymentHistory.createdAt": {
-                  $gte: sixtyDaysAgo,
-                  $lt: thirtyDaysAgo,
-                },
-              },
-            },
-            {
-              $group: { _id: null, total: { $sum: "$paymentHistory.amount" } },
-            },
-          ],
-        },
-      },
-    ]);
-    const currRev = revGrowth[0].current[0]?.total || 0;
-    const prevRev = revGrowth[0].previous[0]?.total || 0;
-    changes.revenue =
-      prevRev === 0
-        ? currRev > 0
-          ? 100
-          : 0
-        : parseFloat((((currRev - prevRev) / prevRev) * 100).toFixed(1));
-
-    // Timeline for charts (Last 7 Months)
-    const monthNames = [
-      "Jan",
-      "Feb",
-      "Mar",
-      "Apr",
-      "May",
-      "Jun",
-      "Jul",
-      "Aug",
-      "Sep",
-      "Oct",
-      "Nov",
-      "Dec",
+    const name = (month) => new Date(`${month}-15T00:00:00Z`).toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+    const metric = (title, icon, value, list, what) => ({ title, icon, value, series: list, latest: list.at(-1), previous: list.at(-2), what });
+    const metrics = [
+      metric("Users", "users", users, userSeries, "new accounts"), metric("Active dealers", "dealers", dealers, dealerSeries, "new dealers"),
+      metric("Live listings", "listings", cars, carSeries, "new listings"), metric("Published blogs", "blogs", blogs, blogSeries, "new blogs"),
+      metric("Open requests", "requests", requests, requestSeries, "new requests"), metric("Vehicles sold", "sold", sold, soldSeries, "sold"),
     ];
-    const timeline = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      timeline.push({
-        month: monthNames[d.getMonth()],
-        monthNum: d.getMonth() + 1,
-        year: d.getFullYear(),
-        start: d,
-        end: new Date(d.getFullYear(), d.getMonth() + 1, 1),
-      });
-    }
-
-    // Sales Trends
-    const salesTrendsRaw = await Car.aggregate([
-      { $match: { status: "sold", soldAt: { $gte: timeline[0].start } } },
-      {
-        $group: {
-          _id: { month: { $month: "$soldAt" }, year: { $year: "$soldAt" } },
-          count: { $sum: 1 },
-        },
-      },
-    ]);
-
-    const salesTrends = timeline.map((m) => {
-      const found = salesTrendsRaw.find(
-        (r) => r._id.month === m.monthNum && r._id.year === m.year,
-      );
-      return { month: m.month, sales: found?.count || 0 };
-    });
-
-    // User Growth
-    const userGrowthRaw = await User.aggregate([
-      { $match: { createdAt: { $gte: timeline[0].start } } },
-      {
-        $group: {
-          _id: {
-            month: { $month: "$createdAt" },
-            year: { $year: "$createdAt" },
-            role: "$role",
-          },
-          count: { $sum: 1 },
-        },
-      },
-    ]);
-
-    const userGrowth = timeline.map((m) => {
-      const monthly = userGrowthRaw.filter(
-        (r) => r._id.month === m.monthNum && r._id.year === m.year,
-      );
-      const newUsers = monthly
-        .filter((r) => r._id.role === "individual")
-        .reduce((a, b) => a + b.count, 0);
-      const newDealers = monthly
-        .filter((r) => r._id.role === "dealer")
-        .reduce((a, b) => a + b.count, 0);
-      return {
-        month: m.month,
-        newUsers,
-        newDealers,
-        activeUsers: newUsers + newDealers,
-      };
-    });
-
+    if (income) metrics.push({ ...metric("SELLO income", "revenue", income.earned, income.months.slice(-7).map(({ total }) => total), "earned"), currency: "PKR" });
     return {
-      users,
-      cars,
-      dealers,
-      sold,
-      blogs,
-      totalBlogs,
-      blogCounts,
-      requests,
-      totalRevenue,
-      changes,
-      salesTrends,
-      userGrowth,
+      metrics, users, cars, dealers, sold, blogs, totalBlogs, blogCounts, requests,
+      salesTrends: months.map((month, i) => ({ month: name(month), sales: soldSeries[i] })),
+      userGrowth: months.map((month, i) => ({ month: name(month), newUsers: customerSeries[i], newDealers: dealerSeries[i] })),
     };
   },
 
@@ -255,64 +111,13 @@ const AdminService = {
 /*                              ADMIN CONTROLLERS                             */
 /* -------------------------------------------------------------------------- */
 
+/** Money totals are for finance roles only. */
+const canSeeMoney = async (user) => await userHasPermission(user, "viewFinancialReports") || await userHasPermission(user, "managePayments");
+
 export const getDashboardStats = async (req, res) => {
   try {
-    const stats = await AdminService.getStats();
-
-    // Transform data for frontend dashboard
-    const dashboardData = {
-      totalBlogs: stats.totalBlogs,
-      totalBlogsChange: stats.changes.totalBlogs,
-      blogCounts: stats.blogCounts,
-      metrics: [
-        {
-          title: "Total Users",
-          value: stats.users,
-          change: stats.changes.users,
-          icon: "users",
-        },
-        {
-          title: "Total Dealers",
-          value: stats.dealers,
-          change: stats.changes.dealers,
-          icon: "dealers",
-        },
-        {
-          title: "Active Listings",
-          value: stats.cars,
-          change: stats.changes.cars,
-          icon: "listings",
-        },
-        {
-          title: "Active Blogs",
-          value: stats.blogs,
-          change: stats.changes.blogs,
-          icon: "blogs",
-        },
-        {
-          title: "Customer Requests",
-          value: stats.requests,
-          change: stats.changes.requests,
-          icon: "requests",
-        },
-        {
-          title: "Cars Sold",
-          value: stats.sold,
-          change: stats.changes.sold,
-          icon: "sold",
-        },
-        {
-          title: "Total Revenue",
-          value: stats.totalRevenue,
-          change: stats.changes.revenue,
-          icon: "revenue",
-        },
-      ],
-      salesTrends: stats.salesTrends,
-      userGrowth: stats.userGrowth,
-    };
-
-    return res.status(200).json({ success: true, data: dashboardData });
+    const { totalBlogs, blogCounts, metrics, salesTrends, userGrowth } = await AdminService.getStats({ money: await canSeeMoney(req.user) });
+    return res.status(200).json({ success: true, data: { totalBlogs, blogCounts, metrics, salesTrends, userGrowth } });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -334,8 +139,7 @@ export const getAllUsers = async (req, res) => {
     } = req.query;
     const allowedRoles = ["individual", "dealer"];
     const query = { role: { $ne: "admin" } };
-    const parsedPage = Math.max(parseInt(page, 10) || 1, 1);
-    const parsedLimit = Math.max(parseInt(limit, 10) || 20, 1);
+    const { page: parsedPage, limit: parsedLimit } = listPage({ page, limit }, 100);
 
     if (role && allowedRoles.includes(role)) query.role = role;
     // Deleted accounts have their own filter, so they never mix with working accounts.
@@ -432,6 +236,7 @@ export const updateUser = async (req, res) => {
     }
 
     const user = await AdminService.updateUser(req.params.userId, updateData);
+    if (["suspended", "inactive"].includes(updateData.status)) endLiveConnections(req, targetUser._id);
     return res.status(200).json({ success: true, data: user });
   } catch (error) {
     if (error.status) return res.status(error.status).json({ success: false, message: error.message });
@@ -440,8 +245,16 @@ export const updateUser = async (req, res) => {
   }
 };
 
+/** Staff accounts are managed under Settings & Staff, Staff and roles. The Users list never deletes, erases or verifies them. */
+const refuseStaffTarget = async (req, res) => {
+  const staff = await User.exists({ _id: req.params.userId, role: "admin" });
+  if (staff) res.status(403).json({ success: false, message: "This is a staff account. Suspend it under Settings & Staff, Staff and roles." });
+  return Boolean(staff);
+};
+
 export const eraseUserPersonalData = async (req, res) => {
   try {
+    if (await refuseStaffTarget(req, res)) return;
     if (req.body?.confirmation !== "ERASE") return res.status(400).json({ success: false, message: "Type ERASE to confirm." });
     await erasePersonalData(req.params.userId);
     await createAuditLog(req.user, "sensitive_action", { operation: "account_personal_data_erased", user: req.params.userId }, null, req);
@@ -496,6 +309,7 @@ export const allowUserSignup = async (req, res) => {
 
 export const deleteUser = async (req, res) => {
   try {
+    if (await refuseStaffTarget(req, res)) return;
     const result = await closeUserAccount(req.params.userId, req.user);
     await createAuditLog(req.user, "sensitive_action", { operation: "account_deleted", user: req.params.userId, ...result }, null, req);
     await invalidateCache("cache:cars:*").catch(() => {});
@@ -507,11 +321,13 @@ export const deleteUser = async (req, res) => {
   }
 };
 
+/** Nobody has decided on this advert yet. A decision, yes or no, always saves approvedAt. */
+const WAITING_LISTING = { isApproved: { $ne: true }, approvedAt: null, status: { $nin: ["deleted", "sold"] } };
+
 export const getAllCars = async (req, res) => {
   try {
+    const { page, limit, skip } = listPage({ limit: 20, ...req.query }, 100);
     const {
-      page = 1,
-      limit = 20,
       search,
       status,
       brand,
@@ -540,11 +356,11 @@ export const getAllCars = async (req, res) => {
     // Status Filters
     if (status && status !== "all") {
       if (status === "pending") {
-        query.isApproved = { $exists: false };
+        Object.assign(query, WAITING_LISTING);
       } else if (status === "approved") {
         query.isApproved = true;
       } else if (status === "rejected") {
-        query.isApproved = false;
+        Object.assign(query, { isApproved: false, approvedAt: { $ne: null } });
       } else if (status === "deleted") {
         query.status = "deleted";
       } else if (status === "sold") {
@@ -579,14 +395,12 @@ export const getAllCars = async (req, res) => {
     if (featured !== undefined)
       query.featured = featured === "true" || featured === true;
 
-    const skip = (parseInt(page) - 1) * parseInt(limit);
-
     const [cars, total, brands] = await Promise.all([
       Car.find(query)
         .populate("postedBy", "name email")
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(parseInt(limit))
+        .limit(limit)
         .lean(),
       Car.countDocuments(query),
       Car.distinct("make"),
@@ -598,9 +412,9 @@ export const getAllCars = async (req, res) => {
         cars,
         pagination: {
           total,
-          page: parseInt(page),
-          pages: Math.ceil(total / parseInt(limit)),
-          limit: parseInt(limit),
+          page,
+          pages: Math.max(1, Math.ceil(total / limit)),
+          limit,
         },
         brands: brands.filter(Boolean).sort(),
       },
@@ -613,7 +427,11 @@ export const getAllCars = async (req, res) => {
 
 export const approveCar = async (req, res) => {
   try {
-    const { isApproved, rejectionReason } = req.body;
+    const isApproved = req.body.isApproved === true || req.body.isApproved === "true";
+    const rejectionReason = String(req.body.rejectionReason || "").trim().slice(0, 300);
+    if (!isApproved && rejectionReason.length < 5) return res.status(400).json({ success: false, message: "Write the reason, so the seller knows what to change." });
+    const before = await Car.findById(req.params.carId).select("isApproved title").lean();
+    if (!before) return res.status(404).json({ success: false, message: "Listing not found" });
     const car = await AdminService.reviewCar(
       req.params.carId,
       isApproved,
@@ -621,6 +439,7 @@ export const approveCar = async (req, res) => {
       req.user._id,
     );
     onListingSeoChange(car, { removed: !isApproved });
+    await createAuditLog(req.user, isApproved ? "listing_approved" : "listing_rejected", { listing: String(car._id), title: car.title, previous: before.isApproved, next: isApproved, reason: rejectionReason || undefined }, null, req);
     return res.status(200).json({ success: true, data: car });
   } catch (error) {
     Logger.error("Approve Car Error", error);
@@ -643,6 +462,12 @@ export const rejectCar = async (req, res) => {
   }
 };
 
+/** Words that place an entry in one area of the Activity Log. */
+const LOG_AREAS = {
+  money: "wallet|payment|refund|deposit|escrow|withdrawal|fee|penalt|settlement|financial", staff: "role|staff|invite|user_role|permission", listings: "listing|review",
+  auctions: "auction|risk_event|escrow", users: "account|dealer|verification|membership|/users|signup", content: "promotion|notification|banner|blog|categor|testimonial|newsletter", settings: "setting", requests: "customer_request|contact|support_chat|chat_opened",
+};
+
 export const getAuditLogs = async (req, res) => {
   try {
     const filter = {};
@@ -654,13 +479,15 @@ export const getAuditLogs = async (req, res) => {
       }
     }
     if (typeof req.query.action === "string" && req.query.action) filter.action = req.query.action;
+    if (Object.hasOwn(LOG_AREAS, req.query.area)) filter.$or = ["action", "details.operation", "details.key"].map((key) => ({ [key]: { $regex: LOG_AREAS[req.query.area], $options: "i" } }));
     if (req.query.dateFrom || req.query.dateTo) {
       filter.timestamp = {};
       for (const [key, operator] of [["dateFrom", "$gte"], ["dateTo", "$lte"]]) {
         if (!req.query[key]) continue;
         const value = new Date(req.query[key]);
         if (!Number.isFinite(+value)) return res.status(400).json({ success: false, message: "Choose a valid audit date range." });
-        if (key === "dateTo" && /^\d{4}-\d{2}-\d{2}$/.test(req.query[key])) value.setUTCHours(23, 59, 59, 999);
+        // A plain date means that day in Pakistan (UTC+5).
+        if (/^\d{4}-\d{2}-\d{2}$/.test(req.query[key])) value.setTime(+value - 5 * 3600000 + (key === "dateTo" ? 86400000 - 1 : 0));
         filter.timestamp[operator] = value;
       }
     }
@@ -858,6 +685,7 @@ export const getAllDealers = async (req, res) => {
 
 export const verifyUser = async (req, res) => {
   try {
+    if (await refuseStaffTarget(req, res)) return;
     const user = await User.findByIdAndUpdate(
       req.params.userId,
       { isVerified: true },
@@ -873,6 +701,7 @@ export const verifyUser = async (req, res) => {
 
 export const verifyDealer = async (req, res) => {
   try {
+    if (await refuseStaffTarget(req, res)) return;
     const verified = req.body?.verified !== false;
     const reviewedAt = new Date();
     const update = verified
@@ -890,7 +719,7 @@ export const verifyDealer = async (req, res) => {
           "auctionCapabilities.auctionDealer.reviewedBy": req.user._id,
         };
 
-    const user = await User.findByIdAndUpdate(req.params.userId, update, {
+    const user = await User.findOneAndUpdate({ _id: req.params.userId, role: { $ne: "admin" } }, update, {
       new: false,
     }).select("-password");
     if (!user) {
@@ -1052,6 +881,7 @@ export const reviewAuctionAccessRequest = async (req, res) => {
         .status(400)
         .json({ success: false, message: "Invalid review payload" });
     }
+    if (await refuseStaffTarget(req, res)) return;
 
     const user = await User.findById(req.params.userId);
     if (!user)
@@ -1188,8 +1018,27 @@ export const getAuditLogsController = async (req, res) => {
 
 export const getAnalyticsSummary = async (req, res) => {
   try {
-    const stats = await AdminService.getStats();
-    return res.status(200).json({ success: true, data: stats });
+    const days = [30, 90, 365].includes(Number(req.query.period)) ? Number(req.query.period) : null;
+    const since = days ? new Date(Date.now() - days * 86400000) : null;
+    const added = since ? { createdAt: { $gte: since } } : {};
+    const people = { deletedAt: null, role: { $ne: "admin" } };
+    const now = new Date();
+    const [money, users, newUsers, dealers, newDealers, live, waiting, sold, featured, views, topCars, activeCodes, usedCodes] = await Promise.all([
+      await canSeeMoney(req.user) ? moneySummary({ since }) : null,
+      User.countDocuments(people), User.countDocuments({ ...people, ...added }),
+      User.countDocuments({ ...people, role: "dealer" }), User.countDocuments({ ...people, role: "dealer", ...added }),
+      Car.countDocuments({ isApproved: true, status: "active" }), Car.countDocuments(WAITING_LISTING),
+      Car.countDocuments({ status: "sold", ...(since ? { soldAt: { $gte: since } } : {}) }), Car.countDocuments({ featured: true, status: "active" }),
+      Car.aggregate([{ $group: { _id: null, total: { $sum: "$views" } } }]),
+      Car.find({ views: { $gt: 0 } }).sort({ views: -1 }).limit(10).select("title make model year price views status slug").lean(),
+      Promotion.countDocuments({ status: "active", startDate: { $lte: now }, endDate: { $gte: now } }),
+      PaymentOrder.countDocuments({ "promotion.id": { $exists: true }, status: { $in: ["paid", "refunded", "disputed"] } }),
+    ]);
+    return res.status(200).json({ success: true, data: {
+      period: days, money, users: { total: users, new: newUsers }, dealers: { total: dealers, new: newDealers },
+      listings: { live, waiting, sold, featured }, views: { total: views[0]?.total || 0 }, mostViewed: topCars,
+      promotions: { active: activeCodes, used: usedCodes },
+    } });
   } catch (error) {
     Logger.error("getAnalyticsSummary error", error);
     return res.status(500).json({ success: false, message: "Failed to fetch analytics" });

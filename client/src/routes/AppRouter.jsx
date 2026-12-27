@@ -59,6 +59,7 @@ const TermsCondition = lazyImport(() => import("../pages/ourPages/TermsCondition
 const About = lazyImport(() => import("../pages/about/About.jsx"));
 const Contact = lazyImport(() => import("../pages/contact/Contact.jsx"));
 const HelpCenter = lazyImport(() => import("../pages/help/HelpCenter.jsx"));
+const MyRequests = lazyImport(() => import("../pages/help/MyRequests.jsx"));
 const FAQs = lazyImport(() => import("../pages/help/FAQs.jsx"));
 const CategoryListings = lazyImport(
   () => import("../pages/listings/CategoryListings.jsx"),
@@ -292,6 +293,7 @@ const AppRouter = () => {
           <Route path="/auction-membership" element={<Navigate replace to="/business-membership" />} />
           <Route path="/garage/dashboard" element={<DealerDashboard garage />} />
           <Route path="/saved-cars" element={<SavedCars />} />
+          <Route path="/my-requests" element={<MyRequests />} />
           <Route path="/my-chats" element={<MyChats />} />
           <Route path="/seller/chats" element={<SellerChats />} />
           <Route element={<DealerRoute />}>

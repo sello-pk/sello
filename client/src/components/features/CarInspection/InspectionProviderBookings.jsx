@@ -1,9 +1,11 @@
 import { inspectionInput, inspectionPrimary, inspectionSecondary, inspectionDanger, inspectionCard, inspectionStatus } from "./inspectionStyles";
 import InspectionLoading from "./InspectionLoading";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { inspectionApi } from "../../../redux/services/inspectionApi";
-import { DownloadInspectionReport, InspectionReportForm } from "./InspectionReport";
+import { DownloadInspectionReport } from "./InspectionReport";
+import InspectionForm from "./InspectionForm";
+import DirectInspections from "./DirectInspections";
 import AccordionSummary from "../../common/AccordionSummary";
 import InspectionProviderForm from "../../../pages/admin/InspectionProviderForm";
 import { inspectionProviderTemplate, inspectionStartingRows } from "./inspectionProviderDefaults";
@@ -119,7 +121,8 @@ function BookingEarnings({ booking, office }) {
 }
 
 export default function InspectionProviderBookings({ office = false, dealerSetup = false, compact = false }) {
-  const { data, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { data: all, isLoading, isError } = inspectionApi.useInspectionProviderBookingsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const data = useMemo(() => all?.filter((row) => row.source !== "direct"), [all]);
   const [officePage, setOfficePage] = useState(1);
   const [officeStatus, setOfficeStatus] = useState("");
   const officeRows = (data || []).filter(booking => !officeStatus || booking.status === officeStatus);
@@ -132,6 +135,8 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
   const [propose, { isLoading: proposing }] = inspectionApi.useProposeInspectionRescheduleMutation();
   const [cancel, { isLoading: cancelling }] = inspectionApi.useCancelInspectionAsProviderMutation();
   return (
+    <div className="space-y-5">
+    {!office && <DirectInspections rows={(all || []).filter((row) => row.source === "direct")} />}
     <section className={inspectionCard}>
       <h2 className="text-lg font-semibold">{office ? "SELLO office inspections" : "Your inspection bookings"}</h2>
       {dealerSetup && <DealerInspectionSetup />}
@@ -200,7 +205,7 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
               <button className={inspectionSecondary} disabled={proposing}>Send to customer</button>
             </form>
           </details>}
-          {booking.status === "in_progress" && <InspectionReportForm id={booking._id} template={booking.provider?.reportTemplate} checklist={booking.checklist} />}
+          {booking.status === "in_progress" && <details open className="group/accordion"><AccordionSummary>Inspection form</AccordionSummary><div className="mt-3"><InspectionForm booking={booking} /></div></details>}
           {(booking.status === "in_progress" || (booking.status === "confirmed" && booking.providerDecision?.status !== "pending")) && <details className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2">
             <AccordionSummary>Cancel this booking</AccordionSummary>
             <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={async (event) => {
@@ -227,5 +232,6 @@ export default function InspectionProviderBookings({ office = false, dealerSetup
         </div>
       </div>}
     </section>
+    </div>
   );
 }

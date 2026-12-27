@@ -13,6 +13,7 @@ import {
   getListingsSeoForParams,
   cityLandingContent,
 } from "../../utils/listingsSeo";
+import SavedSearches from "../../components/features/listings/SavedSearches";
 import CityLandingContent from "../../components/common/CityLandingContent";
 import {
   unslugify,
@@ -209,6 +210,7 @@ const FilteredResults = () => {
       </div>
 
       <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
+        <SavedSearches filters={Object.fromEntries(activeFilters)} />
         {carsLoading ? (
           <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-500 mx-auto mb-4" />

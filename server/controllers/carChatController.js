@@ -60,6 +60,10 @@ export const createCarChat = async (req, res) => {
       });
     }
 
+    if (car.saleInProgress && String(car.postedBy) !== String(req.user._id)) {
+      return res.status(409).json({ success: false, message: "This vehicle was won in an auction and its sale is in progress." });
+    }
+
     const sellerId = car.postedBy;
     const buyerId = req.user._id;
 
