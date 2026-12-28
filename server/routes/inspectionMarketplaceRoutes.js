@@ -458,7 +458,7 @@ router.patch("/inspection-marketplace/bookings/:id/reschedule", auth, handle(asy
 router.post("/inspection-marketplace/bookings/:id/checkout", auth, requirePaymentsEnabled, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   const config = getSafepayConfig();
-  if (!config?.webhookSecret) fail(503, "Inspection checkout is unavailable.");
+  if (!config?.webhookSecret) fail(503, "Online payment is not open yet, so this booking cannot be paid now. No money was taken. Please contact SELLO support.");
   const booking = await Booking.findOne({
     _id: req.params.id, customer: req.user._id, status: "held", holdUntil: { $gt: new Date() },
   });
@@ -1367,11 +1367,10 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
   if (provider.kind !== "okara_office" && !provider.owner) fail(400, "Select a business account.");
   if (provider.status === "approved" && !await isEligible(provider, new Date())) fail(400, "The business must be verified and actively subscribed.");
   if (provider.status === "approved" && provider.kind !== "okara_office" &&
-      (!Number.isFinite(provider.latitude) || !Number.isFinite(provider.longitude) ||
-      !provider.services.some((service) => service.active))) fail(400, "Approved partners need map coordinates and an active service.");
+      !provider.services.some((service) => service.active)) fail(400, "Add at least one inspection that customers can book.");
   if (provider.services.some((service) => service.active && service.modes.includes("mobile")) &&
       (!provider.mobileRadiusKm || !Number.isFinite(provider.latitude) || !Number.isFinite(provider.longitude))) {
-    fail(400, "Set valid coordinates and a service radius for home inspections.");
+    fail(400, "For home visits, place your business on the map and enter how far you travel. Or untick \"We go to the customer\".");
   }
   if (!provider.hours.length || new Set(provider.hours.map((row) => row.weekday)).size !== provider.hours.length ||
       provider.hours.some((row) => row.closes <= row.opens) ||

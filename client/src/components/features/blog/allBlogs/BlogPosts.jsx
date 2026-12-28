@@ -91,13 +91,9 @@ const BlogPosts = ({ search = "", category = "", sortBy = "newest", tag = "" }) 
             {sortedBlogs.map((blog) => (
               <article
                 key={blog._id}
-                className="group bg-white rounded-xl shadow-lg hover:shadow-2xl transition-all duration-300 flex flex-col border border-gray-100"
+                className="group relative bg-white rounded-xl shadow-lg hover:shadow-2xl transition-all duration-300 flex flex-col border border-gray-100"
               >
-                <Link
-                  to={`/blog/${blog.slug || blog._id}`}
-                  className="block h-full focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 rounded-xl p-6"
-                  aria-label={`Read blog post: ${blog.title}`}
-                >
+                <div className="block h-full rounded-xl p-6">
                 {/* Blog Image - fit inside box like categories (no crop) */}
                   <div className="relative w-full h-48 md:h-56 overflow-hidden rounded-t-xl bg-gray-100 group flex items-center justify-center">
                     <img
@@ -122,14 +118,14 @@ const BlogPosts = ({ search = "", category = "", sortBy = "newest", tag = "" }) 
                   <div className="p-6 flex-1 flex flex-col min-w-0">
                   {/* Category - inline, won't clip */}
                   {blog.category && (
-                    <span className="inline-block w-fit px-3 py-1 text-xs font-semibold text-primary-600 mb-4 uppercase tracking-wide bg-primary-50 rounded-full flex-shrink-0" aria-hidden="true">
+                    <Link to={`/blog/all?category=${blog.category._id}`} className="relative z-10 inline-block w-fit px-3 py-1 text-xs font-semibold text-primary-600 mb-4 uppercase tracking-wide bg-primary-50 rounded-full flex-shrink-0 hover:underline">
                       {blog.category.name}
-                    </span>
+                    </Link>
                   )}
 
                   {/* Title */}
                     <h3 className="text-xl md:text-2xl font-bold text-gray-900 mb-4 line-clamp-2 group-hover:text-primary-600 transition-colors leading-tight">
-                      {blog.title}
+                      <Link to={`/blog/${blog.slug || blog._id}`} className="after:absolute after:inset-0 after:rounded-xl after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary-500">{blog.title}</Link>
                     </h3>
 
                   {/* Description */}
@@ -171,7 +167,7 @@ const BlogPosts = ({ search = "", category = "", sortBy = "newest", tag = "" }) 
                       </span>
                     </div>
                   </div>
-                </Link>
+                </div>
               </article>
             ))}
           </div>

@@ -9,6 +9,7 @@ import {
 import AdminLayout from "../../components/features/admin/AdminLayout";
 import { Spinner } from "../../components/ui/Loading";
 import toast from "react-hot-toast";
+import { Link } from "react-router-dom";
 import { FiPlus, FiX, FiBook } from "react-icons/fi";
 import ConfirmModal from "../../components/features/admin/ConfirmModal";
 import ActionDropdown from "../../components/features/admin/ActionDropdown";
@@ -182,7 +183,7 @@ const BlogCategories = () => {
                                 categories.map((category) => (
                                     <tr key={category._id} className="hover:bg-gray-50">
                                         <td className="px-6 py-4">
-                                            <div className="font-medium text-gray-900">{category.name}</div>
+                                            <div className="font-medium text-gray-900"><Link to={`/admin/blogs?category=${category._id}`} className="hover:underline" title="Show the articles in this category">{category.name}</Link></div>
                                         </td>
                                         <td className="px-6 py-4 text-gray-500">
                                             {category.slug}

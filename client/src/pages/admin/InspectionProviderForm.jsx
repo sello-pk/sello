@@ -28,6 +28,7 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
   const setRow = (key, index, value) => patch(key, draft[key].map((row, i) => i === index ? { ...row, ...value } : row));
   const removeRow = (key, index) => patch(key, draft[key].filter((_, i) => i !== index));
   const office = draft.kind === "okara_office";
+  const homeVisits = draft.services.some((service) => service.active && service.modes.includes("mobile"));
   const categories = rules?.services || [];
   const ruleFor = (service) => categories.find((rule) => rule.id === service.category);
   const commissionMode = draft.commissionMode || (draft.commissionFixedPaisas != null && draft.commissionFixedPaisas !== "" ? "fixed" : draft.commissionBasisPoints > 0 ? "percent" : "default");
@@ -65,13 +66,10 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
         <Field label="Address" {...text("address")} required maxLength={250} />
       </div>
       {!office && !selfService && <p className="text-sm text-slate-500">Eligible dealers receive a provider profile automatically. This form is an optional Admin override.</p>}
-      <details open={!office} className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950"><AccordionSummary>Business location on the map: tap the map to place your pin {office ? "(optional)" : "(required)"}</AccordionSummary>
+      <details open={!office} className="group/accordion [&>summary]:min-h-11 [&>summary]:py-2 [&>summary:hover]:text-slate-950"><AccordionSummary>Business location on the map {homeVisits ? "(needed for home visits)" : "(optional, you can skip this)"}</AccordionSummary>
         <div className="mt-2"><Suspense fallback={<p role="status">Loading map…</p>}>
-          <InspectionPinPicker latitude={draft.latitude} longitude={draft.longitude} city={draft.city} onPick={(latitude, longitude) => update({ ...draft, latitude, longitude })} />
+          <InspectionPinPicker latitude={draft.latitude} longitude={draft.longitude} city={draft.city} address={draft.address} onPick={(latitude, longitude) => update((old) => ({ ...old, latitude, longitude }))} />
         </Suspense></div>
-        <div className={selfService && Number.isFinite(draft.latitude) && Number.isFinite(draft.longitude) ? "hidden" : grid + " mt-2"}>{[["latitude", -90, 90], ["longitude", -180, 180]].map(([key, min, max]) =>
-          <Field key={key} label={key === "latitude" ? "Latitude" : "Longitude"} type="number" min={min} max={max} step="any" required={!office}
-            value={draft[key] ?? ""} onChange={(event) => patch(key, event.target.value === "" ? "" : event.target.valueAsNumber)} />)}</div>
       </details>
       {rules?.vehicleCategories && <fieldset><legend className="text-sm font-medium">Which vehicles do you inspect?</legend>
         <div className="mt-1 flex flex-wrap gap-4">{rules.vehicleCategories.map((name) => {

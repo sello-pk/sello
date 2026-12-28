@@ -1,5 +1,5 @@
 import { AdminTabs, LoadError, PageHeader, StatusBadge, adminButton, adminCard, adminField, pkDate } from "../../components/features/admin/AdminUI";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   useGetAllBlogsQuery,
   useGetAllCategoriesQuery,
@@ -9,16 +9,20 @@ import AdminLayout from "../../components/features/admin/AdminLayout";
 import { Spinner } from "../../components/ui/Loading";
 import Pagination from "../../components/features/admin/Pagination";
 import toast from "react-hot-toast";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FiPlus } from "react-icons/fi";
 import ConfirmModal from "../../components/features/admin/ConfirmModal";
 import ActionDropdown from "../../components/features/admin/ActionDropdown";
 
+// The link covers its whole tile.
+const tileLink = "after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-[#0B1736]";
+
 const BlogsOverview = () => {
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState(params.get("category") || "");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("newest");
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -48,6 +52,17 @@ const BlogsOverview = () => {
   const totalCategories = stats.totalCategories || 0;
   const totalComments = stats.totalComments || 0;
   const totalViews = stats.totalViews || 0;
+
+  const list = useRef(null);
+  /** A number at the top opens the articles that it counts. */
+  const showList = (target) => {
+    setPage(1);
+    setSearchQuery("");
+    setCategoryFilter("");
+    setFilter(target === "views" ? "published" : target);
+    setSortBy(target === "views" ? "mostViewed" : "newest");
+    list.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
 
   const handleDeleteClick = (blogId) => {
     setBlogToDelete(blogId);
@@ -83,8 +98,11 @@ const BlogsOverview = () => {
         </PageHeader>
         {isError && <LoadError error={error} what="the blog posts" onRetry={refetchBlogs} />}
         <dl className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {[["Articles", totalBlogs], ["Published", publishedBlogs], ["Drafts", draftBlogs], ["Pending", pendingBlogs], ["Reviewed", reviewedBlogs], ["Categories", totalCategories], ["Comments", totalComments], ["Views", totalViews]].map(([name, value]) => <div key={name} className={`${adminCard} !p-4`}><dt className="text-sm text-gray-700 dark:text-gray-200">{name}</dt><dd className="mt-1 text-xl font-bold text-[#0B1736] dark:text-white">{Number(value || 0).toLocaleString("en-PK")}</dd></div>)}
+          {[["Articles", totalBlogs, "all"], ["Published", publishedBlogs, "published"], ["Drafts", draftBlogs, "draft"], ["Pending", pendingBlogs, "pending"], ["Reviewed", reviewedBlogs, "reviewed"], ["Categories", totalCategories, "/admin/blogs/categories"], ["Comments", totalComments, "/admin/blogs/comments"], ["Views", totalViews, "views"]].map(([name, value, target]) => <div key={name} className={`${adminCard} relative !p-4 hover:border-[#FFA602]`}>
+            <dt className="text-sm text-gray-700 dark:text-gray-200">{target.startsWith("/") ? <Link to={target} className={tileLink}>{name}</Link> : <button type="button" onClick={() => showList(target)} className={tileLink}>{name}</button>}</dt>
+            <dd className="mt-1 text-xl font-bold text-[#0B1736] dark:text-white">{Number(value || 0).toLocaleString("en-PK")}</dd></div>)}
         </dl>
+        <div ref={list} className="scroll-mt-24" />
         <AdminTabs label="Article status" value={filter} onChange={(id) => { setPage(1); setFilter(id); }} tabs={[["all", "All"], ["published", "Published"], ["draft", "Drafts"], ["scheduled", "Scheduled"], ["pending", "Pending"], ["reviewed", "Reviewed"]].map(([id, label]) => ({ id, label }))} />
         <div className={`${adminCard} mb-6 grid gap-4 text-sm font-semibold sm:grid-cols-3`}>
           <label>Search<input type="search" placeholder="Title, summary or author" value={searchQuery} onChange={(e) => { setPage(1); setSearchQuery(e.target.value); }} className={`mt-1 ${adminField}`} /></label>
@@ -146,7 +164,7 @@ const BlogsOverview = () => {
                     >
                       <td className="px-3 sm:px-4 py-3 sm:py-4">
                         <div className="font-medium text-gray-900 dark:text-white text-sm sm:text-base">
-                          {blog.title}
+                          <Link to={`/admin/blogs/${blog._id}/edit`} className="hover:underline">{blog.title}</Link>
                         </div>
                       </td>
                       <td className="px-3 sm:px-4 py-3 sm:py-4">

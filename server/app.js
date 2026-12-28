@@ -99,6 +99,7 @@ app.use(
           "https://www.sello.pk",
           "https://sello.pk",
           "https://accounts.google.com",
+          "https://nominatim.openstreetmap.org", // Finds an address on the map
           "https://www.googleapis.com",
           "https://*.gstatic.com",
           "https://connect.facebook.net",

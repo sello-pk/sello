@@ -102,10 +102,9 @@ const LatestBlogsSection = () => {
         {/* Blog Posts Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8">
           {blogs.map((blog, blogIdx) => (
-            <Link
+            <article
               key={blog._id}
-              to={buildBlogUrl(blog)}
-              className="group bg-white rounded-lg shadow-md hover:shadow-xl transition-shadow duration-300 flex flex-col"
+              className="group relative bg-white rounded-lg shadow-md hover:shadow-xl transition-shadow duration-300 flex flex-col"
             >
               {/* Blog Image - fit inside box like categories (no crop) */}
               <div className="w-full h-48 md:h-60 overflow-hidden rounded-t-lg bg-gray-100 flex-shrink-0 flex items-center justify-center">
@@ -132,14 +131,14 @@ const LatestBlogsSection = () => {
               <div className="p-6 flex-1 flex flex-col min-w-0">
                 {/* Category - inline, won't clip */}
                 {blog.category && (
-                  <span className="inline-block w-fit px-2.5 py-1 text-xs font-semibold text-primary-600 mb-3 uppercase tracking-wide bg-primary-50 rounded-full flex-shrink-0">
+                  <Link to={`/blog/all?category=${blog.category._id}`} className="relative z-10 inline-block w-fit px-2.5 py-1 text-xs font-semibold text-primary-600 mb-3 uppercase tracking-wide bg-primary-50 rounded-full flex-shrink-0 hover:underline">
                     {blog.category.name}
-                  </span>
+                  </Link>
                 )}
 
                 {/* Title */}
                 <h3 className="text-xl md:text-2xl font-bold text-gray-900 mb-3 line-clamp-2 group-hover:text-primary-500 transition-colors leading-tight">
-                  {blog.title}
+                  <Link to={buildBlogUrl(blog)} className="after:absolute after:inset-0 after:rounded-lg after:content-[''] focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-primary-500">{blog.title}</Link>
                 </h3>
 
                 {/* Description */}
@@ -180,7 +179,7 @@ const LatestBlogsSection = () => {
                   </span>
                 </div>
               </div>
-            </Link>
+            </article>
           ))}
         </div>
 
