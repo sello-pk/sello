@@ -3,6 +3,7 @@ import { inspectionInput as input, inspectionPrimary as button, inspectionSecond
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import PaymentOptions, { openSafepay } from "../../components/payments/PaymentOptions";
 import {
   FiArrowRight,
   FiArrowLeft,
@@ -104,7 +105,9 @@ const visitStatus = {
 };
 /** One plain sentence that tells the customer what happens next. */
 const visitNextStep = (visit) => {
+  if (visit.paymentStatus === "manual_review") return "We received your receipt. SELLO is checking the money. Please do not pay again.";
   if (visit.status === "held") return `Pay before ${timeLabel(visit.holdUntil)} to keep this time.`;
+  if (visit.paymentStatus === "rejected") return `We could not confirm your payment. ${visit.paymentNote || ""} Please book again and add the correct receipt.`;
   if (visit.status === "expired") return "The payment was not completed in time, so this inspection was not booked.";
   if (visit.status === "needs_reschedule") return "We received your payment, but this time is no longer free. Choose another time, or cancel and get a full refund.";
   if (visit.status === "in_progress") return "The inspector is working on your vehicle. Your report will appear here.";
@@ -113,8 +116,8 @@ const visitNextStep = (visit) => {
   if (visit.providerDecision?.status === "pending") return "You are booked. The inspector will accept or decline soon, and we will notify you.";
   return visit.mode === "mobile" ? "The inspector will come to your address at this time. Keep the vehicle ready." : "Take the vehicle to the inspector at this time.";
 };
-const needsCustomer = (visit) => ["held", "needs_reschedule"].includes(visit.status) || (visit.status === "cancelled" && !visit.cancellation?.choice) || Boolean(visit.rescheduleProposal?.startsAt);
-const isOldVisit = (visit) => visit.status === "expired" || (visit.status === "cancelled" && !visit.refundRequired);
+const needsCustomer = (visit) => visit.paymentStatus === "manual_review" || ["held", "needs_reschedule"].includes(visit.status) || (visit.status === "cancelled" && !visit.cancellation?.choice) || Boolean(visit.rescheduleProposal?.startsAt);
+const isOldVisit = (visit) => (visit.status === "expired" && visit.paymentStatus !== "manual_review") || (visit.status === "cancelled" && !visit.refundRequired);
 
 const inspectionPageSeo = {
   title: "Car Inspection Services in Pakistan | SELLO",
@@ -316,6 +319,8 @@ const InspectionMarketplace = () => {
   const [locationError, setLocationError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState(null);
+  const [payingVisit, setPayingVisit] = useState("");
+  const [sendReceipt] = inspectionApi.useSendInspectionReceiptMutation();
   const confirmationHeading = useRef(null);
   const [error, setError] = useState("");
   const cards = useRef(new Map());
@@ -590,17 +595,25 @@ const InspectionMarketplace = () => {
   const selectDate = (selectedDate) => {
     update({ selectedDate, start: "" });
   };
-  const startPayment = async (id) => {
-    const { url } = await checkout(id).unwrap();
-    const checkoutUrl = new URL(url);
-    if (
-      ![
-        "https://sandbox.api.getsafepay.com",
-        "https://api.getsafepay.com",
-      ].includes(checkoutUrl.origin)
-    )
-      throw Error("Invalid checkout URL.");
-    window.location.assign(checkoutUrl.href);
+  const startPayment = async (id) => openSafepay((await checkout(id).unwrap()).url);
+  const payByReceipt = async (id, { method, reference, receipt }) => {
+    const body = new FormData();
+    body.append("method", method);
+    body.append("reference", reference);
+    body.append("receipt", receipt);
+    await sendReceipt({ id, body }).unwrap();
+    setPayingVisit("");
+    toast.success("Receipt sent. SELLO will check the money and notify you.");
+  };
+  const choosePayment = (id) => {
+    setPayingVisit(id);
+    let tries = 0;
+    const show = () => {
+      const card = document.getElementById(`inspection-${id}`);
+      if (card) card.scrollIntoView({ block: "start", behavior: "smooth" });
+      else if ((tries += 1) < 30) setTimeout(show, 200);
+    };
+    requestAnimationFrame(show);
   };
   const submit = async (event) => {
     event.preventDefault();
@@ -650,8 +663,11 @@ const InspectionMarketplace = () => {
         navigate(`/car-inspection?booking=${booking.id}#my-inspections`, { replace: true });
         requestAnimationFrame(() => document.getElementById("my-inspections")?.scrollIntoView({ behavior: "smooth" }));
       } else if (booking.status === "held") {
-        setNotice("We are keeping this time for you while you pay.");
-        await startPayment(booking.id);
+        setNotice("We are keeping this time for you. Choose how to pay below.");
+        setDraft(fresh);
+        setBookingStep(0);
+        key.current = null;
+        choosePayment(booking.id);
       } else {
         key.current = null;
         setError(
@@ -679,7 +695,7 @@ const InspectionMarketplace = () => {
     return <article key={visit.id} id={`inspection-${visit.id}`} className="scroll-mt-28 space-y-3 rounded-xl border bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-lg font-semibold">{[visit.vehicle?.year, visit.vehicle?.make, visit.vehicle?.model].filter(Boolean).join(" ")}</h3>
-        <span className={inspectionStatus(visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "pending" : visit.status)}>{visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "Waiting for inspector" : visitStatus[visit.status] || visit.status}</span>
+        <span className={inspectionStatus(visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "pending" : visit.status)}>{visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "Waiting for inspector" : visit.paymentStatus === "manual_review" ? "Checking payment" : visitStatus[visit.status] || visit.status}</span>
       </div>
       {visitNextStep(visit) && <p className="rounded-lg bg-slate-50 p-3 text-sm font-medium">{visitNextStep(visit)}</p>}
       <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
@@ -690,9 +706,10 @@ const InspectionMarketplace = () => {
       </dl>
       {visit.status === "cancelled" && visit.cancellation && <CancellationOptions visit={visit} findNew={findNew} onError={setError} />}
       {visit.status === "completed" && <DownloadInspectionReport id={visit.id} share />}
+      {visit.status === "held" && visit.paymentStatus !== "manual_review" && payingVisit === visit.id && <div className="rounded-xl border border-primary-200 p-3 sm:p-4">
+        <PaymentOptions amountText={money(visit.totalPaisas)} onSafepay={() => startPayment(visit.id)} onManual={(payment) => payByReceipt(visit.id, payment)} /></div>}
       <div className="flex flex-wrap items-start gap-2 empty:hidden">
-        {visit.status === "held" && <button type="button" className={button} disabled={paying}
-          onClick={() => startPayment(visit.id).catch((failure) => setError(failure?.data?.message || "Payment is not available right now."))}>Pay now</button>}
+        {visit.status === "held" && visit.paymentStatus !== "manual_review" && payingVisit !== visit.id && <button type="button" className={button} disabled={paying} onClick={() => setPayingVisit(visit.id)}>Pay now</button>}
         {missed && <button type="button" className={button} disabled={reportingMissed} onClick={() => {
           if (window.confirm("Did this inspection not happen? We will cancel the booking and you can choose a full refund or a new booking."))
             reportMissed(visit.id).unwrap().catch((failure) => setError(failure?.data?.message || "Could not report this booking."));
@@ -732,7 +749,7 @@ const InspectionMarketplace = () => {
                 ["Vehicle", confirmedBooking.vehicleName || [confirmedBooking.vehicle?.year, confirmedBooking.vehicle?.make, confirmedBooking.vehicle?.model].filter(Boolean).join(" ")], ["Inspection", confirmedBooking.serviceName],
                 ["Date", dateLabel(confirmedBooking.startsAt)], ["Time", timeLabel(confirmedBooking.startsAt)],
                 ["Place", confirmedBooking.location || (confirmedProvider ? [confirmedProvider.address, confirmedProvider.city].filter(Boolean).join(", ") : locationName(confirmedBooking.mode))],
-                ["Total", money(confirmedBooking.totalPaisas)], ["Payment", confirmedBooking.totalPaisas ? "Paid with Safepay" : "Free booking"],
+                ["Total", money(confirmedBooking.totalPaisas)], ["Payment", confirmedBooking.totalPaisas ? `Paid with ${({ jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_transfer: "bank transfer" })[confirmedBooking.paymentMethod] || "Safepay"}` : "Free booking"],
               ].map(([label, value]) => <div key={label} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr]">
                 <dt className="text-slate-600">{label}</dt><dd className="break-words font-semibold">{value}</dd>
               </div>)}
@@ -1174,7 +1191,7 @@ const InspectionMarketplace = () => {
                     <div className="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 text-slate-950">
                       {option.offerName && <p className="flex justify-between gap-3 text-sm"><span>{option.offerName}: you save {money(option.listPaisas - option.totalPaisas)}</span><del>{money(option.listPaisas)}</del></p>}
                       <p className="flex flex-wrap items-center justify-between gap-3"><span className="font-semibold">{option.totalPaisas ? "You pay" : "Nothing to pay"}</span><strong className="text-2xl">{money(option.totalPaisas)}</strong></p>
-                      {option.totalPaisas > 0 && <p className="text-sm">No other charges. You pay safely on the Safepay page.</p>}
+                      {option.totalPaisas > 0 && <p className="text-sm">No other charges. Next, choose card, JazzCash, Easypaisa or bank transfer.</p>}
                     </div>
                   )}
                   <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
@@ -1195,7 +1212,7 @@ const InspectionMarketplace = () => {
                 </button>
               ) : (
                 <button key="confirm-booking" type="submit" className={button} disabled={reserving || paying || loadingSlots || !provider}>
-                  {reserving || paying ? "Please wait…" : loadingSlots ? "Checking the time…" : !authenticated ? "Sign in to book" : option?.totalPaisas ? `Pay ${money(option.totalPaisas)}` : "Confirm free booking"}
+                  {reserving || paying ? "Please wait…" : loadingSlots ? "Checking the time…" : !authenticated ? "Sign in to book" : option?.totalPaisas ? "Continue to payment" : "Confirm free booking"}
                   <FiArrowRight aria-hidden />
                 </button>
               )}

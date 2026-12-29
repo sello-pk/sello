@@ -9,7 +9,7 @@ import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 import { LOCAL_SANDBOX_URI } from "../services/localSandboxEnvironment.js";
 
-test("completed Safepay membership payments recover without a webhook on guarded sello_test", { timeout: 240000 }, async t => {
+test("completed Safepay membership payments recover without a webhook on guarded sello_test", { timeout: 420000 }, async t => {
   assert.equal(process.env.SELLO_TEST_URI, LOCAL_SANDBOX_URI);
   const client = new mongoose.mongo.MongoClient(LOCAL_SANDBOX_URI);
   await client.connect(); const db = client.db(); assert.equal(db.databaseName, "sello_test");
@@ -207,6 +207,232 @@ test("completed Safepay membership payments recover without a webhook on guarded
     await reconcileAwaitingBusinessPayments(new Date(+now + 61000), orders);
     assert.equal(await PaymentOrder.countDocuments({ _id: { $in: orders }, "payment.nextStatusCheckAt": { $exists: true } }), 12);
     assert.equal(await PaymentOrder.countDocuments({ _id: { $in: orders }, status: "paid" }), 0);
+  });
+  await t.test("one payment configuration: four methods at every checkout, manual receipts wait for an Admin, inspections from payment to payout", { timeout: 200000 }, async part => {
+    const people = {};
+    for (const key of ["finance", "customer", "seller", "provider"]) people[key] = await insert("users", { name: `${marker} ${key}`, email: `${marker}.${key}@example.test`,
+      role: key === "finance" ? "admin" : key === "provider" ? "dealer" : "individual", ...(key === "finance" && { adminRole: "Owner" }), status: "active", isEmailVerified: true, dealerInfo: { verified: true } });
+    const { finance, customer, seller, provider: providerUser } = people;
+    const json = async (path, user, method, body, status = 200, headers = {}) => {
+      const response = await fetch(api + path, { method: method || "GET", headers: { Authorization: `Bearer ${token(user)}`, ...(body && { "Content-Type": "application/json" }), ...headers }, body: body && JSON.stringify(body) });
+      const text = await response.text(); assert.equal(response.status, status, `${method || "GET"} ${path}: ${text.slice(0, 300)}`); return text ? JSON.parse(text) : null;
+    };
+    let shot = 0;
+    const receipt = () => Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`${marker}-${++shot}`)]);
+    const send = async (path, user, fields, file = receipt(), headers = {}) => {
+      const body = new FormData(); for (const [key, value] of Object.entries(fields)) body.append(key, value);
+      if (file) body.append("receipt", new Blob([file], { type: "image/png" }), "receipt.png");
+      const response = await fetch(api + path, { method: "POST", headers: { Authorization: `Bearer ${token(user)}`, ...headers }, body });
+      return { status: response.status, body: await response.json() };
+    };
+    const { AuctionSettings, TokenPayment, WalletTransaction } = await import("../models/auctionModel.js");
+    const { Deposit, Wallet } = await import("../models/paymentModel.js");
+    const { InspectionProvider, MarketplaceInspectionBooking: Booking } = await import("../models/inspectionMarketplaceModel.js");
+    const { invalidateAuctionSettingsCache } = await import("../services/auctionEngine.js");
+    const earlier = (await AuctionSettings.findOne().sort({ updatedAt: -1 }).lean())?.paymentAccounts || [];
+    const setAccounts = (accounts) => json("/payments/admin/auction-finance/paymentAccounts", admin, "PUT", { accounts, reason: "Local test accounts" });
+    part.after(async () => { await AuctionSettings.updateOne({}, { $set: { paymentAccounts: earlier } }); invalidateAuctionSettingsCache(); });
+    const ids = ["safepay", "jazzcash", "easypaisa", "bank_transfer"];
+    const account = (method, enabled = true) => ({ method, accountName: "QA TITLE", accountValue: `QA-${method}`, instructions: "QA note", enabled });
+    const review = (id, action, user = admin, status = 200) => json(`/billing/admin/manual-payments/${id}/review`, user, "PATCH", { action, reason: `Local ${action}` }, status);
+
+    await part.test("without saved accounts every method is still listed, closed, with no invented number", async () => {
+      await setAccounts([]);
+      for (const [path, read] of [["/payment-methods", (body) => body.data], ["/auctions/token-payment/meta", (body) => body.data.paymentMethods], ["/featured/packages", (body) => body.paymentMethods]]) {
+        const methods = read(await json(path, customer)); assert.deepEqual(methods.map((row) => row.id), ids, path);
+        for (const row of methods.slice(1)) { assert.equal(row.available, false); assert.equal(row.accountValue, undefined); }
+      }
+      assert.equal((await fetch(api + "/payment-methods")).status, 401);
+      const finances = (await json("/payments/admin/auction-finance", admin)).data;
+      assert.deepEqual(finances.earlierAccounts.map((row) => row.method), ["bank_transfer"]);
+      assert.equal(finances.paymentAccounts.accounts.length, 0);
+      assert.equal((await send("/business-membership/receipt", customer, { method: "jazzcash", reference: "QA-CLOSED-1" })).status, 409);
+    });
+    await part.test("an account that is switched on appears at every checkout from one place", async () => {
+      await setAccounts([account("jazzcash"), account("easypaisa"), account("bank_transfer", false)]);
+      for (const [path, read] of [["/payment-methods", (body) => body.data], ["/auctions/token-payment/meta", (body) => body.data.paymentMethods], ["/featured/packages", (body) => body.paymentMethods]]) {
+        const methods = read(await json(path, customer));
+        assert.deepEqual(methods.map((row) => [row.id, row.id === "safepay" || row.available]), [["safepay", true], ["jazzcash", true], ["easypaisa", true], ["bank_transfer", false]]);
+        assert.equal(methods[1].accountValue, "QA-jazzcash"); assert.equal(methods[1].instructions, "QA note"); assert.equal(methods[3].accountValue, undefined);
+      }
+    });
+
+    await part.test("Business Membership by receipt: pending, rejected with a reason, sent again, approved once", async () => {
+      const f = await fixture("approved"); await db.collection("paymentorders").deleteOne({ _id: f.order._id });
+      const plan = await insert("businessmembershipplans", { name: marker + " plan", period: "monthly", durationDays: 30, graceDays: 0, pricePaisas: 500000, discountPaisas: 0, benefits: [], active: true, createdAt: new Date() });
+      const plans = await db.collection("businessmembershipplans").find({ active: true, _id: { $ne: plan._id }, archivedAt: { $exists: false } }).project({ _id: 1 }).toArray();
+      await db.collection("businessmembershipplans").updateMany({ _id: { $in: plans.map((row) => row._id) } }, { $set: { active: false } });
+      try {
+        const key = { "Idempotency-Key": marker + "manual1" }, base = { planId: String(plan._id), method: "jazzcash" };
+        assert.equal((await send("/business-membership/receipt", f.user, { ...base, reference: "abc" }, receipt(), key)).status, 400);
+        assert.equal((await send("/business-membership/receipt", f.user, { ...base, reference: marker + "M1" }, null, key)).status, 400);
+        assert.equal((await send("/business-membership/receipt", f.user, { ...base, reference: marker + "M1" }, Buffer.from("not an image"), key)).status, 400);
+        assert.equal(await PaymentOrder.countDocuments({ buyer: f.user._id }), 0, "a bad receipt must not leave an order");
+        assert.equal((await send("/business-membership/receipt", f.user, { ...base, reference: marker + "M1" }, receipt(), key)).status, 201);
+        const order = await PaymentOrder.findOne({ buyer: f.user._id });
+        assert.equal(order.status, "manual_review"); assert.equal(order.amountPaisas, 500000); assert.equal(order.payment?.verifiedAt, undefined);
+        assert.ok(!(await BusinessMembership.findById(f.business._id)).expiresAt, "a receipt alone never activates a membership");
+        const mine = (await json("/business-membership/me", f.user)).data; assert.equal(mine.eligibility.auctions, false); assert.equal(mine.orders[0].manualPayment.method, "jazzcash");
+        assert.equal(JSON.stringify(mine).includes("receiptHash"), false);
+        assert.equal((await send("/business-membership/receipt", f.user, { ...base, reference: marker + "M2" }, receipt(), { "Idempotency-Key": marker + "manual2" })).status, 409, "one receipt at a time");
+        assert.equal((await send("/business-membership/receipt", customer, { ...base, reference: (marker + "M1").toUpperCase() }, receipt(), key)).status, 409, "the same transfer cannot pay twice");
+        await review(order.id, "approve", customer, 403); await review(order.id, "approve", f.user, 403);
+        const list = (await json("/billing/admin/manual-payments?status=manual_review", finance)).data.orders; assert.ok(list.some((row) => row._id === order.id)); assert.equal(JSON.stringify(list).includes('"receipt":'), false);
+        const file = await fetch(`${api}/billing/admin/manual-payments/${order.id}/receipt`, { headers: { Authorization: `Bearer ${token(finance)}` } });
+        assert.equal(file.status, 200); assert.equal(file.headers.get("content-type"), "image/png");
+        assert.equal((await fetch(`${api}/billing/admin/manual-payments/${order.id}/receipt`, { headers: { Authorization: `Bearer ${token(f.user)}` } })).status, 403);
+        await review(order.id, "reject");
+        assert.equal((await PaymentOrder.findById(order.id)).status, "rejected"); assert.ok(!(await BusinessMembership.findById(f.business._id)).expiresAt);
+        assert.equal((await send("/business-membership/receipt", f.user, { ...base, reference: marker + "M1" }, receipt(), { "Idempotency-Key": marker + "manual3" })).status, 201);
+        const again = await PaymentOrder.findOne({ buyer: f.user._id, status: "manual_review" });
+        await review(again.id, "approve"); const end = +(await BusinessMembership.findById(f.business._id)).expiresAt; assert.ok(end > Date.now() + 29 * 86400000);
+        await review(again.id, "approve"); assert.equal(+(await BusinessMembership.findById(f.business._id)).expiresAt, end, "a second approval adds nothing");
+        await review(again.id, "reject", admin, 409);
+        assert.equal(await db.collection("notifications").countDocuments({ recipient: f.user._id, title: { $in: ["Payment receipt received", "Payment not confirmed", "Payment confirmed"] } }), 4);
+      } finally { await db.collection("businessmembershipplans").updateMany({ _id: { $in: plans.map((row) => row._id) } }, { $set: { active: true } }); }
+    });
+    await part.test("a manual membership payment that never started is returned with a transfer reference", async () => {
+      const f = await fixture("pending"); await db.collection("paymentorders").updateOne({ _id: f.order._id }, { $set: { status: "paid", manualPayment: { method: "easypaisa", reference: marker + "R" } }, $unset: { safepayTracker: 1, safepayEnvironment: 1 } });
+      const path = `/admin/business-membership/orders/${f.order._id}/refund`;
+      await json(path, admin, "POST", { reason: "Local refund" }, 400);
+      assert.equal((await json(path, admin, "POST", { reason: "Local refund", reference: marker + "BACK" })).data.status, "refunded");
+      const saved = await PaymentOrder.findById(f.order._id); assert.equal(saved.status, "refunded"); assert.equal(saved.adjustment.reference, marker + "BACK");
+    });
+
+    await part.test("Featured Listing by receipt starts only after the Admin check", async () => {
+      const pkg = await insert("featuredpackages", { name: marker, pricePaisas: 100000, discountPaisas: 0, durationDays: 7, placements: ["homepage"], benefits: [], active: true, __v: 0, createdAt: new Date() });
+      const car = await insert("cars", { title: marker, make: "Toyota", model: "Corolla", year: 2020, price: 1000000, vehicleType: "Car", postedBy: seller._id, status: "active", isApproved: true, images: [], createdAt: new Date() });
+      const order = (await json("/featured/orders", seller, "POST", { carId: String(car._id), packageId: String(pkg._id) }, 201, { "Idempotency-Key": marker + "featured" })).data;
+      assert.equal((await send(`/featured/orders/${order._id}/receipt`, seller, { method: "bank_transfer", reference: marker + "F0" })).status, 409, "a closed method is refused");
+      assert.equal((await send(`/featured/orders/${order._id}/receipt`, customer, { method: "easypaisa", reference: marker + "F1" })).status, 404);
+      assert.equal((await send(`/featured/orders/${order._id}/receipt`, seller, { method: "easypaisa", reference: marker + "F1" })).status, 201);
+      assert.equal((await db.collection("cars").findOne({ _id: car._id })).paidFeatured, undefined);
+      await review(order._id, "approve"); assert.ok((await db.collection("cars").findOne({ _id: car._id })).paidFeatured.expiresAt > new Date());
+    });
+
+    const allDay = Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 0, closes: 1440 }));
+    await insert("businessmemberships", { owner: providerUser._id, name: providerUser.name, kind: "dealer", membership: "enabled", verification: "approved", history: [], createdAt: new Date(), startsAt: new Date(Date.now() - 86400000), expiresAt: new Date(Date.now() + 30 * 86400000) });
+    const inspector = await InspectionProvider.create({ owner: providerUser._id, kind: "dealer", status: "approved", setupComplete: true, name: marker + " garage", city: "Lahore", address: "QA road", hours: allDay, capacity: 20,
+      slotMinutes: 30, bufferMinutes: 0, cancellationHours: 2, vehicleCategories: ["Car"], services: [{ name: "Full", pricePaisas: 500000, durationMinutes: 30, modes: ["onsite"], active: true }] });
+    let hour = 0;
+    const book = async () => {
+      const start = new Date(Math.ceil(Date.now() / 3600000) * 3600000 + (24 + (hour += 1)) * 3600000);
+      return (await json("/inspection-marketplace/bookings", customer, "POST", { providerId: inspector.id, serviceId: inspector.services[0].id, mode: "onsite", start: start.toISOString(),
+        vehicle: { category: "Car", make: "Toyota", model: "Corolla", year: 2020, mileage: 60000 }, contact: { name: "QA customer", phone: "+923001234567" } }, 201, { "Idempotency-Key": `${marker}b${hour}` })).data;
+    };
+    const paidBooking = async (tag) => {
+      const booking = await book(); assert.equal(booking.status, "held");
+      const sent = await send(`/inspection-marketplace/bookings/${booking.id}/receipt`, customer, { method: "easypaisa", reference: marker + tag }); assert.equal(sent.status, 201, JSON.stringify(sent.body));
+      const held = await Booking.findById(booking.id); assert.equal(held.status, "held"); assert.equal(+held.holdUntil, +held.startsAt, "the time stays reserved during the check");
+      return { booking, order: await PaymentOrder.findById(held.order) };
+    };
+    const accept = (id) => json(`/inspection-marketplace/provider/bookings/${id}/decision`, providerUser, "PATCH", { action: "accepted" });
+
+    await part.test("inspection receipt: pending is not confirmed, a rejection frees the time", async () => {
+      const { booking, order } = await paidBooking("I0"); assert.equal(order.status, "manual_review");
+      await json(`/inspection-marketplace/provider/bookings/${booking.id}/decision`, providerUser, "PATCH", { action: "accepted" }, 409);
+      await json(`/inspection-marketplace/bookings/${booking.id}/cancel`, customer, "PATCH", {}, 409);
+      await review(order.id, "reject"); assert.equal((await Booking.findById(booking.id)).status, "expired");
+      const seen = (await json("/inspection-marketplace/my-bookings", customer)).data.find((row) => row.id === booking.id); assert.equal(seen.paymentStatus, "rejected"); assert.match(seen.paymentNote, /Local reject/);
+    });
+    await part.test("a receipt that is checked after the booked time gives a new time or a refund, never a lost payment", async () => {
+      const { booking, order } = await paidBooking("I1"); await Booking.updateOne({ _id: booking.id }, { $set: { holdUntil: new Date(Date.now() - 1000) } });
+      const { expireInspectionPaymentHolds } = await import("../services/inspectionHoldExpiry.js"); await expireInspectionPaymentHolds();
+      assert.equal((await Booking.findById(booking.id)).status, "expired"); assert.equal((await PaymentOrder.findById(order.id)).status, "manual_review");
+      await review(order.id, "approve"); assert.equal((await Booking.findById(booking.id)).status, "needs_reschedule");
+    });
+    await part.test("customer cancellation: refund choice, manual refund by one Admin, checked by another", async () => {
+      const { booking, order } = await paidBooking("I2"); await review(order.id, "approve"); assert.equal((await Booking.findById(booking.id)).status, "confirmed"); await accept(booking.id);
+      const cancelled = (await json(`/inspection-marketplace/bookings/${booking.id}/cancel`, customer, "PATCH", {})).data; assert.equal(cancelled.refundRequired, true);
+      assert.equal((await json(`/inspection-marketplace/bookings/${booking.id}/resolution`, customer, "POST", { choice: "refund" })).data.refund, "queued");
+      const path = `/admin/inspection-marketplace/bookings/${booking.id}`;
+      await json(`${path}/refund`, admin, "POST", {}, 409);
+      await json(`${path}/manual-refund`, admin, "PUT", { action: "record", reference: marker + "REF" });
+      await json(`${path}/manual-refund`, admin, "PUT", { action: "verify" }, 403);
+      await json(`${path}/manual-refund`, finance, "PUT", { action: "verify" });
+      const after = await Booking.findById(booking.id); assert.equal(after.cancellation.refundRequired, false);
+      const saved = await PaymentOrder.findById(order.id); assert.equal(saved.inspectionRefund.status, "completed"); assert.equal(saved.fulfillment.status, "revoked"); assert.equal(saved.inspectionRefund.amountPaisas, 500000);
+      await json(`${path}/manual-refund`, finance, "PUT", { action: "verify" }, 409);
+      assert.ok(!(await Wallet.findOne({ user: providerUser._id }))?.inspectionBalancePaisas, "a cancelled booking earns nothing");
+    });
+    await part.test("a customer cannot cancel inside the cancellation window", async () => {
+      const { booking, order } = await paidBooking("I3"); await review(order.id, "approve"); await accept(booking.id);
+      await Booking.updateOne({ _id: booking.id }, { $set: { startsAt: new Date(Date.now() + 3600000) } });
+      await json(`/inspection-marketplace/bookings/${booking.id}/cancel`, customer, "PATCH", {}, 409);
+    });
+    await part.test("inspection not completed: the customer reports it, complains, and SELLO answers", async () => {
+      const { booking, order } = await paidBooking("I4"); await review(order.id, "approve"); await accept(booking.id);
+      await json(`/inspection-marketplace/bookings/${booking.id}/not-delivered`, customer, "PATCH", {}, 409);
+      await json(`/inspection-marketplace/bookings/${booking.id}/not-delivered`, seller, "PATCH", {}, 404);
+      await Booking.updateOne({ _id: booking.id }, { $set: { startsAt: new Date(Date.now() - 6 * 3600000), endsAt: new Date(Date.now() - 5 * 3600000) } });
+      const missed = (await json(`/inspection-marketplace/bookings/${booking.id}/not-delivered`, customer, "PATCH", {})).data;
+      assert.equal(missed.status, "cancelled"); assert.equal(missed.cancellation.by, "no_show"); assert.equal(missed.refundRequired, true);
+      await json(`/inspection-marketplace/bookings/${booking.id}/complaint`, customer, "POST", { message: "Nobody came to the appointment" }, 201);
+      await json(`/inspection-marketplace/bookings/${booking.id}/complaint`, customer, "POST", { message: "Again" }, 409);
+      await json(`/admin/inspection-marketplace/bookings/${booking.id}`, admin, "PATCH", { action: "resolve_complaint", reason: "A full refund was arranged" });
+      const seen = (await json("/inspection-marketplace/my-bookings", customer)).data.find((row) => row.id === booking.id); assert.equal(seen.complaints[0].response, "A full refund was arranged");
+    });
+    await part.test("report finished: earnings once, then withdrawal request, approval and paid", async () => {
+      const { booking, order } = await paidBooking("I5"); await review(order.id, "approve"); await accept(booking.id);
+      const owed = (await Booking.findById(booking.id)).providerPayablePaisas; assert.ok(owed > 0 && owed <= 500000);
+      const before = (await json("/inspection-marketplace/provider/wallet", providerUser)).data; assert.equal(before.availablePaisas, 0); assert.ok(before.pendingPaisas >= owed);
+      await json(`/inspection-marketplace/provider/bookings/${booking.id}/progress`, providerUser, "PATCH", { status: "in_progress" });
+      const report = { inspector: "QA", mechanical: "ok", body: "ok", tyres: "ok", electrical: "ok", interior: "ok", remarks: "ok", overall: "ok", documentation: { biometricVerification: true, smartCardAvailable: true, tokenTaxPaid: true } };
+      const row = await Booking.findById(booking.id).lean(); if (row.checklist?.length) report.checklist = row.checklist.map(() => "ok");
+      await json(`/inspection-marketplace/provider/bookings/${booking.id}/report`, providerUser, "PUT", report);
+      await json(`/inspection-marketplace/provider/bookings/${booking.id}/report`, providerUser, "PUT", report, 409);
+      assert.equal((await json("/inspection-marketplace/provider/wallet", providerUser)).data.availablePaisas, owed);
+      const key = { "Idempotency-Key": marker + "w1" }, ask = { amountPaisas: owed, destination: "QA account" };
+      await json("/inspection-marketplace/provider/withdrawals", providerUser, "POST", { ...ask, amountPaisas: owed + 1 }, 409, { "Idempotency-Key": marker + "w0" });
+      const request1 = (await json("/inspection-marketplace/provider/withdrawals", providerUser, "POST", ask, 201, key)).data;
+      const same = (await json("/inspection-marketplace/provider/withdrawals", providerUser, "POST", ask, 201, key)).data; assert.equal(same._id, request1._id);
+      assert.equal((await json("/inspection-marketplace/provider/wallet", providerUser)).data.availablePaisas, 0);
+      const path = `/admin/inspection-marketplace/withdrawals/${request1._id}`;
+      await json(path, admin, "PATCH", { action: "paid", reference: marker + "P" }, 409);
+      await json(path, providerUser, "PATCH", { action: "approved" }, 403);
+      await json(path, admin, "PATCH", { action: "approved" }); await json(path, admin, "PATCH", { action: "paid" }, 400);
+      assert.equal((await json(path, finance, "PATCH", { action: "paid", reference: marker + "P" })).data.status, "completed");
+      await json(path, finance, "PATCH", { action: "rejected", reason: "late" }, 409);
+      const lines = await WalletTransaction.find({ user: providerUser._id }).lean(); assert.equal(lines.filter((line) => line.type === "inspection_credit").length, 1);
+      assert.equal(Math.round(lines.reduce((sum, line) => sum + line.amount * 100, 0)), 0, "earnings and payout match to the paisa");
+    });
+
+    await part.test("wallet deposit by receipt: a receipt and a new transaction are needed, money moves after two checks", async () => {
+      const dataUrl = `data:image/png;base64,${receipt().toString("base64")}`;
+      await json("/payments/deposit", customer, "POST", { amount: 20000, method: "easypaisa", transactionId: marker + "D1" }, 400);
+      await json("/payments/deposit", customer, "POST", { amount: 20000, method: "easypaisa", transactionId: marker + "I5", receipt: dataUrl }, 400);
+      await json("/payments/deposit", customer, "POST", { amount: 20000, method: "bank_transfer", transactionId: marker + "D1", receipt: dataUrl }, 400);
+      const pending = await Deposit.create({ user: customer._id, amount: 20000, method: "easypaisa", transactionId: marker + "D1", receiptUrl: "https://example.test/r.png" });
+      const path = `/payments/admin/deposit/${pending.id}`;
+      await json(path, admin, "PUT", { action: "approve" }, 202); assert.ok(!(await Wallet.findOne({ user: customer._id }))?.balance);
+      await json(path, finance, "PUT", { action: "approve" }); assert.equal((await Wallet.findOne({ user: customer._id })).balance, 20000);
+    });
+    await part.test("auction token and wallet deposit by card: credited once, only after Safepay confirms", async () => {
+      const { fulfillAuctionFunds } = await import("../services/paymentMethods.js");
+      const make = async (type, amountPaisas) => {
+        const safepayTracker = `track_${marker}_${type}`;
+        trackers.set(safepayTracker, { token: safepayTracker, environment: "sandbox", mode: "payment", state: "TRACKER_PENDING", purchase_totals: { quote_amount: { amount: amountPaisas, currency: "PKR" } } });
+        return insert("paymentorders", { buyer: seller._id, target: seller._id, product: seller._id, type, amountPaisas, currency: "PKR", status: "awaiting_payment", safepayEnvironment: "sandbox", safepayTracker, idempotencyKey: marker + type, productSnapshot: { name: type }, createdAt: new Date() });
+      };
+      const deposit = await make("wallet_deposit_card", 3000000), tokenOrder = await make("auction_token_card", 1000000);
+      await json("/payments/deposits", seller); assert.ok(!(await Wallet.findOne({ user: seller._id }))?.balance, "an unpaid card session adds nothing");
+      await fulfillAuctionFunds(deposit._id); assert.ok(!(await Wallet.findOne({ user: seller._id }))?.balance);
+      for (const order of [deposit, tokenOrder]) { trackers.get(order.safepayTracker).state = "TRACKER_ENDED"; await Promise.all([1, 2, 3].map(() => webhook({ order }))); assert.equal((await webhook({ order })).status, 204); }
+      await json("/auctions/my/token-payments", seller);
+      assert.equal((await Wallet.findOne({ user: seller._id })).balance, 40000);
+      assert.equal(await Deposit.countDocuments({ user: seller._id, method: "safepay", status: "approved" }), 1); assert.equal(await TokenPayment.countDocuments({ user: seller._id, paymentMethod: "safepay", status: "verified" }), 1);
+      const rows = (await json(`/billing/admin/transactions?owner=${seller._id}&limit=100`, admin)).data.rows;
+      assert.equal(rows.filter((row) => ["wallet_deposit", "auction_token"].includes(row.source)).length, 0, "the card payment is listed once"); assert.equal(rows.filter((row) => /_card$/.test(row.type)).length, 2);
+    });
+    await part.test("card payment closed: every checkout says so and takes no money", async () => {
+      process.env.SAFEPAY_SANDBOX_ENABLED = "false";
+      try {
+        assert.equal((await json("/payment-methods", customer)).data[0].available, false);
+        await json("/payments/deposit", customer, "POST", { amount: 20000, method: "safepay" }, 503); await json("/auctions/token-payment/checkout", customer, "POST", {}, 503);
+        const booking = await book(); await json(`/inspection-marketplace/bookings/${booking.id}/checkout`, customer, "POST", {}, 503);
+        assert.equal((await send(`/inspection-marketplace/bookings/${booking.id}/receipt`, customer, { method: "jazzcash", reference: marker + "I9" })).status, 201, "a receipt still works");
+      } finally { process.env.SAFEPAY_SANDBOX_ENABLED = "true"; }
+    });
   });
   if (process.env.SELLO_PAYMENT_BROWSER === "true") await t.test("payment confirmation and Admin approval synchronize in real browser UI", { timeout: 120000 }, async browserTest => {
     const { preview } = await import("../../client/node_modules/vite/dist/node/index.js"), { chromium } = await import("playwright");

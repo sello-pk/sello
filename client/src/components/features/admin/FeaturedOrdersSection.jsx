@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { pkDateTime } from "./AdminUI";
 import { useState } from "react";
 import { useDispatch } from "react-redux";
@@ -51,7 +52,7 @@ const FeaturedOrdersSection = () => {
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `featured-receipt.${file.type === "image/png" ? "png" : "jpg"}`;
+      link.download = `featured-receipt.${{ "image/png": "png", "application/pdf": "pdf" }[file.type] || "jpg"}`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -84,10 +85,11 @@ const FeaturedOrdersSection = () => {
           <h3 className="font-semibold">Payment methods</h3>
           <fieldset disabled={saving} className="space-y-3">
             <label className="flex gap-2 text-sm"><input type="checkbox" checked={config.safepay === true} onChange={(event) => setDraft({ ...config, safepay: event.target.checked })} /> Safepay</label>
-            {Object.entries(methods).map(([id, label]) => (
+            <p className="text-sm text-gray-600">JazzCash, Easypaisa and bank accounts are kept in one place for all of SELLO: <Link className="font-semibold underline" to="/admin/auction-financial-settings?view=paymentAccounts">Payment accounts</Link>.</p>
+            {Object.entries(methods).filter(([id]) => settings[id]?.instructions).map(([id, label]) => (
               <div key={id} className="space-y-2">
                 <label className="flex gap-2 text-sm"><input type="checkbox" checked={config[id]?.enabled === true}
-                  onChange={(event) => setDraft({ ...config, [id]: { ...config[id], enabled: event.target.checked } })} /> {label}</label>
+                  onChange={(event) => setDraft({ ...config, [id]: { ...config[id], enabled: event.target.checked } })} /> {label} (older Featured instructions, used only while the shared account is empty)</label>
                 <textarea aria-label={`${label} payment instructions`} placeholder={`${label} payment instructions`} className={`w-full ${input}`}
                   maxLength={500} required={config[id]?.enabled === true} value={config[id]?.instructions || ""}
                   onChange={(event) => setDraft({ ...config, [id]: { ...config[id], instructions: event.target.value } })} />

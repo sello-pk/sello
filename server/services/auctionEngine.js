@@ -82,18 +82,6 @@ export async function getAuctionSettings() {
   return settingsCache;
 }
 
-const PAYMENT_METHOD_NAMES = { jazzcash: "JazzCash", easypaisa: "EasyPaisa", bank_transfer: "Bank Transfer" };
-
-/** Payment accounts an Admin has entered and switched on. Nothing is shown until then. */
-export async function getOpenPaymentMethods() {
-  const { paymentAccounts = [] } = await getAuctionSettings();
-  return paymentAccounts
-    .filter(({ method, enabled, accountName, accountValue }) => PAYMENT_METHOD_NAMES[method] && enabled && accountName && accountValue)
-    .map(({ method, accountName, accountValue }) => ({
-      id: method, name: PAYMENT_METHOD_NAMES[method], accountName, accountLabel: "Account", accountValue,
-    }));
-}
-
 /** Invalidate settings cache (call after admin updates). */
 export function invalidateAuctionSettingsCache() {
   settingsCache = null;

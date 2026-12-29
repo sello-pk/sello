@@ -67,19 +67,21 @@ function MembershipRefund({ order, process, businessId }) {
   const [refund, { isLoading: refunding }] = api.useRefundBusinessPaymentMutation();
   const [check, { isLoading: checking }] = api.useCheckBusinessRefundMutation();
   const state = order.membershipRefund?.status;
+  const manual = Boolean(order.manualPayment?.method);
   if (order.status !== "paid" || order.fulfillment?.status) return null;
   return <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
     <p><strong>{businessPrice(order.amountPaisas)} received, membership not started.</strong> {state === "pending" ? "Refund requested. Safepay has not confirmed it yet." :
       state === "needs_review" ? "The last refund attempt is unconfirmed. Check its status before trying again." : "It starts after approval. If you will not approve this business, refund the payment."}</p>
-    {state && <button type="button" className={inspectionSecondary} disabled={checking}
+    {state && !manual && <button type="button" className={inspectionSecondary} disabled={checking}
       onClick={() => process(() => check(order._id).unwrap(), "Safepay refund status updated.", businessId)}>Check refund status</button>}
     {state !== "pending" && <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
-      const reason = new FormData(event.currentTarget).get("reason");
-      process(() => refund({ id: order._id, reason }).unwrap(), "Refund requested. Check its status to confirm.", businessId);
+      const values = new FormData(event.currentTarget);
+      process(() => refund({ id: order._id, reason: values.get("reason"), ...(manual && { reference: values.get("reference") }) }).unwrap(), manual ? "Refund recorded." : "Refund requested. Check its status to confirm.", businessId);
     }}>
       <label>Refund reason<input name="reason" required maxLength={500} className={businessInput} /></label>
-      <button className={inspectionSecondary} disabled={refunding}>Refund {businessPrice(order.amountPaisas)}</button>
+      {manual && <label>Transfer reference. Send the money back by {order.manualPayment.method.replace("_", " ")} first.<input name="reference" required minLength={4} maxLength={120} className={businessInput} /></label>}
+      <button className={inspectionSecondary} disabled={refunding}>{manual ? "Record refund of" : "Refund"} {businessPrice(order.amountPaisas)}</button>
     </form>}
   </div>;
 }

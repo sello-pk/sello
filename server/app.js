@@ -173,8 +173,8 @@ app.post("/api/billing/webhook/safepay", express.raw({ type: "application/json",
 // Stripe signs the raw bytes, so handle its webhook before JSON parsing and input sanitizing.
 app.post("/api/billing/webhook/stripe", express.raw({ type: "application/json", limit: "1mb" }), stripeWebhook);
 // Files are sent as multipart uploads, which have their own limits. Only these JSON requests are large:
-// a token payment carries its receipt, and an article can carry long formatted text.
-app.use("/api/auctions/token-payment", express.json({ limit: "12mb" }));
+// a token payment or a wallet deposit carries its receipt, and an article can carry long formatted text.
+app.use(["/api/auctions/token-payment", "/api/payments/deposit"], express.json({ limit: "12mb" }));
 app.use("/api/blogs", express.json({ limit: "10mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));

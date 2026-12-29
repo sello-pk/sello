@@ -39,6 +39,15 @@ export const fulfillInspectionOrder = async (orderId) => mongoose.connection.tra
     });
 });
 
+/** SELLO could not find the money for a receipt: free the time, so the customer can book again. */
+export const rejectInspectionPayment = async (orderId) => mongoose.connection.transaction(async (session) => {
+  const booking = await Booking.findOne({ order: orderId, status: "held" }).session(session);
+  if (!booking) return;
+  await InspectionProvider.updateOne({ _id: booking.provider }, { $inc: { scheduleVersion: 1, __v: 1 } }, { session });
+  booking.status = "expired";
+  await booking.save({ session });
+});
+
 export const reconcileInspectionRefund = async (orderId, state, reference) => mongoose.connection.transaction(async (session) => {
   const order = await PaymentOrder.findOne({ _id: orderId, type: "inspection_booking", status: { $in: ["paid", "disputed"] } }).session(session);
   if (!order || (order.adjustment?.reference === reference && order.adjustment?.state === state)) return;
@@ -71,6 +80,7 @@ export const requestInspectionRefund = async (bookingId, requestedBy) => {
   if (!booking?.order) fail(409, "This booking has no cancellation awaiting a refund.");
   const order = await PaymentOrder.findOne({ _id: booking.order, target: booking._id, type: "inspection_booking", status: "paid" })
     .select("+safepayTracker");
+  if (order?.manualPayment?.method) fail(409, "The customer did not pay by card. Send the money back, then record the transfer reference.");
   const config = getSafepayConfig();
   if (!order?.safepayTracker || !config || config.environment !== order.safepayEnvironment) fail(409, "Use Safepay dashboard reconciliation for this payment.");
   if (order.inspectionRefund?.requestedAt || order.adjustment?.state) fail(409, "A refund or adjustment already needs reconciliation.");

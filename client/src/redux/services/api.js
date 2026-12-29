@@ -1531,6 +1531,9 @@ export const api = createApi({
       query: (orderId) => `/featured/orders/${orderId}`,
       transformResponse: (response) => response.data,
     }),
+    /** One payment configuration for every checkout. */
+    getPaymentMethods: builder.query({ query: () => "/payment-methods", transformResponse: (response) => response.data }),
+    startTokenCheckout: builder.mutation({ query: () => ({ url: "/auctions/token-payment/checkout", method: "POST" }), transformResponse: (response) => response.data }),
     submitFeaturedReceipt: builder.mutation({
       query: ({ orderId, body }) => ({ url: `/featured/orders/${orderId}/receipt`, method: "POST", body }),
     }),
@@ -2270,6 +2273,8 @@ export const {
   useStartFeaturedCheckoutMutation,
   useGetFeaturedOrderQuery,
   useSubmitFeaturedReceiptMutation,
+  useGetPaymentMethodsQuery,
+  useStartTokenCheckoutMutation,
   useGetBoostStatusQuery,
   useRemoveBoostMutation,
   usePurchaseCreditsMutation,

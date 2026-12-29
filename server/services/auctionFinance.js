@@ -24,6 +24,15 @@ export async function assertSuperAdmin(actor) {
   return user;
 }
 
+/**
+ * The bank account SELLO showed to customers until 26 December 2026, recovered from the earlier version of this website.
+ * Admin sees it as a suggestion only. It reaches customers after the Super Admin checks it, saves it and turns it on.
+ * The JazzCash and Easypaisa numbers in that version were samples (0300-1234567 and 0300-7654321), so none are suggested.
+ */
+export const EARLIER_ACCOUNTS = [{
+  method: "bank_transfer", accountName: "SELLO", accountValue: "ENTER-IN-ADMIN-SETTINGS",
+}];
+
 // ─── Settings ───────────────────────────────────────────────────────────────
 
 const has = (value) => value !== undefined && value !== null && value !== "";
@@ -132,9 +141,10 @@ const readers = {
       const row = accounts.find((account) => account?.method === method);
       if (!row) return [];
       const accountName = String(row.accountName || "").trim().slice(0, 100), accountValue = String(row.accountValue || "").trim().slice(0, 200);
+      const instructions = String(row.instructions || "").trim().slice(0, 500);
       const enabled = row.enabled === true;
       if (enabled && (!accountName || !accountValue)) throw refuse("Enter the account title and account number before showing a payment method to customers");
-      return [{ method, accountName, accountValue, enabled }];
+      return [{ method, accountName, accountValue, instructions, enabled }];
     }) };
   },
 };
@@ -148,7 +158,7 @@ const loadPolicy = async (session = null) => {
 const readSection = async (section) => {
   if (POLICY_SECTIONS.includes(section)) return (await loadPolicy())[section];
   const auction = await AuctionSettings.findOne().sort({ updatedAt: -1 }).lean() || new AuctionSettings().toObject();
-  if (section === "paymentAccounts") return { accounts: (auction.paymentAccounts || []).map(({ method, accountName, accountValue, enabled }) => ({ method, accountName, accountValue, enabled })) };
+  if (section === "paymentAccounts") return { accounts: (auction.paymentAccounts || []).map(({ method, accountName, accountValue, instructions = "", enabled }) => ({ method, accountName, accountValue, instructions, enabled })) };
   const platform = await PlatformSettings.findOne().lean() || new PlatformSettings().toObject();
   return { tokenDeposit: auction.tokenDeposit, minDeposit: platform.minDeposit, maxDeposit: platform.maxDeposit, isWalletSystemEnabled: platform.isWalletSystemEnabled,
     depositTiers: (platform.depositTiers || []).map(({ label, minDeposit, maxBidLimit }) => ({ label, minDeposit, maxBidLimit })) };
@@ -162,7 +172,7 @@ export async function getFinanceSettings(actor) {
   ]);
   const data = Object.fromEntries(sections);
   data.buyerFee = { enabled: false, amountPkr: 2000, ...data.buyerFee }; // The CEO's proposed amount fills the empty form. It is off and charges nothing until it is saved and turned on.
-  return { ...data, sellerFees, changes, categories: VEHICLE_CATEGORIES, paymentHours: AUCTION_CONFIG.MAX_PAYMENT_HOURS };
+  return { ...data, earlierAccounts: EARLIER_ACCOUNTS, sellerFees, changes, categories: VEHICLE_CATEGORIES, paymentHours: AUCTION_CONFIG.MAX_PAYMENT_HOURS };
 }
 
 const readReason = (value) => {

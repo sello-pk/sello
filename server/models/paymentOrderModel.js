@@ -5,7 +5,7 @@ const { ObjectId } = mongoose.Schema.Types;
 const paymentOrderSchema = new mongoose.Schema(
   {
     buyer: { type: ObjectId, ref: "User", required: true, immutable: true },
-    type: { type: String, enum: ["featured_listing", "inspection_booking", "business_membership", "auction_membership"], required: true, immutable: true },
+    type: { type: String, enum: ["featured_listing", "inspection_booking", "business_membership", "auction_membership", "auction_token_card", "wallet_deposit_card"], required: true, immutable: true },
     target: { type: ObjectId, required: true, immutable: true },
     product: { type: ObjectId, required: true, immutable: true },
     amountPaisas: {

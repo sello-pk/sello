@@ -1,3 +1,4 @@
+import { getPaymentMethods, openManualMethods, paymentReferenceInUse, reconcileAuctionFunds, startAuctionCheckout } from "../services/paymentMethods.js";
 import { checkSharedAddress, recordRisk } from "../services/riskEvents.js";
 import { closeCase, openCase } from "../services/customerCases.js";
 import { moneySummary } from "../services/moneySummary.js";
@@ -61,7 +62,6 @@ import {
   getActiveBidderCount as engineGetActiveBidderCount,
   settleAuctionParticipantTokens,
   completeAuction,
-  getOpenPaymentMethods,
   isLotSeller,
   publicLiveBid,
   syncSaleInProgress,
@@ -138,11 +138,7 @@ const hasAuctionDealerSubmissionAccess = async (user) => {
 };
 
 /** Another payment that is not rejected already uses this transaction ID. */
-const tokenTransactionInUse = (transactionId, exceptId = null) => TokenPayment.exists({
-  transactionId: new RegExp(`^${String(transactionId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-  status: { $ne: "rejected" },
-  ...(exceptId ? { _id: { $ne: exceptId } } : {}),
-});
+const tokenTransactionInUse = (transactionId, exceptId = null) => paymentReferenceInUse(transactionId, { token: exceptId });
 
 /** A security deposit held for this vehicle is money SELLO has already checked, so it also counts as the token. */
 const requireVerifiedBidToken = async (userId, lot) => {
@@ -1326,7 +1322,7 @@ export const submitTokenPayment = async (req, res) => {
     const paymentMethod = String(req.body?.paymentMethod || "").trim().toLowerCase();
     const transactionId = String(req.body?.transactionId || "").trim();
     const receiptUrl = String(req.body?.receiptUrl || "").trim();
-    const allowedMethods = (await getOpenPaymentMethods()).map(({ id }) => id);
+    const allowedMethods = (await openManualMethods()).map(({ id }) => id);
 
     if (!paymentMethod || !transactionId || !receiptUrl) {
       return res.status(400).json({
@@ -1441,8 +1437,25 @@ export const submitTokenPayment = async (req, res) => {
   }
 };
 
+/** The same token, paid by card. The token is added only after Safepay confirms the payment. */
+export const startTokenCheckout = async (req, res) => {
+  try {
+    const eligibility = await loadAccountFeatureEligibility(req.user);
+    if (eligibility && !eligibility.auctions) throw refuse(eligibility.reasons.join(" "), 403);
+    await reconcileAuctionFunds(req.user._id);
+    const existing = await TokenPayment.findOne({ user: req.user._id, status: { $in: ["pending", "verified"] } }).lean();
+    if (existing) throw refuse(existing.status === "verified" ? "You already have a verified token" : "Your previous payment is still pending verification");
+    const amount = Number((await getAuctionSettings())?.tokenDeposit || 10000);
+    const url = await startAuctionCheckout({ user: req.user._id, type: "auction_token_card", amount, returnPath: "/auctions/token-payment" });
+    res.json({ success: true, data: { url } });
+  } catch (error) {
+    sendAuctionError(res, error, "startTokenCheckout", "Failed to start the payment");
+  }
+};
+
 export const getMyTokenPayments = async (req, res) => {
   try {
+    await reconcileAuctionFunds(req.user._id);
     const syncedWallet = await syncVerifiedTokenCreditsToWallet(req.user._id);
     const settings = await getAuctionSettings();
     const payments = await TokenPayment.find({ user: req.user._id }).select("-firstApproval -verifiedBy")
@@ -1480,7 +1493,8 @@ export const getTokenPaymentMeta = async (req, res) => {
       data: {
         tokenDepositAmount: Number(settings?.tokenDeposit || 10000),
         paymentWindowHours: Number(settings?.paymentWindowHours || 48),
-        methods: await getOpenPaymentMethods(),
+        methods: await openManualMethods(),
+        paymentMethods: await getPaymentMethods(),
         supportPhone: officialContactPhone,
       },
     });

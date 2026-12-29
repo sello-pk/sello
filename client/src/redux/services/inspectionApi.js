@@ -35,6 +35,10 @@ export const inspectionApi = api.enhanceEndpoints({ addTagTypes: ["InspectionBoo
       transformResponse: (response) => response.data,
       invalidatesTags: ["InspectionBookings"],
     }),
+    sendInspectionReceipt: builder.mutation({
+      query: ({ id, body }) => ({ url: `/inspection-marketplace/bookings/${id}/receipt`, method: "POST", body }),
+      invalidatesTags: ["InspectionBookings"],
+    }),
     myInspectionVisits: builder.query({
       query: () => "/inspection-marketplace/my-bookings",
       transformResponse: (response) => response.data,

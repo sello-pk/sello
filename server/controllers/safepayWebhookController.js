@@ -5,6 +5,7 @@ import { fulfillFeaturedOrder, recordFeaturedAdjustment } from "../services/feat
 import { fulfillInspectionOrder, reconcileInspectionRefund } from "../services/inspectionPayment.js";
 import { fulfillBusinessMembership, revokeRefundedBusinessMembership } from "../services/businessMembership.js";
 import { fulfillAuctionMembership, reconcileAuctionMembershipRefund } from "../services/auctionMembership.js";
+import { AUCTION_FUND_TYPES, fulfillAuctionFunds, recordAuctionFundsAdjustment } from "../services/paymentMethods.js";
 import { fetchOrderTracker, safepayAdjustmentStates } from "../services/featuredSafepayStatus.js";
 import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
 
@@ -61,6 +62,7 @@ export const safepayWebhook = async (req, res, next) => {
       if (order.type === "inspection_booking") await reconcileInspectionRefund(order._id, state, event.token);
       else if (order.type === "business_membership") await revokeRefundedBusinessMembership(order._id, state, event.token);
       else if (order.type === "auction_membership") await reconcileAuctionMembershipRefund(order._id, state, event.token);
+      else if (AUCTION_FUND_TYPES.includes(order.type)) await recordAuctionFundsAdjustment(order._id, state, event.token);
       else await recordFeaturedAdjustment(order._id, { state, reference: event.token });
       return res.sendStatus(204);
     } catch (error) {
@@ -80,7 +82,8 @@ export const safepayWebhook = async (req, res, next) => {
       return res.sendStatus(400);
     }
     const fulfill = { inspection_booking: fulfillInspectionOrder, business_membership: fulfillBusinessMembership,
-      featured_listing: fulfillFeaturedOrder, auction_membership: fulfillAuctionMembership }[order.type];
+      featured_listing: fulfillFeaturedOrder, auction_membership: fulfillAuctionMembership,
+      auction_token_card: fulfillAuctionFunds, wallet_deposit_card: fulfillAuctionFunds }[order.type];
     if (!fulfill) return res.sendStatus(204);
     if (order.status === "paid") {
       if (order.type === "business_membership" && order.fulfillment?.status) return res.sendStatus(204);

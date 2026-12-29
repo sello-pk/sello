@@ -35,7 +35,7 @@ const depositSchema = new mongoose.Schema(
     amount: { type: Number, required: true, min: 1 },
     method: {
       type: String,
-      enum: ["jazzcash", "easypaisa", "bank_transfer", "stripe", "cash_office", "other"],
+      enum: ["jazzcash", "easypaisa", "bank_transfer", "safepay", "stripe", "cash_office", "other"],
       required: true,
     },
     transactionId: { type: String, default: "" },

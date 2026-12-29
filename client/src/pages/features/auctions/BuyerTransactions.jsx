@@ -1,4 +1,5 @@
 import MyAuctionMoney from "../../../components/payments/MyAuctionMoney";
+import PaymentOptions, { openSafepay, receiptDataUrl } from "../../../components/payments/PaymentOptions";
 import MySaleFees from "../../../components/payments/MySaleFees";
 import { motion } from "framer-motion";
 import React, { useState, useMemo } from "react";
@@ -123,13 +124,6 @@ const tabs = [
   { id: "fees", label: "SELLO Fees", icon: Receipt },
 ];
 
-const methodColors = {
-  jazzcash: "bg-red-50 border-red-200",
-  easypaisa: "bg-green-50 border-green-200",
-  bank_transfer: "bg-blue-50 border-blue-200",
-};
-const officeMethod = { id: "cash_office", label: "Cash at Office", account: "Okara Auction Yard, Punjab", color: "bg-amber-50 border-amber-200" };
-
 const getLatestAuctionSettlement = (payment) => {
   const settlements = Array.isArray(payment?.auctionSettlements)
     ? [...payment.auctionSettlements]
@@ -178,13 +172,8 @@ export default function BuyerTransactions() {
   const setActiveTab = (tab) => setParameters({ tab });
   const [showDepositForm, setShowDepositForm] = useState(false);
   const [showRefundForm, setShowRefundForm] = useState(false);
-  const [depositData, setDepositData] = useState({
-    amount: "",
-    method: "",
-    transactionId: "",
-    receiptUrl: "",
-    notes: "",
-  });
+  const [depositAmount, setDepositAmount] = useState("");
+  const [depositNotes, setDepositNotes] = useState("");
   const [refundData, setRefundData] = useState({
     amount: "",
     type: "",
@@ -236,14 +225,8 @@ export default function BuyerTransactions() {
 
   const wallet = walletInfo?.wallet;
   const walletSettings = walletInfo?.settings;
-  // Only accounts an Admin has entered and switched on are shown.
   const { data: paymentMeta } = useGetTokenPaymentMetaQuery();
-  const depositMethods = [
-    ...(paymentMeta?.methods || []).map((m) => ({
-      id: m.id, label: m.name, account: `${m.accountName}: ${m.accountValue}`, color: methodColors[m.id] || "",
-    })),
-    officeMethod,
-  ];
+  const [atOffice, setAtOffice] = useState(false);
   const maxBidLimit = walletInfo?.maxBidLimit || 0;
   const bidderStatus =
     auctionAccess?.auctionCapabilities?.auctionBidder?.status ||
@@ -276,25 +259,15 @@ export default function BuyerTransactions() {
     return { balance, availableBalance, lockedTokens, activeEscrowCount, totalDeposited, totalSpent };
   }, [wallet, walletData, availableBalance, lockedTokens]);
 
-  const handleSubmitDeposit = async () => {
-    if (!depositData.amount || !depositData.method) {
-      return toast.error("Enter amount and select payment method");
-    }
-    try {
-      await createDeposit({
-        amount: Number(depositData.amount),
-        method: depositData.method,
-        transactionId: depositData.transactionId,
-        receiptUrl: depositData.receiptUrl || undefined,
-        notes: depositData.notes,
-      }).unwrap();
-      toast.success("Deposit submitted for approval");
-      setShowDepositForm(false);
-      setDepositData({ amount: "", method: "", transactionId: "", receiptUrl: "", notes: "" });
-      refetchDeposits();
-    } catch (err) {
-      toast.error(err?.data?.message || "Failed to submit deposit");
-    }
+  const sendDeposit = async (payment) => {
+    if (!depositAmount) throw new Error("Enter the amount first.");
+    const result = await createDeposit({ amount: Number(depositAmount), notes: depositNotes, ...payment }).unwrap();
+    if (payment.method === "safepay") return openSafepay(result.data.url);
+    toast.success("Deposit submitted for approval");
+    setShowDepositForm(false);
+    setDepositAmount("");
+    setDepositNotes("");
+    refetchDeposits();
   };
 
   // Zero unless the Super Admin has approved a deduction.
@@ -974,13 +947,9 @@ export default function BuyerTransactions() {
                       <input
                         type="number"
                         className="w-full px-4 py-3 border border-slate-200 rounded-lg text-lg font-semibold focus:ring-2 focus:ring-[#FFA602] focus:border-transparent outline-none"
-                        value={depositData.amount}
-                        onChange={(e) =>
-                          setDepositData({
-                            ...depositData,
-                            amount: e.target.value,
-                          })
-                        }
+                        aria-label="Amount in PKR"
+                        value={depositAmount}
+                        onChange={(e) => setDepositAmount(e.target.value)}
                         placeholder="e.g. 50000"
                         min={walletSettings?.minDeposit || 10000}
                         max={walletSettings?.maxDeposit || 50000000}
@@ -992,90 +961,21 @@ export default function BuyerTransactions() {
                         </p>
                       )}
                     </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-2">
-                        Payment Method *
-                      </label>
-                      <div className="grid grid-cols-2 gap-3">
-                        {depositMethods.map((m) => (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() =>
-                              setDepositData({ ...depositData, method: m.id })
-                            }
-                            className={`p-3 rounded-lg border-2 text-left transition-all ${depositData.method === m.id ? "border-[#FFA602] bg-amber-50" : `${m.color}`}`}
-                          >
-                            <p className="text-sm font-semibold text-slate-900">
-                              {m.label}
-                            </p>
-                            <p className="text-[10px] text-slate-500 mt-0.5">
-                              {m.account}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Transaction / Reference ID
-                      </label>
-                      <input
-                        className="w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-[#FFA602]"
-                        value={depositData.transactionId}
-                        onChange={(e) =>
-                          setDepositData({
-                            ...depositData,
-                            transactionId: e.target.value,
-                          })
-                        }
-                        placeholder="Enter your payment reference ID"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Receipt URL (optional)
-                      </label>
-                      <input
-                        className="w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-[#FFA602]"
-                        type="url"
-                        value={depositData.receiptUrl}
-                        onChange={(e) =>
-                          setDepositData({
-                            ...depositData,
-                            receiptUrl: e.target.value,
-                          })
-                        }
-                        placeholder="https://... (upload receipt elsewhere and paste link)"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-slate-700 mb-1">
-                        Notes (optional)
-                      </label>
-                      <textarea
-                        className="w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-[#FFA602]"
-                        rows="2"
-                        value={depositData.notes}
-                        onChange={(e) =>
-                          setDepositData({
-                            ...depositData,
-                            notes: e.target.value,
-                          })
-                        }
-                        placeholder="Any additional notes"
-                      />
-                    </div>
-                    <Button
-                      className="w-full py-3"
-                      onClick={handleSubmitDeposit}
-                      disabled={submittingDeposit}
-                    >
-                      {submittingDeposit ? "Submitting..." : "Submit Deposit"}
-                    </Button>
+                    <label className="block text-sm font-medium text-slate-700">Notes (optional)
+                      <textarea className="mt-1 w-full px-4 py-2 border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-[#FFA602]" rows="2" maxLength={1000} value={depositNotes} onChange={(e) => setDepositNotes(e.target.value)} />
+                    </label>
+                    <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-slate-700">
+                      <input type="checkbox" className="size-5" checked={atOffice} onChange={(e) => setAtOffice(e.target.checked)} />
+                      I will pay cash at the Okara Auction Yard office
+                    </label>
+                    {atOffice
+                      ? <Button className="w-full py-3" disabled={submittingDeposit} onClick={() => sendDeposit({ method: "cash_office" }).catch((error) => toast.error(error?.data?.message || error.message || "Failed to submit deposit"))}>
+                        {submittingDeposit ? "Submitting..." : "Submit Deposit"}</Button>
+                      : <PaymentOptions methods={paymentMeta?.paymentMethods || []} amountText={depositAmount ? `PKR ${Number(depositAmount).toLocaleString()}` : ""}
+                        onSafepay={() => sendDeposit({ method: "safepay" })}
+                        onManual={async ({ method, reference, receipt }) => sendDeposit({ method, transactionId: reference, receipt: await receiptDataUrl(receipt) })} />}
                     <p className="text-[10px] text-slate-400 text-center">
-                      Deposits are verified by admin and credited to your wallet
-                      once approved.
+                      SELLO checks every receipt before the money is added to your wallet. A card payment is added after Safepay confirms it.
                     </p>
                   </div>
                 </motion.div>

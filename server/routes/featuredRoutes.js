@@ -2,9 +2,7 @@ import { priceWithPromotion } from "../services/promotions.js";
 import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import express from "express";
 import rateLimit from "express-rate-limit";
-import multer from "multer";
 import mongoose from "mongoose";
-import { createHash } from "node:crypto";
 import Car from "../models/carModel.js";
 import FeaturedPackage from "../models/featuredPackageModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
@@ -15,13 +13,15 @@ import { createAuditLog } from "../utils/helpers.js";
 import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
 import { fulfillFeaturedOrder, hasPaidFeatured, recordFeaturedAdjustment } from "../services/featuredPlacement.js";
 import { featuredPaymentSettingsKey, featuredSafepayAvailable, manualFeaturedMethods, readFeaturedPaymentSettings } from "../services/featuredPaymentSettings.js";
+import { getPaymentMethods, notifyManualPayment, readManualPayment, receiptUpload, saveManualPayment } from "../services/paymentMethods.js";
+import { fulfillBusinessMembership } from "../services/businessMembership.js";
+import { fulfillInspectionOrder, rejectInspectionPayment } from "../services/inspectionPayment.js";
 import { fetchOrderTracker, reconcilePendingFeaturedCheckout, safepayAdjustmentStates } from "../services/featuredSafepayStatus.js";
 
 const router = express.Router();
 const managePackages = hasAnyPermission("managePayments", "managePlatformSettings");
 const orderLimiter = rateLimit({ windowMs: 60_000, limit: 30 });
 const managePayments = hasAnyPermission("managePayments");
-const receiptUpload = multer({ limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 2 } }).single("receipt");
 const packageFields = ["name", "pricePaisas", "discountPaisas", "durationDays", "placements", "benefits", "active"];
 
 const handler = (callback) => async (req, res, next) => {
@@ -41,14 +41,16 @@ const handler = (callback) => async (req, res, next) => {
 const fail = (res, status, message) => res.status(status).json({ success: false, message });
 
 router.get("/featured/packages", handler(async (req, res) => {
-  const [data, settings] = await Promise.all([
+  const [data, methods] = await Promise.all([
     FeaturedPackage.find({ active: true }).sort({ durationDays: 1 }).lean(),
-    readFeaturedPaymentSettings(),
+    getPaymentMethods({ featured: true }),
   ]);
-  const paymentMethods = manualFeaturedMethods.filter((method) => settings[method]?.enabled === true && settings[method].instructions)
-    .map((method) => ({ id: method, instructions: settings[method].instructions }));
-  if (featuredSafepayAvailable(settings)) paymentMethods.unshift({ id: "safepay" });
-  res.json({ success: true, data, paymentMethods });
+  res.json({ success: true, data, paymentMethods: methods });
+}));
+
+// The same four methods for every paid service. Signed-in customers only, because it carries SELLO's account numbers.
+router.get("/payment-methods", auth, handler(async (_req, res) => {
+  res.set("Cache-Control", "no-store").json({ success: true, data: await getPaymentMethods() });
 }));
 
 router.get("/billing/admin/featured-payment-methods", auth, authorize("admin"), managePayments, handler(async (req, res) => {
@@ -186,28 +188,9 @@ router.get("/featured/orders/:id", auth, orderLimiter, handler(async (req, res) 
   } });
 }));
 
-router.post("/featured/orders/:id/receipt", auth, orderLimiter, (req, res, next) => {
-  receiptUpload(req, res, (error) => {
-    if (error) return fail(res, 400, "Upload one JPEG or PNG receipt up to 2 MB.");
-    next();
-  });
-}, handler(async (req, res) => {
+router.post("/featured/orders/:id/receipt", auth, orderLimiter, receiptUpload, handler(async (req, res) => {
   const { id } = req.params;
-  const { method, reference } = req.body ?? {};
-  if (!mongoose.isObjectIdOrHexString(id) || !manualFeaturedMethods.includes(method) ||
-      typeof reference !== "string" || !reference.trim() || reference.length > 120) {
-    return fail(res, 400, "A valid payment method and transaction reference are required.");
-  }
-  const settings = await readFeaturedPaymentSettings();
-  if (settings[method]?.enabled !== true || !settings[method].instructions) {
-    return fail(res, 409, "This payment method is unavailable.");
-  }
-  const receipt = req.file?.buffer;
-  const contentType = receipt?.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))
-    ? "image/png"
-    : receipt?.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex")) ? "image/jpeg" : null;
-  if (!contentType) return fail(res, 400, "Upload a valid JPEG or PNG receipt.");
-
+  if (!mongoose.isObjectIdOrHexString(id)) return fail(res, 400, "Invalid order ID");
   const lookup = { _id: id, buyer: req.user._id, type: "featured_listing" };
   const order = await PaymentOrder.findOne(lookup);
   if (!order) return fail(res, 404, "Order not found");
@@ -216,24 +199,28 @@ router.post("/featured/orders/:id/receipt", auth, orderLimiter, (req, res, next)
   const car = await Car.findOne({ _id: order.target, postedBy: order.buyer, status: "active", isSold: { $ne: true }, saleInProgress: { $ne: true }, isApproved: { $ne: false } });
   if (!car || car.featured || hasPaidFeatured(car)) return fail(res, 409, "Listing is no longer eligible.");
   if (!await FeaturedPackage.exists({ _id: order.product, active: true })) return fail(res, 409, "This package is no longer active.");
-
-  let result;
   try {
-    result = await PaymentOrder.updateOne({ ...lookup, status: "draft", checkoutClaimedAt: { $exists: false } }, {
-      $set: {
-        status: "manual_review", checkoutReserved: true,
-        manualPayment: {
-          method, reference: reference.trim(), receipt, contentType,
-          receiptHash: createHash("sha256").update(receipt).digest("hex"), submittedAt: new Date(),
-        },
-      },
-    });
+    const saved = await saveManualPayment(lookup, await readManualPayment(req), { reserve: true });
+    await notifyManualPayment(saved, "submitted");
   } catch (error) {
-    if (error.code === 11000) return fail(res, 409, "This receipt was already submitted or this listing has a pending payment.");
-    throw error;
+    if (!error.status) throw error;
+    return fail(res, error.status, error.message);
   }
-  if (!result.modifiedCount) return fail(res, 409, "Order changed. Check its current payment status.");
   res.status(201).json({ success: true, data: { status: "manual_review" } });
+}));
+
+// Receipts from every paid service, in one list. An authorised Admin checks the money before anything is activated.
+router.get("/billing/admin/manual-payments", auth, authorize("admin"), managePayments, handler(async (req, res) => {
+  const status = ["manual_review", "paid", "rejected", "refunded"].includes(req.query.status) ? req.query.status : null;
+  const query = { "manualPayment.method": { $exists: true }, ...(status && { status }) };
+  const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
+  const [orders, total] = await Promise.all([
+    PaymentOrder.find(query).sort({ "manualPayment.submittedAt": -1 }).skip((page - 1) * 25).limit(25)
+      .select("type status amountPaisas productSnapshot.name productSnapshot.serviceName manualPayment.method manualPayment.reference manualPayment.submittedAt manualPayment.reviewedAt manualPayment.reviewedBy manualPayment.reason fulfillment.status target buyer createdAt")
+      .populate("buyer", "name email").populate("manualPayment.reviewedBy", "name").lean(),
+    PaymentOrder.countDocuments(query),
+  ]);
+  res.set("Cache-Control", "no-store").json({ success: true, data: { orders, total, page } });
 }));
 
 router.get("/billing/admin/featured-orders", auth, authorize("admin"), managePayments, handler(async (req, res) => {
@@ -255,23 +242,24 @@ router.get("/billing/admin/featured-orders", auth, authorize("admin"), managePay
   res.json({ success: true, data: { orders, total, page } });
 }));
 
-router.get("/billing/admin/featured-orders/:id/receipt", auth, authorize("admin"), managePayments, handler(async (req, res) => {
+router.get(["/billing/admin/featured-orders/:id/receipt", "/billing/admin/manual-payments/:id/receipt"], auth, authorize("admin"), managePayments, handler(async (req, res) => {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) return fail(res, 400, "Invalid order ID");
-  const order = await PaymentOrder.findOne({ _id: req.params.id, type: "featured_listing" })
-    .select("manualPayment.contentType +manualPayment.receipt");
+  const order = await PaymentOrder.findOne({ _id: req.params.id })
+    .select("buyer manualPayment.contentType +manualPayment.receipt");
   if (!order?.manualPayment?.receipt) return fail(res, 404, "Receipt not found");
-  const extension = order.manualPayment.contentType === "image/png" ? "png" : "jpg";
+  const extension = { "image/png": "png", "application/pdf": "pdf" }[order.manualPayment.contentType] || "jpg";
+  await createAuditLog(req.user, "financial_access", { operation: "payment_receipt_opened", orderId: order.id }, order.buyer, req);
   res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-  res.attachment(`featured-receipt.${extension}`).send(order.manualPayment.receipt);
+  res.attachment(`payment-receipt.${extension}`).send(order.manualPayment.receipt);
 }));
 
-router.patch("/billing/admin/featured-orders/:id/review", auth, authorize("admin"), managePayments, handler(async (req, res) => {
+router.patch(["/billing/admin/featured-orders/:id/review", "/billing/admin/manual-payments/:id/review"], auth, authorize("admin"), managePayments, handler(async (req, res) => {
   const { action, reason } = req.body ?? {};
   if (!mongoose.isObjectIdOrHexString(req.params.id) || !["approve", "reject"].includes(action) ||
       typeof reason !== "string" || !reason.trim() || reason.length > 500) {
     return fail(res, 400, "A review action and reason are required.");
   }
-  const lookup = { _id: req.params.id, type: "featured_listing", "manualPayment.method": { $exists: true } };
+  const lookup = { _id: req.params.id, "manualPayment.method": { $exists: true } };
   if (await PaymentOrder.exists({ ...lookup, buyer: req.user._id })) return fail(res, 403, "This is your own account. Another staff member must do this.");
   const status = action === "approve" ? "paid" : "rejected";
   const now = new Date();
@@ -284,13 +272,16 @@ router.patch("/billing/admin/featured-orders/:id/review", auth, authorize("admin
   let order = await PaymentOrder.findOneAndUpdate({ ...lookup, status: "manual_review" }, update, { new: true });
   if (order) {
     await createAuditLog(req.user, "sensitive_action", {
-      operation: "featured_manual_payment_reviewed", orderId: order.id, action, reason: reason.trim(),
+      operation: "manual_payment_reviewed", type: order.type, orderId: order.id, method: order.manualPayment.method, action, reason: reason.trim(),
     }, order.buyer, req);
+    await notifyManualPayment(order, action === "approve" ? "approved" : "rejected", reason.trim());
   } else {
     order = await PaymentOrder.findOne({ ...lookup, status });
     if (!order) return fail(res, 409, "Order is no longer awaiting that review.");
   }
-  if (action === "approve") await fulfillFeaturedOrder(order._id);
+  if (action === "approve") {
+    await { featured_listing: fulfillFeaturedOrder, business_membership: fulfillBusinessMembership, inspection_booking: fulfillInspectionOrder }[order.type]?.(order._id);
+  } else if (order.type === "inspection_booking") await rejectInspectionPayment(order._id);
   res.json({ success: true, data: { status } });
 }));
 

@@ -2,6 +2,7 @@ import { needsSecondPerson, sameAccount, SECOND_PERSON_MESSAGE, stillHandlesMone
 import { closeCase, openCase } from "../services/customerCases.js";
 import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
+import { notifyManualPayment, readManualPayment, receiptUpload, saveManualPayment } from "../services/paymentMethods.js";
 import express from "express";
 import { createHash, randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
@@ -106,6 +107,8 @@ const customerBooking = (booking) => ({
   mode: booking.mode, startsAt: booking.startsAt, endsAt: booking.endsAt, holdUntil: booking.holdUntil, cancellationHours: booking.cancellationHours,
   totalPaisas: booking.totalPaisas, order: booking.order?._id ?? booking.order,
   paymentStatus: booking.populated("order") ? booking.order?.status : undefined,
+  paymentMethod: booking.populated("order") ? booking.order?.manualPayment?.method : undefined,
+  paymentNote: booking.populated("order") && booking.order?.status === "rejected" ? booking.order.manualPayment?.reason : undefined,
   canCancelHold: booking.status === "held" && booking.order?.status === "draft" && !booking.order.checkoutClaimedAt,
   location: booking.mode === "mobile" ? booking.visitAddress : booking.providerAddress,
   providerDecision: booking.providerDecision,
@@ -316,7 +319,7 @@ router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) =>
 
 router.get("/inspection-marketplace/my-bookings", auth, handle(async (req, res) => {
   const records = await Booking.find({ customer: req.user._id }).sort({ startsAt: -1 }).limit(100)
-    .populate("order", "status inspectionRefund.status +checkoutClaimedAt");
+    .populate("order", "status inspectionRefund.status manualPayment.method manualPayment.reason +checkoutClaimedAt");
   const { noShowMinutes } = await loadInspectionSettings();
   const accepted = records.filter((row) => row.providerDecision?.status === "accepted" && row.status !== "cancelled");
   const providers = await InspectionProvider.find({ _id: { $in: accepted.map((row) => row.provider) } }).select("owner name").lean();
@@ -386,14 +389,15 @@ router.post("/inspection-marketplace/bookings/:id/resolution", auth, handle(asyn
   if (!booking) fail(409, "This booking is not cancelled.");
   let refund;
   if (booking.cancellation.refundRequired) {
-    const order = await PaymentOrder.findById(booking.order).select("inspectionRefund.status");
+    const order = await PaymentOrder.findById(booking.order).select("inspectionRefund.status manualPayment.method");
+    const manual = order?.manualPayment?.method;
     refund = order?.inspectionRefund?.status;
     if (!refund) {
       // If Safepay cannot answer now, the background job retries and Admin can see it.
       refund = await requestInspectionRefund(booking._id, req.user._id).catch(() => "queued");
       await notifyInspection(booking, "Full refund requested", refund === "pending"
         ? "Your full refund was sent to Safepay. Your bank decides how long it takes to arrive." : "We received your refund request and SELLO is processing it.", null,
-        { provider: "The customer is receiving a full refund for this cancelled booking.", admin: `Full refund ${refund === "pending" ? "requested from Safepay" : "needs attention: Safepay did not confirm the request"}.` });
+        { provider: "The customer is receiving a full refund for this cancelled booking.", admin: `Full refund ${refund === "pending" ? "requested from Safepay" : manual ? "needed: send the money back and record the transfer" : "needs attention: Safepay did not confirm the request"}.` });
     }
   }
   send(res, { choice, refund });
@@ -458,7 +462,7 @@ router.patch("/inspection-marketplace/bookings/:id/reschedule", auth, handle(asy
 router.post("/inspection-marketplace/bookings/:id/checkout", auth, requirePaymentsEnabled, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   const config = getSafepayConfig();
-  if (!config?.webhookSecret) fail(503, "Online payment is not open yet, so this booking cannot be paid now. No money was taken. Please contact SELLO support.");
+  if (!config?.webhookSecret) fail(503, "Card payment is not open yet. No money was taken. Choose another payment method.");
   const booking = await Booking.findOne({
     _id: req.params.id, customer: req.user._id, status: "held", holdUntil: { $gt: new Date() },
   });
@@ -498,6 +502,29 @@ router.post("/inspection-marketplace/bookings/:id/checkout", auth, requirePaymen
   try { url = await checkout.getHostedUrl(order, tracker, "/car-inspection"); }
   catch { fail(502, "Safepay checkout is unavailable."); }
   send(res, { url });
+}));
+
+// JazzCash, Easypaisa or bank transfer. The time stays reserved until an Admin has checked the money.
+router.post("/inspection-marketplace/bookings/:id/receipt", auth, receiptUpload, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const held = await Booking.findOne({ _id: req.params.id, customer: req.user._id, status: "held", holdUntil: { $gt: new Date() } });
+  if (!held) fail(409, "No active payment hold. Choose another appointment.");
+  const match = { _id: held.order, buyer: req.user._id, type: "inspection_booking" };
+  if (await PaymentOrder.exists({ ...match, status: "manual_review" })) return send(res, { status: "manual_review" });
+  const provider = await InspectionProvider.findById(held.provider);
+  if (!provider || provider.status !== "approved" || !await isEligible(provider, new Date())) {
+    fail(409, "The inspection provider is no longer available. Choose another provider.");
+  }
+  const payment = await readManualPayment(req);
+  await PaymentOrder.init();
+  const order = await mongoose.connection.transaction(async (session) => {
+    const saved = await saveManualPayment(match, payment, { session });
+    const kept = await Booking.updateOne({ _id: held._id, status: "held", holdUntil: { $gt: new Date() } }, { $set: { holdUntil: held.startsAt } }, { session });
+    if (!kept.modifiedCount) fail(409, "The payment time ran out. Choose a time again.");
+    return saved;
+  });
+  await notifyManualPayment(order, "submitted");
+  send(res, { status: "manual_review" }, 201);
 }));
 
 router.get("/inspection-marketplace/provider/wallet", auth, handle(async (req, res) => {
@@ -1124,7 +1151,7 @@ router.get("/admin/inspection-marketplace", ...adminFinance, handle(async (req, 
     Booking.find(filter).sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit).limit(limit)
       .populate("customer", "name email")
-      .populate("order", "status payment.verifiedAt adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt"),
+      .populate("order", "status payment.verifiedAt manualPayment.method manualPayment.reference adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt"),
     Booking.countDocuments(filter),
     Booking.countDocuments(openComplaint),
     Booking.aggregate([

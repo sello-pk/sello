@@ -422,6 +422,7 @@ export function InspectionBookingFinance({ booking }) {
   return <section className="space-y-3 rounded-xl border bg-white p-4 dark:bg-slate-900"><h3 className="text-lg font-semibold">Inspection payment review</h3><p>{booking.serviceName} · {booking.status} · {booking._id}</p>
               {booking.cancellation?.refundRequired && <>
                 <p>Refund review required</p>
+                {booking.order?.manualPayment?.method && <p>Paid by {booking.order.manualPayment.method.replace("_", " ")} (transaction {booking.order.manualPayment.reference}). Send the money back, then record the transfer below. A second Admin confirms it.</p>}
                 {booking.order?.inspectionRefund?.status && <p>Refund request · {booking.order.inspectionRefund.status.replaceAll("_", " ")}</p>}
                 {booking.order?.status === "paid" && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
                   <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
@@ -451,7 +452,7 @@ export function InspectionBookingFinance({ booking }) {
                       setNotice(failure?.data?.message || "Could not verify the external refund.");
                     }
                   }}>Verify external refund · {booking.order.inspectionRefund.manualReference}</button>}
-                {booking.order?.status === "paid" && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
+                {booking.order?.status === "paid" && !booking.order.manualPayment?.method && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
                   <button className={action} disabled={requesting} onClick={async () => {
                     if (!await ask({ title: "Request a full refund through Safepay?", message: "The customer gets the full amount back.", confirmText: "Request refund" })) return;
                     try {
@@ -461,14 +462,14 @@ export function InspectionBookingFinance({ booking }) {
                       setNotice(failure?.data?.message || "Could not request the refund.");
                     }
                   }}>Request Safepay refund</button>}
-                <button className={action} disabled={refreshing} onClick={async () => {
+                {!booking.order?.manualPayment?.method && <button className={action} disabled={refreshing} onClick={async () => {
                   try {
                     const result = await refreshRefund(booking._id).unwrap();
                     setNotice(result.data.status === "refunded" ? "Safepay confirmed the refund." : "Safepay payment status refreshed.");
                   } catch (failure) {
                     setNotice(failure?.data?.message || "Could not refresh refund status.");
                   }
-                }}>Check Safepay refund status</button>
+                }}>Check Safepay refund status</button>}
               </>}
               {booking.settlement?.reference && <p>Payout recorded · {booking.settlement.reference} · PKR {booking.settlement.amountPaisas / 100}</p>}
               {booking.status === "completed" && booking.providerPayablePaisas > 0 && booking.order?.status === "paid" &&

@@ -1,6 +1,7 @@
 import { priceWithPromotion } from "../services/promotions.js";
 import { requirePaymentsEnabled, platformPaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { notifyBusinessEvent } from "../services/businessMembershipEvents.js";
+import { notifyManualPayment, readManualPayment, receiptUpload, saveManualPayment } from "../services/paymentMethods.js";
 import express from "express";
 import mongoose from "mongoose";
 import rateLimit from "express-rate-limit";
@@ -46,6 +47,7 @@ const adminCombinedDecision = [auth, authorize("admin"), hasAnyPermission(
   BUSINESS_MEMBERSHIP_ADMIN_PERMISSIONS.managePayments,
 )];
 const limiter = rateLimit({ windowMs: 60000, limit: 20 });
+const receiptLimit = rateLimit({ windowMs: 60000, limit: 20, keyGenerator: (req) => String(req.user._id) });
 const garageUploadLimit = rateLimit({ windowMs: 60000, limit: 4 });
 const inspectionEvidenceLimit = rateLimit({ windowMs: 60000, limit: 4, keyGenerator: (req) => String(req.user._id) });
 const garageUpload = multer({ limits: { files: 6, fields: 0, fileSize: 2 * 1024 * 1024 } })
@@ -168,7 +170,7 @@ router.get("/business-membership/me", auth, handle(async (req, res) => {
     record = await BusinessMembership.findById(record._id);
   }
   const orders = record ? await PaymentOrder.find({ ...paymentQuery, target: record._id, buyer: req.user._id })
-    .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment membershipRefund.status createdAt")
+    .select("status amountPaisas currency product productSnapshot payment.verifiedAt fulfillment membershipRefund.status manualPayment.method manualPayment.reference manualPayment.reason createdAt")
     .sort({ createdAt: -1 }).limit(30).lean() : [];
   const eligibility = record?.kind === "garage" ? getBusinessFeatureEligibility(req.user, record)
     : req.user.role === "dealer" ? await loadDealerFeatureEligibility(req.user) : undefined;
@@ -341,9 +343,8 @@ router.post("/business-membership/orders/:id/refresh", auth, limiter, handle(asy
   send(res, { id: current.id, status: current.status });
 }));
 
-router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limiter, handle(async (req, res) => {
-  const config = getSafepayConfig();
-  if (!config?.webhookSecret) fail(503, "Business membership checkout is unavailable.");
+// The order is prepared in the same way for card payment and for a receipt. The server decides the price.
+async function prepareMembershipOrder(req) {
   const { planId, orderId } = req.body ?? {};
   const key = req.get("Idempotency-Key");
   if (!idValid(planId) || (orderId != null && !idValid(orderId)) || !key || key.length > 128) {
@@ -383,6 +384,7 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
     });
   }
   if (order.status === "paid") fail(409, "Payment already received. Refresh your membership status; do not pay again.");
+  if (order.status === "manual_review") fail(409, "SELLO is checking your receipt. Do not pay again.");
   if (!order.product.equals(planId)) fail(409, "A different membership order is already pending.");
   if (!["draft", "awaiting_payment"].includes(order.status)) fail(409, "This order can no longer be paid.");
   if (order.status === "draft" && !await Plan.exists({ _id: planId, active: true, archivedAt: { $exists: false } })) {
@@ -390,8 +392,24 @@ router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limit
       { $set: { status: "cancelled" }, $unset: { checkoutReserved: 1 } });
     fail(409, "This membership plan is unavailable.");
   }
+  return { order, business };
+}
+
+router.post("/business-membership/checkout", auth, requirePaymentsEnabled, limiter, handle(async (req, res) => {
+  const config = getSafepayConfig();
+  if (!config?.webhookSecret) fail(503, "Card payment is not open yet. No money was taken. Choose another payment method.");
+  const { order } = await prepareMembershipOrder(req);
   const url = await hostedMembershipCheckout(order, config, "/business-membership");
   send(res, { url, amountPaisas: order.amountPaisas });
+}));
+
+// JazzCash, Easypaisa or bank transfer. The membership starts only after an Admin has checked the money.
+router.post("/business-membership/receipt", auth, receiptLimit, receiptUpload, handle(async (req, res) => {
+  const payment = await readManualPayment(req);
+  const { order } = await prepareMembershipOrder(req);
+  const saved = await saveManualPayment({ _id: order._id, buyer: req.user._id, type: "business_membership" }, payment, { reserve: true });
+  await notifyManualPayment(saved, "submitted");
+  send(res, { status: saved.status, amountPaisas: saved.amountPaisas }, 201);
 }));
 
 router.get("/admin/business-membership/pending-count", ...adminRead, handle(async (_req, res) => {
@@ -557,6 +575,16 @@ router.post("/admin/business-membership/orders/:id/refund", ...adminPayments, ha
   if (String(order.buyer) === String(req.user._id)) fail(403, "This is your own account. Another staff member must do this.");
   if (order.status !== "paid" || order.fulfillment?.status || order.adjustment?.state) fail(409, "Only a verified payment that has not started a membership can be refunded here.");
   if (order.membershipRefund?.status === "pending") fail(409, "A refund is already in progress. Check its status.");
+  // Paid by JazzCash, Easypaisa or bank: staff send the money back first and record the transfer here.
+  if (order.manualPayment?.method) {
+    const reference = typeof req.body?.reference === "string" ? req.body.reference.trim() : "";
+    if (reference.length < 4 || reference.length > 120) fail(400, "Enter the reference of the transfer that returned the money.");
+    if (await waitsForSecondRefundPerson(PaymentOrder, order, req.user, order.amountPaisas / 100)) return send(res, { status: "waiting", message: SECOND_PERSON_MESSAGE }, 202);
+    await PaymentOrder.updateOne({ _id: order._id, status: "paid" }, { $set: { membershipRefund: { requestedAt: new Date(), requestedBy: req.user._id, reason, status: "pending" } } });
+    await revokeRefundedBusinessMembership(order._id, "refunded", reference);
+    await createAuditLog(req.user, "settings_changed", { operation: "business_membership_manual_refund_recorded", order: order.id, amountPaisas: order.amountPaisas, reason, reference }, null, req);
+    return send(res, { status: "refunded" });
+  }
   const config = getSafepayConfig();
   if (!order.safepayTracker || !config || config.environment !== order.safepayEnvironment) fail(409, "Refund this payment from the Safepay dashboard.");
   const tracker = await fetchOrderTracker(order).catch(() => fail(502, "Could not verify the original Safepay payment."));
