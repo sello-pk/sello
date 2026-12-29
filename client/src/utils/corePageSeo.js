@@ -89,7 +89,7 @@ export const categoryPageSeo = {
     canonical: "https://sello.pk/",
   },
   vans: {
-    title: "Van for Sale in Pakistan | Bus Listings – Sello.pk",
+    title: "Van for Sale in Pakistan | Van Listings – Sello.pk",
     description:
       "Browse van listings in Pakistan on Sello.pk. Compare prices, explore features, and contact sellers directly.",
     keywords:

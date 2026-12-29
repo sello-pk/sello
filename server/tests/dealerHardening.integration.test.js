@@ -1589,6 +1589,22 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     }
     if(existsSync(new URL("../../client/dist/index.html",import.meta.url))){
       const open=path=>fetch(site+path,{redirect:"manual"}),moved=async path=>{const page=await open(path);return [page.status,new URL(page.headers.get("location")||"/",site).pathname+new URL(page.headers.get("location")||"/",site).search];};
+      // Every vehicle, sold ones too, has its own complete HTML. Two vehicles never look the same.
+      const { vehicleSeo }=await import("../../client/src/utils/vehicleSeo.js"),{ OLD_ADDRESSES,cleanPath }=await import("../../client/src/utils/listingUrl.js"),mine=[];
+      for(let number=1,pages=1;number<=pages;number++){const data=await read(`/cars/pages?page=${number}&limit=100`,null);pages=data.pages;mine.push(...data.cars.filter(row=>row.city.trim().toLowerCase()===town.toLowerCase()));}
+      assert.ok(mine.length>=40);assert.ok(mine.some(row=>row.status==="sold"));assert.doesNotMatch(JSON.stringify(mine),/contactNumber|whatsappNumber|businessPhone|"views"/);
+      const seen=new Set();
+      for(const row of mine){const {canonical,title,description}=vehicleSeo(row),address=canonical.replace("https://sello.pk",""),answer=await open(address),text=await answer.text();
+        assert.equal(answer.status,200,address);const plain=text.replace(/&amp;/g,"&");assert.ok(plain.includes(`<title>${title}</title>`));assert.ok(plain.includes(description));assert.equal((text.match(/<h1/g)||[]).length,1);assert.equal((text.match(/rel="canonical"/g)||[]).length,1);assert.ok(text.includes(`href="${canonical}"`));
+        const graph=JSON.parse(text.match(/id="structured-data">([^]*?)<\/script>/)[1])["@graph"].find(node=>node.offers);assert.equal(graph.offers.price,String(row.price));assert.equal(graph.offers.availability.endsWith("SoldOut"),row.status==="sold");
+        seen.add(text);seen.add(description);}
+      assert.equal(seen.size,mine.length*2,"every page and every description is different");
+      const viewsBefore=(await db.collection("cars").findOne({_id:mine[0]._id&&new mongoose.Types.ObjectId(mine[0]._id)}));await read("/cars/pages?limit=5",null);const opened=await read(`/cars/${mine[0]._id}`,null),viewsAfter=await db.collection("cars").findOne({_id:viewsBefore._id});
+      assert.ok(opened);assert.equal(viewsAfter.views,(viewsBefore.views||0)+1);assert.deepEqual(viewsAfter.updatedAt,viewsBefore.updatedAt,"a visit is not a change");
+      const first=vehicleSeo(mine[0]).canonical.replace("https://sello.pk","");assert.deepEqual(await moved(`/cars/old-name-${mine[0]._id}`),[301,first]);assert.deepEqual(await moved(`${first}/`),[301,first]);
+      assert.equal((await open(`/cars/gone-${"a".repeat(24)}`)).status,404);assert.deepEqual(await moved("/cars/bmw"),[301,"/search-results?make=BMW"]);assert.deepEqual(await moved("/cars/"),[301,"/listings"]);
+      for(const [old,right] of Object.entries(OLD_ADDRESSES)){assert.equal(cleanPath(right),right,"one step only");assert.deepEqual(await moved(old),[301,right]);assert.deepEqual(await moved(`${old}/`),[301,right]);}
+      const brand=await (await open("/search-results?make=suzuki")).text();assert.match(brand,/href="https:\/\/sello\.pk\/search-results\?make=Suzuki"/);assert.ok((brand.match(/href="\/cars\//g)||[]).length>=30);
       const page=await open(`/used-cars/${town.toLowerCase()}`),html=await page.text();assert.equal(page.status,200);assert.ok((html.match(/href="\/cars\//g)||[]).length>=36);assert.match(html,new RegExp(`rel="canonical" href="[^"]*/used-cars/${town.toLowerCase()}"`));
       assert.equal((await open("/used-cars/no-such-city")).status,404);assert.equal((await open("/used-cars/okara")).status,200);
       assert.deepEqual(await moved("/used-cars/okara/"),[301,"/used-cars/okara"]);assert.deepEqual(await moved("/listings/e-bike?page=2"),[301,"/listings/e-bikes?page=2"]);assert.deepEqual(await moved("/listings/bike/"),[301,"/listings/bikes"]);assert.deepEqual(await moved("/about/"),[301,"/about"]);

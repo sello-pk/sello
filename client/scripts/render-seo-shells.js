@@ -1,7 +1,5 @@
 import { corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
-import { cityGuides } from "../src/utils/listingsSeo.js";
-import { categorySlug } from "../src/utils/listingUrl.js";
-import { getListingsPageCopy, unslugify } from "../src/utils/urlBuilders.js";
+import { categorySlug, cleanPath } from "../src/utils/listingUrl.js";
 import { carCompareHeading, carCompareIntroduction, carCompareTopics } from "../src/utils/carCompareContent.js";
 import {
   fuelPricesSeo,
@@ -25,7 +23,7 @@ import {
  * Writes static HTML with crawlable <title>, meta, canonical, Product/Collection
  * JSON-LD, and a noscript content block — without React SSR (avoids hydration risk).
  *
- * Covered: car detail pages, city landings, listing hubs.
+ * Covered: tools, hubs and account pages. Lists, cities and vehicles are made by render-static-html.js.
  * Blog/about/contact continue to use render-static-html.js (full prerender).
  *
  * SKIP_SEO_SHELLS=1  — skip entirely (never fails the build)
@@ -40,7 +38,6 @@ import {
   CLIENT_ROOT,
   API_BASE_URL,
   SITE_URL,
-  fetchJson,
 } from "./lib/api.js";
 import {
   applyPageHead,
@@ -49,7 +46,6 @@ import {
   injectScript,
   safeJson,
   stripHeroPreloads,
-  toAbsolute,
 } from "./lib/htmlHead.js";
 
 const DIST_ROOT = path.join(CLIENT_ROOT, "dist");
@@ -59,109 +55,6 @@ const CONCURRENCY = Math.max(1, Number(process.env.SELLO_CONCURRENCY || 6));
 
 function log(...args) {
   console.log(`[seo-shells] ${new Date().toISOString().slice(11, 19)}`, ...args);
-}
-
-function slugify(value) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
-function buildCarPath(car) {
-  if (!car?._id) return "/listings";
-  const id = String(car._id);
-  const make = slugify(car.make);
-  const model = slugify(car.model);
-  const year = car.year || "";
-  const city = slugify(car.city || car.location || "");
-  if (!make && !model && !year) return `/cars/${id}`;
-  const slugParts = [make, model, year, "for-sale-in", city].filter(Boolean);
-  return `/cars/${slugParts.join("-")}-${id}`;
-}
-
-function carTitle(car) {
-  if (car.title) return String(car.title).trim();
-  const parts = [car.year, car.make, car.model].filter(Boolean);
-  parts.push("for sale");
-  if (car.city) parts.push("in", car.city);
-  return parts.join(" ");
-}
-
-function carDescription(car) {
-  if (car.description && String(car.description).trim().length > 40) {
-    return String(car.description).replace(/\s+/g, " ").trim().slice(0, 300);
-  }
-  const price =
-    car.price != null ? `PKR ${Number(car.price).toLocaleString()}` : "";
-  const parts = [carTitle(car)];
-  if (price) parts.push(price);
-  if (car.mileage != null) {
-    parts.push(`${Number(car.mileage).toLocaleString()} KM`);
-  }
-  if (car.transmission) parts.push(String(car.transmission));
-  if (car.fuelType) parts.push(String(car.fuelType));
-  return `${parts.join(" · ")}. Buy or contact the seller on Sello.pk.`.slice(
-    0,
-    320,
-  );
-}
-
-function vehicleJsonLd(car, canonical) {
-  const availability =
-    car.isSold || car.status === "sold"
-      ? "https://schema.org/SoldOut"
-      : "https://schema.org/InStock";
-  const itemCondition =
-    car.condition === "New"
-      ? "https://schema.org/NewCondition"
-      : "https://schema.org/UsedCondition";
-  const images = (car.images || [])
-    .map((img) => toAbsolute(SITE_URL, img))
-    .filter(Boolean);
-
-  const product = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: carTitle(car),
-    description: carDescription(car),
-    image: images.length ? images : undefined,
-    sku: String(car._id),
-    brand: { "@type": "Brand", name: car.make || "Unknown" },
-    category: car.bodyType || car.vehicleType || "Car",
-    itemCondition,
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "PKR",
-      price: car.price,
-      availability,
-      url: canonical,
-      seller: { "@type": "Organization", name: "Sello.pk" },
-    },
-  };
-
-  const breadcrumb = {
-    "@context": "https://schema.org",
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL },
-      {
-        "@type": "ListItem",
-        position: 2,
-        name: "Listings",
-        item: `${SITE_URL}/listings`,
-      },
-      {
-        "@type": "ListItem",
-        position: 3,
-        name: carTitle(car),
-        item: canonical,
-      },
-    ],
-  };
-
-  return { "@graph": [product, breadcrumb] };
 }
 
 function outputPathFor(routePath) {
@@ -174,10 +67,13 @@ function writeShell(routePath, transform, { keepHeroPreloads = false } = {}) {
   if (!fs.existsSync(shellPath)) {
     throw new Error("dist/index.html missing — run vite build first");
   }
-  // A page that render-static-html.js already filled with real content keeps it and only gets its head here.
+  // A page that render-static-html.js already made with its real content and its own head stays as it is.
   const madePath = outputPathFor(routePath);
   const made = routePath !== "/" && fs.existsSync(madePath) ? fs.readFileSync(madePath, "utf8") : "";
-  let html = made.includes("sello-prepared-lists") ? made : fs.readFileSync(shellPath, "utf8");
+  if (made.includes("sello-prepared-lists")) return madePath;
+  // The homepage words belong to the homepage only.
+  const plain = path.join(DIST_ROOT, "app-shell.html");
+  let html = fs.readFileSync(routePath !== "/" && fs.existsSync(plain) ? plain : shellPath, "utf8");
   // Non-home shells must not inherit homepage LCP preloads (wastes bandwidth).
   if (!keepHeroPreloads) html = stripHeroPreloads(html);
   html = transform(html);
@@ -188,51 +84,9 @@ function writeShell(routePath, transform, { keepHeroPreloads = false } = {}) {
   return outPath;
 }
 
-async function fetchAllPublicCars() {
-  const cars = [];
-  let page = 1;
-  let pages = 1;
-  const limit = 100;
-  while (page <= pages && page <= 500) {
-    const res = await fetchJson(
-      `${API_BASE_URL}/cars?page=${page}&limit=${limit}&includeSold=false`,
-    );
-    const data = res?.data || {};
-    const batch = data.cars || [];
-    pages = data.pages || 1;
-    for (const car of batch) {
-      if (!car?._id) continue;
-      if (car.isSold || car.status === "sold" || car.status === "deleted") continue;
-      cars.push(car);
-    }
-    if (!batch.length) break;
-    page += 1;
-  }
-  return cars;
-}
-
-async function mapLimit(items, limit, worker) {
-  const results = [];
-  let index = 0;
-  async function run() {
-    while (index < items.length) {
-      const current = items[index++];
-      try {
-        results.push({ ok: true, value: await worker(current) });
-      } catch (error) {
-        results.push({ ok: false, error, item: current });
-      }
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length || 1) }, () => run()),
-  );
-  return results;
-}
-
 const LISTING_HUBS = [
   { path: "/listings", ...corePageSeo.listings },
-  ...Object.keys(categorySeoKeys).map(slug => ({
+  ...Object.keys(categorySeoKeys).filter((slug) => categorySlug(slug) === slug).map(slug => ({
     path: `/listings/${slug}`,
     canonical: `${SITE_URL}/listings/${categorySlug(slug)}`,
     ...getCategoryPageSeo(slug),
@@ -312,49 +166,6 @@ function writeLandingShell({ path: routePath, title, description, keywords, cano
         <p>${escapeHtml(introduction)}</p>
         <p><a href="${SITE_URL}/listings">Browse all listings</a> · <a href="${SITE_URL}/blog">Car blog</a></p>
         ${noscriptExtra}
-      </article>`,
-    );
-    return out.replace(
-      "</body>",
-      `<!-- seo-shell:${routePath} -->\n  </body>`,
-    );
-  });
-}
-
-function writeCarShell(car) {
-  const routePath = buildCarPath(car);
-  const canonical = `${SITE_URL}${routePath}`;
-  const title = `${carTitle(car)} | Sello.pk`;
-  const description = carDescription(car);
-  const image = toAbsolute(SITE_URL, car.images?.[0]);
-  const price =
-    car.price != null ? `PKR ${Number(car.price).toLocaleString()}` : "";
-
-  writeShell(routePath, (html) => {
-    let out = applyPageHead(html, {
-      title,
-      description,
-      canonical,
-      image,
-    });
-    out = injectScript(
-      out,
-      "application/ld+json",
-      "structured-data",
-      safeJson(vehicleJsonLd(car, canonical)),
-    );
-    out = injectNoscriptBlock(
-      out,
-      `      <article>
-        <h1>${escapeHtml(carTitle(car))}</h1>
-        ${price ? `<p><strong>Price:</strong> ${escapeHtml(price)}</p>` : ""}
-        ${car.city ? `<p><strong>Location:</strong> ${escapeHtml(car.city)}</p>` : ""}
-        ${car.year ? `<p><strong>Year:</strong> ${escapeHtml(car.year)}</p>` : ""}
-        ${car.mileage != null ? `<p><strong>Mileage:</strong> ${escapeHtml(Number(car.mileage).toLocaleString())} KM</p>` : ""}
-        ${car.condition ? `<p><strong>Condition:</strong> ${escapeHtml(car.condition)}</p>` : ""}
-        <p>${escapeHtml(description)}</p>
-        ${image ? `<p><img src="${escapeHtml(image)}" alt="${escapeHtml(carTitle(car))}" width="800" height="600" /></p>` : ""}
-        <p><a href="${SITE_URL}/listings">More cars for sale</a> · <a href="${SITE_URL}/contact">Contact Sello</a></p>
       </article>`,
     );
     return out.replace(
@@ -457,7 +268,8 @@ function writeNoindexShell({ path: routePath, title, description }) {
 function writeMissingRouteShells() {
   for (const routePath of staticSeoPaths) {
     // Query parameters determine whether search results are indexable.
-    if (routePath === "/search-results" || fs.existsSync(outputPathFor(routePath))) continue;
+    // An old address only sends visitors on, so it has no page of its own.
+    if (routePath === "/search-results" || cleanPath(routePath) !== routePath || fs.existsSync(outputPathFor(routePath))) continue;
     const seo = getRouteSeo(routePath);
     const canonical = seo.canonical || `${SITE_URL}${routePath}`;
     if (routePath === "/fuel-prices") {
@@ -576,46 +388,7 @@ async function main() {
   for (const hub of LISTING_HUBS) {
     writeLandingShell(hub);
   }
-  // The prepared cities, and the result pages of other cities that render-static-html.js just made.
-  const cityFolder = path.join(DIST_ROOT, "used-cars");
-  const citySlugs = new Set([...Object.keys(cityGuides), ...(fs.existsSync(cityFolder) ? fs.readdirSync(cityFolder) : [])]);
-  for (const citySlug of citySlugs) {
-    // The same title and text as the page itself shows after it has loaded.
-    const copy = getListingsPageCopy({ city: cityGuides[citySlug]?.name || unslugify(citySlug) });
-    writeLandingShell({
-      path: `/used-cars/${citySlug}`,
-      title: copy.title.includes("Sello") ? copy.title : `${copy.title} | Sello`,
-      description: copy.description,
-      heading: copy.title,
-    });
-  }
-  log(`wrote ${LISTING_HUBS.length} hubs + ${citySlugs.size} city shells`);
-
-  // Cars — best-effort; never fail the production build if API is flaky
-  try {
-    log("fetching public cars for detail shells…");
-    const cars = await fetchAllPublicCars();
-    log(`public cars: ${cars.length}`);
-    const results = await mapLimit(cars, CONCURRENCY, async (car) => {
-      writeCarShell(car);
-      return car._id;
-    });
-    const errors = results.filter((r) => !r.ok);
-    if (errors.length) {
-      for (const e of errors.slice(0, 5)) {
-        console.warn(
-          `[seo-shells] car shell failed: ${e.error?.message || e.error}`,
-        );
-      }
-    }
-    log(
-      `✓ car shells: ${results.length - errors.length} ok, ${errors.length} errors`,
-    );
-  } catch (error) {
-    console.warn(
-      `[seo-shells] WARN: car shells skipped (${error.message}). Hubs/cities still written.`,
-    );
-  }
+  log(`wrote ${LISTING_HUBS.length} hubs`);
 
   for (const shell of NOINDEX_SHELLS) {
     writeNoindexShell(shell);

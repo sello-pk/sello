@@ -214,6 +214,30 @@ export const getCitySummary = async (req, res) => {
   }
 };
 
+/**
+ * Every public vehicle with all its details, for the prepared vehicle pages. Sold vehicles are included.
+ * It does not count as a view, and phone numbers stay out of it.
+ */
+export const getVehiclePages = async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page) || 1), limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 100)), now = new Date();
+    const query = { $and: [...publicRecordFilter(["title"]).$and, { isApproved: { $ne: false } }, { status: { $nin: ["deleted", "expired"] } },
+      { $or: [{ status: { $ne: "sold" } }, { autoDeleteDate: { $gt: now } }, { autoDeleteDate: null }] }] };
+    const [rows, total] = await Promise.all([
+      Car.find(query).sort({ _id: 1 }).skip((page - 1) * limit).limit(limit).populate("postedBy", PUBLIC_SELLER_SELECT).lean(), Car.countDocuments(query),
+    ]);
+    const cars = rows.map((row) => {
+      const { contactNumber: _phone, whatsappNumber: _whatsapp, views: _views, paidFeatured: _paid, ...car } = publicListing(row);
+      if (car.postedBy?.dealerInfo) { const { businessPhone: _shop, whatsappNumber: _chat, ...dealerInfo } = car.postedBy.dealerInfo; car.postedBy = { ...car.postedBy, dealerInfo }; }
+      return car;
+    });
+    return res.status(200).json({ success: true, data: { total, page, pages: Math.ceil(total / limit), cars } });
+  } catch (error) {
+    Logger.error("Vehicle pages failed", error);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
 export const getSingleCar = async (req, res) => {
   try {
     const { id } = req.params;
@@ -226,7 +250,7 @@ export const getSingleCar = async (req, res) => {
 
     // A read must still work for legacy listings without today's required contact fields.
     // Increment only the view counter; do not revalidate or rewrite the whole listing.
-    const viewed = await Car.findByIdAndUpdate(car._id, { $inc: { views: 1 } }, { new: true }).select("views");
+    const viewed = await Car.findByIdAndUpdate(car._id, { $inc: { views: 1 } }, { new: true, timestamps: false }).select("views");
     car.views = viewed?.views ?? car.views;
 
     const carData = publicListing(car);

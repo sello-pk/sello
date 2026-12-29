@@ -1,3 +1,4 @@
+import { vehicleImageAlt } from "../../../utils/vehicleSeo";
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -35,6 +36,9 @@ function galleryThumbSrc(url) {
     quality: 82,
   });
 }
+
+// A prepared page is made without a browser, where nothing is painted.
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const CarDetailsGallerySection = () => {
   const { id: routeParam } = useParams();
@@ -103,13 +107,15 @@ const CarDetailsGallerySection = () => {
   const heroLoadTokenRef = useRef(0);
   const [heroDisplayedSrc, setHeroDisplayedSrc] = useState("");
   const heroTarget = images[current] ?? "";
+  // The first photo is in the page from the start. The later ones wait until they are ready.
+  const firstPhoto = current === 0 ? heroTarget : "";
 
-  useLayoutEffect(() => {
+  useBeforePaint(() => {
     heroLoadTokenRef.current++;
     setHeroDisplayedSrc("");
   }, [extractedCarId]);
 
-  useLayoutEffect(() => {
+  useBeforePaint(() => {
     if (!heroTarget) {
       setHeroDisplayedSrc("");
       return;
@@ -471,10 +477,8 @@ const CarDetailsGallerySection = () => {
             >
               {/* Native img so object-fit always applies; LazyImage skeleton was forcing layout before load */}
               <img
-                src={
-                  heroDisplayedSrc || placeholderImages.carPlaceholder
-                }
-                alt={`Car Image ${current + 1}`}
+                src={heroDisplayedSrc || firstPhoto || placeholderImages.carPlaceholder}
+                alt={vehicleImageAlt(car, current)}
                 className="h-full w-full select-none object-contain object-center [backface-visibility:hidden] transform-gpu"
                 draggable={false}
                 decoding="async"
@@ -564,10 +568,8 @@ const CarDetailsGallerySection = () => {
               onClick={() => openImageModal(current)}
             >
               <img
-                src={
-                  heroDisplayedSrc || placeholderImages.carPlaceholder
-                }
-                alt={`Car Image ${current + 1}`}
+                src={heroDisplayedSrc || firstPhoto || placeholderImages.carPlaceholder}
+                alt={vehicleImageAlt(car, current)}
                 className="h-full w-full select-none object-contain object-center [backface-visibility:hidden] transform-gpu"
                 draggable={false}
                 decoding="async"
@@ -757,7 +759,7 @@ const CarDetailsGallerySection = () => {
                       key={modalCurrentIndex}
                       ref={modalImageRef}
                       src={images[modalCurrentIndex]}
-                      alt={`Car Image ${modalCurrentIndex + 1}`}
+                      alt={vehicleImageAlt(car, modalCurrentIndex)}
                       className="max-h-[calc(100vh-200px)] max-w-full select-none object-contain"
                       draggable={false}
                       decoding="sync"

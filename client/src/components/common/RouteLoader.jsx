@@ -11,6 +11,7 @@ const RouteLoader = () => {
       role="status"
       aria-live="polite"
       aria-busy="true"
+      data-route-loader=""
     >
       <div className="mx-auto flex max-w-3xl flex-col items-center gap-4">
         <div className="relative flex h-14 w-14 shrink-0 items-center justify-center">

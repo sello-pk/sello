@@ -243,7 +243,7 @@ const CarDetailsEtc = () => {
                 <FaMapMarkerAlt className="text-primary-500" />
                 Location
               </h2>
-              {coordinates && <div
+              {coordinates && typeof window !== "undefined" && <div
                 className="rounded-lg overflow-hidden border border-gray-200 relative"
                 style={{ zIndex: 1 }}
               >

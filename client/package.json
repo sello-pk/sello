@@ -12,6 +12,11 @@
     "render:static": "node scripts/render-static-html.js",
     "render:seo-shells": "node scripts/render-seo-shells.js",
     "render:sitemap": "node scripts/generate-sitemap.js",
+    "site:publish": "node scripts/site-release.js publish",
+    "site:rollback": "node scripts/site-release.js rollback",
+    "site:refresh": "node scripts/site-release.js refresh",
+    "site:watch": "node scripts/site-release.js watch",
+    "site:status": "node scripts/site-release.js status",
     "lint": "eslint .",
     "preview": "vite preview"
   },

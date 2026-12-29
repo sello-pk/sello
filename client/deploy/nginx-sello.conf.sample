@@ -1,14 +1,17 @@
 # Sello client — Nginx static site config (sample).
-# Copy your built dist/ (from `npm run build`) to /var/www/sello on the Hostinger
-# VPS, then point the sello.pk server block at this config. Adjust paths, TLS
-# (certbot), and server_name to your actual setup.
+# On the Hostinger VPS, in client/:  npm run build && npm run site:publish
+# site:publish checks the build and only then moves /var/www/sello/current to it.
+# A build that fails changes nothing. npm run site:rollback goes back one release.
+# Keep "npm run site:watch" running (PM2): it refreshes the changed pages every 5 minutes.
+# Adjust paths, TLS (certbot), the API port and server_name to your actual setup.
 #
 # Why this layout:
-#   * App (SPA) routes fall back to /index.html so client-side routing works.
+#   * App (SPA) routes fall back to /app-shell.html so client-side routing works.
+#     It is the app without the title and address of the homepage.
 #   * /blog/* is special: unknown blog slugs must return a REAL 404 (HTTP 404,
 #     not a 200 SPA fallback) so Google Search Console never flags a soft 404.
 #     Valid articles are static prerendered HTML files under dist/blog/<slug>/,
-#     so `try_files $uri/index.html` serves them without a trailing-slash redirect; anything else 404s.
+#     so `try_files $uri/index.html` serves them without a trailing-slash redirect. The API answers for the rest.
 #   * Never return 200 for a missing /blog/* URL.
 
 server {
@@ -16,19 +19,29 @@ server {
     listen [::]:80;
     server_name sello.pk www.sello.pk;
 
-    root /var/www/sello;
+    root /var/www/sello/current;
     index index.html;
 
-    # One address for every page, without a slash at the end. The old Terms and /cars addresses have their own direct redirects below.
-    rewrite ^/(?!terms-|cars/$|cars/compare/$|\.well-known/)(.+?)/+$ /$1 permanent;
+    # One address for every page, without a slash at the end. Old addresses with their own redirect below are left out, so nobody is sent on twice.
+    # The same list is in client/src/utils/listingUrl.js (OLD_ADDRESSES and the category names).
+    rewrite ^/(?!terms-|cars/$|cars/compare/$|home/$|petrol-prices/$|auctions/betting/$|used-cars/new-satlitite-town-sargodha/$|blog/(?:ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide-7005|buy-cars-in-pakistan-why-used-car-inspection-matters-0203)/$|listings/(?:car|bike|e-bike|bus|truck|van|tractors)/$|\.well-known/)(.+?)/+$ /$1 permanent;
+    location ~ ^/home/?$ { return 301 /; }
+    location ~ ^/petrol-prices/?$ { return 301 /fuel-prices$is_args$args; }
+    location ~ ^/auctions/betting/?$ { return 301 /auctions/live$is_args$args; }
+    # The city name of one listing had a typing mistake, and Google knows that address.
+    location ^~ /used-cars/new-satlitite-town-sargodha { return 301 /used-cars/sargodha$is_args$args; }
+    # Two articles that got a shorter address.
+    location ^~ /blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide-7005 { return 301 /blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide; }
+    location ^~ /blog/buy-cars-in-pakistan-why-used-car-inspection-matters-0203 { return 301 /blog/buy-cars-in-pakistan-why-used-car-inspection-matters; }
 
     # One address for every vehicle category.
-    location = /listings/car { return 301 /listings/cars$is_args$args; }
-    location = /listings/bike { return 301 /listings/bikes$is_args$args; }
-    location = /listings/e-bike { return 301 /listings/e-bikes$is_args$args; }
-    location = /listings/bus { return 301 /listings/buses$is_args$args; }
-    location = /listings/truck { return 301 /listings/trucks$is_args$args; }
-    location = /listings/van { return 301 /listings/vans$is_args$args; }
+    location ~ ^/listings/car/?$ { return 301 /listings/cars$is_args$args; }
+    location ~ ^/listings/bike/?$ { return 301 /listings/bikes$is_args$args; }
+    location ~ ^/listings/e-bike/?$ { return 301 /listings/e-bikes$is_args$args; }
+    location ~ ^/listings/bus/?$ { return 301 /listings/buses$is_args$args; }
+    location ~ ^/listings/truck/?$ { return 301 /listings/trucks$is_args$args; }
+    location ~ ^/listings/van/?$ { return 301 /listings/vans$is_args$args; }
+    location ~ ^/listings/tractors/?$ { return 301 /listings/farm$is_args$args; }
 
     # --- Security headers (keep in sync with public/_headers) ---
     add_header X-Content-Type-Options "nosniff" always;
@@ -67,8 +80,8 @@ server {
     # --- Blog articles: static prerendered pages; unknown slugs = real 404 ---
     # Matches /blog/anything, INCLUDING /blog/all and /blog/<slug>.
     location ^~ /blog/ {
-        # Serve dist/blog/<slug>/index.html automatically (index directive above).
-        try_files $uri/index.html $uri $uri/ =404;
+        # A prepared article, or the answer of the API: a new article opens, an unknown one is a real 404.
+        try_files $uri/index.html $uri @live_page;
     }
 
     # --- /blog exactly: prerendered page dist/blog/index.html ---
@@ -80,17 +93,23 @@ server {
     location = /cars { return 301 /listings$is_args$args; }
     location = /cars/ { return 301 /listings$is_args$args; }
 
-    # --- Car detail SEO shells ---
-    # Vehicles added after the last build have no file yet, so they open in the app.
-    # The app marks missing vehicles as noindex.
-    location ^~ /cars/ {
-        try_files $uri/index.html $uri /index.html;
-    }
-
-    # --- City pages: files made by the build. A city without a file answers a real 404. ---
-    # A city that gets its first vehicle after a build has its page from the next build.
-    location ^~ /used-cars/ {
-        try_files $uri/index.html $uri =404;
+    # --- Vehicles and cities ---
+    # Most pages are files. A vehicle or a city that is newer than the last refresh has no file yet, so the API makes the page.
+    # The API also sends old vehicle links to the right address, and answers 404 when there is no such vehicle or city.
+    location ^~ /cars/      { try_files $uri/index.html @live_page; }
+    location ^~ /used-cars/ { try_files $uri/index.html @live_page; }
+    # Brand and model pages differ only after the "?", so the API makes them. The marker file never exists.
+    location = /search-results { try_files /.made-by-the-api @live_page; }
+    location @live_page {
+        proxy_pass http://127.0.0.1:4002;   # the port of the API (PORT in its settings)
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 8s;
+        # When the API does not answer, the app opens and asks again.
+        proxy_intercept_errors on;
+        error_page 500 502 503 504 =200 /app-shell.html;
     }
 
     # --- Auth / account shells (build writes noindex HTML under these paths) ---
@@ -125,6 +144,10 @@ server {
         add_header Cache-Control "public, max-age=86400";
     }
 
+    # Files for the release job, not for visitors.
+    location = /release.json { return 404; }
+    location = /prepared-pages.json { return 404; }
+
     # --- robots.txt + sitemap.xml: short cache so updates are picked up ---
     location = /robots.txt      { add_header Cache-Control "public, max-age=86400"; }
     # Public XML only: browser-based extractors may read this across origins.
@@ -141,12 +164,12 @@ server {
 
     location = /car-insurance {
         add_header Cache-Control "no-cache";
-        try_files /car-insurance/index.html /index.html;
+        try_files /car-insurance/index.html /app-shell.html;
     }
     location = /car-insurance/ { return 301 /car-insurance$is_args$args; }
     location = /car-compare {
         add_header Cache-Control "no-cache";
-        try_files /car-compare/index.html /index.html;
+        try_files /car-compare/index.html /app-shell.html;
     }
     location = /car-compare/ {
         return 301 /car-compare$is_args$args;
@@ -159,7 +182,7 @@ server {
     # send crawlers to /car-estimator/ against the canonical and sitemap.
     location = /car-estimator {
         add_header Cache-Control "no-cache";
-        try_files /car-estimator/index.html /index.html;
+        try_files /car-estimator/index.html /app-shell.html;
     }
     location = /car-estimator/ {
         return 301 /car-estimator$is_args$args;
@@ -171,9 +194,9 @@ server {
     location /contact/      { try_files $uri $uri/ =404; }
     location /privacy-policy/ { try_files $uri $uri/ =404; }
 
-    location = /about         { try_files $uri/index.html $uri $uri/ /index.html; }
-    location = /contact       { try_files $uri/index.html $uri $uri/ /index.html; }
-    location = /privacy-policy { try_files $uri/index.html $uri $uri/ /index.html; }
+    location = /about         { try_files $uri/index.html $uri $uri/ /app-shell.html; }
+    location = /contact       { try_files $uri/index.html $uri $uri/ /app-shell.html; }
+    location = /privacy-policy { try_files $uri/index.html $uri $uri/ /app-shell.html; }
     # Only /terms-conditions renders content; preserve query strings on old links.
     location = /terms-condition { return 301 /terms-conditions$is_args$args; }
     location = /terms-condition/ { return 301 /terms-conditions$is_args$args; }
@@ -182,7 +205,7 @@ server {
     location = /terms-conditions/ { return 301 /terms-conditions$is_args$args; }
     location = /terms-conditions {
         add_header Cache-Control "no-cache";
-        try_files /terms-conditions/index.html /index.html;
+        try_files /terms-conditions/index.html /app-shell.html;
     }
 
     # --- HTML pages (index.html + prerendered pages): revalidate every time ---
@@ -195,7 +218,8 @@ server {
     # Folders are never opened directly: that added a "/" to addresses and answered 403 for /admin.
     location / {
         add_header Cache-Control "no-cache";
-        try_files $uri/index.html $uri /index.html;
+        # The API opens the app for a page without a file, and answers 404 for an address that SELLO does not have.
+        try_files $uri/index.html $uri @live_page;
     }
 
     # --- 404 page (built dist/404.html includes noindex) ---

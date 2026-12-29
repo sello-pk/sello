@@ -40,10 +40,20 @@ test("static-host and Nginx redirects agree and run before SPA fallback", async 
   const rules = await source("client/public/_redirects"), nginx = await source("client/deploy/nginx-sello.conf.sample");
   for (const path of paths) {
     assert.ok(rules.includes(`${path}  /terms-conditions  301`));
-    assert.ok(rules.indexOf(`${path}  `) < rules.indexOf("/*  /index.html"));
+    assert.ok(rules.indexOf(`${path}  `) < rules.indexOf("/*  /app-shell.html"));
     assert.ok(nginx.includes(`location = ${path} { return 301 /terms-conditions$is_args$args; }`));
   }
-  assert.ok(nginx.includes("try_files /terms-conditions/index.html /index.html;"));
+  // The web server, the static host and the app send every old address to the same place.
+  const { CATEGORY_TYPES, OLD_ADDRESSES, categorySlug } = await import("../../client/src/utils/listingUrl.js");
+  for (const [old, right] of Object.entries(OLD_ADDRESSES)) {
+    assert.ok(rules.includes(`${old}  ${right}  301`), old);
+    assert.ok(nginx.split("\n").some(line => line.includes(old) && line.includes(`return 301 ${right}`)), old);
+  }
+  for (const one of ["car", "bike", "e-bike", "bus", "truck", "van"]) {
+    assert.ok(Object.hasOwn(CATEGORY_TYPES, categorySlug(one)));
+    assert.ok(rules.includes(`/listings/${one}  /listings/${categorySlug(one)}  301`)); assert.ok(nginx.includes(`^/listings/${one}/?$ { return 301 /listings/${categorySlug(one)}$is_args$args; }`));
+  }
+  assert.ok(nginx.includes("try_files /terms-conditions/index.html /app-shell.html;"));
 });
 
 test("Terms redirects and a single content page work in the real browser at desktop and mobile", { skip: process.env.SELLO_TERMS_BROWSER !== "true", timeout: 120000 }, async t => {

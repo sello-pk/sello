@@ -20,7 +20,8 @@ import RecentlyViewed from "../../components/sections/carDetails/RecentlyViewed"
 import ListingReviews from "../../components/reviews/ListingReviews";
 import SEO from "../../components/common/SEO";
 import StructuredData from "../../components/common/StructuredData";
-import { extractCarIdFromSlug, buildCarUrl } from "../../utils/urlBuilders";
+import { extractCarIdFromSlug, buildCarUrl, buildListingsSearchUrl } from "../../utils/urlBuilders";
+import { vehicleHeading, vehicleSeo } from "../../utils/vehicleSeo";
 import AuctionBidBlock from "../../components/auction/AuctionBidBlock";
 import { trackViewContent } from "../../utils/metaPixel.js";
 
@@ -109,9 +110,10 @@ const CarDetails = () => {
 
   const breadcrumbItems = [
     { label: "Cars", path: "/listings" },
+    ...(car?.make ? [{ label: car.make, path: buildListingsSearchUrl({ make: car.make }) }] : []),
     {
       label: car
-        ? `${car.make || ""} ${car.model || ""}`.trim() || "Car Details"
+        ? `${car.model || ""} ${car.year || ""}`.trim() || "Car Details"
         : "Car Details",
       path: `/cars/${routeParam}`,
     },
@@ -207,95 +209,17 @@ const CarDetails = () => {
     );
   }
 
-  const carTitle = car
-    ? (() => {
-        const make = car.make || "";
-        const model = car.model || "";
-        const year = car.year || "";
-        const city = car.city || "";
-        
-        const condition = car.condition || "";
-        const parts = [make, model, year].filter(Boolean);
-        if (condition) parts.push(condition);
-        parts.push("for sale");
-        if (city) parts.push("in", city);
-        return parts.join(" ");
-      })()
-    : "Car Details";
-  const carDescription = car
-    ? (() => {
-        const clean = (value) =>
-          value && value !== "N/A" ? value.trim() : "";
-        const make = clean(car.make) || "";
-        const model = clean(car.model) || "";
-        const year = car.year || "";
-        const city = clean(car.city) || "";
-        const price = car.price?.toLocaleString() || "0";
-        const cc = clean(car.engineCapacity);
-        const color = clean(car.colorExterior);
-        const mileage = car.vehicleType === "Farm" ? "" : car.mileage?.toLocaleString() || "";
-        const transmission = clean(car.transmission);
-        const vehicleType = clean(car.vehicleType);
-        const condition = clean(car.condition);
-
-        const headline = [make, model, year].filter(Boolean).join(" ") || "Car";
-        const core = condition ? `${headline} ${condition}` : headline;
-        const cityPart = city ? `Listed in ${city}. ` : "";
-        const pricePart = `Price: PKR ${price}. `;
-        const mileagePart = mileage ? `${mileage} KM driven. ` : "";
-        const tail = "View details and contact seller on Sello.pk.";
-
-        // Priority order: engine capacity, transmission, exterior color, vehicle type.
-        // Lower-priority fields are dropped first when the description is too long.
-        const extras = [];
-        if (cc) extras.push(`${cc} cc.`);
-        if (transmission) extras.push(`${transmission}.`);
-        if (color) extras.push(`${color} color.`);
-        if (vehicleType) extras.push(`${vehicleType}.`);
-
-        const build = (parts) =>
-          `${core} for sale. ${cityPart}${pricePart}${mileagePart}${parts.join(" ")}${parts.length ? " " : ""}${tail}`;
-
-        const fitParts = [...extras];
-        while (fitParts.length > 0 && build(fitParts).length > 158) {
-          fitParts.pop();
-        }
-        const description = build(fitParts);
-        return description.length > 158
-          ? `${description.slice(0, 155)}...`
-          : description;
-      })()
-    : "View car details on Sello";
-  const carKeywords = car
-    ? (() => {
-        const make = (car.make || "").toLowerCase();
-        const model = (car.model || "").toLowerCase();
-        const year = car.year || "";
-        const city = (car.city || "").toLowerCase();
-        const keywords = [
-          `${make} ${model} ${year} for sale`,
-          `${make} ${model} ${year}`,
-          `${make} ${model} ${year} ${city}`,
-          `${year} ${make} ${model}`,
-          `${make} ${model} for sale`,
-          `used ${make} ${model} ${year}`,
-        ];
-        return keywords.join(", ");
-      })()
-    : "cars, buy cars, sell cars, used cars, new cars, Pakistan";
-  const carImage = car?.images?.[0] || "/logo.png";
+  const seo = vehicleSeo(car), carTitle = vehicleHeading(car);
 
   return (
     <div className="min-h-screen w-full min-w-0 max-w-full overflow-x-hidden bg-gray-50">
       <SEO
-        title={carTitle}
-        description={carDescription}
-        image={carImage}
+        title={seo.title}
+        description={seo.description}
+        image={seo.image || "/logo.png"}
         type="product"
-        keywords={carKeywords}
-        canonical={
-          car ? `https://sello.pk${buildCarUrl(car)}` : undefined
-        }
+        keywords={seo.keywords}
+        canonical={seo.canonical}
       />
       {/* Structured Data for SEO */}
       {car ? <StructuredData.VehicleSchema car={car} /> : null}

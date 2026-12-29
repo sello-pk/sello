@@ -13,6 +13,8 @@ export default function SellerContactActions({ car, lookupListingId, className =
   if (isLoading) return <p role="status" className="text-sm text-slate-600">Loading seller contact…</p>;
   if (car?.saleInProgress || listing?.saleInProgress) return <p className={`text-sm font-semibold text-slate-800 ${className}`}>Sale in progress. This vehicle was won in an auction.</p>;
   if (car?.isSold || car?.status === "sold" || listing?.isSold || listing?.status === "sold") return null;
+  // A prepared page comes without the phone number. The app asks for it as soon as it has loaded.
+  if (listing?.prepared) return <p role="status" className="text-sm text-slate-600">Loading seller contact…</p>;
   const url = `${window.location.origin}${location.pathname}${location.search}${location.hash}`;
   const links = sellerContactLinks(listing, url);
   const button = "inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-primary-500 px-4 py-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-500";

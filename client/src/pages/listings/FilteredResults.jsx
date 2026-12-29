@@ -21,6 +21,7 @@ import SavedSearches from "../../components/features/listings/SavedSearches";
 import CityLandingContent from "../../components/common/CityLandingContent";
 import {
   unslugify,
+  brandName,
   buildListingsSearchUrl,
   getListingsPageCopy,
 } from "../../utils/urlBuilders";
@@ -103,8 +104,12 @@ const FilteredResults = () => {
   const hasLanding = Boolean(cityFromPath || make || model || city);
   const isEmptyResults =
     !carsLoading && !apiError && totalResults === 0 && !cityContent && !curatedSeo;
+  // Sold vehicles come last, so the first one tells whether this city, brand or model has a vehicle for sale now.
+  // Without one the page stays open for visitors and leaves Google until the next vehicle is listed.
+  const first = carsData?.cars?.[0];
+  const nothingForSale = hasLanding && page === 1 && !carsLoading && !apiError && (!first || first.isSold || first.status === "sold");
   const seoRobots =
-    searchTerm.trim() || hasNonLandingParams || !hasLanding || isEmptyResults
+    searchTerm.trim() || hasNonLandingParams || !hasLanding || isEmptyResults || nothingForSale
       ? "noindex, follow"
       : undefined;
   const landing = buildListingsSearchUrl({ city, make, model });
@@ -121,7 +126,7 @@ const FilteredResults = () => {
     ? [
         { label: "Home", path: "/" },
         { label: "Used Cars", path: "/listings" },
-        { label: pageCopy.title, path: citySlug ? `/used-cars/${citySlug}` : "/search-results" },
+        { label: cityGuides[citySlug]?.name || city, path: citySlug ? `/used-cars/${citySlug}` : "/search-results" },
       ]
     : [
         { label: "Home", path: "/" },
@@ -164,7 +169,7 @@ const FilteredResults = () => {
       <StructuredData.ItemListSchema cars={carsData?.cars} />
       <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 min-w-0 pt-4">
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">
-          {pageCopy.title}
+          {!citySlug && make && !city ? `Used ${[brandName(make), model].filter(Boolean).join(" ")} for sale in Pakistan` : citySlug && !make && !model ? `Used cars for sale in ${cityGuides[citySlug]?.name || city}` : pageCopy.title}
         </h1>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
           <Breadcrumb items={breadcrumbItems} hideHome />

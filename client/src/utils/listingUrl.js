@@ -9,6 +9,22 @@ const CATEGORY_ALIASES = { car: "cars", bike: "bikes", "e-bike": "e-bikes", bus:
 export const CATEGORY_TYPES = { cars: "Car", bikes: "Bike", "e-bikes": "E-bike", buses: "Bus", trucks: "Truck", vans: "Van", farm: "Farm" };
 export const categorySlug = (slug = "") => { const name = String(slug).toLowerCase(); return Object.hasOwn(CATEGORY_ALIASES, name) ? CATEGORY_ALIASES[name] : name; };
 
+/** Old and misspelled addresses, each with its one right address. A city whose name is corrected keeps its visitors this way. */
+export const OLD_ADDRESSES = {
+  "/home": "/", "/cars": "/listings", "/cars/compare": "/car-compare", "/petrol-prices": "/fuel-prices",
+  "/terms-condition": "/terms-conditions", "/terms-and-conditions": "/terms-conditions", "/auctions/betting": "/auctions/live",
+  "/used-cars/new-satlitite-town-sargodha": "/used-cars/sargodha",
+  "/blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide-7005": "/blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide",
+  "/blog/buy-cars-in-pakistan-why-used-car-inspection-matters-0203": "/blog/buy-cars-in-pakistan-why-used-car-inspection-matters",
+};
+/** The one right address of a page, found in one step: no slash at the end, plural categories, no old address. */
+export const cleanPath = (pathname = "/") => {
+  const path = `/${String(pathname).replace(/^\/+|\/+$/g, "")}`, category = path.match(/^\/listings\/([^/]+)$/)?.[1];
+  const found = path.toLowerCase();
+  if (Object.hasOwn(OLD_ADDRESSES, found)) return OLD_ADDRESSES[found];
+  return category ? `/listings/${categorySlug(category)}` : path;
+};
+
 const PAGE_KEYS = ["page", "sort", "guide"];
 export const readListingUrl = (searchParams) => {
   const filters = {};

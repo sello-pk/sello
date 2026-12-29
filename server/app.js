@@ -35,7 +35,7 @@ import { safepayWebhook } from "./controllers/safepayWebhookController.js";
 import { stripeWebhook } from "./controllers/billingDomainController.js";
 import { sandboxImageDirectory } from "./services/featuredSandboxImages.js";
 import { INDEXNOW_KEY } from "./utils/indexNow.js";
-import { categorySlug } from "../client/src/utils/listingUrl.js";
+import { cleanPath } from "../client/src/utils/listingUrl.js";
 
 if (process.env.SELLO_FEATURED_SANDBOX !== "true") dotenv.config();
 
@@ -53,6 +53,8 @@ app.set("trust proxy", 1);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(__dirname, "../client/dist");
 const clientIndex = path.join(clientDist, "index.html");
+// The app without the homepage's own title, text and canonical. Pages without a prepared file start from it.
+const appShell = () => { const file = path.join(clientDist, "app-shell.html"); return fs.existsSync(file) ? file : clientIndex; };
 const servesClient = fs.existsSync(clientIndex);
 
 /* ---------------------------- SECURITY (HELMET) --------------------------- */
@@ -346,13 +348,12 @@ if (servesClient) {
     res.set('Cache-Control', 'no-cache');
     res.sendFile(fs.existsSync(shell) ? shell : clientIndex);
   });
-  // One address for every page: no slash at the end, and one name per vehicle category (/listings/car opens /listings/cars).
+  // One address for every page, reached in one step: no slash at the end, plural categories, no old address.
   app.use((req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method) || req.path === '/' || req.path.startsWith('/api')) return next();
-    const category = req.path.match(/^\/listings\/([^/]+)\/?$/)?.[1];
-    // A single slash at the start, so the address can never point to another website.
-    const clean = category ? `/listings/${categorySlug(category)}` : `/${req.path.replace(/^\/+|\/+$/g, '')}`;
-    if (clean === req.path || (!category && !req.path.endsWith('/'))) return next();
+    // cleanPath always starts with a single slash, so the address can never point to another website.
+    const clean = cleanPath(req.path);
+    if (clean === req.path) return next();
     const queryIndex = req.originalUrl.indexOf('?');
     return res.redirect(301, `${clean}${queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : ''}`);
   });
@@ -399,12 +400,21 @@ if (servesClient) {
     if (city && mongoose.connection.readyState === 1) {
       try {
         const { buildCityHtml } = await import("./utils/seoHtmlInject.js");
-        const html = await buildCityHtml(clientIndex, decodeURIComponent(city));
+        const html = await buildCityHtml(appShell(), decodeURIComponent(city));
         if (html) return res.type("html").send(html);
         // The app then shows its own "not found" page.
-        return res.status(404).set("X-Robots-Tag", "noindex").sendFile(clientIndex);
+        return res.status(404).set("X-Robots-Tag", "noindex").sendFile(appShell());
       } catch (error) {
         Logger.warn("City page skipped", { message: error?.message });
+      }
+    }
+    if (req.path === "/search-results" && mongoose.connection.readyState === 1) {
+      try {
+        const { buildBrandHtml } = await import("./utils/seoHtmlInject.js");
+        const html = await buildBrandHtml(appShell(), req.query);
+        if (html) return res.type("html").send(html);
+      } catch (error) {
+        Logger.warn("Brand page skipped", { message: error?.message });
       }
     }
     const carMatch = req.path.match(/^\/cars\/([^/]+)\/?$/);
@@ -420,7 +430,7 @@ if (servesClient) {
         );
         let timedOut = false;
         const html = await Promise.race([
-          buildCarDetailHtml(clientIndex, slug),
+          buildCarDetailHtml(appShell(), slug),
           new Promise((resolve) =>
             setTimeout(() => {
               timedOut = true;
@@ -428,6 +438,10 @@ if (servesClient) {
             }, 2500),
           ),
         ]);
+        if (html?.redirect) {
+          const queryIndex = req.originalUrl.indexOf("?");
+          return res.redirect(301, `${html.redirect}${queryIndex >= 0 && !html.redirect.includes("?") ? req.originalUrl.slice(queryIndex) : ""}`);
+        }
         if (html) return res.type("html").send(html);
         // Inject finished with null → invalid/missing listing. Do not soft-404.
         if (!timedOut) {
@@ -451,7 +465,7 @@ if (servesClient) {
       } catch { /* a slow database must not hide a real article */ }
     }
     if (!known) res.status(404).set("X-Robots-Tag", "noindex");
-    res.sendFile(clientIndex);
+    res.sendFile(req.path === "/" ? clientIndex : appShell());
   });
 } else {
   Logger.info("Client build not found at ../client/dist — running API-only mode");

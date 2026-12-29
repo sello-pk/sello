@@ -4,6 +4,10 @@ import { pathToFileURL } from "node:url";
 import { CLIENT_ROOT, SITE_URL, iteratePublishedBlogPages } from "./lib/api.js";
 import { createSitemapWriter } from "./lib/sitemapWriter.js";
 import { getRobotsForPath, isNoindexRobots } from "../src/utils/seoPolicy.js";
+import { cityGuides } from "../src/utils/listingsSeo.js";
+import { cleanPath } from "../src/utils/listingUrl.js";
+import { brandName, buildListingsSearchUrl, slugify } from "../src/utils/urlBuilders.js";
+import { loadVehicles } from "./render-static-html.js";
 
 const { makeSeo, modelSeo } = await import(
   pathToFileURL(path.join(CLIENT_ROOT, "src/utils/listingsSeo.js")).href
@@ -26,6 +30,7 @@ function escapeXml(value) {
 function sitemapLocation(value) {
   try {
     const url = new URL(value.trim().replaceAll("&amp;", "&"));
+    url.pathname = cleanPath(url.pathname);
     if (url.origin !== SITE_URL || url.username || url.password || url.hash ||
         isNoindexRobots(getRobotsForPath(url.pathname.toLowerCase(), url.search))) return null;
     return url;
@@ -49,13 +54,14 @@ function urlBlock(loc, { lastmod, changefreq = "weekly", priority = "0.7" }) {
 }
 
 /** makeSeo / modelSeo keys → canonical /search-results?make=&model= URLs */
-function buildMakeModelUrls() {
+function buildMakeModelUrls(hasVehicle) {
   const blocks = [];
   const seen = new Set();
 
   for (const key of Object.keys(makeSeo || {})) {
-    const make = toTitleCase(key);
-    const loc = `${SITE_URL}/search-results?make=${encodeURIComponent(make)}`;
+    const make = brandName(key);
+    if (!hasVehicle(make)) continue;
+    const loc = `${SITE_URL}${buildListingsSearchUrl({ make })}`;
     if (seen.has(loc)) continue;
     seen.add(loc);
     blocks.push(
@@ -73,11 +79,11 @@ function buildMakeModelUrls() {
       make = "Mercedes Benz";
       model = toTitleCase(parts.slice(2).join(" "));
     } else {
-      make = toTitleCase(parts[0]);
+      make = brandName(parts[0]);
       model = toTitleCase(parts.slice(1).join(" "));
     }
-    if (!model) continue;
-    const loc = `${SITE_URL}/search-results?make=${encodeURIComponent(make)}&model=${encodeURIComponent(model)}`;
+    if (!model || !hasVehicle(make, model)) continue;
+    const loc = `${SITE_URL}${buildListingsSearchUrl({ make, model })}`;
     if (seen.has(loc)) continue;
     seen.add(loc);
     blocks.push(
@@ -98,15 +104,20 @@ async function main() {
     const base = fs.readFileSync(PUBLIC_SITEMAP, "utf8");
     for (const block of base.matchAll(/<url>[^]*?<\/url>/g)) {
       const url = sitemapLocation(block[0].match(/<loc>([^<]+)<\/loc>/)?.[1] || "");
-      if (!url || staticLocations.has(url.href)) continue;
-      staticLocations.add(url.href); await writer.add(block[0]);
+      if (!url || staticLocations.has(url.href) || url.pathname.startsWith("/used-cars/")) continue;
+      staticLocations.add(url.href); await writer.add(block[0].replace(/<loc>[^<]*<\/loc>/, `<loc>${escapeXml(url.href)}</loc>`));
     }
     const addStatic = async block => {
       const url = sitemapLocation(block.match(/<loc>([^<]+)<\/loc>/)?.[1] || "");
       if (url && !staticLocations.has(url.href)) { staticLocations.add(url.href); await writer.add(block); }
     };
     await addStatic(urlBlock(`${SITE_URL}/car-inspection`, { changefreq: "weekly", priority: "0.8" }));
-    for (const block of buildMakeModelUrls()) await addStatic(block);
+    // Google gets a city, a brand and a model only while SELLO has a vehicle for sale there. An empty page is left out until the next one is listed.
+    const forSale = (await loadVehicles()).filter((car) => !car.isSold && car.status !== "sold"), same = (one, two) => slugify(one) === slugify(two);
+    for (const [slug, { name }] of Object.entries(cityGuides)) if (forSale.some((car) => same(car.city, name))) await addStatic(urlBlock(`${SITE_URL}/used-cars/${slug}`, { changefreq: "daily", priority: "0.9" }));
+    // The same rule as the page: the model name has to be part of the vehicle's model.
+    const hasVehicle = (make, model) => forSale.some((car) => same(car.make, make) && (!model || String(car.model || "").toLowerCase().includes(model.toLowerCase())));
+    for (const block of buildMakeModelUrls(hasVehicle)) await addStatic(block);
     let published = 0;
     for await (const { blogs } of iteratePublishedBlogPages()) {
       for (const blog of blogs) {

@@ -419,6 +419,10 @@ export const cityGuides = {
     about: "Mansehra is in the Hazara region, north of Abbottabad, on the way to Kaghan. Test the brakes and the clutch on a slope." },
   attock: { name: "Attock", province: "Punjab", verify: "punjab", nearby: ["wah-cantt", "rawalpindi", "peshawar"],
     about: "Attock is in north-west Punjab, at the border with Khyber Pakhtunkhwa. Check which province registered the car before you pay." },
+  taxila: { name: "Taxila", province: "Punjab", verify: "punjab", nearby: ["wah-cantt", "islamabad", "rawalpindi"],
+    about: "Taxila is in Rawalpindi District, next to Wah Cantt and close to Islamabad. A car here can have Punjab, Islamabad or Khyber Pakhtunkhwa plates, so check the office that registered it." },
+  mianwali: { name: "Mianwali", province: "Punjab", verify: "punjab", nearby: ["sargodha", "attock"],
+    about: "Mianwali is in north-west Punjab, on the Indus. Sargodha is a larger market within reach, so compare the listings of both cities." },
   okara: { name: "Okara", province: "Punjab", verify: "punjab", nearby: ["sahiwal", "lahore", "faisalabad"],
     about: "Okara is on the N-5 highway between Lahore and Sahiwal. SELLO has its office here." },
 };

@@ -146,7 +146,29 @@ async function startFromPreparedLists() {
   } catch { /* The page then loads its list as usual. */ }
 }
 
-startFromPreparedLists().finally(() => ReactDOM.createRoot(document.getElementById("root")).render(
+/**
+ * A prepared page stays on the screen until the app has the same page ready behind it. Then the app takes its place in one step.
+ * Before, the page went empty for a moment and everything on it jumped.
+ */
+function appPlace() {
+  const shown = document.getElementById("root");
+  if (!shown.querySelector("h1")) return shown;
+  const next = document.createElement("div");
+  next.style.cssText = "position:absolute;top:0;left:0;right:0;height:0;overflow:hidden;visibility:hidden";
+  shown.after(next);
+  const latest = Date.now() + 6000;
+  const look = () => {
+    if (Date.now() < latest && (!next.querySelector("h1") || next.querySelector("[data-route-loader]"))) return setTimeout(look, 50);
+    shown.remove();
+    next.removeAttribute("style");
+    next.id = "root";
+    return undefined;
+  };
+  setTimeout(look, 50);
+  return next;
+}
+
+startFromPreparedLists().finally(() => ReactDOM.createRoot(appPlace()).render(
   <React.StrictMode>
     <AppRoot>
       <Provider store={store}>
