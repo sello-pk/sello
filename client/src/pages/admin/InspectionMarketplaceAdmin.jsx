@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { useGetInspectionBookingsQuery, useUpdateInspectionBookingMutation } from "../../redux/services/adminApi";
 import { useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -311,6 +312,7 @@ export default function InspectionMarketplaceAdmin() {
                     <span className={badge(provider.status)}>{human(provider.status)}</span>
                     <button type="button" className={action + " text-xs"} aria-label={`View details for ${provider.name}`} aria-pressed={selectedProvider?._id === provider._id}
                       onClick={() => { setSelectedId(provider._id); requestAnimationFrame(() => providerDetails.current?.focus()); }}>View details <FiArrowRight aria-hidden /></button>
+                    <ProviderCategories provider={provider} offered={rules?.vehicleCategories} />
                   </article>)}
                 </div>
                 {providers.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
@@ -410,6 +412,24 @@ export default function InspectionMarketplaceAdmin() {
       </main>
     </AdminLayout>
   );
+}
+
+/** Admin decides on each vehicle category for each provider. Bookings that already exist stay as they are. */
+function ProviderCategories({ provider, offered }) {
+  const [save, { isLoading }] = inspectionApi.useSetProviderCategoriesMutation();
+  const [ask, dialog] = useConfirm();
+  const requested = provider.vehicleCategories?.length ? provider.vehicleCategories : ["Car"];
+  const approved = Array.isArray(provider.approvedCategories) ? provider.approvedCategories : requested;
+  const waiting = requested.filter((name) => !approved.includes(name));
+  const change = async (name) => {
+    const stop = approved.includes(name);
+    if (!await ask({ title: `${stop ? "Stop" : "Allow"} ${name} for ${provider.name}?`, danger: stop, message: stop ? "Customers can no longer book this vehicle type here. Bookings that already exist continue." : "Customers can book this vehicle type with this provider.", confirmText: stop ? "Stop" : "Allow" })) return;
+    try { await save({ id: provider._id, approved: stop ? approved.filter((value) => value !== name) : [...approved, name] }).unwrap(); toast.success("Vehicle categories saved."); }
+    catch (failure) { toast.error(failure?.data?.message || "Could not save the vehicle categories."); }
+  };
+  return <div className="basis-full">{dialog}{waiting.length > 0 && <p className="mb-2 rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-950">Asks to inspect: {waiting.join(", ")}</p>}
+    <div className="flex flex-wrap items-center gap-2 text-xs"><span className={muted}>Vehicle categories:</span>{[...new Set([...requested, ...approved])].map((name) => <button key={name} type="button" disabled={isLoading} aria-pressed={approved.includes(name)} onClick={() => change(name)}
+      className={`min-h-9 rounded-full border px-3 font-semibold ${approved.includes(name) ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-slate-300 bg-white text-slate-700"}`}>{name}: {approved.includes(name) ? "allowed" : "allow"}{offered && !offered.includes(name) ? " (closed on SELLO)" : ""}</button>)}</div></div>;
 }
 
 export function InspectionBookingFinance({ booking }) {

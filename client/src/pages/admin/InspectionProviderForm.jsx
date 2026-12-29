@@ -75,8 +75,8 @@ export default function InspectionProviderForm({ draft, update, save, cancel, sa
         <div className="mt-1 flex flex-wrap gap-4">{rules.vehicleCategories.map((name) => {
           const chosen = draft.vehicleCategories?.length ? draft.vehicleCategories : ["Car"];
           return <label key={name} className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={chosen.includes(name)}
-            onChange={(event) => patch("vehicleCategories", event.target.checked ? [...chosen, name] : chosen.filter((value) => value !== name))} /> {name}</label>;
-        })}</div></fieldset>}
+            onChange={(event) => patch("vehicleCategories", event.target.checked ? [...chosen, name] : chosen.filter((value) => value !== name))} /> {name}{selfService && chosen.includes(name) && Array.isArray(draft.approvedCategories) && !draft.approvedCategories.includes(name) && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for SELLO</span>}</label>;
+        })}</div>{selfService && <p className="text-sm text-slate-500">SELLO approves each new vehicle type before customers can book it. The types you already offer continue.</p>}</fieldset>}
       {<Field label="How far do you travel for home visits? (km, leave empty if you do not)" type="number" min={1} max={100} step="any"
         value={draft.mobileRadiusKm ?? ""} onChange={(event) => patch("mobileRadiusKm", event.target.value === "" ? "" : event.target.valueAsNumber)} />}
     </fieldset>

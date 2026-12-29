@@ -3,6 +3,7 @@ import { inspectionInput as input, inspectionPrimary as button, inspectionSecond
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { ProviderDetails } from "./BusinessMembership";
 import PaymentOptions, { openSafepay } from "../../components/payments/PaymentOptions";
 import {
   FiArrowRight,
@@ -1030,6 +1031,7 @@ const InspectionMarketplace = () => {
                   {draft.vehicle.registration && <p className="text-sm text-slate-600">{draft.vehicle.registration}</p>}
                   <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => goToStep(0)}>Change vehicle</button></div>
               </div>
+<ProviderDetails item={provider} className="rounded-xl border border-slate-200 p-4 empty:hidden" />
 {provider.services.length > 1 && <section className="rounded-xl border border-slate-200 p-4 sm:p-5">
                 <fieldset className="grid gap-3">
                   <legend className="mb-3 text-lg font-semibold">Which inspection do you want?</legend>

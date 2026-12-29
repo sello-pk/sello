@@ -766,6 +766,7 @@ export default function BuyerTransactions() {
                           >
                             {payingEscrow ? "Processing..." : toPay > 0 ? `Pay ${formatPrice(toPay)} from wallet` : "Mark as paid"}
                           </Button>
+                          {toPay > 0 && <p className="mt-2 text-xs text-blue-700">Not enough in your wallet? <button type="button" className="min-h-11 font-semibold underline" onClick={() => { setActiveTab("deposits"); setShowDepositForm(true); }}>Add money</button> by card, JazzCash, Easypaisa or bank transfer.</p>}
                         </div>
                       )}
                       {feeDue > 0 && ["in_escrow", "released", "disputed"].includes(escrow.status) && <Button className="mt-4" disabled={payingBuyerFee} onClick={async () => {

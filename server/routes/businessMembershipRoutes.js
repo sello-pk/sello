@@ -14,9 +14,10 @@ import { SECOND_PERSON_MESSAGE, waitsForSecondRefundPerson } from "../services/s
 import User from "../models/userModel.js";
 import PaymentOrder from "../models/paymentOrderModel.js";
 import Settings from "../models/settingsModel.js";
-import { BusinessCustomer, BusinessMembership, BusinessMembershipPlan as Plan } from "../models/businessMembershipModel.js";
+import { BusinessCustomer, BusinessMembership, BusinessMembershipPlan as Plan, BusinessDocumentRenewal } from "../models/businessMembershipModel.js";
+import { daysUntil } from "../services/businessMembershipNotifications.js";
 import { businessVerificationTransitions, canReceiveComplimentaryMembership, canRenewMembership, freeMembershipEnd,
-  hasActiveBusinessMembership, hasCurrentTerm, isFreeTerm } from "../services/businessMembershipRules.js";
+  hasActiveBusinessMembership, hasCurrentTerm, isFreeTerm, providerDetailsView } from "../services/businessMembershipRules.js";
 import { fulfillBusinessMembership, pendingBusinessFulfillment, revokeRefundedBusinessMembership } from "../services/businessMembership.js";
 import { getBusinessFeatureEligibility, getDealerFeatureEligibility, loadDealerFeatureEligibility } from "../services/dealerFeatureEligibility.js";
 import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
@@ -53,8 +54,9 @@ const inspectionEvidenceLimit = rateLimit({ windowMs: 60000, limit: 4, keyGenera
 const garageUpload = multer({ limits: { files: 6, fields: 0, fileSize: 2 * 1024 * 1024 } })
   .fields([{ name: "logo", maxCount: 1 }, { name: "photos", maxCount: 5 }]);
 const inspectionEvidenceUpload = multer({
-  limits: { files: 3, fields: 5, fileSize: 6 * 1024 * 1024, fieldSize: 1024 },
+  limits: { files: 3, fields: 8, fileSize: 6 * 1024 * 1024, fieldSize: 1024 },
 }).fields([{ name: "proof", maxCount: 1 }, { name: "video", maxCount: 1 }, { name: "support", maxCount: 1 }]);
+const documentUpload = multer({ limits: { files: 1, fields: 3, fileSize: 6 * 1024 * 1024, fieldSize: 1024 } }).single("document");
 const idValid = mongoose.isObjectIdOrHexString;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const send = (res, data, status = 200) => res.status(status).json({ success: true, data });
@@ -75,6 +77,41 @@ const checkoutSetting = "businessMembershipSafepayEnabled";
 const checkoutEnabled = async () => (await Settings.findOne({ key: checkoutSetting }).lean())?.value !== false;
 // SELLO sells one membership plan. The newest active plan is the one on offer.
 const offeredPlan = () => Plan.findOne({ active: true, archivedAt: { $exists: false } }).sort("-updatedAt -_id");
+const PROFILE_NUMBERS = { yearsExperience: [70, "Years of experience"], inspectionStaff: [200, "Number of inspection staff"], inspectionBays: [200, "Number of bays"] };
+const PROFILE_LISTS = { qualifications: "qualifications", inspectionEquipment: "inspection equipment" };
+/** Details of an inspection business. A field that was not sent keeps its saved value, so an older page can never erase it. */
+const readProviderDetails = (body = {}, saved = {}) => {
+  const details = {};
+  for (const [key, [max, label]] of Object.entries(PROFILE_NUMBERS)) {
+    if (!Object.hasOwn(body, key)) { details[key] = saved[key]; continue; }
+    const raw = body[key], value = raw === "" || raw == null ? undefined : Number(raw);
+    if (value !== undefined && (!Number.isInteger(value) || value < 0 || value > max)) fail(400, `${label} must be a whole number from 0 to ${max}.`);
+    details[key] = value;
+  }
+  for (const [key, label] of Object.entries(PROFILE_LISTS)) {
+    if (!Object.hasOwn(body, key)) { details[key] = saved[key]; continue; }
+    const rows = Array.isArray(body[key]) ? body[key] : null;
+    if (!rows || rows.length > 20 || rows.some((row) => typeof row !== "string" || row.length > 200)) fail(400, `Enter up to 20 lines of ${label}, each up to 200 characters.`);
+    details[key] = rows.map((row) => row.trim()).filter(Boolean);
+  }
+  return details;
+};
+/** An optional last day, saved as the start of that day in Pakistan. */
+const readExpiry = (value) => {
+  if (value === undefined || value === null || value === "") return undefined;
+  const date = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00+05:00`) : new Date(NaN);
+  if (!Number.isFinite(+date) || date.getFullYear() < 2000 || date.getFullYear() > 2100) fail(400, "Enter a valid expiry date.");
+  return date;
+};
+const withExpiry = (rows = [], kind, expiresOn) => [...rows.filter((row) => row.kind !== kind), ...(expiresOn ? [{ kind, expiresOn }] : [])];
+const readDocument = (kind, file) => {
+  const bytes = file?.buffer;
+  const contentType = !bytes ? null : kind === "video"
+    ? (bytes.subarray(4, 8).toString() === "ftyp" && file.mimetype === "video/mp4" ? "video/mp4" : null)
+    : bytes.subarray(0, 5).toString() === "%PDF-" ? "application/pdf" : getIdentityImageType(bytes);
+  if (!contentType) fail(400, "Use PDF, PNG, or JPG for documents and MP4 for the video.");
+  return { kind, contentType, bytes };
+};
 const memberView = (record) => ({
   id: record.id, name: record.name, kind: record.kind, verification: record.verification,
   membership: record.membership, startsAt: record.startsAt, expiresAt: record.expiresAt,
@@ -86,13 +123,14 @@ const memberView = (record) => ({
   disabledTools: record.disabledTools || [],
   verificationReason: record.history?.findLast(({ action }) => action === `verification_${record.verification}`)?.reason,
   providerType: record.providerType,
-  profile: record.profile, garageMedia: record.kind === "garage" ? record.garageMedia : undefined,
+  profile: record.profile, qualificationsVerified: Boolean(record.qualificationsVerified?.at), garageMedia: record.kind === "garage" ? record.garageMedia : undefined,
   inspectionApplication: record.inspectionApplication?.submittedAt ? {
     path: record.inspectionApplication.path,
     representative: record.inspectionApplication.representative,
     submittedAt: record.inspectionApplication.submittedAt,
     requestedDocuments: record.inspectionApplication.requestedDocuments,
     documentKinds: record.inspectionApplication.documentKinds,
+    documents: (record.inspectionApplication.documentKinds || []).map((kind) => ({ kind, expiresOn: record.inspectionApplication.expiry?.find((row) => row.kind === kind)?.expiresOn })),
   } : undefined,
 });
 const requireActive = async (owner, tool) => {
@@ -202,6 +240,7 @@ router.get("/businesses/:id", handle(async (req, res) => {
     address: business.profile?.address || info?.address, contact: business.profile?.contact,
     photos: business.kind === "garage" ? business.garageMedia?.photos || [] : info?.showroomImages || [],
     services: business.profile?.services?.length ? business.profile.services : info?.services || [],
+    ...providerDetailsView(business),
   });
 }));
 
@@ -225,7 +264,10 @@ router.patch("/business-membership/profile", auth, handle(async (req, res) => {
   if (!Array.isArray(services) || services.length > 20 || services.some((value) => typeof value !== "string" || value.length > 100)) {
     fail(400, "Enter up to 20 services.");
   }
-  record.profile = { ...profile, services: services.map((value) => value.trim()).filter(Boolean) };
+  const saved = record.toObject().profile || {}, details = readProviderDetails(req.body, saved);
+  // A changed list has not been checked, so the mark of SELLO is removed.
+  if (JSON.stringify(details.qualifications || []) !== JSON.stringify(saved.qualifications || [])) record.qualificationsVerified = undefined;
+  record.profile = { ...profile, ...details, services: services.map((value) => value.trim()).filter(Boolean) };
   await record.save();
   send(res, memberView(record));
 }));
@@ -284,14 +326,8 @@ router.put("/business-membership/inspection-evidence", auth, inspectionEvidenceL
   if (!req.files?.proof?.length || (path === "unregistered" && (!req.files?.video?.length || !req.files?.support?.length))) {
     fail(400, "Attach your registration proof. An unregistered business needs an identity document, a business video and a legal document.");
   }
-  const evidence = Object.entries(req.files).map(([kind, [file]]) => {
-    const bytes = file.buffer;
-    const contentType = kind === "video"
-      ? (bytes.subarray(4, 8).toString() === "ftyp" && file.mimetype === "video/mp4" ? "video/mp4" : null)
-      : bytes.subarray(0, 5).toString() === "%PDF-" ? "application/pdf" : getIdentityImageType(bytes);
-    if (!contentType) fail(400, "Use PDF, PNG, or JPG for documents and MP4 for the video.");
-    return { kind, contentType, bytes };
-  });
+  const evidence = Object.entries(req.files).map(([kind, [file]]) => readDocument(kind, file));
+  const expiry = evidence.flatMap(({ kind }) => { const expiresOn = readExpiry(req.body[`${kind}ExpiresOn`]); return expiresOn ? [{ kind, expiresOn }] : []; });
   if (evidence.reduce((sum, item) => sum + item.bytes.length, 0) > 10 * 1024 * 1024) fail(400, "Limit total evidence to 10 MB.");
   const business = await BusinessMembership.findOne({ owner: req.user._id });
   if (!business || !["pending", "rejected"].includes(business.verification)) fail(409, "An open business application is required.");
@@ -303,6 +339,7 @@ router.put("/business-membership/inspection-evidence", auth, inspectionEvidenceL
     "inspectionApplication.requestedDocuments": undefined,
     "inspectionApplication.documentKinds": evidence.map(({ kind }) => kind),
     "inspectionApplication.evidence": evidence,
+    "inspectionApplication.expiry": expiry,
     "profile.city": city.trim(), "profile.address": address.trim(), "profile.contact": contact.trim(),
   });
   business.history.push({ action: "inspection_evidence_submitted", actor: req.user._id, at: new Date() });
@@ -311,11 +348,110 @@ router.put("/business-membership/inspection-evidence", auth, inspectionEvidenceL
   send(res, memberView(business));
 }));
 
+/** Every opening of a private business document by staff is written to the Activity Log before the file is sent. */
+const logDocumentView = (req, business, kind, renewal) => createAuditLog(req.user, "private_document_viewed", {
+  operation: "business_document_viewed", business: business.id, businessName: business.name, document: kind, ...(renewal && { renewal }),
+}, business.owner, req);
+
+// An approved business sends a new copy of one document. Its approval, membership and bookings do not change.
+router.post("/business-membership/documents", auth, receiptLimit, (req, res, next) => {
+  documentUpload(req, res, (error) => error ? res.status(400).json({ success: false, message: "Upload one file, up to 6 MB." }) : next());
+}, handle(async (req, res) => {
+  const { kind } = req.body ?? {};
+  if (!["proof", "video", "support"].includes(kind)) fail(400, "Choose which document this is.");
+  const document = readDocument(kind, req.file), expiresOn = readExpiry(req.body.expiresOn);
+  if (expiresOn && daysUntil(expiresOn) < 0) fail(400, "This document has already expired. Upload a valid one.");
+  const business = await BusinessMembership.findOne({ owner: req.user._id });
+  if (business?.verification !== "approved") fail(409, "Renewed documents are for approved businesses. Use the verification form above.");
+  await BusinessDocumentRenewal.init();
+  try { await BusinessDocumentRenewal.create({ business: business._id, owner: req.user._id, ...document, expiresOn }); }
+  catch (error) { if (error.code === 11000) fail(409, "SELLO is already checking a new copy of this document."); throw error; }
+  await notifyBusinessEvent(business, "document_renewal_submitted", { admin: true, key: `${kind}:${Date.now()}` });
+  send(res, { status: "pending" }, 201);
+}));
+router.get("/business-membership/documents", auth, handle(async (req, res) => {
+  send(res, await BusinessDocumentRenewal.find({ owner: req.user._id }).select("kind expiresOn status reason createdAt reviewedAt").sort("-createdAt").limit(20).lean());
+}));
+
+router.get("/admin/business-membership/documents/expiring", ...adminRead, handle(async (req, res) => {
+  const now = new Date(), limit = new Date(+now + 31 * 86400000);
+  const [rows, renewals] = await Promise.all([
+    BusinessMembership.find({ verification: "approved", "inspectionApplication.expiry": { $elemMatch: { expiresOn: { $type: "date", $lte: limit } } } })
+      .select("name kind owner inspectionApplication.expiry").limit(500).lean(),
+    BusinessDocumentRenewal.find({ status: "pending" }).select("business kind expiresOn createdAt").populate("business", "name kind owner").sort("createdAt").limit(200).lean(),
+  ]);
+  send(res, { renewals, expiring: rows.flatMap((row) => row.inspectionApplication.expiry.filter(({ expiresOn }) => expiresOn && expiresOn <= limit)
+    .map(({ kind, expiresOn }) => ({ id: row._id, name: row.name, owner: row.owner, kind, expiresOn, days: daysUntil(expiresOn, now) }))).sort((a, b) => a.days - b.days) });
+}));
+router.patch("/admin/business-membership/:id/documents/:kind", ...adminDecision, handle(async (req, res) => {
+  const { id, kind } = req.params, expiresOn = readExpiry(req.body?.expiresOn);
+  const business = idValid(id) && await BusinessMembership.findById(id);
+  if (!business?.inspectionApplication?.documentKinds?.includes(kind)) fail(404, "This business has no such document.");
+  const before = business.inspectionApplication.expiry?.find((row) => row.kind === kind)?.expiresOn ?? null;
+  business.set("inspectionApplication.expiry", withExpiry(business.toObject().inspectionApplication.expiry, kind, expiresOn));
+  await business.save();
+  await createAuditLog(req.user, "settings_changed", { operation: "business_document_expiry_changed", business: business.id, document: kind, before, after: expiresOn ?? null }, business.owner, req);
+  send(res, memberView(business));
+}));
+router.patch("/admin/business-membership/:id/qualifications", ...adminDecision, handle(async (req, res) => {
+  const business = idValid(req.params.id) && await BusinessMembership.findById(req.params.id);
+  if (!business) fail(404, "Business unavailable.");
+  if (typeof req.body?.verified !== "boolean") fail(400, "Choose whether the qualifications were checked.");
+  if (req.body.verified && !business.profile?.qualifications?.length) fail(409, "This business has not stated any qualifications.");
+  if (String(business.owner) === String(req.user._id)) fail(403, "This is your own account. Another staff member must do this.");
+  business.qualificationsVerified = req.body.verified ? { at: new Date(), by: req.user._id } : undefined;
+  await business.save();
+  await createAuditLog(req.user, "settings_changed", { operation: req.body.verified ? "business_qualifications_verified" : "business_qualifications_unverified", business: business.id, qualifications: business.profile?.qualifications }, business.owner, req);
+  send(res, memberView(business));
+}));
+const findRenewal = async (id, fields = "") => (idValid(id) && await BusinessDocumentRenewal.findById(id).select(fields)) || fail(404, "Document unavailable.");
+router.get("/admin/business-membership/:id/documents", ...adminRead, handle(async (req, res) => {
+  if (!idValid(req.params.id)) fail(404, "Business unavailable.");
+  send(res, await BusinessDocumentRenewal.find({ business: req.params.id }).select("kind expiresOn status reason createdAt reviewedAt reviewedBy").populate("reviewedBy", "name").sort("-createdAt").limit(30).lean());
+}));
+router.get("/admin/business-membership/document-renewals/:id/file", ...adminRead, handle(async (req, res) => {
+  const renewal = await findRenewal(req.params.id, "+bytes"), business = await BusinessMembership.findById(renewal.business);
+  if (!renewal.bytes || !business) fail(404, "Document unavailable.");
+  await logDocumentView(req, business, renewal.kind, renewal.id);
+  res.set("X-Content-Type-Options", "nosniff").type(renewal.contentType).send(renewal.bytes);
+}));
+router.patch("/admin/business-membership/document-renewals/:id", ...adminDecision, handle(async (req, res) => {
+  const { action } = req.body ?? {}, reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  if (!["approved", "rejected"].includes(action) || reason.length > 500 || (action === "rejected" && !reason)) fail(400, "Choose a decision and give a reason when you reject.");
+  const { owner, kind } = await findRenewal(req.params.id);
+  if (String(owner) === String(req.user._id)) fail(403, "This is your own account. Another staff member must do this.");
+  const business = await mongoose.connection.transaction(async (session) => {
+    const renewal = await BusinessDocumentRenewal.findOne({ _id: req.params.id, status: "pending" }).select("+bytes").session(session);
+    if (!renewal) fail(409, "This document was already checked.");
+    const record = await BusinessMembership.findById(renewal.business).select("+inspectionApplication.evidence").session(session);
+    if (!record) fail(404, "Business unavailable.");
+    if (action === "approved") {
+      const application = record.toObject().inspectionApplication || {}, old = application.evidence?.find((row) => row.kind === renewal.kind);
+      if (old) renewal.replaced = { contentType: old.contentType, bytes: old.bytes, expiresOn: application.expiry?.find((row) => row.kind === renewal.kind)?.expiresOn };
+      record.set({
+        "inspectionApplication.evidence": [...(application.evidence || []).filter((row) => row.kind !== renewal.kind), { kind: renewal.kind, contentType: renewal.contentType, bytes: renewal.bytes }],
+        "inspectionApplication.documentKinds": [...new Set([...(application.documentKinds || []), renewal.kind])],
+        "inspectionApplication.expiry": withExpiry(application.expiry, renewal.kind, renewal.expiresOn),
+      });
+      record.history.push({ action: "document_renewed", actor: req.user._id, reason: renewal.kind, at: new Date() });
+      await record.save({ session });
+      renewal.bytes = undefined; // The approved copy now lives with the business.
+    }
+    renewal.set({ status: action, reason, reviewedAt: new Date(), reviewedBy: req.user._id });
+    await renewal.save({ session });
+    return record;
+  });
+  await createAuditLog(req.user, "settings_changed", { operation: `business_document_renewal_${action}`, business: business.id, document: kind, reason }, business.owner, req);
+  await notifyBusinessEvent(business, `document_renewal_${action}`, { reason, key: req.params.id });
+  send(res, { status: action });
+}));
+
 router.get("/admin/business-membership/:id/inspection-evidence/:kind", ...adminRead, handle(async (req, res) => {
   if (!idValid(req.params.id)) fail(404, "Evidence unavailable.");
   const business = await BusinessMembership.findById(req.params.id).select("+inspectionApplication.evidence");
   const file = business?.inspectionApplication?.evidence?.find(({ kind }) => kind === req.params.kind);
   if (!file) fail(404, "Evidence unavailable.");
+  await logDocumentView(req, business, file.kind);
   res.set("X-Content-Type-Options", "nosniff").type(file.contentType).send(file.bytes);
 }));
 

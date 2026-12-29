@@ -9,7 +9,7 @@ import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 import { LOCAL_SANDBOX_URI } from "../services/localSandboxEnvironment.js";
 
-test("completed Safepay membership payments recover without a webhook on guarded sello_test", { timeout: 420000 }, async t => {
+test("completed Safepay membership payments recover without a webhook on guarded sello_test", { timeout: 540000 }, async t => {
   assert.equal(process.env.SELLO_TEST_URI, LOCAL_SANDBOX_URI);
   const client = new mongoose.mongo.MongoClient(LOCAL_SANDBOX_URI);
   await client.connect(); const db = client.db(); assert.equal(db.databaseName, "sello_test");
@@ -451,6 +451,85 @@ test("completed Safepay membership payments recover without a webhook on guarded
         const booking = await book(); await json(`/inspection-marketplace/bookings/${booking.id}/checkout`, customer, "POST", {}, 503);
         assert.equal((await send(`/inspection-marketplace/bookings/${booking.id}/receipt`, customer, { method: "jazzcash", reference: marker + "I9" })).status, 201, "a receipt still works");
       } finally { process.env.SAFEPAY_SANDBOX_ENABLED = "true"; }
+    });
+  });
+  await t.test("inspection provider details, document expiry, renewals, private file log and vehicle categories", { timeout: 120000 }, async part => {
+    const { BusinessDocumentRenewal } = await import("../models/businessMembershipModel.js");
+    const { InspectionProvider } = await import("../models/inspectionMarketplaceModel.js");
+    const { sendDocumentExpiryReminders } = await import("../services/businessMembershipNotifications.js");
+    const { inspectionSettingsKey } = await import("../services/inspectionSettings.js");
+    const owner = await insert("users", { name: marker + " garage", email: marker + ".garage@example.test", role: "dealer", status: "active", isEmailVerified: true, dealerInfo: { verified: true } });
+    const buyer = await insert("users", { name: marker + " buyer", email: marker + ".buyer@example.test", role: "individual", status: "active", isEmailVerified: true });
+    const pdf = (text) => Buffer.from(`%PDF-1.4 ${marker} ${text}`);
+    const business = await insert("businessmemberships", { owner: owner._id, name: owner.name, kind: "dealer", membership: "enabled", verification: "approved", history: [], createdAt: new Date(), startsAt: new Date(Date.now() - 86400000), expiresAt: new Date(Date.now() + 90 * 86400000),
+      profile: { city: "Karachi", address: "QA road", contact: "03001234567", description: "", services: ["Full"] }, inspectionApplication: { submittedAt: new Date(), path: "secp", representative: "QA", documentKinds: ["proof", "support"], evidence: [{ kind: "proof", contentType: "application/pdf", bytes: pdf("old") }, { kind: "support", contentType: "application/pdf", bytes: pdf("support") }] } });
+    const json = async (path, user, method, body, status = 200) => { const response = await request(path, user, method, body), text = await response.text(); assert.equal(response.status, status, `${method || "GET"} ${path}: ${text.slice(0, 300)}`); return JSON.parse(text).data; };
+    const profile = { city: "Karachi", address: "QA road", contact: "03001234567", description: "", services: ["Full"] };
+    const pkDay = (days) => new Date(Date.now() + 5 * 3600000 + days * 86400000).toISOString().slice(0, 10);
+    const stored = () => BusinessMembership.findById(business._id).select("+inspectionApplication.evidence").lean();
+    const base = `/admin/business-membership/${business._id}`;
+
+    await part.test("details are saved, checked, and never erased by an older page; qualifications say who stated them", async () => {
+      await json("/business-membership/profile", owner, "PATCH", { ...profile, yearsExperience: "12", qualifications: ["DAE Automobile", " "], inspectionEquipment: ["OBD scanner"], inspectionStaff: 4, inspectionBays: 2 });
+      let row = await stored(); assert.equal(row.profile.yearsExperience, 12); assert.deepEqual(row.profile.qualifications, ["DAE Automobile"]); assert.equal(row.profile.inspectionBays, 2);
+      for (const wrong of [{ yearsExperience: 71 }, { yearsExperience: 1.5 }, { inspectionStaff: -1 }, { inspectionBays: "many" }, { qualifications: "text" }, { inspectionEquipment: Array(21).fill("x") }]) await json("/business-membership/profile", owner, "PATCH", { ...profile, ...wrong }, 400);
+      await json("/business-membership/profile", owner, "PATCH", profile); row = await stored(); assert.equal(row.profile.yearsExperience, 12, "an older page keeps the new details");
+      assert.equal((await json(`/businesses/${business._id}`, null)).qualificationsVerified, false);
+      await json(`${base}/qualifications`, owner, "PATCH", { verified: true }, 403); await json(`${base}/qualifications`, admin, "PATCH", { verified: true });
+      const open = await json(`/businesses/${business._id}`, null); assert.equal(open.qualificationsVerified, true); assert.equal(open.inspectionStaff, 4); assert.equal(JSON.stringify(open).includes("evidence"), false);
+      await json("/business-membership/profile", owner, "PATCH", { ...profile, qualifications: ["DAE Automobile", "New course"] }); assert.equal((await json(`/businesses/${business._id}`, null)).qualificationsVerified, false, "a changed list is not checked");
+    });
+    await part.test("reminders at 30 days, 7 days and the last day go to Admin once; an expired document stops nothing", async () => {
+      const notices = () => db.collection("notifications").find({ targetRole: "admin", "metadata.businessOwner": String(owner._id), "metadata.document": "proof" }).toArray();
+      await json(`${base}/documents/proof`, owner, "PATCH", { expiresOn: pkDay(30) }, 403); await json(`${base}/documents/video`, admin, "PATCH", { expiresOn: pkDay(30) }, 404); await json(`${base}/documents/proof`, admin, "PATCH", { expiresOn: "tomorrow" }, 400);
+      await json(`${base}/documents/proof`, admin, "PATCH", { expiresOn: pkDay(31) }); await sendDocumentExpiryReminders(); assert.equal((await notices()).length, 0, "31 days is too early");
+      const at = (days) => new Date(Date.now() + days * 86400000);
+      for (const [days, count] of [[1, 1], [2, 1], [23, 1], [24, 2], [25, 2], [30, 2], [31, 3], [32, 3], [60, 3]]) { await Promise.all([sendDocumentExpiryReminders(at(days)), sendDocumentExpiryReminders(at(days))]); assert.equal((await notices()).length, count, `day ${days}`); }
+      assert.deepEqual((await notices()).map((row) => row.metadata.stage).sort((a, b) => a - b), [0, 7, 30]);
+      await json(`${base}/documents/proof`, admin, "PATCH", { expiresOn: pkDay(-5) }); await sendDocumentExpiryReminders(); assert.equal((await notices()).length, 4);
+      const row = await stored(); assert.equal(row.verification, "approved"); assert.equal(row.membership, "enabled"); assert.equal((await json("/business-membership/me", owner)).eligibility.inspections, true, "bookings stay open");
+      const list = await json("/admin/business-membership/documents/expiring", admin); assert.ok(list.expiring.some((item) => item.id === String(business._id) && item.days === -5)); await json("/admin/business-membership/documents/expiring", owner, "GET", undefined, 403);
+      await json(`${base}/documents/proof`, admin, "PATCH", { expiresOn: null }); assert.equal((await stored()).inspectionApplication.expiry.length, 0);
+    });
+    const upload = async (user, kind, bytes, expiresOn) => { const body = new FormData(); body.append("kind", kind); if (expiresOn) body.append("expiresOn", expiresOn); body.append("document", new Blob([bytes], { type: "application/pdf" }), "new.pdf"); return (await fetch(api + "/business-membership/documents", { method: "POST", headers: { Authorization: `Bearer ${token(user)}` }, body })).status; };
+    await part.test("an approved provider sends a new copy; the old one is used until Admin accepts, and every opening is logged", async () => {
+      assert.equal(await upload(buyer, "proof", pdf("x")), 409); assert.equal(await upload(owner, "proof", Buffer.from("text")), 400); assert.equal(await upload(owner, "proof", pdf("late"), pkDay(-1)), 400);
+      assert.equal(await upload(owner, "proof", pdf("new"), pkDay(365)), 201); assert.equal(await upload(owner, "proof", pdf("again")), 409, "one at a time");
+      let row = await stored(); assert.equal(row.verification, "approved"); assert.ok(Buffer.from(row.inspectionApplication.evidence.find((item) => item.kind === "proof").bytes.buffer ?? row.inspectionApplication.evidence[0].bytes).toString().includes("old"));
+      const [renewal] = await json(`${base}/documents`, admin); assert.equal(renewal.status, "pending"); assert.equal(renewal.bytes, undefined);
+      const views = () => db.collection("auditlogs").countDocuments({ action: "private_document_viewed", "details.business": String(business._id) });
+      for (const path of [`/admin/business-membership/document-renewals/${renewal._id}/file`, `${base}/inspection-evidence/support`]) { assert.equal((await request(path, owner)).status, 403); assert.equal((await request(path, null)).status, 401); }
+      assert.equal(await views(), 0); assert.equal((await request(`/admin/business-membership/document-renewals/${renewal._id}/file`, admin)).status, 200); assert.equal((await request(`${base}/inspection-evidence/support`, admin)).status, 200); assert.equal(await views(), 2);
+      const log = await db.collection("auditlogs").findOne({ action: "private_document_viewed", "details.business": String(business._id) }); assert.equal(String(log.actor), String(admin._id)); assert.ok(log.details.document);
+      await json(`/admin/business-membership/document-renewals/${renewal._id}`, admin, "PATCH", { action: "rejected" }, 400); await json(`/admin/business-membership/document-renewals/${renewal._id}`, admin, "PATCH", { action: "rejected", reason: "Not readable" });
+      assert.equal((await stored()).verification, "approved"); assert.equal(await upload(owner, "proof", pdf("second"), pkDay(200)), 201);
+      const [second] = await json(`${base}/documents`, admin); await json(`/admin/business-membership/document-renewals/${second._id}`, admin, "PATCH", { action: "approved" }); await json(`/admin/business-membership/document-renewals/${second._id}`, admin, "PATCH", { action: "approved" }, 409);
+      const file = await request(`${base}/inspection-evidence/proof`, admin); assert.ok((await file.text()).includes("second")); row = await stored(); assert.equal(row.inspectionApplication.expiry[0].kind, "proof"); assert.equal(row.inspectionApplication.evidence.length, 2);
+      const kept = await BusinessDocumentRenewal.findById(second._id).select("+replaced +bytes").lean(); assert.ok(kept.replaced?.bytes, "the replaced document is kept"); assert.equal(kept.bytes, undefined);
+      assert.equal((await json("/business-membership/documents", owner)).length, 2);
+    });
+    await part.test("Admin allows vehicle categories for each provider; existing providers keep theirs", async () => {
+      const settings = db.collection("settings"), before = await settings.findOne({ key: inspectionSettingsKey });
+      await settings.updateOne({ key: inspectionSettingsKey }, { $set: { value: { ...(before?.value || {}), vehicleCategories: ["Car", "Truck", "Bus"], services: [], offers: before?.value?.offers || [] } } }, { upsert: true });
+      try {
+        const hours = Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 0, closes: 1440 })), services = [{ name: "Full", pricePaisas: 500000, durationMinutes: 30, modes: ["onsite"], active: true }];
+        const old = await InspectionProvider.create({ owner: owner._id, kind: "dealer", status: "approved", setupComplete: true, name: owner.name, city: "Karachi", address: "QA road", hours, capacity: 20, slotMinutes: 30, bufferMinutes: 0, vehicleCategories: ["Car", "Bus"], services });
+        // Test records are hidden from the public list, so the mark is taken off for this check and put back.
+        const show = async (visible) => { for (const [name, _id] of [["users", owner._id], ["inspectionproviders", old._id]]) await db.collection(name).updateOne({ _id }, visible ? { $unset: { _testRunPrefix: 1 } } : { $set: { _testRunPrefix: marker } }); };
+        const open = async () => { await show(true); try { return (await json("/inspection-marketplace/providers", null)).find((row) => row.id === old.id); } finally { await show(false); } };
+        const listed = async () => (await open())?.vehicleCategories; assert.deepEqual(await listed(), ["Car", "Bus"], "a provider outside Okara, saved before this rule, is unchanged"); assert.equal((await open()).yearsExperience, 12);
+        const setup = { id: old.id, name: owner.name, city: "Karachi", address: "QA road", hours, blockedDates: [], services: old.toObject().services, vehicleCategories: ["Car", "Bus", "Truck"], approvedCategories: ["Car", "Bus", "Truck"] };
+        await json("/inspection-marketplace/provider/settings", owner, "PUT", setup); assert.deepEqual(await listed(), ["Car", "Bus"], "the new category waits, and a provider cannot approve itself");
+        assert.equal(await db.collection("notifications").countDocuments({ title: "Vehicle category to approve", "metadata.businessOwner": String(owner._id) }), 1);
+        let hour = 40; const book = async (category, status) => { const start = new Date(Math.ceil(Date.now() / 3600000) * 3600000 + (hour += 1) * 3600000); const response = await fetch(api + "/inspection-marketplace/bookings", { method: "POST", headers: { Authorization: `Bearer ${token(buyer)}`, "Content-Type": "application/json", "Idempotency-Key": `${marker}c${hour}` },
+          body: JSON.stringify({ providerId: old.id, serviceId: old.services[0].id, mode: "onsite", start: start.toISOString(), vehicle: { category, make: "Hino", model: "QA", year: 2020 } }) }); const text = await response.text(); assert.equal(response.status, status, text.slice(0, 200)); return JSON.parse(text).data; };
+        await book("Truck", 409); const bus = await book("Bus", 201);
+        const path = `/admin/inspection-marketplace/providers/${old.id}/categories`; await json(path, owner, "PATCH", { approved: ["Truck"] }, 403); await json(path, admin, "PATCH", { approved: ["Rocket"] }, 400);
+        await json("/admin/inspection-marketplace/providers", admin, "POST", { ...setup, kind: "dealer", owner: String(owner._id), status: "approved" }); assert.deepEqual(await listed(), ["Car", "Bus"], "saving other details does not approve a waiting category");
+        await json(path, admin, "PATCH", { approved: ["Car", "Truck"] }); assert.deepEqual(await listed(), ["Car", "Truck"]); await book("Truck", 201); await book("Bus", 409);
+        assert.equal((await db.collection("marketplaceinspectionbookings").findOne({ _id: new mongoose.Types.ObjectId(bus.id) })).status, "held", "an existing booking is unchanged");
+        assert.equal(await db.collection("auditlogs").countDocuments({ "details.operation": "inspection_provider_categories_changed", "details.providerId": old.id }), 1);
+      } finally { if (before) await settings.replaceOne({ key: inspectionSettingsKey }, before); else await settings.deleteOne({ key: inspectionSettingsKey }); }
     });
   });
   if (process.env.SELLO_PAYMENT_BROWSER === "true") await t.test("payment confirmation and Admin approval synchronize in real browser UI", { timeout: 120000 }, async browserTest => {

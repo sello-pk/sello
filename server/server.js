@@ -130,6 +130,8 @@ if (process.env.ENABLE_CRON_JOBS === "true") {
         (await import("./services/accountDeletion.js")).eraseExpiredPersonalData());
       await runJob("membership notices", async () =>
         (await import("./services/businessMembershipNotifications.js")).sendBusinessMembershipNotices());
+      await runJob("document expiry reminders", async () =>
+        (await import("./services/businessMembershipNotifications.js")).sendDocumentExpiryReminders());
     });
 
     // Run saved search alerts every hour

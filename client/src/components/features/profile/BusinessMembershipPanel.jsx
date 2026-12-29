@@ -59,13 +59,40 @@ function InspectionEvidenceForm({ business }) {
       <label>Business address<input name="address" className={businessInput} required maxLength={250} defaultValue={business.profile?.address} /></label>
       <label>Business contact<input name="contact" className={businessInput} required maxLength={40} defaultValue={business.profile?.contact} /></label>
       <label>{path === "unregistered" ? "Owner CNIC or identity document" : "Registration proof"}<input name="proof" type="file" className={businessInput} required accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <label>Last valid day of this document (optional)<input name="proofExpiresOn" type="date" className={businessInput} /></label>
       {path === "unregistered" && <label>Video of the business<input name="video" type="file" className={businessInput} required accept="video/mp4" /></label>}
       <label>{path === "unregistered" ? "Legal document, such as a rent agreement, property paper or trade licence" : "Supporting document (optional)"}<input name="support" type="file" className={businessInput} required={path === "unregistered"} accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <label>Last valid day of the legal or supporting document (optional)<input name="supportExpiresOn" type="date" className={businessInput} /></label>
       <p className="text-sm text-slate-500 sm:col-span-2">Evidence is private. Each file may be up to 6 MB, with 10 MB total.</p>
       <button disabled={isLoading} className={businessButton}>Submit evidence</button>
       {message && <p role="status">{message}</p>}
     </form>
   </details>;
+}
+
+const documentLabels = { proof: "Registration or identity proof", video: "Business video", support: "Legal or supporting document" };
+const renewalLabels = { pending: "SELLO is checking it", approved: "Accepted", rejected: "Not accepted" };
+/** For approved businesses: when each document ends, and a place to send a new copy. Nothing here stops bookings. */
+function DocumentRenewals({ business }) {
+  const { data: renewals = [] } = api.useMyDocumentRenewalsQuery();
+  const [send, { isLoading }] = api.useSendDocumentRenewalMutation();
+  const [message, setMessage] = useState("");
+  const documents = business.inspectionApplication?.documents || [];
+  return <details className="group/accordion rounded-xl border border-slate-200 p-4"><AccordionSummary>Your business documents</AccordionSummary>
+    <ul className="mt-3 divide-y divide-slate-100 text-sm">{documents.map(({ kind, expiresOn }) => <li key={kind} className="flex flex-wrap justify-between gap-2 py-2"><span>{documentLabels[kind] || kind}</span>
+      <span className={expiresOn && new Date(expiresOn) < new Date() ? "font-semibold text-red-800" : "text-slate-600"}>{expiresOn ? `Valid until ${formatDate(expiresOn)}` : "No expiry date"}</span></li>)}
+      {renewals.filter((row, index) => row.status === "pending" || index < 3).map((row) => <li key={row._id} className="py-2">New copy of {(documentLabels[row.kind] || row.kind).toLowerCase()}, sent {formatDate(row.createdAt)}: <strong>{renewalLabels[row.status]}</strong>{row.reason && `. ${row.reason}`}</li>)}</ul>
+    <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={async (event) => {
+      event.preventDefault(); const form = event.currentTarget;
+      try { await send(new FormData(form)).unwrap(); form.reset(); setMessage("New copy sent. SELLO will check it. Your bookings continue."); }
+      catch (failure) { setMessage(failure?.data?.message || "Could not send the document."); }
+    }}>
+      <label>Which document?<select name="kind" className={businessInput}>{Object.entries(documentLabels).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select></label>
+      <label>Last valid day (optional)<input name="expiresOn" type="date" className={businessInput} /></label>
+      <label className="sm:col-span-2">New copy (PDF, JPG or PNG up to 6 MB, or an MP4 video)<input name="document" type="file" required accept=".pdf,.jpg,.jpeg,.png,video/mp4" className={businessInput} /></label>
+      <button className={businessButton} disabled={isLoading}>{isLoading ? "Sending…" : "Send new copy"}</button>
+      {message && <p role="status" className="text-sm sm:col-span-2">{message}</p>}
+    </form></details>;
 }
 
 export function GarageMediaForm({ media }) {
@@ -104,7 +131,7 @@ export const BusinessProfileForm = ({ profile }) => {
       <form className="space-y-3 text-sm" onSubmit={async (event) => {
         event.preventDefault();
         const body = Object.fromEntries(new FormData(event.currentTarget));
-        body.services = body.services.split("\n").map((value) => value.trim()).filter(Boolean);
+        for (const list of ["services", "qualifications", "inspectionEquipment"]) body[list] = body[list].split("\n").map((value) => value.trim()).filter(Boolean);
         try { await save(body).unwrap(); setMessage("Business profile saved."); }
         catch (error) { setMessage(error?.data?.message || "Could not save the business profile."); }
       }}>
@@ -113,6 +140,13 @@ export const BusinessProfileForm = ({ profile }) => {
         ))}
         <label className="block">Description<textarea className={businessInput} name="description" maxLength={1500} defaultValue={profile?.description || ""} /></label>
         <label className="block">Services (one per line)<textarea className={businessInput} name="services" defaultValue={profile?.services?.join("\n") || ""} /></label>
+        <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3"><legend className="px-1 font-semibold">For vehicle inspections (optional)</legend>
+          <div className="grid gap-3 sm:grid-cols-3">{[["yearsExperience", "Years of experience", 70], ["inspectionStaff", "Number of inspection staff", 200], ["inspectionBays", "Number of inspection bays", 200]].map(([name, label, max]) =>
+            <label key={name} className="block">{label}<input className={businessInput} type="number" min={0} max={max} step={1} inputMode="numeric" name={name} defaultValue={profile?.[name] ?? ""} /></label>)}</div>
+          <label className="block">Qualifications (one per line)<textarea className={businessInput} rows={3} name="qualifications" defaultValue={profile?.qualifications?.join("\n") || ""} /></label>
+          <p className="text-slate-600">Customers see these as stated by you, until SELLO has checked them.</p>
+          <label className="block">Inspection equipment (one per line)<textarea className={businessInput} rows={3} name="inspectionEquipment" defaultValue={profile?.inspectionEquipment?.join("\n") || ""} /></label>
+        </fieldset>
         <button className={businessButton} disabled={isLoading}>Save details</button>
         {message && <p role="status">{message}</p>}
       </form>
@@ -309,6 +343,7 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
               {!feature.open && <p className="mt-1 text-slate-600">{feature.reason}</p>}</li>;
           })}</ul>}
           {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
+          {business.verification === "approved" && <DocumentRenewals business={business} />}
           {paymentStatus && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm">{paymentStatus}</p>}
           {checking && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm">SELLO is checking your {checking.manualPayment?.method?.replace("_", " ")} payment of {businessPrice(checking.amountPaisas)} (transaction {checking.manualPayment?.reference}). Your membership starts after the check. Please do not pay again.</p>}
           {refused && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">Your last payment could not be confirmed. {refused.manualPayment?.reason}</p>}

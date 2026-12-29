@@ -1702,7 +1702,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
         await step("Check your booking and pay");
         assert.equal(await page.getByLabel("Your name", { exact: true }).inputValue(), "Browser customer");
         await bookingPanel.getByText("You pay", { exact: true }).waitFor();
-        await bookingPanel.getByText("No other charges. You pay safely on the Safepay page.", { exact: true }).waitFor();
+        await bookingPanel.getByText("No other charges. Next, choose card, JazzCash, Easypaisa or bank transfer.", { exact: true }).waitFor();
         await compare("customer-booking", "/sign-up", bookingPanel);
         // Only the hosted Safepay page is replaced. The booking, its order, the signed
         // callback and the confirmation all use the real API and database.
@@ -1713,8 +1713,14 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
           return route.fulfill({ json: { success: true, data: { url: `https://sandbox.api.getsafepay.com/checkout/${paidBookingId}` } } });
         });
         const reserved = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/inspection-marketplace/bookings"));
-        await bookingPanel.getByRole("button", { name: "Pay PKR 3,000", exact: true }).click();
+        await bookingPanel.getByRole("button", { name: "Continue to payment", exact: true }).click();
         assert.equal((await reserved).status(), 201);
+        // All four methods are shown. Only card payment is open in this test, because no account was entered.
+        const choice = page.getByRole("group", { name: "Choose how to pay" });
+        await choice.waitFor();
+        assert.equal(await choice.getByRole("radio").count(), 4);
+        await choice.getByRole("radio", { name: /Safepay/ }).check();
+        await page.getByRole("button", { name: "Pay PKR 3,000 by card", exact: true }).click();
         await page.waitForURL((url) => url.hostname === "sandbox.api.getsafepay.com");
         const heldBooking = await MarketplaceInspectionBooking.findById(paidBookingId);
         assert.equal(heldBooking.status, "held", "An unpaid booking only holds the time.");
