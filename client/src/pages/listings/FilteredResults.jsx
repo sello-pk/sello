@@ -13,6 +13,7 @@ import SEO from "../../components/common/SEO";
 import NotFound from "../NotFound";
 import { useGetFilteredCarsQuery } from "../../redux/services/api";
 import { trackSearch } from "../../utils/metaPixel.js";
+import { trackEvent } from "../../utils/analyticsEvents.js";
 import {
   getListingsSeoForParams,
   cityGuides,
@@ -72,6 +73,8 @@ const FilteredResults = () => {
     if (searchTrackedKey.current === key) return;
     searchTrackedKey.current = key;
     trackSearch(q);
+    // The typed words stay here: people sometimes type a phone number or a name.
+    trackEvent("search_vehicle", { results: apiResults.total ?? apiResults.cars?.length, make: searchParams.get("make"), city: searchParams.get("city") });
   }, [searchTerm, apiLoading, apiError, apiResults, searchParams]);
 
   const carsData = apiResults;

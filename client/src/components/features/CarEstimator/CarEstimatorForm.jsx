@@ -13,6 +13,7 @@ import { useCarCategories } from "../../../hooks/useCarCategories";
 import { capitalize } from "../../../utils/formatters";
 import FilterSpecs from "../../../components/utils/filter/FilterSpecs";
 import { useCreateValuationMutation } from "../../../redux/services/api";
+import { trackEvent } from "../../../utils/analyticsEvents";
 import { isAuthenticated } from "../../../utils/tokenManager";
 
 const accidentHistories = ["None", "Minor", "Major"];
@@ -277,6 +278,7 @@ export default function CarEstimatorForm({ onEstimate }) {
       toast.error("Please complete required fields before continuing.");
       return;
     }
+    if (step === 1) trackEvent("estimator_start", { vehicle_type: "Car" });
     setStep((prev) => Math.min(prev + 1, 4));
   };
 

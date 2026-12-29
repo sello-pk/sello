@@ -4,6 +4,7 @@
  * Event helpers queue on the fbq stub until the real script is present.
  */
 
+import { trackEvent, vehicleDetails } from "./analyticsEvents.js";
 import { hasCookieConsent } from "../components/ads/consent.js";
 
 export const META_PIXEL_ID = "1687648445884627";
@@ -104,6 +105,7 @@ export const trackMetaEvent = (event, data = {}) => {
 
 export const trackViewContent = (car) => {
   if (!car) return;
+  trackEvent("view_vehicle", vehicleDetails(car));
   const id = car._id ?? car.id ?? "";
   trackMetaEvent("ViewContent", {
     content_name: car.title || "",

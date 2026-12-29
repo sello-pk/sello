@@ -598,6 +598,7 @@ export const api = createApi({
             token: response.data.token || response.data.accessToken,
             accessToken: response.data.accessToken,
             user: response.data.user,
+            isNewUser: response.data.isNewUser,
             message: response.message,
           };
         }

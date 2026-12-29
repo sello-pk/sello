@@ -19,6 +19,7 @@ import { images } from "../../assets/assets";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "../../utils/errorHandler";
 import { trackContact } from "../../utils/metaPixel.js";
+import { trackSellerContact } from "../../utils/analyticsEvents.js";
 
 const CountdownTimer = ({ targetDate }) => {
   const [time, setTime] = React.useState({ d: 0, h: 0, m: 0, s: 0 });
@@ -300,7 +301,7 @@ const CarCard = ({
                   {showPhone && (
                     <a
                       href={phoneUrl}
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => { trackSellerContact("phone", car); e.stopPropagation(); }}
                       className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
                       title={callSellerLabel}
                       aria-label={callSellerLabel}
@@ -314,7 +315,7 @@ const CarCard = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => {
-                        trackContact();
+                        trackContact(); trackSellerContact("whatsapp", car);
                         e.stopPropagation();
                       }}
                       className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
@@ -503,7 +504,7 @@ const CarCard = ({
             {showPhone && (
               <a
                 href={phoneUrl}
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => { trackSellerContact("phone", car); e.stopPropagation(); }}
                 className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
                 title={callSellerLabel}
                 aria-label={callSellerLabel}
@@ -517,7 +518,7 @@ const CarCard = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => {
-                  trackContact();
+                  trackContact(); trackSellerContact("whatsapp", car);
                   e.stopPropagation();
                 }}
                 className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"

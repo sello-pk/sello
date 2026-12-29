@@ -669,7 +669,7 @@ export const googleLogin = async (req, res) => {
     }
 
     try {
-        let user = await User.findOne({ email });
+        let user = await User.findOne({ email }), isNewUser = false;
         if (!user && req.app?.get("existing Google accounts only")) {
             return res.status(403).json({ success: false, message: "Use an existing SELLO account for this login check." });
         }
@@ -682,6 +682,7 @@ export const googleLogin = async (req, res) => {
             try {
                 user = await User.create({ name: name.length >= 2 ? name : fallback.length >= 2 ? fallback : "Google user",
                     email, avatar, password: crypto.randomBytes(32).toString("hex"), isEmailVerified: true, status: "active", role: "individual" });
+                isNewUser = true;
             } catch (error) {
                 if (error.code !== 11000) throw error;
                 user = await User.findOne({ email });
@@ -705,7 +706,7 @@ export const googleLogin = async (req, res) => {
             }).catch((error) => Logger.warn("Google sign-in notice failed", { message: error.message }));
         }
         if (user.role === "admin" && await staffLoginCodeOn()) return await askForStaffCode(res, user, false);
-        return res.status(200).json({ success: true, data: await startSession(req, res, user, 7) });
+        return res.status(200).json({ success: true, data: { ...await startSession(req, res, user, 7), isNewUser } });
     } catch (error) {
         if (error.status === 403) return res.status(403).json({ success: false, message: error.message });
         if ([429, 503].includes(error.status)) return res.status(error.status).json({ success: false, message: error.message });

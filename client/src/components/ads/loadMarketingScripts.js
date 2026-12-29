@@ -9,7 +9,7 @@
  * business counting dev/preview page views.
  */
 
-import { hasCookieConsent } from "./consent";
+import { hasCookieConsent } from "./consent.js";
 
 /** Live hostnames. VITE_SITE_URL keeps this in sync if the domain ever changes. */
 const ANALYTICS_HOSTS = ["sello.pk", "www.sello.pk"];
@@ -20,6 +20,7 @@ try {
   /* no/invalid VITE_SITE_URL */
 }
 
+export const GA_ID = "G-81SP569LXT";
 let started = false;
 
 /** True on the live site only (see ANALYTICS_HOSTS). */
@@ -52,11 +53,11 @@ function loadGoogleAnalytics() {
     };
   }
   injectScript(
-    "https://www.googletagmanager.com/gtag/js?id=G-81SP569LXT",
+    `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`,
     { id: "sello-gtag-js" },
   );
   window.gtag("js", new Date());
-  window.gtag("config", "G-81SP569LXT");
+  window.gtag("config", GA_ID);
 }
 
 function loadGtm() {
