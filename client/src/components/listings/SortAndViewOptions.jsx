@@ -46,6 +46,7 @@ const SortAndViewOptions = ({
           <div className="flex w-full min-w-0 max-w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-nowrap sm:items-center sm:justify-end sm:gap-3">
             <div className="relative w-full min-w-0 max-w-full sm:w-auto sm:min-w-[140px] sm:max-w-[240px]">
               <select
+                aria-label="Sort results"
                 value={sortBy}
                 onChange={(e) => onSortChange?.(e.target.value)}
                 className="appearance-none bg-white border border-gray-300 rounded-lg px-3 sm:px-4 py-2.5 sm:py-2 pr-8 text-sm font-medium text-gray-700 hover:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent cursor-pointer w-full min-w-0 box-border"

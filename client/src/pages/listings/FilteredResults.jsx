@@ -234,6 +234,7 @@ const FilteredResults = () => {
                   </span>
                   <button
                     onClick={() => removeFilter(key)}
+                    aria-label="Remove this filter"
                     className="hover:text-primary-500"
                   >
                     <FiX size={14} />

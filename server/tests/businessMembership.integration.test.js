@@ -1344,7 +1344,7 @@ test("sello_test MongoDB membership and API integration", { timeout: 600_000 }, 
             await page.getByRole("button", { name: "Got it", exact: true }).click();
           }
           await page.locator('footer a[href="/refund-policy"]').waitFor({ state: "visible" });
-          assert.match(await page.locator("footer").innerText(), /Okara, Pakistan/);
+          assert.match(await page.locator("footer").innerText(), /Paradise Business Complex, Okara, Punjab, Pakistan/);
           const contact = (await (await fetch(`${api}/public/site-settings`)).json()).data;
           if (contact.officialContactPhone) await page.locator(`footer a[href="tel:${contact.officialContactPhone}"]`).waitFor();
           else assert.equal(await page.locator('footer a[href^="tel:"]').count(), 0);
