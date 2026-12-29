@@ -321,7 +321,7 @@ const routeSeoConfigs = [
   {
     path: "/auctions/trust-legal",
     seo: {
-      title: "Auction Trust & Legal Information | Secure Bidding – Sello.pk",
+      title: "Trust & Legal | Secure Auctions & Policies – Sello.pk",
       description:
         "Review auction trust, compliance, and legal information on Sello.pk before buying or selling vehicles through our auction platform.",
     },

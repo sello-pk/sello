@@ -145,6 +145,8 @@ export function landingGraph(siteUrl, { title, description, canonical, heading =
 export function toAppShell(html) {
   return updateTitle(html, "Sello.pk")
     .replace(/<link rel="preload" as="style"([^>]*?) onload="[^"]*">\s*<noscript>[^]*?<\/noscript>/g, '<link rel="stylesheet"$1>')
+    // The homepage words for visitors without JavaScript, with their own H1, belong to the homepage only.
+    .replace(/<noscript>(?:(?!<\/noscript>)[^])*?<h1(?:(?!<\/noscript>)[^])*<\/noscript>\s*/g, "")
     .replace(/<link\b[^>]*\brel="canonical"[^>]*>\s*/i, "")
     .replace(/<meta\b[^>]*?(?:name="(?:description|keywords|twitter:(?:title|description|url|image))"|property="og:(?:title|description|url|image|image:alt)")[^>]*>\s*/gi, "");
 }

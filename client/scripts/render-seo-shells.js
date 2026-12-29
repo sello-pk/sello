@@ -93,7 +93,7 @@ const LISTING_HUBS = [
   })),
   {
     path: "/view-all-brands",
-    title: "Car Brands in Pakistan | Browse by Make - Sello.pk",
+    title: "All Car Brands in Pakistan | Browse Makes – Sello.pk",
     description:
       "Explore car brands available on Sello.pk and jump to make and model listings across Pakistan.",
   },
@@ -114,26 +114,26 @@ const LISTING_HUBS = [
   },
   {
     path: "/auctions",
-    title: "Bid & Win Deals – Live Car Auctions | Sello.pk",
+    title: "Online Auctions in Pakistan | Bid & Win Deals – Sello.pk",
     description:
       "Join Sello.pk live car auctions. Browse upcoming lots, learn how bidding works, and win vehicles at competitive prices in Pakistan.",
   },
   { path: "/auctions/live", ...corePageSeo.liveAuction },
   {
     path: "/auctions/schedule",
-    title: "Auction Schedule | Upcoming Car Auctions - Sello.pk",
+    title: "Auction Schedule | Upcoming Car Auctions in Pakistan - Sello.pk",
     description:
       "See upcoming Sello.pk car auction dates and lots. Plan your bids and inspect vehicles before the live sale.",
   },
   {
     path: "/help-center",
-    title: "Help Center | Sello.pk Support",
+    title: "Help Center | Support for Buying & Selling Cars – Sello.pk",
     description:
       "Get help buying or selling cars on Sello.pk. Find answers about listings, auctions, payments, and account support.",
   },
   {
     path: "/help/faqs",
-    title: "FAQs | Buy & Sell Cars on Sello.pk",
+    title: "FAQs - Common Questions About Buying & Selling Cars | Sello.pk",
     description:
       "Frequently asked questions about buying, selling, and auctioning cars on Sello.pk in Pakistan.",
   },

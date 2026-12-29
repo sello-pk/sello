@@ -7,7 +7,7 @@ import { getListingsPageCopy, slugify, unslugify } from "../src/utils/urlBuilder
 import { vehicleGraph, vehicleSeo } from "../src/utils/vehicleSeo.js";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { getRouteSeo } from "../src/utils/routeSeo.js";
+import { getRouteSeo, staticSeoPaths } from "../src/utils/routeSeo.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -124,7 +124,7 @@ const STATIC_META = {
     canonical: `${SITE_URL}/blog`,
   },
   "/blog/all": {
-    title: "All Blog Posts | Car News & Buying Guides - Sello.pk",
+    title: "All Blog Posts | Car News & Buying Guides – Sello.pk",
     description:
       "Browse all blog articles on Sello.pk covering car buying, selling, auctions, maintenance, and automotive trends in Pakistan.",
     keywords:
@@ -319,6 +319,10 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
       head: buildStaticHead(STATIC_META[routePath]),
       seed: null,
     });
+  }
+  // The guides bring most visitors from Google, so their text is in the first HTML too.
+  for (const guide of staticSeoPaths.filter((address) => /^\/(vehicle-verification|driving-licence)(\/|$)/.test(address))) {
+    routes.push({ path: guide, head: (html) => applyPageHead(html, { ...getRouteSeo(guide), title: guide.startsWith("/driving") ? getRouteSeo(guide).title : fullTitle(getRouteSeo(guide).title), canonical: `${SITE_URL}${guide}` }), seed: null });
   }
 
   const seedBlogListing = (store) => {
