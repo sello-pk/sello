@@ -1457,7 +1457,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     const estimate=async()=>{const value=await answer("/valuations",owner,"POST",{category:"Farm",make:farm,model:`${farm}m`,year:2020,condition:"good",usage:9000,details:{drive:"4 wheel drive",horsepower:"50"}});assert.equal(value.status,201,JSON.stringify(value).slice(0,300));return value.data.estimation.averagePrice;};
     const plain=await estimate();await Car.updateMany({make:farm},{$set:{mileage:900}});assert.equal(await estimate(),plain,"kilometres are not read as hours");await Car.updateMany({make:farm},{$set:{hoursUsed:900}});assert.notEqual(await estimate(),plain,"saved hours are used");
   }));
-  await t.test("the estimator keeps the Car calculation and values the other six categories from real prices first, then from the AI",async()=>{
+  await t.test("the estimator keeps the Car calculation and values the other six categories only from three or more real prices",async()=>{
     const { VALUATION_CATEGORIES }=await import("../utils/vehicleValuation.js"),{ calculateEstimation }=await import("../utils/valuationHelper.js");
     delete process.env.OPENAI_API_KEY;delete process.env.OPENAI_KEY;
     const name=`Zz${prefix}`,make=await insert("categories",{name,slug:`${name}-m`.toLowerCase(),type:"car",subType:"make",vehicleType:"Bike",isActive:true});
@@ -1465,7 +1465,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     // The tool allows a limited number of estimates for one person, so the test changes the person.
     const people=[];let calls=0;const send=async body=>{if(calls++%25===0)people.push(await user(`estimate-${people.length}`,"individual"));return answer("/valuations",people.at(-1),"POST",body);};
     const ask={category:"Bike",make:name,model:`${name} m`,year:2020,condition:"good",usage:20000,details:{engineCc:"70",accident:"none"}};
-    const none=await send(ask);assert.equal(none.status,200);assert.equal(none.data.insufficient,true);assert.match(none.data.message,/not switched on/);
+    const none=await send(ask);assert.equal(none.status,200);assert.equal(none.data.insufficient,true);assert.match(none.data.message,/^Not enough price data\. .*at least 3/);
     for(const [n,price] of [100000,110000,120000,125000].entries()) await insert("cars",{postedBy:dealer._id,title:name,make:name,model:`${name}m`,year:2019+n%3,price,city:"Lahore",vehicleType:"Bike",status:"active",isApproved:true,mileage:20000});
     const some=await send(ask);assert.equal(some.status,201,JSON.stringify(some));const value=some.data.estimation;assert.equal(some.data.vehicleData.model,`${name}m`,"the catalogue spelling is kept");
     assert.ok(value.averagePrice>=100000&&value.averagePrice<=125000);assert.ok(value.minPrice<value.averagePrice&&value.maxPrice>value.averagePrice);assert.equal(value.isAIPowered,false);
@@ -1485,32 +1485,28 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     // With the AI: the request carries this vehicle only, one paid search answers, and a repeat on the same day is free.
     process.env.OPENAI_API_KEY="test-only";
     try {
-      const json=value=>({ok:true,json:async()=>value}), worth={lowPkr:90000,averagePkr:105000,highPkr:120000,reason:"Common model.",trend:"Prices were stable."};
+      const json=value=>({ok:true,json:async()=>value});
       const web=value=>json({output:[{type:"web_search_call",action:{sources:[{url:"https://www.pakwheels.com/x"}]}},{type:"message",content:[{text:JSON.stringify(value)}]}]});
-      const bounds={Bike:[90000,105000,120000],"E-bike":[150000,180000,210000],Farm:[1500000,1800000,2100000],Bus:[4000000,5000000,6000000],Truck:[3000000,3600000,4200000],Van:[900000,1050000,1200000]};
+      // Fewer than three real prices is never an estimate, whatever the AI says, and nothing is saved.
       for(const [category,details] of Object.entries(needed)) {
-        const [lowPkr,averagePkr,highPkr]=bounds[category], vehicle={category,make:"Typed Make",model:"T-200",year:2018,condition:"good",usage:null,details,registrationCity:"Lahore"};if(category!=="E-bike")vehicle.usage=VALUATION_CATEGORIES[category].usual*(new Date().getFullYear()-2018);
-        openai.sent=[];openai.fake=()=>web({adverts:[],value:{...worth,lowPkr,averagePkr,highPkr}});
-        const made=await send(vehicle);assert.equal(made.status,201,`${category} ${made.message}`);const e=made.data.estimation;
+        const vehicle={category,make:"Typed Make",model:"T-200",year:2018,condition:"good",usage:category==="E-bike"?null:9000,details,registrationCity:"Lahore"};
+        openai.sent=[];openai.fake=()=>web({adverts:[],value:{lowPkr:900000,averagePkr:1000000,highPkr:1100000},trend:"Prices were stable."});
+        const made=await send(vehicle);assert.equal(made.status,200,`${category} ${made.message}`);assert.equal(made.data.insufficient,true,category);assert.match(made.data.message,/^Not enough price data/);assert.equal(made.data.averagePrice,undefined);assert.equal(made.data.estimation,undefined);
         assert.equal(openai.sent.length,1);assert.match(openai.sent[0].url,/responses$/);assert.match(openai.sent[0].body.input,/Typed Make T-200, model year 2018/);assert.ok(openai.sent[0].body.input.includes(VALUATION_CATEGORIES[category].search));assert.doesNotMatch(JSON.stringify(openai.sent[0].body),/Hardening|example\.test/);
-        assert.equal(e.averagePrice,averagePkr,category);assert.equal(e.isAIPowered,true);assert.equal(e.confidenceScore,50);assert.match(e.analysisSummary,/AI estimate/);assert.equal(e.marketContext.baselineSource,"ai_market");assert.deepEqual(e.guidance.future,[],"the AI never decides later values");assert.equal(e.guidance.trend,"Prices were stable.");
-        assert.equal(made.data.vehicleData.category,category);assert.deepEqual(made.data.vehicleData.details,details);assert.equal(made.data.vehicleData.usageUnit,category==="Farm"?"hours":"km");
-        assert.equal((await send(vehicle)).status,201);assert.equal(openai.sent.length,1,"the same vehicle is not paid for twice");
+        assert.equal((await send(vehicle)).data.insufficient,true);assert.equal(openai.sent.length,1,"the same vehicle is not paid for twice");
       }
-      // The search fails: the smaller request answers with a lower confidence. Both fail: a clear message, and the next try works again.
-      const bike={...ask,make:"Typed Make",model:"T-300"};openai.sent=[];
-      openai.fake=url=>url.endsWith("/responses")?{ok:false,status:500}:json({choices:[{message:{content:JSON.stringify(worth)}}]});
-      const small=await send(bike);assert.equal(small.data.estimation.confidenceScore,40);assert.match(small.data.estimation.marketContext.dataSource,/without a web search/);assert.equal(openai.sent.length,2);
-      openai.fake=()=>{throw new Error("no network");};const failed=await send({...bike,model:"T-400"});assert.equal(failed.status,200);assert.equal(failed.data.insufficient,true);assert.match(failed.data.message,/did not answer.*try again/i);
-      openai.fake=()=>web({adverts:[],value:worth});assert.equal((await send({...bike,model:"T-400"})).status,201,"retry");
-      for(const value of [{...worth,averagePkr:5},{...worth,lowPkr:200000},{...worth,highPkr:9e9},{}]) { openai.fake=url=>url.endsWith("/responses")?web({adverts:[],value}):json({choices:[{message:{content:"{}"}}]});assert.equal((await send({...bike,model:"T-500"})).data.insufficient,true,"an impossible AI value is refused"); }
+      assert.equal(await db.collection("valuations").countDocuments({"vehicleData.model":"T-200"}),0);
+      const bike={...ask,make:"Typed Make",model:"T-300"};
+      openai.fake=()=>{throw new Error("no network");};const failed=await send({...bike,model:"T-400"});assert.equal(failed.status,200);assert.match(failed.data.message,/^Not enough price data/);
       // Real adverts win over the AI's own value. An advert from a website that was not opened is ignored.
       const advert=(pricePkr,year,site="pakwheels.com")=>({pricePkr,year,usage:20000,city:"Lahore",url:`https://www.${site}/${pricePkr}`});
-      openai.fake=()=>web({adverts:[advert(200000,2020),advert(210000,2020),advert(220000,2021),advert(900000,2020,"invented.pk")],value:worth});
-      const real=(await send({...bike,model:"T-600"})).data.estimation;assert.ok(real.averagePrice>=195000&&real.averagePrice<=225000);assert.equal(real.marketContext.similarListingsCount,3);assert.equal(real.marketContext.baselineSource,"market_prices");
+      openai.fake=()=>web({adverts:[advert(200000,2020),advert(210000,2020),advert(220000,2021),advert(900000,2020,"invented.pk")],trend:"Prices were stable. <b>x</b>"});
+      assert.equal((await send({...bike,model:"T-400"})).status,201,"a failed search is tried again");
+      const real=(await send({...bike,model:"T-600"})).data.estimation;assert.ok(real.averagePrice>=195000&&real.averagePrice<=225000);assert.equal(real.marketContext.similarListingsCount,3);assert.equal(real.marketContext.baselineSource,"market_prices");assert.equal(real.guidance.trend,"Prices were stable. bx/b");
+      openai.fake=()=>web({adverts:[advert(200000,2020),advert(210000,2020)]});assert.equal((await send({...bike,model:"T-650"})).data.insufficient,true,"two prices are not enough");
       // Later values follow real prices of different model years, and only as far as those prices reach.
       for(const [span,years] of [[4,[1,2,5]],[10,[1,2,5,10]]]) {
-        openai.fake=()=>web({adverts:Array.from({length:span+1},(_,i)=>advert(Math.round(200000*1.08**(i-span/2)),2020-span/2+i)),value:worth});
+        openai.fake=()=>web({adverts:Array.from({length:span+1},(_,i)=>advert(Math.round(200000*1.08**(i-span/2)),2020-span/2+i))});
         const later=(await send({...bike,model:`T-70${span}`})).data.estimation;assert.deepEqual(later.guidance.future.map(row=>row.years),years);assert.ok(later.guidance.future.every((row,i,all)=>row.value<(i?all[i-1].value:later.averagePrice)));
       }
       openai.sent=[];openai.fake=()=>json({choices:[{message:{content:JSON.stringify({adjustmentPercent:0,reason:"ok",confidenceScore:80})}}]});
