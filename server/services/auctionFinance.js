@@ -25,13 +25,15 @@ export async function assertSuperAdmin(actor) {
 }
 
 /**
- * The bank account SELLO showed to customers until 26 December 2026, recovered from the earlier version of this website.
- * Admin sees it as a suggestion only. It reaches customers after the Super Admin checks it, saves it and turns it on.
- * The JazzCash and Easypaisa numbers in that version were samples (0300-1234567 and 0300-7654321), so none are suggested.
+ * SELLO's own accounts, ready to fill in under Payment accounts. JazzCash and Easypaisa came from the CEO on 28 December 2026.
+ * The UBL account is from the earlier version of this website, so the CEO must confirm it before it is switched on.
+ * Only the Super Admin sees this list. An account reaches customers after the Super Admin saves it and turns it on.
  */
-export const EARLIER_ACCOUNTS = [{
-  method: "bank_transfer", accountName: "SELLO", accountValue: "ENTER-IN-ADMIN-SETTINGS",
-}];
+export const READY_ACCOUNTS = [
+  { method: "jazzcash", accountName: "Muhammad Adnan Amin", accountValue: "ENTER-IN-ADMIN-SETTINGS" },
+  { method: "easypaisa", accountName: "Muhammad Adnan Amin", accountValue: "ENTER-IN-ADMIN-SETTINGS" },
+  { method: "bank_transfer", accountName: "SELLO", accountValue: "ENTER-IN-ADMIN-SETTINGS", needsConfirmation: true },
+];
 
 // ─── Settings ───────────────────────────────────────────────────────────────
 
@@ -172,7 +174,7 @@ export async function getFinanceSettings(actor) {
   ]);
   const data = Object.fromEntries(sections);
   data.buyerFee = { enabled: false, amountPkr: 2000, ...data.buyerFee }; // The CEO's proposed amount fills the empty form. It is off and charges nothing until it is saved and turned on.
-  return { ...data, earlierAccounts: EARLIER_ACCOUNTS, sellerFees, changes, categories: VEHICLE_CATEGORIES, paymentHours: AUCTION_CONFIG.MAX_PAYMENT_HOURS };
+  return { ...data, readyAccounts: READY_ACCOUNTS, sellerFees, changes, categories: VEHICLE_CATEGORIES, paymentHours: AUCTION_CONFIG.MAX_PAYMENT_HOURS };
 }
 
 const readReason = (value) => {

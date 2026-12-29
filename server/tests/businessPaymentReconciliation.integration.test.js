@@ -244,9 +244,28 @@ test("completed Safepay membership payments recover without a webhook on guarded
       }
       assert.equal((await fetch(api + "/payment-methods")).status, 401);
       const finances = (await json("/payments/admin/auction-finance", admin)).data;
-      assert.deepEqual(finances.earlierAccounts.map((row) => row.method), ["bank_transfer"]);
+      assert.deepEqual(finances.readyAccounts.map((row) => [row.method, Boolean(row.needsConfirmation)]), [["jazzcash", false], ["easypaisa", false], ["bank_transfer", true]]);
+      await json("/payments/admin/auction-finance", customer, "GET", undefined, 403);
       assert.equal(finances.paymentAccounts.accounts.length, 0);
       assert.equal((await send("/business-membership/receipt", customer, { method: "jazzcash", reference: "QA-CLOSED-1" })).status, 409);
+    });
+    await part.test("SELLO's own accounts: saved switched off they stay hidden, switched on each shows its own title and details", async () => {
+      const { readyAccounts } = (await json("/payments/admin/auction-finance", admin)).data;
+      const paths = [["/payment-methods", (body) => body.data], ["/auctions/token-payment/meta", (body) => body.data.paymentMethods], ["/featured/packages", (body) => body.paymentMethods]];
+      const save = (enabled) => setAccounts(readyAccounts.map(({ method, accountName, accountValue }) => ({ method, accountName, accountValue, enabled })));
+      await save(false);
+      for (const [path, read] of paths) {
+        const body = await json(path, customer); assert.deepEqual(read(body).map((row) => row.id), ids);
+        for (const row of readyAccounts) assert.equal(JSON.stringify(body).includes(row.accountValue), false, "a closed account is never sent to customers");
+      }
+      assert.equal((await send("/business-membership/receipt", customer, { method: "bank_transfer", reference: "QA-CLOSED-2" })).status, 409);
+      await save(true);
+      for (const [path, read] of paths) {
+        const methods = read(await json(path, customer));
+        assert.deepEqual(methods.slice(1).map((row) => [row.id, row.available, row.accountName, row.accountValue]), [
+          ["jazzcash", true, "Muhammad Adnan Amin", "ENTER-IN-ADMIN-SETTINGS"], ["easypaisa", true, "Muhammad Adnan Amin", "ENTER-IN-ADMIN-SETTINGS"],
+          ["bank_transfer", true, "SELLO", "ENTER-IN-ADMIN-SETTINGS"]], path);
+      }
     });
     await part.test("an account that is switched on appears at every checkout from one place", async () => {
       await setAccounts([account("jazzcash"), account("easypaisa"), account("bank_transfer", false)]);
