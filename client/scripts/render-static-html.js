@@ -1,5 +1,8 @@
 import { loadPublishedBlogArchive } from "./lib/blogArchive.js";
 import { corePageSeo } from "../src/utils/corePageSeo.js";
+import { cityGuides } from "../src/utils/listingsSeo.js";
+import { CATEGORY_TYPES, LISTING_PAGE_SIZE, listingQuery } from "../src/utils/listingUrl.js";
+import { slugify, unslugify } from "../src/utils/urlBuilders.js";
 import { getRouteSeo } from "../src/utils/routeSeo.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,6 +12,7 @@ import {
   API_BASE_URL,
   SITE_URL,
   articlePlainText,
+  fetchJson,
 } from "./lib/api.js";
 import { applyPageHead, injectScript, injectPrerenderIntoRoot, stripHeroPreloads } from "./lib/htmlHead.js";
 
@@ -338,6 +342,47 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
   return routes;
 }
 
+/**
+ * The first page of the main list, of each category and of each city, with its real vehicles in the first HTML.
+ * The browser starts from the same data and then asks the API again, so visitors always see today's vehicles.
+ * A problem here never stops the build: the page is then made without vehicles, as before.
+ */
+async function buildListingRoutes(entry) {
+  const query = (args) => new URLSearchParams(args).toString();
+  const read = async (path, args) => {
+    const { cars = [], total = 0, page = 1, pages = 1 } = (await fetchJson(`${API_BASE_URL}${path}?${query(args)}`, { retries: 1 })).data;
+    // Phone numbers stay out of the saved page. The browser asks the API for them, as before.
+    return { cars: cars.map(({ contactNumber: _phone, whatsappNumber: _whatsapp, ...car }) => car), total, page, pages };
+  };
+  const route = (path, lists) => ({ path, optional: true, seed: (store) => entry.seedLists(store, lists),
+    head: (html) => injectScript(html, "application/json", "sello-prepared-lists", safeJson(lists)) });
+  const routes = [];
+  const all = { page: 1, limit: LISTING_PAGE_SIZE };
+  routes.push(route("/listings", [["getCars", all, await read("/cars", all)]]));
+  routes.push(route("/listings/categories", []));
+  for (const [slug, vehicleType] of Object.entries(CATEGORY_TYPES)) {
+    const args = listingQuery({ filters: { vehicleType } });
+    routes.push(route(`/listings/${slug}`, [["getFilteredCars", args, await read("/cars/filter", args)]]));
+  }
+  // The prepared cities, and the plain result page of every other city that has a vehicle now.
+  const slugs = new Set(Object.keys(cityGuides));
+  for (let page = 1, pages = 1; page <= pages && page <= 100; page += 1) {
+    const data = await read("/cars", { page, limit: 100 });
+    pages = data.pages;
+    for (const car of data.cars) if (slugify(car.city)) slugs.add(slugify(car.city));
+  }
+  for (const slug of slugs) {
+    const args = listingQuery({ filters: { city: unslugify(slug) } });
+    const lists = [["getFilteredCars", args, await read("/cars/filter", args)]];
+    if (cityGuides[slug]) {
+      const summary = await fetchJson(`${API_BASE_URL}/cars/stats/city?${query({ city: cityGuides[slug].name })}`, { retries: 0 }).catch(() => null);
+      if (summary?.data) lists.push(["getCitySummary", cityGuides[slug].name, summary.data]);
+    }
+    routes.push(route(`/used-cars/${slug}`, lists));
+  }
+  return routes;
+}
+
 // -------------------------------------------------------------------- run
 
 async function main() {
@@ -368,6 +413,12 @@ async function main() {
     relatedDataBySlug,
   });
 
+  try {
+    routes.push(...await buildListingRoutes(entry));
+  } catch (error) {
+    console.warn(`[render-static] WARN: vehicle lists skipped (${error.message})`);
+  }
+
   let targets = routes;
   if (ONLY) {
     targets = routes.filter(
@@ -380,7 +431,8 @@ async function main() {
     renderOne(renderer, entry, route),
   );
 
-  const errors = results.filter((r) => r.error);
+  for (const { route, error } of results.filter((r) => r.error && r.route?.optional)) console.warn(`[render-static] WARN ${route.path}: ${error.message}`);
+  const errors = results.filter((r) => r.error && !r.route?.optional);
   if (errors.length) {
     for (const e of errors) {
       

@@ -1,4 +1,7 @@
 import { corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
+import { cityGuides } from "../src/utils/listingsSeo.js";
+import { categorySlug } from "../src/utils/listingUrl.js";
+import { getListingsPageCopy, unslugify } from "../src/utils/urlBuilders.js";
 import { carCompareHeading, carCompareIntroduction, carCompareTopics } from "../src/utils/carCompareContent.js";
 import {
   fuelPricesSeo,
@@ -76,12 +79,6 @@ function buildCarPath(car) {
   if (!make && !model && !year) return `/cars/${id}`;
   const slugParts = [make, model, year, "for-sale-in", city].filter(Boolean);
   return `/cars/${slugParts.join("-")}-${id}`;
-}
-
-function toTitleCase(value) {
-  return String(value || "")
-    .trim()
-    .replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1));
 }
 
 function carTitle(car) {
@@ -177,7 +174,10 @@ function writeShell(routePath, transform, { keepHeroPreloads = false } = {}) {
   if (!fs.existsSync(shellPath)) {
     throw new Error("dist/index.html missing — run vite build first");
   }
-  let html = fs.readFileSync(shellPath, "utf8");
+  // A page that render-static-html.js already filled with real content keeps it and only gets its head here.
+  const madePath = outputPathFor(routePath);
+  const made = routePath !== "/" && fs.existsSync(madePath) ? fs.readFileSync(madePath, "utf8") : "";
+  let html = made.includes("sello-prepared-lists") ? made : fs.readFileSync(shellPath, "utf8");
   // Non-home shells must not inherit homepage LCP preloads (wastes bandwidth).
   if (!keepHeroPreloads) html = stripHeroPreloads(html);
   html = transform(html);
@@ -234,6 +234,7 @@ const LISTING_HUBS = [
   { path: "/listings", ...corePageSeo.listings },
   ...Object.keys(categorySeoKeys).map(slug => ({
     path: `/listings/${slug}`,
+    canonical: `${SITE_URL}/listings/${categorySlug(slug)}`,
     ...getCategoryPageSeo(slug),
   })),
   {
@@ -276,29 +277,6 @@ const LISTING_HUBS = [
     description:
       "Frequently asked questions about buying, selling, and auctioning cars on Sello.pk in Pakistan.",
   },
-];
-
-const CITY_SLUGS = [
-  "karachi",
-  "lahore",
-  "islamabad",
-  "rawalpindi",
-  "peshawar",
-  "faisalabad",
-  "multan",
-  "gujranwala",
-  "sialkot",
-  "sargodha",
-  "hyderabad",
-  "abbottabad",
-  "quetta",
-  "bahawalpur",
-  "mardan",
-  "wah-cantt",
-  "gujrat",
-  "sahiwal",
-  "mansehra",
-  "attock",
 ];
 
 function writeLandingShell({ path: routePath, title, description, keywords, canonical = `${SITE_URL}${routePath}`, heading = title, introduction = description, noscriptExtra = "" }) {
@@ -598,16 +576,20 @@ async function main() {
   for (const hub of LISTING_HUBS) {
     writeLandingShell(hub);
   }
-  for (const citySlug of CITY_SLUGS) {
-    const cityName = toTitleCase(citySlug.replace(/-/g, " "));
+  // The prepared cities, and the result pages of other cities that render-static-html.js just made.
+  const cityFolder = path.join(DIST_ROOT, "used-cars");
+  const citySlugs = new Set([...Object.keys(cityGuides), ...(fs.existsSync(cityFolder) ? fs.readdirSync(cityFolder) : [])]);
+  for (const citySlug of citySlugs) {
+    // The same title and text as the page itself shows after it has loaded.
+    const copy = getListingsPageCopy({ city: cityGuides[citySlug]?.name || unslugify(citySlug) });
     writeLandingShell({
       path: `/used-cars/${citySlug}`,
-      title: `Used Cars for Sale in ${cityName} | Sello.pk`,
-      description: `Browse used cars for sale in ${cityName}. Compare prices, photos, and seller details on Sello.pk.`,
-      noscriptExtra: `<p><a href="${SITE_URL}/used-cars/${citySlug}">View ${escapeHtml(cityName)} inventory</a></p>`,
+      title: copy.title.includes("Sello") ? copy.title : `${copy.title} | Sello`,
+      description: copy.description,
+      heading: copy.title,
     });
   }
-  log(`wrote ${LISTING_HUBS.length} hubs + ${CITY_SLUGS.length} city shells`);
+  log(`wrote ${LISTING_HUBS.length} hubs + ${citySlugs.size} city shells`);
 
   // Cars — best-effort; never fail the production build if API is flaky
   try {

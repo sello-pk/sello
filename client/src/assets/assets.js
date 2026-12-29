@@ -185,6 +185,7 @@ const footerCities = [
   "Sahiwal",
   "Mansehra",
   "Attock",
+  "Okara",
 ];
 
 export const footerData = [

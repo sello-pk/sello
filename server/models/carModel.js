@@ -139,11 +139,11 @@ const carSchema = new mongoose.Schema(
         "Passenger Van",
       ],
     },
-    city: { type: String, required: true },
+    city: { type: String, required: true, set: (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : value },
     country: { type: String, default: "" },
     state: { type: String, default: "" },
     location: { type: String, default: "" },
-    carDoors: { type: Number, default: 4 },
+    carDoors: { type: Number, default() { return ["Bike", "E-bike"].includes(this?.vehicleType) ? undefined : 4; } },
     contactNumber: {
       type: String,
       required: true,

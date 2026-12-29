@@ -1,6 +1,5 @@
-import { compareUsage } from "../../utils/commercialFields";
-import React, { useState, useMemo } from "react";
-import { useParams, useSearchParams, Link } from "react-router-dom";
+import React from "react";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import { useGetFilteredCarsQuery } from "../../redux/services/api";
 import {
   FaCar,
@@ -15,23 +14,10 @@ import { HiOutlineArrowLeft } from "react-icons/hi2";
 import CarCard from "../../components/common/CarCard";
 import CategoryFilterForm from "../../components/sections/filter/CategoryFilterForm";
 import SortAndViewOptions from "../../components/listings/SortAndViewOptions";
+import ListingPagination from "../../components/listings/ListingPagination";
+import useListingUrl from "../../hooks/useListingUrl";
+import { CATEGORY_TYPES, listingHref, listingQuery } from "../../utils/listingUrl";
 import StructuredData from "../../components/common/StructuredData";
-
-const sortCars = (cars, sortBy) => {
-  if (!cars?.length) return cars;
-  const list = [...cars];
-  switch (sortBy) {
-    case "price-low": return list.sort((a, b) => (a.price || 0) - (b.price || 0));
-    case "price-high": return list.sort((a, b) => (b.price || 0) - (a.price || 0));
-    case "year-new": return list.sort((a, b) => (b.year || 0) - (a.year || 0));
-    case "year-old": return list.sort((a, b) => (a.year || 0) - (b.year || 0));
-    case "mileage-low": return list.sort(compareUsage);
-    case "mileage-high": return list.sort((a, b) => compareUsage(b, a));
-    case "oldest": return list.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
-    case "newest":
-    default: return list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  }
-};
 
 const categoryIcons = {
   cars: FaCar,
@@ -115,91 +101,36 @@ const categoryBackgrounds = {
 
 const CategoryListings = () => {
   const { category } = useParams();
-  const [searchParams] = useSearchParams();
-
-  const [page, setPage] = useState(parseInt(searchParams.get("page")) || 1);
-  const [sortBy, setSortBy] = useState("newest");
-  const [viewMode, setViewMode] = useState("grid");
-  const [filters, setFilters] = useState(() => {
-    const params = {};
-    searchParams.forEach((value, key) => {
-      if (key !== "category") {
-        params[key] = value;
-      }
-    });
-    return params;
-  });
+  const navigate = useNavigate();
+  const { page, sort: sortBy, setSort: setSortBy, viewMode, setViewMode, filters, pageHref } = useListingUrl("category-results");
 
   // Get vehicle type from category
   const vehicleType = categoryVehicleTypes[category];
 
-  // Build query params - always filter for specific vehicle type
-  const queryParams = {
-    page,
-    limit: 36,
-    ...(vehicleType && { vehicleType }),
-    ...filters,
-  };
-
-  const { data, isLoading, error } = useGetFilteredCarsQuery(queryParams);
+  const { data, isLoading, error } = useGetFilteredCarsQuery(listingQuery({ page, sort: sortBy, filters: { ...filters, vehicleType } }), { skip: !vehicleType });
 
   const cars = data?.cars || [];
-  const sortedCars = useMemo(() => sortCars(cars, sortBy), [cars, sortBy]);
   const total = data?.total || 0;
   const pages = data?.pages || 0;
 
-  const handleFilterChange = (newFilters) => {
-    setFilters(newFilters || {});
-    setPage(1);
-    // Update URL params
-    const newParams = new URLSearchParams();
-    if (newFilters) {
-      Object.entries(newFilters).forEach(([key, value]) => {
-        if (value) {
-          newParams.set(key, value);
-        }
-      });
-    }
-    window.history.pushState(
-      {},
-      {},
-      `/listings/${category}${newParams.toString() ? "?" + newParams.toString() : ""}`,
-    );
-  };
+  const handleFilterChange = (next) => navigate(listingHref(`/listings/${category}`, new URLSearchParams(Object.entries(next || {}).filter(([, value]) => value))));
 
-  const handlePageChange = (newPage) => {
-    setPage(newPage);
-    // Update URL params with page and filters
-    const newParams = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value) {
-        newParams.set(key, value);
-      }
-    });
-    if (newPage > 1) {
-      newParams.set("page", newPage.toString());
-    }
-    window.history.pushState(
-      {},
-      {},
-      `/listings/${category}${newParams.toString() ? "?" + newParams.toString() : ""}`,
-    );
-  };
-
-  // If no category specified, redirect to main listings
-  if (!category || !categoryVehicleTypes[category]) {
+  // /listings/categories: every category as a link.
+  if (!vehicleType) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-800 mb-4">
-            Category Not Found
-          </h1>
-          <Link
-            to="/listings"
-            className="inline-block px-6 py-3 bg-primary-500 text-white rounded-lg hover:bg-primary-600 transition"
-          >
-            Browse All Vehicles
-          </Link>
+      <div className="min-h-screen bg-gray-50 px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-5xl">
+          <h1 className="mb-6 text-2xl font-bold text-gray-900 sm:text-3xl">Browse vehicles by category</h1>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Object.keys(CATEGORY_TYPES).map((slug) => {
+              const Icon = categoryIcons[slug];
+              return <li key={slug}><Link to={`/listings/${slug}`} className="flex min-h-20 items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm transition hover:border-primary-500">
+                <Icon className="h-8 w-8 shrink-0 text-primary-500" aria-hidden="true" />
+                <span><span className="block font-semibold text-gray-900">{categoryTitles[slug]}</span><span className="block text-sm text-gray-600">{categoryDescriptions[slug]}</span></span>
+              </Link></li>;
+            })}
+          </ul>
+          <p className="mt-8"><Link to="/listings" className="font-semibold text-primary-600 underline underline-offset-2">See all vehicles</Link></p>
         </div>
       </div>
     );
@@ -276,7 +207,7 @@ const CategoryListings = () => {
             onSortChange={setSortBy}
             viewMode={viewMode}
             onViewChange={setViewMode}
-            totalResults={sortedCars.length}
+            totalResults={total}
             resultLabel="vehicles"
             activeFilterCount={Object.values(filters).filter(Boolean).length}
             filterContent={({ closeDrawer }) => (
@@ -331,7 +262,7 @@ const CategoryListings = () => {
                       : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
                   }`}
                 >
-                  {sortedCars.map((car) => (
+                  {cars.map((car) => (
 <CarCard
                     key={car._id}
                     car={car}
@@ -340,44 +271,7 @@ const CategoryListings = () => {
                   ))}
                 </div>
 
-                {/* Pagination */}
-                {pages > 1 && (
-                  <div className="flex justify-center items-center gap-2 mt-8">
-                    <button
-                      onClick={() => handlePageChange(page - 1)}
-                      disabled={page === 1}
-                      className="px-4 py-2 bg-primary-500 text-white border border-primary-500 rounded-lg text-sm font-medium transition-all duration-200 hover:bg-primary-600 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-primary-500 disabled:hover:shadow-md flex items-center gap-2"
-                    >
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                      </svg>
-                      Previous
-                    </button>
-                    {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-                      <button
-                        key={p}
-                        onClick={() => handlePageChange(p)}
-                        className={`px-3 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                          page === p
-                            ? "bg-primary-500 text-white border-2 border-primary-500 shadow-lg transform scale-105"
-                            : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 hover:shadow-md hover:scale-105"
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                    <button
-                      onClick={() => handlePageChange(page + 1)}
-                      disabled={page === pages}
-                      className="px-4 py-2 bg-primary-500 text-white border border-primary-500 rounded-lg text-sm font-medium transition-all duration-200 hover:bg-primary-600 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-primary-500 disabled:hover:shadow-md flex items-center gap-2"
-                    >
-                      Next
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    </button>
-                  </div>
-                )}
+                <ListingPagination page={page} pages={pages} hrefFor={pageHref} />
               </>
             )}
         </div>

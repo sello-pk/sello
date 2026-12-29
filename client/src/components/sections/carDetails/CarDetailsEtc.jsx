@@ -228,7 +228,8 @@ const CarDetailsEtc = () => {
               <h2 className="text-2xl font-bold text-gray-900 mb-4">
                 Description
               </h2>
-              <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
+              {/* Each line starts on the right for Urdu and on the left for English, also when both are in one description. */}
+              <p dir="auto" style={{ unicodeBidi: "plaintext" }} className="text-start text-gray-700 leading-relaxed whitespace-pre-wrap break-words">
                 {car.description || "No description available."}
               </p>
             </div>

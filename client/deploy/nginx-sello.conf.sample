@@ -19,6 +19,17 @@ server {
     root /var/www/sello;
     index index.html;
 
+    # One address for every page, without a slash at the end. The old Terms and /cars addresses have their own direct redirects below.
+    rewrite ^/(?!terms-|cars/$|cars/compare/$|\.well-known/)(.+?)/+$ /$1 permanent;
+
+    # One address for every vehicle category.
+    location = /listings/car { return 301 /listings/cars$is_args$args; }
+    location = /listings/bike { return 301 /listings/bikes$is_args$args; }
+    location = /listings/e-bike { return 301 /listings/e-bikes$is_args$args; }
+    location = /listings/bus { return 301 /listings/buses$is_args$args; }
+    location = /listings/truck { return 301 /listings/trucks$is_args$args; }
+    location = /listings/van { return 301 /listings/vans$is_args$args; }
+
     # --- Security headers (keep in sync with public/_headers) ---
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
@@ -76,9 +87,10 @@ server {
         try_files $uri/index.html $uri /index.html;
     }
 
-    # --- City landing shells ---
+    # --- City pages: files made by the build. A city without a file answers a real 404. ---
+    # A city that gets its first vehicle after a build has its page from the next build.
     location ^~ /used-cars/ {
-        try_files $uri/index.html $uri $uri/ =404;
+        try_files $uri/index.html $uri =404;
     }
 
     # --- Auth / account shells (build writes noindex HTML under these paths) ---

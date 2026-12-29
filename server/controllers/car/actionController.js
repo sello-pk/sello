@@ -4,6 +4,7 @@ import { runInTransaction } from "../../services/auctionHolds.js";
 import Car from "../../models/carModel.js";
 import User from "../../models/userModel.js";
 import { uploadListingImagesToCloudinary } from "../../utils/cloudinary.js";
+import { cleanCityName } from "../../utils/helpers.js";
 import Logger, { createAuditLog } from "../../utils/logger.js";
 import mongoose from "mongoose";
 import { 
@@ -12,7 +13,10 @@ import {
   getOptionalFields 
 } from "../../utils/vehicleFieldConfig.js";
 import {
+  LISTING_MAX_IMAGES,
   LISTING_MAX_TOTAL_BYTES,
+  MSG_IMAGE_REQUIRED,
+  MSG_IMAGE_TOO_MANY,
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../../constants/listingUpload.js";
 import { findOpenAuctionLots } from "../../services/dealerDashboardSummary.js";
@@ -66,13 +70,36 @@ const normalizeString = (str) => {
   return str.trim().split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
 };
 
+/** A make or model as it was chosen, for example "JE 70D". Only a name typed completely in small letters gets capitals. */
+const keepSpelling = (value) => {
+  if (!value || typeof value !== "string") return value;
+  const text = value.replace(/\s+/g, " ").trim();
+  return text === text.toLowerCase() ? normalizeString(text) : text;
+};
+const sameText = (a, b) => String(a ?? "").replace(/\s+/g, " ").trim().toLowerCase() === String(b ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+
+/**
+ * The title after an edit. A title that SELLO wrote is written again when a detail in it changes.
+ * A title with its own wording stays, unless the make, model or year changes and it would describe another vehicle.
+ */
+const titleAfterEdit = (car, next) => {
+  const saved = String(car.title || "").trim();
+  const written = [car, { ...(car.toObject?.() ?? car), condition: "" }].some((row) => sameText(saved, generateCarTitle(row)));
+  if (!saved || written) {
+    const changed = ["make", "model", "year", "condition", "city"].some((key) => keepSpelling(String(car[key] ?? "")) !== keepSpelling(String(next[key] ?? "")));
+    return !saved || changed ? generateCarTitle(next) : saved;
+  }
+  if (["make", "model", "year"].some((key) => !sameText(car[key], next[key]))) return generateCarTitle(next);
+  return car.city && !sameText(car.city, next.city) ? saved.replace(new RegExp(`(?<![\\p{L}\\p{N}])${car.city.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "giu"), () => next.city) : saved;
+};
+
 /**
  * Auto-generate listing title from vehicle fields.
  * Format: "Make Model Year for Sale" (PakWheels style)
  */
 const generateCarTitle = (data) => {
-  const make = normalizeString(data.make) || "";
-  const model = normalizeString(data.model) || "";
+  const make = keepSpelling(data.make) || "";
+  const model = keepSpelling(data.model) || "";
   const year = data.year || "";
   const variant = normalizeString(data.variant);
   const condition = normalizeString(data.condition);
@@ -224,10 +251,8 @@ export const createCar = async (req, res) => {
     const extra = readCommercialFields(req.body.vehicleType || "Car", req.body);
     if (extra.problem) return res.status(400).json({ success: false, message: extra.problem });
 
-    let images = [];
-    if (req.files && req.files.length > 0) {
-      images = await uploadCarImages(req.files);
-    }
+    if (!req.files?.length) return res.status(400).json({ success: false, message: MSG_IMAGE_REQUIRED });
+    const images = await uploadCarImages(req.files);
 
     const normalizedHorsepower = parseNumericField(req.body.horsepower);
     const normalizedGeoLocation = parseGeoLocation(req.body.geoLocation);
@@ -235,8 +260,8 @@ export const createCar = async (req, res) => {
     const carData = {
       ...req.body,
       title: generateCarTitle(req.body),
-      make: normalizeString(req.body.make),
-      model: normalizeString(req.body.model),
+      make: keepSpelling(req.body.make),
+      model: keepSpelling(req.body.model),
       horsepower: normalizedHorsepower ?? 0,
       images,
       postedBy: req.user._id,
@@ -362,6 +387,12 @@ export const editCar = async (req, res) => {
     }
     existingImages = existingImages.filter((url) => url && typeof url === "string" && url.trim());
 
+    // Saved and new photos together. An older listing that already has more photos can still be edited, only not given extra ones.
+    if (existingImages.length + (req.files?.length || 0) > LISTING_MAX_IMAGES && req.files?.length) {
+      return res.status(400).json({ success: false, message: MSG_IMAGE_TOO_MANY });
+    }
+    if (!existingImages.length && !req.files?.length) return res.status(400).json({ success: false, message: MSG_IMAGE_REQUIRED });
+
     let newImageUrls = [];
     if (req.files && req.files.length > 0) {
       newImageUrls = await uploadCarImages(req.files);
@@ -378,9 +409,10 @@ export const editCar = async (req, res) => {
 
     const updateData = {
       ...req.body,
-      title: generateCarTitle({ make: req.body.make || car.make, model: req.body.model || car.model, year: req.body.year || car.year, city: req.body.city || car.city }),
-      make: normalizeString(req.body.make),
-      model: normalizeString(req.body.model),
+      title: titleAfterEdit(car, { make: req.body.make || car.make, model: req.body.model || car.model, year: Number.isFinite(yearNum) ? yearNum : car.year,
+        condition: req.body.condition || car.condition, city: cleanCityName(req.body.city) || car.city }),
+      make: keepSpelling(req.body.make),
+      model: keepSpelling(req.body.model),
       year: Number.isFinite(yearNum) ? yearNum : car.year,
       price: Number.isFinite(priceNum) ? priceNum : car.price,
       mileage: Number.isFinite(mileageNum) ? mileageNum : car.mileage,

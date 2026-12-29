@@ -1,152 +1,43 @@
-import React, { useState } from "react";
-import { ListChecks, Sparkles } from "lucide-react";
-import StructuredData from "./StructuredData";
-import { FaqAccordionItem } from "./FaqAccordion";
+import React from "react";
+import { Link } from "react-router-dom";
+import { useGetCitySummaryQuery } from "../../redux/services/api";
+import { cityGuides } from "../../utils/listingsSeo";
 
-const CityLandingContent = ({ content, cityName }) => {
-  const [openFaq, setOpenFaq] = useState(null);
+const money = (value) => `PKR ${Number(value).toLocaleString("en-US")}`;
+const TYPE_WORDS = { Car: ["car", "cars"], Bike: ["bike", "bikes"], "E-bike": ["e-bike", "e-bikes"], Van: ["van", "vans"], Truck: ["truck", "trucks"], Bus: ["bus", "buses"], Farm: ["farm vehicle", "farm vehicles"] };
+const list = (parts) => parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0];
+const card = "rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-8";
+const link = "font-semibold text-primary-600 underline underline-offset-2 hover:text-primary-500";
 
+/** What SELLO really has in this city today, one useful fact about the city, and the cities next to it. */
+const CityLandingContent = ({ citySlug }) => {
+  const guide = cityGuides[citySlug];
+  const { data } = useGetCitySummaryQuery(guide.name, { refetchOnMountOrArgChange: true });
+  const priced = (data?.models || []).filter((row) => row.from);
   return (
-    <section className="py-16 sm:py-24 bg-gradient-to-b from-white via-primary-50/30 to-white relative overflow-hidden">
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[42rem] h-[42rem] bg-primary-500 blur-3xl opacity-[0.07] rounded-full" />
-        <div className="absolute bottom-0 right-0 w-[28rem] h-[28rem] bg-amber-300 blur-3xl opacity-[0.06] rounded-full" />
-      </div>
-
-      <StructuredData.FAQSchema
-        items={(content?.faqs || []).map((faq) => ({
-          question: faq.question,
-          answer: faq.answer,
-        }))}
-      />
-
-      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        {content?.priceTable?.rows?.length > 0 ? (
-          <div className="mb-16 sm:mb-20">
-            <div className="text-center max-w-3xl mx-auto mb-10">
-              <div className="inline-flex items-center gap-2 bg-white text-primary-500 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-sm border border-primary-500/15 mb-5">
-                <Sparkles className="w-4 h-4" />
-                {cityName} Price Guide
-              </div>
-              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 leading-tight">
-                {content.priceTable.title}
-              </h2>
-              <div className="flex items-center justify-center gap-3 mt-6">
-                <div className="w-24 h-1.5 bg-primary-200 rounded-full" />
-                <div className="w-3 h-3 bg-primary-500 rounded-full" />
-                <div className="w-24 h-1.5 bg-primary-200 rounded-full" />
-              </div>
-            </div>
-
-            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-              <table className="w-full text-sm sm:text-base">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-200">
-                    <th className="text-left px-6 sm:px-8 py-3.5 font-semibold text-gray-900">
-                      Car Model
-                    </th>
-                    <th className="text-left px-6 sm:px-8 py-3.5 font-semibold text-gray-900">
-                      Price Range
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {content.priceTable.rows.map((row, i) => (
-                    <tr
-                      key={row.model}
-                      className={`border-b border-gray-100 last:border-b-0 ${
-                        i % 2 !== 0 ? "bg-gray-50/50" : ""
-                      }`}
-                    >
-                      <td className="px-6 sm:px-8 py-4 font-medium text-gray-900">
-                        {row.model}
-                      </td>
-                      <td className="px-6 sm:px-8 py-4 text-gray-600">
-                        {row.priceRange}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {content.intro ? (
-                <div className="px-6 sm:px-8 py-4 border-t border-gray-100">
-                  <p className="text-sm sm:text-base text-gray-600 leading-relaxed">
-                    {content.intro}
-                  </p>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {content?.sections?.length > 0 ? (
-          <div className="mb-16 sm:mb-20 space-y-6">
-            {content.sections.map((section, idx) => (
-              <article
-                key={section.heading}
-                className="relative overflow-hidden rounded-3xl border border-gray-100 bg-[#FDFBF7] shadow-lg shadow-gray-900/5"
-              >
-                <div className="pointer-events-none absolute -top-6 -right-6 font-bold text-[10rem] leading-none text-primary-500/[0.06] select-none">
-                  {String(idx + 1).padStart(2, "0")}
-                </div>
-                <div className="relative p-6 sm:p-10 lg:p-12">
-                  <div className="flex items-start gap-4 mb-5">
-                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#FFA602] to-amber-500 flex items-center justify-center shrink-0 shadow-md shadow-amber-500/25">
-                      <ListChecks className="w-6 h-6 text-white" />
-                    </div>
-                    <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 leading-tight">
-                      {section.heading}
-                    </h2>
-                  </div>
-                  <div className="space-y-4">
-                    {section.paragraphs?.map((paragraph) => (
-                      <p
-                        key={paragraph}
-                        className="text-gray-600 leading-relaxed sm:text-base text-[15px]"
-                      >
-                        {paragraph}
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : null}
-
-        {content?.faqs?.length > 0 ? (
-          <div>
-            <div className="text-center max-w-3xl mx-auto mb-10">
-              <div className="inline-flex items-center gap-2 bg-white text-primary-500 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-sm border border-primary-500/15 mb-5">
-                <Sparkles className="w-4 h-4" />
-                Got Questions?
-              </div>
-              <h2 className="text-3xl sm:text-4xl font-bold text-gray-900 leading-tight">
-                FAQs About{" "}
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#FFA602] to-amber-500">
-                  Cars for Sale in {cityName}
-                </span>
-              </h2>
-              <div className="flex items-center justify-center gap-3 mt-6">
-                <div className="w-24 h-1.5 bg-primary-200 rounded-full" />
-                <div className="w-3 h-3 bg-primary-500 rounded-full" />
-                <div className="w-24 h-1.5 bg-primary-200 rounded-full" />
-              </div>
-            </div>
-            <div className="space-y-3 max-w-3xl mx-auto">
-              {content.faqs.map((faq, i) => (
-                <FaqAccordionItem
-                  key={faq.question}
-                  title={faq.question}
-                  open={openFaq === i}
-                  onToggle={() => setOpenFaq(openFaq === i ? null : i)}
-                >
-                  <p>{faq.answer}</p>
-                </FaqAccordionItem>
-              ))}
-            </div>
-          </div>
-        ) : null}
+    <section className="mx-auto max-w-5xl space-y-6 px-4 py-10 text-gray-700 sm:px-6 lg:px-8" aria-label={`About vehicles in ${guide.name}`}>
+      {data && <div className={card}>
+        <h2 className="mb-3 text-2xl font-bold text-gray-900">Vehicles for sale in {guide.name} today</h2>
+        {data.total > 0
+          ? <p>SELLO has {data.total} {data.total === 1 ? "vehicle" : "vehicles"} for sale in {guide.name}: {list(data.types.map(({ name, count }) => `${count} ${(TYPE_WORDS[name] || [name, name])[count === 1 ? 0 : 1]}`))}.
+            {data.makes.length > 1 && ` Most of the cars are from ${list(data.makes.slice(0, 3).map(({ name }) => name))}.`}</p>
+          : <p>SELLO has no vehicle for sale in {guide.name} at the moment. {guide.nearby.length ? "Look in the nearby cities below." : <Link className={link} to="/listings">See all vehicles in Pakistan.</Link>}</p>}
+        {priced.length > 0 && <>
+          <table className="mt-5 w-full text-left text-sm sm:text-base">
+            <caption className="mb-2 text-left font-semibold text-gray-900">Asking prices on SELLO now</caption>
+            <thead><tr className="border-b border-gray-200 text-gray-900"><th scope="col" className="py-2 pr-3">Car</th><th scope="col" className="py-2 pr-3">Listed</th><th scope="col" className="py-2">Price</th></tr></thead>
+            <tbody>{priced.map((row) => <tr key={row.name} className="border-b border-gray-100 last:border-0">
+              <td className="py-2.5 pr-3 font-medium text-gray-900">{row.name}</td><td className="py-2.5 pr-3">{row.count}</td>
+              <td className="py-2.5">{row.from === row.to ? money(row.from) : `${money(row.from)} to ${money(row.to)}`}</td></tr>)}</tbody>
+          </table>
+          <p className="mt-3 text-sm text-gray-600">These are the prices sellers ask, not a valuation. They change when listings change.</p>
+        </>}
+      </div>}
+      <div className={card}>
+        <h2 className="mb-3 text-2xl font-bold text-gray-900">Buying in {guide.name}</h2>
+        <p>{guide.about}</p>
+        <p className="mt-3">Before you pay, check the registration record. <Link className={link} to={`/vehicle-verification/${guide.verify}`}>See how to check a vehicle registered in {guide.province}</Link>.</p>
+        {guide.nearby.length > 0 && <p className="mt-3">Nearby cities: {guide.nearby.map((slug, index) => <React.Fragment key={slug}>{index > 0 && ", "}<Link className={link} to={`/used-cars/${slug}`}>{cityGuides[slug].name}</Link></React.Fragment>)}.</p>}
       </div>
     </section>
   );

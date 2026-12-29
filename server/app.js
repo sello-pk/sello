@@ -35,6 +35,7 @@ import { safepayWebhook } from "./controllers/safepayWebhookController.js";
 import { stripeWebhook } from "./controllers/billingDomainController.js";
 import { sandboxImageDirectory } from "./services/featuredSandboxImages.js";
 import { INDEXNOW_KEY } from "./utils/indexNow.js";
+import { categorySlug } from "../client/src/utils/listingUrl.js";
 
 if (process.env.SELLO_FEATURED_SANDBOX !== "true") dotenv.config();
 
@@ -345,11 +346,15 @@ if (servesClient) {
     res.set('Cache-Control', 'no-cache');
     res.sendFile(fs.existsSync(shell) ? shell : clientIndex);
   });
-  // Exact estimator root only: preserve the existing no-slash canonical.
+  // One address for every page: no slash at the end, and one name per vehicle category (/listings/car opens /listings/cars).
   app.use((req, res, next) => {
-    if (!['GET', 'HEAD'].includes(req.method) || req.path !== '/car-estimator/') return next();
+    if (!['GET', 'HEAD'].includes(req.method) || req.path === '/' || req.path.startsWith('/api')) return next();
+    const category = req.path.match(/^\/listings\/([^/]+)\/?$/)?.[1];
+    // A single slash at the start, so the address can never point to another website.
+    const clean = category ? `/listings/${categorySlug(category)}` : `/${req.path.replace(/^\/+|\/+$/g, '')}`;
+    if (clean === req.path || (!category && !req.path.endsWith('/'))) return next();
     const queryIndex = req.originalUrl.indexOf('?');
-    return res.redirect(301, `/car-estimator${queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : ''}`);
+    return res.redirect(301, `${clean}${queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : ''}`);
   });
   app.get('/car-estimator', (_req, res) => {
     const estimatorShell = path.join(clientDist, 'car-estimator', 'index.html');
@@ -379,12 +384,29 @@ if (servesClient) {
   });
   // Mail apps show these pictures from another address, so only this folder may be used there.
   app.use("/email", (_req, res, next) => { res.set("Cross-Origin-Resource-Policy", "cross-origin"); next(); });
-  app.use(express.static(clientDist));
+  app.use(express.static(clientDist, { redirect: false }));
   // SPA fallback: every non-API GET returns the app shell.
   // Prefer a build-time SEO shell when present; otherwise inject meta quickly
   // (hard timeout) so DB slowness never blocks the SPA.
   app.get("*", async (req, res, next) => {
     if (req.path.startsWith("/api")) return next();
+    // A page prepared by the build, for example /used-cars/lahore.
+    if (/^(?:\/[\w-]+)+$/.test(req.path)) {
+      const prepared = path.join(clientDist, req.path, "index.html");
+      if (fs.existsSync(prepared)) return res.set("Cache-Control", "no-cache").sendFile(prepared);
+    }
+    const city = req.path.match(/^\/used-cars\/([^/]+)$/)?.[1];
+    if (city && mongoose.connection.readyState === 1) {
+      try {
+        const { buildCityHtml } = await import("./utils/seoHtmlInject.js");
+        const html = await buildCityHtml(clientIndex, decodeURIComponent(city));
+        if (html) return res.type("html").send(html);
+        // The app then shows its own "not found" page.
+        return res.status(404).set("X-Robots-Tag", "noindex").sendFile(clientIndex);
+      } catch (error) {
+        Logger.warn("City page skipped", { message: error?.message });
+      }
+    }
     const carMatch = req.path.match(/^\/cars\/([^/]+)\/?$/);
     if (carMatch) {
       const slug = carMatch[1];

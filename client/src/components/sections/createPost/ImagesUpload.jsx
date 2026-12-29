@@ -15,7 +15,8 @@ import {
 const MAX_TOTAL_BYTES = LISTING_MAX_TOTAL_MB * 1024 * 1024;
 const MAX_SINGLE_BYTES = LISTING_MAX_FILE_MB * 1024 * 1024;
 
-const ImagesUpload = ({ onImagesChange }) => {
+/** "savedCount" is the number of photos the listing already has, so old and new photos together stay within the limit. */
+const ImagesUpload = ({ onImagesChange, savedCount = 0 }) => {
   const [uploads, setUploads] = useState([]);
   const [coverId, setCoverId] = useState(null);
   const [activeIndex, setActiveIndex] = useState(null);
@@ -66,7 +67,7 @@ const ImagesUpload = ({ onImagesChange }) => {
 
     if (validFiles.length === 0) return;
 
-    const currentCount = uploads.length;
+    const currentCount = savedCount + uploads.length;
     if (currentCount + validFiles.length > MAX_FILES) {
       const remainingSlots = MAX_FILES - currentCount;
       if (remainingSlots > 0) {
@@ -435,7 +436,8 @@ const ImagesUpload = ({ onImagesChange }) => {
         <div className="px-4 py-3 border-t border-gray-100 bg-gray-50/50">
           <p className="text-xs text-gray-500 text-center">
             Up to {MAX_FILES} photos, {LISTING_MAX_TOTAL_MB}MB total, JPG, PNG,
-            WebP. Use high-quality images to attract more buyers.
+            WebP. Use high-quality images to attract more buyers. Your full photo is kept. Lists show
+            the middle of it, so keep the vehicle in the centre.
           </p>
         </div>
 

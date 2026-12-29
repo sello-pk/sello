@@ -59,6 +59,14 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
   const request = (path, account, method="GET", body) => fetch(api+path,{method,headers:{...(account&&{Authorization:`Bearer ${bearer(account)}`}),...(body&&{"Content-Type":"application/json"}),"User-Agent":marker},body:body?JSON.stringify(body):undefined});
   const read = async (path, account) => {const response=await request(path,account);assert.equal(response.status,200);return(await response.json()).data;};
   const confirmation="CREATE_MISSING_INSPECTION_PROFILES";
+  // A real small photo, and an upload service that keeps nothing.
+  const photo=()=>new Blob([Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDACgcHiMeGSgjISMtKygwPGRBPDc3PHtYXUlkkYCZlo+AjIqgtObDoKrarYqMyP/L2u71////m8H////6/+b9//j/2wBDASstLTw1PHZBQXb4pYyl+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCkBNKf/9k=","base64")],{type:"image/jpeg"});
+  const withPhotos=async work=>{
+    const { v2:cloudinary }=await import("cloudinary"),{ Writable }=await import("node:stream"),upload=cloudinary.uploader.upload_stream,kept={...cloudinary.config()},sent=[];
+    cloudinary.config({cloud_name:"qa-cloud",api_key:"1",api_secret:"qa"});
+    cloudinary.uploader.upload_stream=(options,done)=>new Writable({write(_c,_e,next){next();},final(next){next();sent.push(options);done(null,{public_id:`x${sent.length}`,secure_url:`https://res.cloudinary.com/qa-cloud/image/upload/v1/x${sent.length}.jpg`,version:1});}});
+    try { return await work(sent); } finally { cloudinary.uploader.upload_stream=upload;cloudinary.config(kept); }
+  };
   const apply = owners => request("/admin/inspection-marketplace/provider-backfill",admin,"POST",{owners,confirmation});
 
   await t.test("production-mode dry-run is read-only and ID-only; confirmation and bounded batches are mandatory",async()=>{
@@ -1389,10 +1397,10 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal((await answer("/inspections/book",customer,"POST",{})).status,410,"the old second booking system is closed");
   });
 
-  await t.test("commercial and farm details: saved, edited, searched, compared, inspected and valued without touching mileage",async()=>{
+  await t.test("commercial and farm details: saved, edited, searched, compared, inspected and valued without touching mileage",()=>withPhotos(async()=>{
     const { COMMERCIAL_FIELD_NAMES }=await import("../../client/src/utils/commercialFields.js"),{ searchFilter }=await import("../services/savedSearchAlerts.js"),{ default:Car }=await import("../models/carModel.js");
     const owner=await user("commercial","individual"),word=`Qq${prefix}`;
-    const send=async(path,method,fields,status)=>{const body=new FormData();for(const [key,value] of Object.entries(fields))body.append(key,String(value));const response=await fetch(api+path,{method,headers:{Authorization:`Bearer ${bearer(owner)}`,"User-Agent":marker},body});const json=await response.json();assert.equal(response.status,status,`${path} ${JSON.stringify(json).slice(0,300)}`);return json;};
+    const send=async(path,method,fields,status)=>{const body=new FormData();for(const [key,value] of Object.entries(fields))body.append(key,String(value));if(path==="/cars")body.append("images",photo(),"a.jpg");else body.append("existingImages","https://res.cloudinary.com/x/image/upload/a.jpg");const response=await fetch(api+path,{method,headers:{Authorization:`Bearer ${bearer(owner)}`,"User-Agent":marker},body});const json=await response.json();assert.equal(response.status,status,`${path} ${JSON.stringify(json).slice(0,300)}`);return json;};
     const base=(vehicleType,extra)=>({vehicleType,make:word,model:`${vehicleType}model`,year:2020,condition:"Used",price:1000000+Math.floor(Math.random()*900000),city:"Okara",country:"Pakistan",contactNumber:"+923001112233",fuelType:"Diesel",...extra});
     const cases={
       Farm:{hoursUsed:2500,equipmentType:"Tractor",implements:"Rotavator and trolley",equipmentCapacity:"85 HP"},Truck:{bodyType:"Dump Truck",payloadTons:7.5},
@@ -1448,7 +1456,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     for(const price of [1900000,2000000,2050000,2100000]) await insert("cars",{postedBy:owner._id,title:farm,make:farm,model:`${farm}m`,year:2020,price,city:"Okara",vehicleType:"Farm",status:"active",isApproved:true,createdAt:new Date()});
     const estimate=async()=>{const value=await answer("/valuations",owner,"POST",{category:"Farm",make:farm,model:`${farm}m`,year:2020,condition:"good",usage:9000,details:{drive:"4 wheel drive",horsepower:"50"}});assert.equal(value.status,201,JSON.stringify(value).slice(0,300));return value.data.estimation.averagePrice;};
     const plain=await estimate();await Car.updateMany({make:farm},{$set:{mileage:900}});assert.equal(await estimate(),plain,"kilometres are not read as hours");await Car.updateMany({make:farm},{$set:{hoursUsed:900}});assert.notEqual(await estimate(),plain,"saved hours are used");
-  });
+  }));
   await t.test("the estimator keeps the Car calculation and values the other six categories from real prices first, then from the AI",async()=>{
     const { VALUATION_CATEGORIES }=await import("../utils/vehicleValuation.js"),{ calculateEstimation }=await import("../utils/valuationHelper.js");
     delete process.env.OPENAI_API_KEY;delete process.env.OPENAI_KEY;
@@ -1540,6 +1548,53 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     const log=await db.collection("auditlogs").findOne({action:"listing_edited","details.listing":advert.id});assert.deepEqual([log.details.previousPrice,log.details.price],[2000000,1900000]);assert.equal(String((await db.collection("cars").findOne({_id:advert._id})).postedBy),dealer.id);
     const mail=getStaffCodeTemplate("Ali","123456");for(const link of Object.values(SOCIAL_LINKS))assert.ok(mail.includes(`href="${link}"`),link);assert.doesNotMatch(mail,/href="#"|password reset/i);assert.match(mail,/sign in again/);
   });
+  await t.test("lists show the real total, every page and one order; cities, search words, titles and photos follow the rules",()=>withPhotos(async sent=>{
+    const { existsSync }=await import("node:fs"),{ keywordSearch }=await import("../utils/helpers.js");
+    const seller=await user("list-seller","dealer"),town=`Qasba${prefix.replace(/[^a-z0-9]/gi,"")}`,site=api.replace(/\/api$/,"");
+    await db.collection("users").updateOne({_id:seller._id},{$set:{"dealerInfo.verified":true}});
+    const add=(i,extra={})=>insert("cars",{postedBy:seller._id,title:`Suzuki Alto ${i}`,make:"Suzuki",model:"Alto",year:2010+i%5,price:1000000+(i%7)*100000,mileage:i*100,city:town,location:town,vehicleType:"Car",status:"active",isApproved:true,images:["https://res.cloudinary.com/x/image/upload/a.jpg"],createdAt:new Date(Date.now()-i*60000),...extra},true);
+    for(let i=0;i<38;i++)await add(i,i===5?{city:`${town} `}:i===6?{city:` ${town.toUpperCase()}`}:{});
+    const bike=await add(40,{title:"Metro JE 70D",make:"Metro",model:"JE 70D",vehicleType:"E-bike",carDoors:4,year:2025}),sold=await add(41,{status:"sold",isSold:true,price:1});
+    const list=async query=>(await read(`/cars/filter?${new URLSearchParams({city:town,limit:36,...query})}`,null));
+    for(const sort of ["newest","price-low","price-high","year-new","mileage-low"]) {
+      const one=await list({page:1,sort}),two=await list({page:2,sort}),rows=[...one.cars,...two.cars];
+      assert.deepEqual([one.total,one.pages,one.cars.length,two.cars.length],[40,2,36,4],sort);assert.equal(new Set(rows.map(row=>String(row._id))).size,40,`${sort}: nothing twice, nothing missing`);
+      assert.equal(String(rows.at(-1)._id),sold.id,`${sort}: sold comes last`);
+      const on=rows.slice(0,-1);for(let i=1;i<on.length;i++)assert.ok(sort==="price-low"?on[i].price>=on[i-1].price:sort==="price-high"?on[i].price<=on[i-1].price:sort==="year-new"?on[i].year<=on[i-1].year:sort==="mileage-low"?on[i].mileage>=on[i-1].mileage:true,sort);
+    }
+    const summary=await read(`/cars/stats/city?city=${town.toLowerCase()}`,null);assert.equal(summary.total,39);assert.equal(summary.models[0].count,38);
+    for(const words of ["e-bike","ebike","Electric bike","electric scooter","scooty",`scooty ${town}`,"JE 70D"])assert.ok((await list({search:words})).cars.some(row=>String(row._id)===bike.id),words);
+    assert.equal((await list({search:"electric scooter"})).cars.length,1);assert.equal((await list({search:"zzz scooter"})).total,0);assert.doesNotThrow(()=>keywordSearch("(((*"));
+    assert.equal("carDoors" in (await list({search:"JE 70D"})).cars[0],false,"a bike has no doors");
+    // Photos and titles, through the same requests as the forms.
+    {
+      const put=(id,fields,photos=0,old=1)=>{const form=new FormData();for(const [key,value] of Object.entries({make:"Suzuki",model:"Alto",year:"2010",price:"1000000",city:town,location:town,vehicleType:"Car",condition:"Used",mileage:"1000",fuelType:"Petrol",transmission:"Manual",bodyType:"Hatchback",contactNumber:"03001234567",colorExterior:"White",colorInterior:"Black",ownerType:"Dealer",engineCapacity:"660",warranty:"No",numberOfCylinders:"3",carDoors:"4",horsepower:"40",description:"Good",...fields}))form.set(key,value);
+        for(let i=0;i<old;i++)form.append("existingImages",`https://res.cloudinary.com/x/image/upload/${i}.jpg`);for(let i=0;i<photos;i++)form.append("images",photo(),`${i}.jpg`);
+        return fetch(`${api}/cars${id?`/${id}`:""}`,{method:id?"PUT":"POST",headers:{Authorization:`Bearer ${bearer(seller)}`,"User-Agent":marker},body:form});};
+      const own=await add(50,{title:`Family Alto, one owner, ${town}`,year:2010,price:1000000});
+      let edit=await put(own.id,{price:"1100000"});assert.equal(edit.status,200,await edit.text());
+      const saved=()=>db.collection("cars").findOne({_id:own._id});assert.equal((await saved()).title,`Family Alto, one owner, ${town}`,"a written title stays when the price changes");
+      edit=await put(own.id,{},0,0);assert.equal(edit.status,400);assert.match((await edit.json()).message,/photo|image/i);
+      {
+        sent.length=0;edit=await put(own.id,{},6,10);assert.equal(edit.status,400);assert.match((await edit.json()).message,/15/);assert.equal(sent.length,0,"nothing is uploaded first");
+        edit=await put(own.id,{},5,10);assert.equal(edit.status,200,await edit.text());assert.equal((await saved()).images.length,15);assert.ok(sent.every(row=>row.transformation[0].crop==="limit"),"a photo is never cropped");
+      }
+      // The same limit when an auction vehicle is edited.
+      const boss=await user("list-boss","admin");await insert("auctioncars",{auction:own._id,car:own._id,startingBid:1000000,currentBid:0,bidIncrement:10000,bidCount:0,status:"pending",submittedBy:seller._id},true);
+      const lot=new FormData();for(let i=0;i<10;i++)lot.append("existingImages",`https://res.cloudinary.com/x/image/upload/${i}.jpg`);for(let i=0;i<6;i++)lot.append("images",photo(),`${i}.jpg`);sent.length=0;
+      const refused=await fetch(`${api}/auctions/my/submissions/by-car/${own.id}`,{method:"PUT",headers:{Authorization:`Bearer ${bearer(boss)}`,"User-Agent":marker},body:lot}),why=await refused.text();assert.equal(refused.status,400,why);assert.match(why,/15/);assert.equal(sent.length,0);
+      const none=await put(null,{},0,0);assert.equal(none.status,400);assert.match((await none.json()).message,/photo|image/i);
+      edit=await put(bike.id,{make:"Metro",model:"JE 70D",vehicleType:"E-bike",year:"2025",batteryRange:"70",motorPower:"800",condition:"New"});assert.equal(edit.status,200,await edit.text());
+      const after=await db.collection("cars").findOne({_id:bike._id});assert.equal(after.model,"JE 70D");assert.match(after.title,/JE 70D/);
+    }
+    if(existsSync(new URL("../../client/dist/index.html",import.meta.url))){
+      const open=path=>fetch(site+path,{redirect:"manual"}),moved=async path=>{const page=await open(path);return [page.status,new URL(page.headers.get("location")||"/",site).pathname+new URL(page.headers.get("location")||"/",site).search];};
+      const page=await open(`/used-cars/${town.toLowerCase()}`),html=await page.text();assert.equal(page.status,200);assert.ok((html.match(/href="\/cars\//g)||[]).length>=36);assert.match(html,new RegExp(`rel="canonical" href="[^"]*/used-cars/${town.toLowerCase()}"`));
+      assert.equal((await open("/used-cars/no-such-city")).status,404);assert.equal((await open("/used-cars/okara")).status,200);
+      assert.deepEqual(await moved("/used-cars/okara/"),[301,"/used-cars/okara"]);assert.deepEqual(await moved("/listings/e-bike?page=2"),[301,"/listings/e-bikes?page=2"]);assert.deepEqual(await moved("/listings/bike/"),[301,"/listings/bikes"]);assert.deepEqual(await moved("/about/"),[301,"/about"]);
+      assert.equal((await moved("//evil.example/"))[1],"/evil.example");
+    }
+  }));
   await t.test("the Risk Monitor records the four auction warnings from real bids and payments",async()=>{
     const { runAuctionLifecycle }=await import("../controllers/auctionController.js"), at=ms=>new Date(Date.now()+ms), io={to:()=>({emit(){}}),emit(){}};
     const settings=await db.collection("auctionfinancesettings").find({}).toArray();await db.collection("auctionfinancesettings").deleteMany({});

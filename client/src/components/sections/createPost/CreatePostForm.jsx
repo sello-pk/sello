@@ -1196,6 +1196,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
         <div className="mt-2 mb-2 pl-0 sm:pl-2">
           <label className="block mb-1">Description</label>
           <textarea
+            dir="auto"
             value={formData.description}
             onChange={(e) => handleChange("description", e.target.value)}
             placeholder={

@@ -130,7 +130,23 @@ registerAuthCacheResetter(() => {
   store.dispatch(adminApi.util.resetApiState());
 });
 
-ReactDOM.createRoot(document.getElementById("root")).render(
+/**
+ * City and category pages arrive with their vehicles in the HTML. The app starts from the same data, so the list does not disappear while it loads.
+ * The pages then ask the API again. The page code is loaded first for the same reason.
+ */
+async function startFromPreparedLists() {
+  const element = document.getElementById("sello-prepared-lists");
+  if (!element) return;
+  try {
+    const place = window.location.pathname;
+    await Promise.all([
+      ...JSON.parse(element.textContent).map(([endpoint, args, data]) => store.dispatch(api.util.upsertQueryData(endpoint, args, data))),
+      place.startsWith("/used-cars/") ? import("./pages/listings/FilteredResults.jsx") : place === "/listings/categories" ? import("./pages/listings/CategoryListings.jsx") : place.startsWith("/listings/") ? import("./pages/listings/GenericVehicleCategoryPage.jsx") : null,
+    ]);
+  } catch { /* The page then loads its list as usual. */ }
+}
+
+startFromPreparedLists().finally(() => ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <AppRoot>
       <Provider store={store}>
@@ -148,4 +164,4 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       </Provider>
     </AppRoot>
   </React.StrictMode>,
-);
+));

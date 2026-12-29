@@ -92,7 +92,7 @@ export const upload = multer({
   storage,
   fileFilter: fileFilter,
   limits: {
-    fileSize: LISTING_MAX_FILE_BYTES, // 35MB per file (total per listing enforced in controller)
+    fileSize: LISTING_MAX_FILE_BYTES, // 40MB per file (total per listing enforced in controller)
     files: LISTING_MAX_IMAGES, // 15 images per listing
     fieldSize: 10 * 1024 * 1024, // 10MB for other fields
   },

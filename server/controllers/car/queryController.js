@@ -6,8 +6,24 @@ import { AuctionCar, Auction } from "../../models/auctionModel.js";
 import { buildCarQuery } from "../../utils/parseArray.js";
 import Logger from "../../utils/logger.js";
 import mongoose from "mongoose";
-import { escapeRegex } from "../../utils/helpers.js";
+import { cityPattern, cleanCityName, escapeRegex } from "../../utils/helpers.js";
+import { publicStatsMatches } from "../../services/publicSiteStats.js";
 import { hasPaidFeatured } from "../../services/featuredPlacement.js";
+
+/**
+ * The order is made here, over every result, so page 2 goes on where page 1 stopped. "_id" keeps equal rows in one fixed order.
+ * "newest" is the normal order with Featured listings first. In every order, vehicles that are already sold come last.
+ */
+const LISTING_SORTS = {
+  newest: { featured: -1, status: 1, createdAt: -1, _id: -1 },
+  oldest: { status: 1, createdAt: 1, _id: 1 },
+  "price-low": { status: 1, price: 1, _id: 1 }, "price-high": { status: 1, price: -1, _id: 1 },
+  "year-new": { status: 1, year: -1, _id: 1 }, "year-old": { status: 1, year: 1, _id: 1 },
+  "mileage-low": { status: 1, usage: 1, _id: 1 }, "mileage-high": { status: 1, usage: -1, _id: 1 },
+};
+// Farm vehicles are compared by working hours, the others by kilometres. A farm listing without hours comes last.
+const usageOr = (missing) => ({ $cond: [{ $eq: ["$vehicleType", "Farm"] }, { $ifNull: ["$hoursUsed", missing] }, { $ifNull: ["$mileage", 0] }] });
+const USAGE_SORTS = { "mileage-low": usageOr(1e12), "mileage-high": usageOr(-1) };
 
 export const getAllCars = async (req, res) => {
   try {
@@ -74,12 +90,14 @@ export const getAllCars = async (req, res) => {
       query = { $and: [query, { $or: [{ featured: true }, paidPlacement] }] };
     }
 
+    const sort = LISTING_SORTS[req.query.sort] || LISTING_SORTS.newest;
+    const byUsage = Boolean(USAGE_SORTS[req.query.sort]);
     const fields = "title make model year price images city location status featured condition fuelType transmission mileage postedBy createdAt views geoLocation vehicleType features carDoors horsepower engineCapacity contactNumber whatsappNumber isSold saleInProgress listingType batteryRange motorPower bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg";
     const nextPaidExpiry = await Car.findOne({ $and: [query, paidPlacement] })
       .sort({ "paidFeatured.expiresAt": 1 }).select("paidFeatured.expiresAt").lean();
     let carsDocuments;
-    if (nextPaidExpiry) {
-      res.locals.cacheExpiresAt = nextPaidExpiry.paidFeatured.expiresAt;
+    if (nextPaidExpiry) res.locals.cacheExpiresAt = nextPaidExpiry.paidFeatured.expiresAt;
+    if (nextPaidExpiry || byUsage) {
       const projection = Object.fromEntries(fields.split(" ").map((field) => [field, 1]));
       carsDocuments = await Car.aggregate([
         { $match: query },
@@ -91,8 +109,8 @@ export const getAllCars = async (req, res) => {
             { $gt: ["$paidFeatured.expiresAt", now] },
             { $in: [placement, { $ifNull: ["$paidFeatured.placements", []] }] },
           ] },
-        ] } } },
-        { $sort: { featured: -1, status: 1, createdAt: -1 } },
+        ] }, ...(byUsage && { usage: USAGE_SORTS[req.query.sort] }) } },
+        { $sort: sort },
         { $skip: skip },
         { $limit: limit },
         { $project: projection },
@@ -101,7 +119,7 @@ export const getAllCars = async (req, res) => {
     } else {
       carsDocuments = await Car.find(query).select(fields).skip(skip).limit(limit)
         .populate("postedBy", PUBLIC_SELLER_SELECT)
-        .sort({ featured: -1, status: 1, createdAt: -1 }).lean();
+        .sort(sort).lean();
     }
 
     // Enrichment: For auction-flagged items, join minimal auction data (timer/bid)
@@ -165,6 +183,36 @@ export const getFilteredCars = async (req, res) => {
   return getAllCars(req, res);
 };
 // End of Selection
+
+/** What SELLO really has for sale in one city today. City pages show these numbers instead of a price table without prices. */
+export const getCitySummary = async (req, res) => {
+  try {
+    const city = cleanCityName(String(req.query.city || "")).slice(0, 60);
+    if (!city) return res.status(400).json({ success: false, message: "City is required" });
+    const rows = await Car.find({ $and: [publicStatsMatches().activeListings, { city: cityPattern(city) }] })
+      .select("make model price vehicleType").limit(5000).lean();
+    const group = (list, key) => {
+      const groups = new Map();
+      for (const row of list) {
+        const name = key(row); if (!name) continue;
+        const id = name.toLowerCase(), found = groups.get(id) || { name, count: 0, prices: [] };
+        found.count += 1; if (row.price > 0) found.prices.push(row.price);
+        groups.set(id, found);
+      }
+      return [...groups.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        .map(({ name, count, prices }) => ({ name, count, ...(prices.length && { from: Math.min(...prices), to: Math.max(...prices) }) }));
+    };
+    const cars = rows.filter((row) => (row.vehicleType || "Car") === "Car");
+    return res.status(200).json({ success: true, data: {
+      city, total: rows.length, types: group(rows, (row) => row.vehicleType || "Car"),
+      makes: group(cars, (row) => cleanCityName(row.make)).slice(0, 5),
+      models: group(cars, (row) => row.make && row.model ? cleanCityName(`${row.make} ${row.model}`) : "").slice(0, 8),
+    } });
+  } catch (error) {
+    Logger.error("City Summary Error", error);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
 
 export const getSingleCar = async (req, res) => {
   try {

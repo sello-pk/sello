@@ -796,6 +796,7 @@ export const api = createApi({
         fuelType,
         bodyType,
         vehicleType,
+        sort,
       } = {}) => {
         const params = new URLSearchParams({
           page: String(page),
@@ -817,6 +818,7 @@ export const api = createApi({
         if (fuelType) params.append("fuelType", fuelType);
         if (bodyType) params.append("bodyType", bodyType);
         if (vehicleType) params.append("vehicleType", vehicleType);
+        if (sort) params.append("sort", sort);
 
         return {
           url: `/cars?${params.toString()}`,
@@ -1005,6 +1007,11 @@ export const api = createApi({
           pages: data?.pages || 1,
         };
       },
+      providesTags: ["Cars"],
+    }),
+    getCitySummary: builder.query({
+      query: (city) => `/cars/stats/city?city=${encodeURIComponent(city)}`,
+      transformResponse: (response) => response?.data,
       providesTags: ["Cars"],
     }),
     // Get My Cars or My listings (with optional status filter)
@@ -2227,6 +2234,7 @@ export const {
   useGetCarCountsByMakeQuery,
   useCreateCarMutation,
   useGetFilteredCarsQuery,
+  useGetCitySummaryQuery,
   useGetMyCarsQuery,
   useCreateSupportChatMutation,
   useGetUserSupportChatsQuery,

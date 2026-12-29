@@ -731,7 +731,7 @@ export const HomePageSchema = () => {
             target: {
               "@type": "EntryPoint",
               // Real search flow uses `search` (not `q`) via SearchBar / listings filters
-              urlTemplate: `${baseUrl}/listings/car?search={search_term_string}`,
+              urlTemplate: `${baseUrl}/listings/cars?search={search_term_string}`,
             },
             "query-input": "required name=search_term_string",
           },
@@ -759,7 +759,7 @@ export const HomePageSchema = () => {
               "@type": "ListItem",
               position: 1,
               name: "Cars for Sale",
-              url: `${baseUrl}/listings/car`,
+              url: `${baseUrl}/listings/cars`,
             },
             {
               "@type": "ListItem",

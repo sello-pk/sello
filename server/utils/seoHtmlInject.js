@@ -1,4 +1,8 @@
 import { usageLabel } from "../../client/src/utils/commercialFields.js";
+import { cityGuides } from "../../client/src/utils/listingsSeo.js";
+import { getListingsPageCopy, unslugify } from "../../client/src/utils/urlBuilders.js";
+import { publicRecordFilter } from "../services/publicRecordVisibility.js";
+import { cityPattern } from "./helpers.js";
 /**
  * Inject crawlable meta + Product JSON-LD into the SPA shell for a car.
  * Used when Express serves the client and a build-time shell is missing.
@@ -115,6 +119,22 @@ function carDescription(car) {
     0,
     320,
   );
+}
+
+/** A city page with its own title and vehicles when the build made no file for it. null: no such page. */
+export async function buildCityHtml(shellPath, slug) {
+  if (!/^[a-z0-9-]{2,60}$/i.test(slug)) return null;
+  const name = cityGuides[slug]?.name || unslugify(slug);
+  const cars = await Car.find({ $and: [publicRecordFilter(), { city: cityPattern(name), isApproved: { $ne: false }, status: { $nin: ["deleted", "expired"] } }] })
+    .select("title make model year price city location status").sort({ status: 1, createdAt: -1 }).limit(36).maxTimeMS(2000).lean();
+  if (!cars.length && !cityGuides[slug]) return null;
+  const { title, description } = getListingsPageCopy({ city: name });
+  const origin = getPublicSiteOrigin(), canonical = `${origin}/used-cars/${slug.toLowerCase()}`;
+  let html = updateCanonical(updateTitle(fs.readFileSync(shellPath, "utf8"), title), canonical);
+  for (const [key, id, text] of [["name", "description", description], ["property", "og:title", title], ["property", "og:description", description],
+    ["name", "twitter:title", title], ["name", "twitter:description", description], ["property", "og:url", canonical], ["name", "twitter:url", canonical]]) html = updateMeta(html, key, id, text);
+  const rows = cars.map((car) => `<li><a href="${escapeAttr(buildCarPath(car))}">${escapeHtml(carTitle(car))}</a>${car.price ? `, PKR ${Number(car.price).toLocaleString("en-US")}` : ""}${car.status === "sold" ? ", sold" : ""}</li>`).join("");
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root"><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(description)}</p><ul>${rows}</ul></main></div>`);
 }
 
 /**

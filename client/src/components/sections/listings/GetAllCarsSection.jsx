@@ -1,30 +1,16 @@
-import { compareUsage } from "../../../utils/commercialFields";
 import React, { useState, useEffect, useMemo, useCallback, memo } from "react";
 import { IoIosArrowRoundUp } from "react-icons/io";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { useGetCarsQuery } from "../../../redux/services/api";
 import CarCard from "../../common/CarCard";
 import SortAndViewOptions from "../../listings/SortAndViewOptions";
+import ListingPagination from "../../listings/ListingPagination";
+import useListingUrl from "../../../hooks/useListingUrl";
+import { LISTING_PAGE_SIZE } from "../../../utils/listingUrl";
 import FilterForm from "../filter/FilterForm";
 import StructuredData from "../../common/StructuredData";
 import { blockAdsForPage } from "../../../utils/seoPolicy";
 import { buildListingsSearchUrl } from "../../../utils/urlBuilders";
-
-const sortCars = (cars, sortBy) => {
-  if (!cars?.length) return cars;
-  const list = [...cars];
-  switch (sortBy) {
-    case "price-low": return list.sort((a, b) => (a.price || 0) - (b.price || 0));
-    case "price-high": return list.sort((a, b) => (b.price || 0) - (a.price || 0));
-    case "year-new": return list.sort((a, b) => (b.year || 0) - (a.year || 0));
-    case "year-old": return list.sort((a, b) => (a.year || 0) - (b.year || 0));
-    case "mileage-low": return list.sort(compareUsage);
-    case "mileage-high": return list.sort((a, b) => compareUsage(b, a));
-    case "oldest": return list.sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
-    case "newest":
-    default: return list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  }
-};
 
 // Skeleton matching CarCard layout (rounded-xl, 3:2 image, content block)
 const CarCardSkeleton = () => (
@@ -58,13 +44,12 @@ const GetAllCarsSection = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [activeTab, setActiveTab] = useState("all");
-  const [page, setPage] = useState(1);
-  const [sortBy, setSortBy] = useState("newest");
-  const [viewMode, setViewMode] = useState("grid");
+  const { page: urlPage, sort: sortBy, setSort: setSortBy, viewMode, setViewMode, pageHref } = useListingUrl("explore-vehicles");
 
   // Check if we're on home page or listing page
   const isHomePage = location.pathname === "/" || location.pathname === "/home";
-  const limit = isHomePage ? 6 : 36; // Show 6 on home, 36 on listing page
+  const limit = isHomePage ? 6 : LISTING_PAGE_SIZE; // Show 6 on home, 36 on listing page
+  const page = isHomePage ? 1 : urlPage;
 
   // Get URL parameters
   const [searchParams] = useSearchParams();
@@ -88,6 +73,7 @@ const GetAllCarsSection = () => {
     () => ({
       page,
       limit,
+      ...(!isHomePage && sortBy !== "newest" && { sort: sortBy }),
       // Only apply condition filter if not 'all cars'
       ...(activeTab !== "all" && { condition: activeTab }),
       // Apply search term if present in URL
@@ -100,6 +86,8 @@ const GetAllCarsSection = () => {
     }),
     [
       page,
+      isHomePage,
+      sortBy,
       activeTab,
       limit,
       urlSearch,
@@ -116,20 +104,7 @@ const GetAllCarsSection = () => {
     isLoading,
     error,
     refetch,
-  } = useGetCarsQuery(queryParams);
-
-  // Reset to first page and clear loaded cars when changing tabs
-  useEffect(() => {
-    setPage(1);
-  }, [
-    activeTab,
-    urlSearch,
-    urlCondition,
-    urlTransmission,
-    urlFuelType,
-    urlBodyType,
-    urlVehicleType,
-  ]);
+  } = useGetCarsQuery(queryParams, { refetchOnMountOrArgChange: true });
 
   // Cars data from API with fallback to empty array
   const cars = useMemo(
@@ -146,15 +121,13 @@ const GetAllCarsSection = () => {
     return undefined;
   }, [isLoading, error, activeTab, cars.length]);
 
-  const totalPages = carsData?.pages || 1;
-  const shouldShowPagination = !isHomePage && totalPages > 1;
-
   // Handle tab change with useCallback
   const handleTabChange = useCallback(
     (tab) => {
       setActiveTab(tab);
       // Sync condition back to URL so backend filters match.
       const params = new URLSearchParams(searchParams);
+      params.delete("page");
       if (tab === "all") params.delete("condition");
       else params.set("condition", tab);
 
@@ -163,15 +136,6 @@ const GetAllCarsSection = () => {
     },
     [navigate, searchParams],
   );
-
-  // Handle page change with loading state
-  // const handlePageChange = (newPage) => {
-  //   if (newPage !== page) {
-  //     setIsPageChanging(true);
-  //     setPage(newPage);
-  //     window.scrollTo({ top: 0, behavior: "smooth" });
-  //   }
-  // };
 
   // Define the available tabs - memoized
   const tabs = useMemo(
@@ -190,12 +154,6 @@ const GetAllCarsSection = () => {
       (car) => car.condition?.toLowerCase() === activeTab.toLowerCase(),
     );
   }, [cars, activeTab]);
-
-  // Sorted cars for listing page (sort only when not home)
-  const sortedCars = useMemo(
-    () => (isHomePage ? filteredCars : sortCars(filteredCars, sortBy)),
-    [filteredCars, sortBy, isHomePage],
-  );
 
   const handleDrawerFilter = useCallback(
     (filters) => {
@@ -227,13 +185,13 @@ const GetAllCarsSection = () => {
   // Listings-page JSON-LD (WebSite + BreadcrumbList + SearchResultsPage + ItemList)
   // is emitted from here so it reflects the exact cars rendered below.
   const listingsStructuredData = isHomePage ? null : (
-    <StructuredData.ListingsPageSchema cars={sortedCars} />
+    <StructuredData.ListingsPageSchema cars={filteredCars} />
   );
 
   // Show skeleton loaders while loading
   if (isLoading) {
     return (
-      <section className={isHomePage ? "px-3 sm:px-4 md:px-6 lg:px-8 py-10 md:py-12" : "py-5 sm:py-7"}>
+      <section id="explore-vehicles" className={isHomePage ? "px-3 sm:px-4 md:px-6 lg:px-8 py-10 md:py-12" : "py-5 sm:py-7"}>
         {listingsStructuredData}
         <div className="max-w-8xl mx-auto w-full">
           <h2 className="text-2xl md:text-3xl font-bold text-[#0B0C1E] mb-2">
@@ -256,7 +214,7 @@ const GetAllCarsSection = () => {
   // previously indexed that empty-state copy when the listings request failed.
   if (error && cars.length === 0) {
     return (
-      <section className={isHomePage ? "px-3 sm:px-4 md:px-6 lg:px-8 py-10 md:py-12" : "py-5 sm:py-7"}>
+      <section id="explore-vehicles" className={isHomePage ? "px-3 sm:px-4 md:px-6 lg:px-8 py-10 md:py-12" : "py-5 sm:py-7"}>
         {listingsStructuredData}
         <div className="max-w-8xl mx-auto w-full">
           <div className="rounded-xl border border-[#e5e7eb] bg-white py-12 px-6 text-center">
@@ -337,7 +295,7 @@ const GetAllCarsSection = () => {
               onSortChange={setSortBy}
               viewMode={viewMode}
               onViewChange={setViewMode}
-              totalResults={sortedCars.length}
+              totalResults={carsData?.total || 0}
               resultLabel="vehicles"
               activeFilterCount={activeFilterCount}
               filterContent={({ closeDrawer }) => (
@@ -378,18 +336,14 @@ const GetAllCarsSection = () => {
                   all listings
                 </button>
                 , or check city pages like{" "}
-                <button
-                  type="button"
-                  className="text-[#ff8a00] font-medium underline-offset-2 hover:underline"
-                  onClick={() => navigate("/used-cars/lahore")}
-                >
+                <Link to="/used-cars/lahore" className="text-[#ff8a00] font-medium underline-offset-2 hover:underline">
                   Lahore
-                </button>
+                </Link>
                 .
               </p>
             </div>
           ) : (
-            (isHomePage ? filteredCars.slice(0, 6) : sortedCars).map(
+            (isHomePage ? filteredCars.slice(0, 6) : filteredCars).map(
               (car) => (
                 <CarCard
                   key={car._id}
@@ -424,85 +378,7 @@ const GetAllCarsSection = () => {
           </div>
         )}
 
-        {/* Pagination Controls */}
-        {shouldShowPagination && totalPages > 1 && (
-          <div className="flex flex-col items-center gap-5 mt-10 pt-8 border-t border-[#e5e7eb]">
-            <span className="text-sm text-gray-600 font-medium">
-              Page {page} of {totalPages}
-            </span>
-            <div className="flex flex-wrap justify-center items-center gap-2.5">
-              <button
-                onClick={() => {
-                  setPage((p) => Math.max(p - 1, 1));
-                }}
-                disabled={page === 1}
-                className="inline-flex items-center justify-center min-w-[120px] px-4 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium gap-2 text-sm"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                </svg>
-                Previous
-              </button>
-              {page > 2 && (
-                <button
-                  onClick={() => {
-                    setPage(1);
-                  }}
-                  className="min-w-10 px-3 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 font-medium text-sm"
-                >
-                  1
-                </button>
-              )}
-              {page > 3 && <span className="px-1 text-gray-400">...</span>}
-              {page > 1 && (
-                <button
-                  onClick={() => {
-                    setPage(page - 1);
-                  }}
-                  className="min-w-10 px-3 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 font-medium text-sm"
-                >
-                  {page - 1}
-                </button>
-              )}
-              <span className="min-w-10 px-3 py-2.5 rounded-xl bg-primary-500 text-white font-semibold text-sm text-center">
-                {page}
-              </span>
-              {page < totalPages && (
-                <button
-                  onClick={() => {
-                    setPage(page + 1);
-                  }}
-                  className="min-w-10 px-3 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 font-medium text-sm"
-                >
-                  {page + 1}
-                </button>
-              )}
-              {page < totalPages - 2 && <span className="px-1 text-gray-400">...</span>}
-              {page < totalPages - 1 && (
-                <button
-                  onClick={() => {
-                    setPage(totalPages);
-                  }}
-                  className="min-w-10 px-3 py-2.5 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 font-medium text-sm"
-                >
-                  {totalPages}
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  setPage((p) => Math.min(p + 1, totalPages));
-                }}
-                disabled={page === totalPages}
-                className="inline-flex items-center justify-center min-w-[120px] px-4 py-2.5 rounded-xl bg-primary-500 text-white font-semibold hover:bg-primary-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors gap-2 text-sm"
-              >
-                Next
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-            </div>
-          </div>
-        )}
+        {!isHomePage && <ListingPagination page={page} pages={carsData?.pages || 1} hrefFor={pageHref} />}
       </div>
     </section>
   );

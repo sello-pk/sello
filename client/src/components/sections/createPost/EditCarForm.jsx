@@ -593,7 +593,8 @@ const EditCarForm = () => {
 
             </div>
           )}
-          <ImagesUpload 
+          <ImagesUpload
+            savedCount={formData.existingImages.length}
             onImagesChange={(files) => {
               handleChange("images", files);
               // If there's a new file and it's the only image or we want to allow it as cover
@@ -645,6 +646,7 @@ const EditCarForm = () => {
         <div className="min-w-0">
           <label className="block mb-1">Description</label>
           <textarea
+            dir="auto"
             value={formData.description}
             onChange={(e) => handleChange("description", e.target.value)}
             placeholder="Describe the vehicle"

@@ -43,7 +43,9 @@ import {
   parseArray,
 } from "../utils/helpers.js";
 import {
+  LISTING_MAX_IMAGES,
   LISTING_MAX_TOTAL_BYTES,
+  MSG_IMAGE_TOO_MANY,
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../constants/listingUpload.js";
 import { findOpenAuctionLots } from "../services/dealerDashboardSummary.js";
@@ -2417,6 +2419,13 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
       });
     }
 
+    const existingImages = parseStringArrayField(
+      req.body["existingImages[]"] ?? req.body.existingImages,
+    );
+    if (imageFiles.length && existingImages.length + imageFiles.length > LISTING_MAX_IMAGES) {
+      return res.status(400).json({ success: false, message: MSG_IMAGE_TOO_MANY });
+    }
+
     let newImageUrls = [];
     if (imageFiles.length > 0) {
       try {
@@ -2432,9 +2441,6 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
       }
     }
 
-    const existingImages = parseStringArrayField(
-      req.body["existingImages[]"] ?? req.body.existingImages,
-    );
     const newImagesFirst = req.body.newImagesFirst === "true";
     const images = (
       newImagesFirst

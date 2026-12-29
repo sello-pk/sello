@@ -29,6 +29,8 @@ export function publicSeller(user) {
 export function publicListing(car) {
   const data = { ...(car.toObject?.() ?? car) };
   for (const key of PRIVATE_LISTING_FIELDS) delete data[key];
+  // Older versions saved car details such as four doors on every bike. A bike has none, so visitors never see them.
+  if (["Bike", "E-bike"].includes(data.vehicleType)) for (const key of ["carDoors", "horsepower", "numberOfCylinders"]) if (key === "carDoors" || !data[key]) delete data[key];
   data.postedBy = publicSeller(data.postedBy);
   return data;
 }
