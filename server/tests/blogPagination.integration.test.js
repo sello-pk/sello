@@ -134,7 +134,7 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
         }
         await page.goto(web+"/admin/dashboard");await page.getByText(before?"Active Blogs":"Published blogs",{exact:true}).scrollIntoViewIfNeeded();await shot(page,"admin-dashboard");
         await page.goto(web+"/admin/blogs/categories");await page.getByText(category[0].name,{exact:true}).scrollIntoViewIfNeeded();await shot(page,"admin-categories");
-        await pub.goto(web+`/blog/all?search=${marker}`);await pub.getByRole("link",{name:`Read blog post: ${corpus[0].title}`,exact:true}).waitFor();
+        await pub.goto(web+`/blog/all?search=${marker}`);await pub.getByRole("link",{name:corpus[0].title,exact:true}).waitFor();
         const consent=pub.getByRole("button",{name:"Got it",exact:true});if(await consent.isVisible())await consent.click();
         await shot(pub,"public-list");
         if(!before){
@@ -142,10 +142,10 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
           await pub.getByRole("button",{name:"Go to previous page",exact:true}).click();await pub.getByText(/Page 1 of/).waitFor();
           assert.ok(await pub.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Archive controls fit the viewport");
         }
-        await pub.goto(web+`/blog/all?category=${category[0]._id}`);await pub.getByRole("link",{name:`Read blog post: ${corpus[0].title}`,exact:true}).waitFor();await shot(pub,"public-category");
+        await pub.goto(web+`/blog/all?category=${category[0]._id}`);await pub.getByRole("link",{name:corpus[0].title,exact:true}).waitFor();await shot(pub,"public-category");
         if(!before){
           const oldest=corpus.slice(0,100).sort((a,b)=>+a.createdAt-+b.createdAt||String(a._id).localeCompare(String(b._id)))[0];
-          await pub.goto(web+`/blog/all?search=${marker}&sort=oldest`);await pub.getByRole("link",{name:`Read blog post: ${oldest.title}`,exact:true}).waitFor();await shot(pub,"public-global-sort");
+          await pub.goto(web+`/blog/all?search=${marker}&sort=oldest`);await pub.getByRole("link",{name:oldest.title,exact:true}).waitFor();await shot(pub,"public-global-sort");
           const tagged=pub.waitForResponse(response=>new URL(response.url()).pathname==="/api/blogs"&&new URL(response.url()).searchParams.get("tag")==="maintenance"&&response.status()===200);
           await pub.goto(web+`/blog/all?search=${marker}&tag=maintenance`);assert.equal((await(await tagged).json()).data.pagination.total,50);
           await pub.getByText(/Page 1 of 5/).waitFor();await shot(pub,"public-tag");
@@ -200,7 +200,7 @@ test(`blog pagination ${before ? "before reproduction" : "regression"} on guarde
         await promisify(execFile)(process.execPath,[fileURLToPath(new URL("../../client/scripts/render-static-html.js",import.meta.url))],{env:{...process.env,VITE_API_URL:api,VITE_GOOGLE_CLIENT_ID:"",ONLY_ROUTE:"/blog/"+route,SELLO_STATIC_OUTPUT_DIR:out,SELLO_CONCURRENCY:"1"},timeout:90000,maxBuffer:8*1024*1024});
       }finally{http.off("request",track);}
       const html=await readFile(join(out,"blog",route,"index.html"),"utf8");
-      if(route==="all")assert.ok(html.includes(`aria-label="Read blog post: ${large[1004].title}"`),"The sorted archive query is seeded into visible SSR HTML");
+      if(route==="all")assert.ok(new RegExp(`<a[^>]*href="/blog/${large[1004]._id}"[^>]*>${large[1004].title}</a>`).test(html),"The sorted archive query is seeded into visible SSR HTML");
       else assert.ok(/class="[^"]*blog-detail-body/.test(html),"Article body must render, not just a JSON payload or skeleton");
       if(route===large[1003].slug)assert.ok(html.includes("Brief archive update."));
       assert.ok(reads<=20,"1005-post discovery stays below the production300-request window; no per-post API storm");

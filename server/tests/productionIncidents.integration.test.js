@@ -143,7 +143,11 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         await adminPage.getByText("Documents approved. Membership was not changed.", { exact: true }).first().waitFor();
         check("approval alone does not start a membership", (await db.collection("businessmemberships").findOne({ _id: business._id })).expiresAt, undefined);
         await page.goto(`${origin}/${kind}/dashboard?tab=membership`); await consent(page);
-        await page.getByRole("article").filter({ hasText: name }).getByRole("button", { name: "Continue to Safepay", exact: true }).click();
+        await page.getByRole("article").filter({ hasText: name }).getByRole("button", { name: "Continue to payment", exact: true }).click();
+        const memberChoice = page.getByRole("group", { name: "Choose how to pay" }).first(); await memberChoice.waitFor();
+        check("four payment methods are shown", await memberChoice.getByRole("radio").count(), 4);
+        await memberChoice.getByRole("radio", { name: /Safepay/ }).check();
+        await page.getByRole("button", { name: /by card$/ }).click();
         await page.waitForURL(url => url.hostname === "sandbox.api.getsafepay.com");
         const paidId = new URL(page.url()).searchParams.get("order_id");
         const paid = await db.collection("paymentorders").findOne({ _id: new mongoose.Types.ObjectId(paidId) }); assert.ok(paid);
@@ -203,7 +207,7 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         await caption(page, "Future plan price updates; the purchased term remains unchanged");
         await page.getByText("Verified Business", { exact: true }).first().waitFor();
         // Renewal opens only in the final 7 days, so a member with a running term is not asked to pay again.
-        check("no renewal offer during a running term", await page.getByRole("button", { name: "Renew with Safepay", exact: true }).count(), 0);
+        check("no renewal offer during a running term", await page.getByRole("button", { name: "Renew membership", exact: true }).count(), 0);
         check("public price updated", (await crossFetch("/business-membership/plans")).body.data.find(row => row.name === name)?.pricePaisas, 710000);
         check("plan change preserves purchased expiry", +(await db.collection("businessmemberships").findOne({ _id: business._id })).expiresAt, +active.expiresAt);
         await shot(page, "future-price-existing-term");
@@ -252,7 +256,11 @@ async function ceoHandoff({ t, db, browser, origin, output, prefix, insert, admi
         await booking5.locator('input[name="mode"]').first().check(); await goOn();
         await customerPage.getByLabel("Your name", { exact: true }).fill("CEO local customer"); await customerPage.getByLabel("Phone number", { exact: true }).fill("+923000000000");
         await shot(customerPage, "customer-check-and-pay");
-        await booking5.getByRole("button", { name: "Pay PKR 1,000", exact: true }).click();
+        await booking5.getByRole("button", { name: "Continue to payment", exact: true }).click();
+        const bookingChoice = customerPage.getByRole("group", { name: "Choose how to pay" }).first(); await bookingChoice.waitFor();
+        check("four payment methods are shown", await bookingChoice.getByRole("radio").count(), 4);
+        await bookingChoice.getByRole("radio", { name: /Safepay/ }).check();
+        await customerPage.getByRole("button", { name: "Pay PKR 1,000 by card", exact: true }).click();
         await customerPage.waitForURL(url => url.hostname === "sandbox.api.getsafepay.com");
         const bookingOrderId = new URL(customerPage.url()).searchParams.get("order_id");
         const bookingOrder = await db.collection("paymentorders").findOne({ _id: new mongoose.Types.ObjectId(bookingOrderId) }); assert.ok(bookingOrder);
