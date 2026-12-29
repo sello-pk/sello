@@ -231,6 +231,7 @@ const AppRouter = () => {
         <Route path="/filter" element={<FilterPage />} />
         <Route path="/search-results" element={<FilteredResults />} />
         <Route path="/used-cars/new-satlitite-town-sargodha" element={<Navigate to="/used-cars/sargodha" replace />} />
+        <Route path="/used-cars" element={<Navigate to="/listings" replace />} />
         <Route path="/used-cars/:citySlug" element={<FilteredResults />} />
         <Route path="/view-all-brands" element={<AllBrands />} />
 

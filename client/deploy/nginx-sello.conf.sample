@@ -24,7 +24,7 @@ server {
 
     # One address for every page, without a slash at the end. Old addresses with their own redirect below are left out, so nobody is sent on twice.
     # The same list is in client/src/utils/listingUrl.js (OLD_ADDRESSES and the category names).
-    rewrite ^/(?!terms-|cars/$|cars/compare/$|home/$|petrol-prices/$|auctions/betting/$|used-cars/new-satlitite-town-sargodha/$|blog/(?:ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide-7005|buy-cars-in-pakistan-why-used-car-inspection-matters-0203)/$|listings/(?:car|bike|e-bike|bus|truck|van|tractors)/$|\.well-known/)(.+?)/+$ /$1 permanent;
+    rewrite ^/(?!terms-|cars/$|used-cars/$|cars/compare/$|home/$|petrol-prices/$|auctions/betting/$|used-cars/new-satlitite-town-sargodha/$|blog/(?:ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide-7005|buy-cars-in-pakistan-why-used-car-inspection-matters-0203)/$|listings/(?:car|bike|e-bike|bus|truck|van|tractors)/$|\.well-known/)(.+?)/+$ /$1 permanent;
     location ~ ^/home/?$ { return 301 /; }
     location ~ ^/petrol-prices/?$ { return 301 /fuel-prices$is_args$args; }
     location ~ ^/auctions/betting/?$ { return 301 /auctions/live$is_args$args; }
@@ -92,6 +92,8 @@ server {
     # Exact legacy listing redirects; keep /cars/<slug> intact.
     location = /cars { return 301 /listings$is_args$args; }
     location = /cars/ { return 301 /listings$is_args$args; }
+    location = /used-cars { return 301 /listings$is_args$args; }
+    location = /used-cars/ { return 301 /listings$is_args$args; }
 
     # --- Vehicles and cities ---
     # Most pages are files. A vehicle or a city that is newer than the last refresh has no file yet, so the API makes the page.

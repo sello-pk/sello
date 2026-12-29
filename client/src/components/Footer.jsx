@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { facebook, instagram } from "../assets/assets";
 import { FaYoutube } from "react-icons/fa";
 import { FaTiktok, FaXTwitter } from "react-icons/fa6";
-import { SOCIAL_LINKS } from "../config/socialLinks";
+import { OFFICE_ADDRESS, SOCIAL_LINKS } from "../config/socialLinks";
 import OfficialContact from "./common/OfficialContact";
 import { useOfficialContact } from "../redux/services/publicSiteApi.js";
 
@@ -98,7 +98,7 @@ const Footer = () => {
                     href="https://www.google.com/maps/search/?api=1&query=RFJW%2B4XR%20Okara%2C%20Pakistan"
                     className="hover:text-white transition-colors duration-200"
                   >
-                    RFJW+4XR Okara, Pakistan
+                    {OFFICE_ADDRESS}
                   </a>
                 </p>
                 <OfficialContact />

@@ -1,4 +1,4 @@
-import { corePageSeo, categorySeoKeys, getCategoryPageSeo } from "../src/utils/corePageSeo.js";
+import { corePageSeo, categorySeoKeys, getCategoryPageSeo, inspectionFaqs, inspectionPageSeo, inspectionSteps } from "../src/utils/corePageSeo.js";
 import { categorySlug, cleanPath } from "../src/utils/listingUrl.js";
 import { carCompareHeading, carCompareIntroduction, carCompareTopics } from "../src/utils/carCompareContent.js";
 import {
@@ -99,6 +99,12 @@ const LISTING_HUBS = [
   },
   { path: "/car-estimator", ...corePageSeo.estimator },
   { path: "/car-insurance", ...corePageSeo.insurance },
+  {
+    path: "/car-inspection",
+    ...inspectionPageSeo,
+    heading: "Get your vehicle checked by an expert",
+    noscriptExtra: `<h2>How it works</h2><ol>${inspectionSteps.map(([name, text]) => `<li>${escapeHtml(name)}. ${escapeHtml(text)}</li>`).join("")}</ol>${inspectionFaqs.map(({ q, a }) => `<h2>${escapeHtml(q)}</h2><p>${escapeHtml(a)}</p>`).join("")}`,
+  },
   {
     path: "/car-compare",
     ...corePageSeo.compare,

@@ -7,6 +7,8 @@
 
 # Consolidate the duplicate listings entry point (exact paths only)
 /cars  /listings  301
+/used-cars  /listings  301
+/used-cars/  /listings  301
 /cars/  /listings  301
 /cars/compare  /car-compare  301
 /cars/compare/  /car-compare  301

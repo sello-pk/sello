@@ -1,3 +1,5 @@
+import { trackEvent, vehicleDetails } from "../../utils/analyticsEvents";
+import { inspectionSteps as howItWorks, inspectionFaqs, inspectionPageSeo } from "../../utils/corePageSeo";
 import toast from "react-hot-toast";
 import { inspectionInput as input, inspectionPrimary as button, inspectionSecondary as secondary, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
@@ -84,17 +86,6 @@ const timeLabel = (value) =>
   new Date(value).toLocaleTimeString("en-PK", { ...zone, timeStyle: "short" });
 const dayParts = [["Morning", 0, 12], ["Afternoon", 12, 17], ["Evening", 17, 24]];
 const karachiHour = (value) => Number(new Date(value).toLocaleString("en-GB", { ...zone, hour: "2-digit", hourCycle: "h23" }));
-const howItWorks = [
-  ["Tell us your vehicle and city", "It takes less than a minute."],
-  ["Choose an inspector on the map", "Compare distance, price and free times near you."],
-  ["Book, pay and get your report", "Pay online with Safepay. If the inspector cancels, you can get a full refund."],
-];
-const inspectionFaqs = [
-  { q: "What does the inspector check?", a: "The mechanical parts, body, tyres, electrical system and interior. The report describes the vehicle on that day. It does not promise that the vehicle will not have a fault later." },
-  { q: "Do I have to take the vehicle somewhere?", a: "You can take it to the inspector. Some inspectors also come to your address if you are in their area." },
-  { q: "When is my booking confirmed?", a: "After your payment is received. The inspector then accepts the booking. If they decline, you can get a full refund or book another inspector." },
-  { q: "Does the report prove ownership?", a: "No. It is only about the vehicle’s condition. It is not a government verification, transfer, fitness or emissions record." },
-];
 const visitStatus = {
   held: "Payment needed",
   confirmed: "Confirmed",
@@ -119,12 +110,6 @@ const visitNextStep = (visit) => {
 };
 const needsCustomer = (visit) => visit.paymentStatus === "manual_review" || ["held", "needs_reschedule"].includes(visit.status) || (visit.status === "cancelled" && !visit.cancellation?.choice) || Boolean(visit.rescheduleProposal?.startsAt);
 const isOldVisit = (visit) => (visit.status === "expired" && visit.paymentStatus !== "manual_review") || (visit.status === "cancelled" && !visit.refundRequired);
-
-const inspectionPageSeo = {
-  title: "Car Inspection Services in Pakistan | SELLO",
-  description: "Find eligible inspection providers in the locations they serve. Compare available services, prices and appointments, then book a car inspection online with SELLO.",
-  canonical: "https://sello.pk/car-inspection",
-};
 
 const inspectionStructuredData = {
   "@context": "https://schema.org",
@@ -532,6 +517,7 @@ const InspectionMarketplace = () => {
       setBookingStep(2);
       return focusBooking();
     }
+    if (bookingStep === 0 && !stepIssue(0)) trackEvent("inspection_booking_start", vehicleDetails({ ...draft.vehicle, vehicleType: vehicleCategory }));
     goToStep(bookingStep + 1);
   };
   const locateMe = () => {
@@ -730,7 +716,8 @@ const InspectionMarketplace = () => {
 
   return (
     <main className="bg-slate-50 text-slate-900">
-      <SEO {...inspectionPageSeo} exactTitle robots="noindex, follow" keywords="" />
+      {/* The public page may be found on Google. An address with a booking or payment in it may not. */}
+      <SEO {...inspectionPageSeo} exactTitle {...(searchParams.size > 0 && { robots: "noindex, follow" })} keywords="" />
       <script type="application/ld+json">{JSON.stringify(inspectionStructuredData)}</script>
       {bookingStep === 0 && <header className="bg-[#0B1736] px-4 pb-16 pt-8 text-center text-white sm:pb-20 sm:pt-12">
         <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-4xl">Get your vehicle checked by an expert</h1>

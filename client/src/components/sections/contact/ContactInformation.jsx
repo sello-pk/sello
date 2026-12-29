@@ -2,6 +2,8 @@ import React from "react";
 import { FaWhatsapp } from "react-icons/fa";
 import { FiMail, FiPhone, FiMapPin, FiClock } from "react-icons/fi";
 import { trackContact } from "../../../utils/metaPixel.js";
+import { trackEvent } from "../../../utils/analyticsEvents.js";
+import { OFFICE_ADDRESS } from "../../../config/socialLinks.js";
 import { useOfficialContact } from "../../../redux/services/publicSiteApi.js";
 import OfficialContact from "../../common/OfficialContact";
 
@@ -48,7 +50,7 @@ const ContactInformation = () => {
       items: [
         {
           label: "Head Office",
-          value: "RFJW+4XR Okara, Pakistan",
+          value: OFFICE_ADDRESS,
           link: null,
         },
       ],
@@ -104,7 +106,7 @@ const ContactInformation = () => {
                               target={item.label === "WhatsApp" ? "_blank" : "_self"}
                               rel={item.label === "WhatsApp" ? "noopener noreferrer" : ""}
                               onClick={
-                                item.label === "WhatsApp" ? () => trackContact() : undefined
+                                item.label === "WhatsApp" ? () => { trackContact(); trackEvent("whatsapp_click", { contact_target: "sello" }); } : item.link?.startsWith("tel:") ? () => trackEvent("phone_click", { contact_target: "sello" }) : undefined
                               }
                             >
                               <span className="text-sm font-medium text-gray-500 block mb-1">

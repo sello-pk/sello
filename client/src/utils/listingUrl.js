@@ -11,7 +11,7 @@ export const categorySlug = (slug = "") => { const name = String(slug).toLowerCa
 
 /** Old and misspelled addresses, each with its one right address. A city whose name is corrected keeps its visitors this way. */
 export const OLD_ADDRESSES = {
-  "/home": "/", "/cars": "/listings", "/cars/compare": "/car-compare", "/petrol-prices": "/fuel-prices",
+  "/home": "/", "/cars": "/listings", "/used-cars": "/listings", "/cars/compare": "/car-compare", "/petrol-prices": "/fuel-prices",
   "/terms-condition": "/terms-conditions", "/terms-and-conditions": "/terms-conditions", "/auctions/betting": "/auctions/live",
   "/used-cars/new-satlitite-town-sargodha": "/used-cars/sargodha",
   "/blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide-7005": "/blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide",

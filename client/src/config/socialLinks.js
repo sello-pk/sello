@@ -28,3 +28,6 @@ export const SOCIAL_SAME_AS = [
 ];
 
 export default SOCIAL_LINKS;
+
+/** The head office, written the same way on every page. */
+export const OFFICE_ADDRESS = "Paradise Business Complex, Okara, Punjab, Pakistan";
