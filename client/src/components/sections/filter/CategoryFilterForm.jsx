@@ -1,3 +1,5 @@
+import { CommercialFilters } from "../../utils/filter/CommercialFields";
+import { activeCommercialFilters, commercialFilterKeys } from "../../../utils/commercialFields";
 import React, { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import RangeFilter from "../../utils/filter/RangeFilter";
@@ -54,6 +56,7 @@ const CategoryFilterForm = ({ vehicleType, onFilter, compact = false }) => {
     maxBatteryRange: "",
     minMotorPower: "",
     maxMotorPower: "",
+    ...Object.fromEntries(commercialFilterKeys.map((key) => [key, ""])),
     country: "",
     city: "",
     radius: "",
@@ -126,6 +129,7 @@ const CategoryFilterForm = ({ vehicleType, onFilter, compact = false }) => {
     if (priceMax) urlFilters.maxPrice = priceMax;
 
     // Update filters state only - parent component handles API calls via URL params
+    commercialFilterKeys.forEach((key) => { if (searchParams.get(key)) urlFilters[key] = searchParams.get(key); });
     if (Object.keys(urlFilters).length > 0) {
       setFilters((prev) => ({ ...prev, ...urlFilters }));
     }
@@ -339,6 +343,7 @@ const CategoryFilterForm = ({ vehicleType, onFilter, compact = false }) => {
       backendFilters.motorPowerMin = filters.minMotorPower;
     if (filters.maxMotorPower)
       backendFilters.motorPowerMax = filters.maxMotorPower;
+    Object.assign(backendFilters, activeCommercialFilters(vehicleType, filters));
     if (filters.condition) backendFilters.condition = filters.condition;
     if (filters.country) backendFilters.country = filters.country;
     if (filters.city) backendFilters.city = filters.city;
@@ -386,6 +391,7 @@ const CategoryFilterForm = ({ vehicleType, onFilter, compact = false }) => {
       maxBatteryRange: "",
       minMotorPower: "",
       maxMotorPower: "",
+    ...Object.fromEntries(commercialFilterKeys.map((key) => [key, ""])),
       country: "",
       city: "",
       radius: "",
@@ -561,7 +567,8 @@ const CategoryFilterForm = ({ vehicleType, onFilter, compact = false }) => {
         </div>
 
         {/* Mileage - only for vehicle types where relevant */}
-        {["Car", "Bus", "Truck", "Van", "Bike", "Farm"].includes(vehicleType) && (
+        <CommercialFilters bodyTypes vehicleType={vehicleType} values={filters} onChange={handleChange} />
+        {["Car", "Bus", "Truck", "Van", "Bike"].includes(vehicleType) && (
           <div className="field space-y-2">
             <div className="flex flex-col sm:flex-row w-full gap-3 sm:gap-4 items-start">
               <div className="w-full sm:w-1/2">

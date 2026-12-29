@@ -1943,6 +1943,7 @@ export const api = createApi({
             "engineCapacity",
             "transmission",
             "mileage",
+            "seatingCapacity",
             "features",
             "regionalSpec",
             "bodyType",

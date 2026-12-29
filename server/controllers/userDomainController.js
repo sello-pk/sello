@@ -646,7 +646,7 @@ export const getMyAuctionAccessStatus = async (req, res) => {
 /*                           SAVED CARS & SEARCHES                            */
 /* -------------------------------------------------------------------------- */
 
-const SAVED_CAR_FIELDS = "title make model year price images city location status isSold saleInProgress featured condition fuelType transmission mileage postedBy createdAt views vehicleType listingType bodyType engineCapacity";
+const SAVED_CAR_FIELDS = "title make model year price images city location status isSold saleInProgress featured condition fuelType transmission mileage postedBy createdAt views vehicleType listingType bodyType engineCapacity hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg";
 
 export const saveCar = async (req, res) => {
   try {

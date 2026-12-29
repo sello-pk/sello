@@ -132,7 +132,7 @@ export const getRecentlyViewed = async (req, res) => {
         const limit = parseInt(req.query.limit) || 10;
 
         const recentlyViewed = await RecentlyViewed.find({ user: req.user._id })
-            .populate("car", "title make model year price images condition fuelType transmission mileage city")
+            .populate("car", "title make model year price images condition fuelType transmission mileage hoursUsed vehicleType city")
             .sort({ viewedAt: -1 })
             .limit(limit);
 

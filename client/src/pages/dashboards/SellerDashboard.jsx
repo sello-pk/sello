@@ -1,3 +1,4 @@
+import { CommercialInput } from "../../components/utils/filter/CommercialFields";
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { buildCarUrl } from "../../utils/urlBuilders";
@@ -1271,6 +1272,7 @@ const SellerDashboard = () => {
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-orange-500"
                       />
                     </div>
+                    <CommercialInput name="seatingCapacity" value={newCar.seatingCapacity} onChange={(name, value) => setNewCar((old) => ({ ...old, [name]: value }))} />
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
                         Condition *

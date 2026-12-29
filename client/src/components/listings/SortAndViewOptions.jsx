@@ -9,8 +9,8 @@ const SORT_OPTIONS = [
   { value: "price-high", label: "Price: High to Low" },
   { value: "year-new", label: "Year: Newest" },
   { value: "year-old", label: "Year: Oldest" },
-  { value: "mileage-low", label: "Mileage: Low to High" },
-  { value: "mileage-high", label: "Mileage: High to Low" },
+  { value: "mileage-low", label: "Mileage or hours: Low to High" },
+  { value: "mileage-high", label: "Mileage or hours: High to Low" },
 ];
 
 const SortAndViewOptions = ({

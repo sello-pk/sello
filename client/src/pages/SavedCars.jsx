@@ -1,3 +1,4 @@
+import { usageLabel } from "../utils/commercialFields";
 import {
   useGetSavedCarsQuery,
   useUnsaveCarMutation,
@@ -92,9 +93,7 @@ const SavedCars = () => {
                   ? Number(car.price).toLocaleString()
                   : "N/A";
               const carMileage =
-                car?.mileage != null
-                  ? `${Number(car.mileage).toLocaleString()} km`
-                  : "—";
+                usageLabel(car) || "—";
               const carFuelType = car?.fuelType || "—";
               const carTransmission = car?.transmission || "—";
               const engineLabel = car?.engineCapacity

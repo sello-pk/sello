@@ -1,3 +1,4 @@
+import { usageLabel } from "../../utils/commercialFields";
 import { auctionEventWindow } from "../../utils/auctionDisplay.js";
 /**
  * Structured Data (JSON-LD) Component
@@ -96,7 +97,7 @@ export const ProductSchema = ({ car }) => {
     const specs = [];
     if (car.engineCapacity) specs.push(`${car.engineCapacity} cc`);
     if (car.colorExterior) specs.push(car.colorExterior);
-    specs.push(`${car.mileage?.toLocaleString() || "N/A"} KM Driven`);
+    if (usageLabel(car)) specs.push(car.vehicleType === "Farm" ? usageLabel(car) : `${car.mileage?.toLocaleString() || "N/A"} KM Driven`);
     if (car.transmission) specs.push(car.transmission);
     if (car.vehicleType) specs.push(car.vehicleType);
     if (specs.length) descParts.push(`Buy this ${specs.join(", ")}.`);
@@ -142,11 +143,11 @@ export const ProductSchema = ({ car }) => {
         transmission: car.transmission,
         bodyType: car.bodyType || "Car",
       },
-      mileageFromOdometer: {
+      ...(car.vehicleType !== "Farm" && { mileageFromOdometer: {
         "@type": "QuantitativeValue",
         value: car.mileage || 0,
         unitCode: "KMT",
-      },
+      } }),
     };
 
     addStructuredData(schema);
@@ -183,7 +184,7 @@ export const VehicleSchema = ({ car }) => {
     const clean = (value) =>
       value && value !== "N/A" ? String(value).trim() : "";
     const priceLabel = car.price?.toLocaleString?.() || String(car.price || "0");
-    const mileageLabel = car.mileage?.toLocaleString?.() || "";
+    const mileageLabel = car.vehicleType === "Farm" ? "" : car.mileage?.toLocaleString?.() || "";
     const descCore = [make, model, year].filter(Boolean).join(" ") || "Car";
     const seoDescription = (() => {
       if (car.metaDescription) return car.metaDescription;
@@ -199,7 +200,7 @@ export const VehicleSchema = ({ car }) => {
     })();
 
     const displacement = toNumeric(car.engineCapacity ?? car.engine);
-    const mileageRaw = toNumeric(car.mileage);
+    const mileageRaw = car.vehicleType === "Farm" ? undefined : toNumeric(car.mileage);
     const mileage = mileageRaw ? Math.round(mileageRaw) : undefined;
     const priceValue = toNumeric(car.price);
     const vehicleType = (car.vehicleType || "").toString().trim();
@@ -871,7 +872,7 @@ export const ListingsPageSchema = ({ cars = [] }) => {
         const displacement = toNumeric(car.engineCapacity ?? car.engine);
         const power = toNumeric(car.horsepower);
         // Odometer readings are whole numbers; round away seller data-entry decimals.
-        const mileageRaw = toNumeric(car.mileage);
+        const mileageRaw = car.vehicleType === "Farm" ? undefined : toNumeric(car.mileage);
         const mileage = mileageRaw ? Math.round(mileageRaw) : undefined;
         const priceValue = toNumeric(car.price);
         const vehicleType = (car.vehicleType || "").toString().trim();

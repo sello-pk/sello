@@ -1,3 +1,4 @@
+import { compareUsage } from "../../utils/commercialFields";
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams, useParams } from "react-router-dom";
 import FilterResultsSection from "../../components/sections/filter/FilterResultsSection";
@@ -102,9 +103,9 @@ const FilteredResults = () => {
       case "year-old":
         return cars.sort((a, b) => (a.year || 0) - (b.year || 0));
       case "mileage-low":
-        return cars.sort((a, b) => (a.mileage || 0) - (b.mileage || 0));
+        return cars.sort(compareUsage);
       case "mileage-high":
-        return cars.sort((a, b) => (b.mileage || 0) - (a.mileage || 0));
+        return cars.sort((a, b) => compareUsage(b, a));
       case "oldest":
         return cars.sort(
           (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),

@@ -3,6 +3,8 @@ import toast from "react-hot-toast";
 import RangeFilter from "../../utils/filter/RangeFilter";
 import Input from "../../utils/filter/Input";
 import SearchableSelect from "../../common/SearchableSelect";
+import { CommercialFilters } from "../../utils/filter/CommercialFields";
+import { activeCommercialFilters, commercialFilterKeys } from "../../../utils/commercialFields";
 import FilterSpecs from "../../utils/filter/FilterSpecs";
 import ExteriorColor from "../../utils/filter/ExteriorColor";
 import InteriorColor from "../../utils/filter/InteriorColor";
@@ -63,6 +65,7 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
     maxBatteryRange: "",
     minMotorPower: "",
     maxMotorPower: "",
+    ...Object.fromEntries(commercialFilterKeys.map((key) => [key, ""])),
     country: "",
     city: "",
     radius: "",
@@ -142,6 +145,8 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
     if (priceMax) urlFilters.maxPrice = priceMax;
 
     // Update filters state only - parent component handles API calls via URL params
+    commercialFilterKeys.forEach((key) => { if (searchParams.get(key)) urlFilters[key] = searchParams.get(key); });
+    if (searchParams.get("vehicleType")) urlFilters.vehicleType = searchParams.get("vehicleType");
     if (Object.keys(urlFilters).length > 0) {
       setFilters((prev) => ({ ...prev, ...urlFilters }));
     }
@@ -157,7 +162,9 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
         ...prev,
         make: "", // Reset make when vehicle type changes
         model: "", // Reset model when vehicle type changes
-        bodyType: isFieldVisible(value, "bodyType") ? prev.bodyType : "",
+        ...Object.fromEntries(commercialFilterKeys.map((key) => [key, ""])), // Each vehicle type has its own details
+        ...(value === "Farm" && { minMileage: "", maxMileage: "" }),
+        bodyType: "", // Each vehicle type has its own list of body types
         minBatteryRange: isFieldVisible(value, "batteryRange")
           ? prev.minBatteryRange
           : "",
@@ -411,6 +418,7 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
       backendFilters.motorPowerMin = filters.minMotorPower;
     if (filters.maxMotorPower)
       backendFilters.motorPowerMax = filters.maxMotorPower;
+    Object.assign(backendFilters, activeCommercialFilters(filters.vehicleType, filters));
     if (filters.condition) backendFilters.condition = filters.condition;
     if (!simplifiedFields && filters.country) backendFilters.country = filters.country;
     if (!simplifiedFields && filters.city) backendFilters.city = filters.city;
@@ -467,6 +475,7 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
       maxBatteryRange: "",
       minMotorPower: "",
       maxMotorPower: "",
+    ...Object.fromEntries(commercialFilterKeys.map((key) => [key, ""])),
       country: "",
       city: "",
       radius: "",
@@ -710,8 +719,8 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
           ) : null}
         </div>
 
-        {/* Mileage */}
-        <div className="field space-y-2 min-w-0">
+        {/* Mileage. Farm vehicles have working hours instead. */}
+        {filters.vehicleType !== "Farm" && <div className="field space-y-2 min-w-0">
           <label className="block mb-2 text-sm font-medium text-gray-700">Mileage</label>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
@@ -743,7 +752,8 @@ const FilterForm = ({ onFilter, simplifiedFields = false, compact = false }) => 
               />
             </div>
           ) : null}
-        </div>
+        </div>}
+        <CommercialFilters vehicleType={filters.vehicleType || "Car"} values={filters} onChange={handleChange} />
 
         {/* Battery Range (E-bike) */}
         {isFieldVisible(filters.vehicleType || "Car", "batteryRange") && (

@@ -1,3 +1,4 @@
+import { usageLabel } from "../../../utils/commercialFields";
 import React from "react";
 import { useGetSimilarListingsQuery } from "../../../redux/services/api";
 import { Link } from "react-router-dom";
@@ -87,9 +88,9 @@ const SimilarListings = ({ carId }) => {
                 <span className="flex items-center gap-1">
                   <FaCalendarAlt /> {car.year}
                 </span>
-                {(!car.vehicleType || ["Car", "Bus", "Truck", "Van", "Bike", "E-bike", "Farm"].includes(car.vehicleType)) && car.mileage != null && (
+                {usageLabel(car) && (
                   <span className="flex items-center gap-1">
-                    <FaCar /> {car.mileage?.toLocaleString() || "0"} km
+                    <FaCar /> {usageLabel(car)}
                   </span>
                 )}
               </div>

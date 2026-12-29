@@ -149,6 +149,7 @@ const runAutoDelete = async () => {
               model: car.model,
               year: car.year,
               mileage: car.mileage,
+              hoursUsed: car.hoursUsed ?? undefined,
               finalStatus: "sold",
               finalSellingDate: car.soldAt || car.soldDate || deletedAt,
               sellerUser: car.postedBy,

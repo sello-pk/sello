@@ -1,3 +1,4 @@
+import { COMMERCIAL_FIELDS, showCommercialValue } from "../utils/commercialFields";
 import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -92,6 +93,7 @@ const comparisonSections = [
       ["Motor power", "motorPower", (value) => `${number.format(value)} W`],
     ],
   ],
+  ["Vehicle details", Object.entries(COMMERCIAL_FIELDS).map(([name, { label }]) => [label, name, (value) => showCommercialValue(name, value)])],
   [
     "Listing details",
     [
@@ -110,7 +112,9 @@ function hasValue(value) {
   );
 }
 
-function ComparisonResults({ cars }) {
+function ComparisonResults({ cars: listings }) {
+  // A farm vehicle shows its hours. Kilometres appear only when an older advert really has them.
+  const cars = listings.map((car) => !(car.mileage > 0) && (car.vehicleType === "Farm" || car.condition !== "New") ? { ...car, mileage: null } : car);
   const [differencesOnly, setDifferencesOnly] = useState(false);
   const sections = comparisonSections
     .map(([title, fields]) => ({
@@ -241,7 +245,7 @@ function ComparisonResults({ cars }) {
                 <td colSpan={cars.length} aria-hidden="true" />
               </tr>
               {rows.map(({ label, key, values }) => {
-                const highlight = key === "price" || key === "mileage";
+                const highlight = ["price", "mileage", "hoursUsed"].includes(key);
                 return (
                   <tr
                     key={key}
@@ -323,11 +327,12 @@ function ListingSummary({ car }) {
   );
 }
 
-function VehiclePicker({ slot, ids, onSelect, onClose }) {
+function VehiclePicker({ slot, ids, startType, onSelect, onClose }) {
   const dialog = useRef(null);
   useEffect(() => {
     if (!dialog.current.open) dialog.current.showModal();
   }, []);
+  const [vehicleType, setVehicleType] = useState(startType);
   const [search, setSearch] = useState(emptySearch);
   const {
     makes,
@@ -335,7 +340,7 @@ function VehiclePicker({ slot, ids, onSelect, onClose }) {
     cities,
     getModelsByMake,
     isLoading: categoriesLoading,
-  } = useCarCategories("Car");
+  } = useCarCategories(vehicleType);
   const selectedMake = makes.find(({ name }) => name.trim() === search.make);
   const models = getModelsByMake[selectedMake?._id] || [];
   const searchFields = [
@@ -344,7 +349,7 @@ function VehiclePicker({ slot, ids, onSelect, onClose }) {
     ["year", "Year", years.filter(({ name }) => /^\d{4}$/.test(name))],
     ["city", "City", cities],
   ];
-  const matches = api.useGetComparisonListingsQuery(search);
+  const matches = api.useGetComparisonListingsQuery({ ...search, vehicleType });
 
   return (
     <dialog
@@ -367,6 +372,9 @@ function VehiclePicker({ slot, ids, onSelect, onClose }) {
           <X size={20} />
         </button>
       </div>
+      <label className="block text-sm font-semibold">Vehicle type
+        <select value={vehicleType} onChange={(event) => { setVehicleType(event.target.value); setSearch(emptySearch); }} className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-base">
+          {["Car", "Bus", "Truck", "Van", "Bike", "E-bike", "Farm"].map((type) => <option key={type}>{type}</option>)}</select></label>
       <div className="mt-2 grid grid-cols-2 gap-3 md:grid-cols-4">
         {searchFields.map(([key, label, categories]) => (
           <SearchableSelect
@@ -577,6 +585,7 @@ export default function CarCompare() {
           </ul>
           {picker !== null && (
             <VehiclePicker
+          startType={previews[0]?.vehicleType || "Car"}
               key={picker}
               slot={picker}
               ids={ids}

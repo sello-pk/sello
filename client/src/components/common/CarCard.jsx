@@ -1,3 +1,4 @@
+import { commercialFacts, usageLabel } from "../../utils/commercialFields";
 import { auctionDisplay, formatAuctionDate } from "../../utils/auctionDisplay.js";
 import useAuctionClock from "../../hooks/useAuctionClock";
 import { sellerContactLinks } from "../../utils/pakistanPhone.js";
@@ -92,7 +93,6 @@ const CarCard = ({
       : (displayPrice != null && displayPrice !== "" && String(displayPrice)) || "N/A";
   const displayImage = car?.images?.[0] || images?.carPlaceholder || null;
   const displayLocation = car?.city || car?.location || "—";
-  const displayMileage = car?.mileage ?? "—";
   const displayFuel = car?.fuelType ?? "—";
   const displayTransmission = car?.transmission ?? "—";
   const displayTag = car?.isSold ? "sold" : car?.saleInProgress ? "in_progress" : isAuction ? "auction" : car?.featured ? "featured" : "for_sale";
@@ -169,14 +169,9 @@ const CarCard = ({
     ? (car?.currentBid > 0 ? "Current Bid" : "Starting Bid") 
     : "Starting from";
 
-  const mileageText =
-    displayMileage === "—" || displayMileage == null
-      ? "—"
-      : typeof displayMileage === "number"
-        ? `${displayMileage.toLocaleString()} km`
-        : String(displayMileage).endsWith("km")
-          ? displayMileage
-          : `${displayMileage} km`;
+  const mileageText = usageLabel(car);
+  // One line with what matters for this vehicle type, for example payload or seats.
+  const facts = car?.vehicleType && car.vehicleType !== "Car" ? commercialFacts(car).filter(({ name }) => !["hoursUsed", "implements", "routePermitDetails"].includes(name)) : [];
 
   const vehicleType = car?.vehicleType || "Car";
   const showMileage = ["Car", "Bus", "Truck", "Van", "Bike", "E-bike", "Farm"].includes(vehicleType);
@@ -256,7 +251,7 @@ const CarCard = ({
               <p className="text-[#6b7280] text-xs sm:text-sm mt-0.5">{displayYear}</p>
             )}
             <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-2 text-[#6b7280] text-xs sm:text-sm">
-              {showMileage && (
+              {showMileage && mileageText && (
                 <span className="flex items-center gap-1.5">
                   {images.milesIcon && (
                     <img src={images.milesIcon} alt="" width={16} height={16} className="w-4 h-4 object-contain opacity-80" />
@@ -285,7 +280,8 @@ const CarCard = ({
                   {car.batteryRange} km range
                 </span>
               )}
-              {showMotorPower && car?.motorPower != null && (
+              {facts.map(({ name, label, value }) => <span key={name} title={label}>{name === "permitAvailable" ? `Permit: ${value}` : value}</span>)}
+          {showMotorPower && car?.motorPower != null && (
                 <span className="flex items-center gap-1.5">
                   {car.motorPower}W
                 </span>
@@ -449,7 +445,7 @@ const CarCard = ({
         </div>
         <div className="border-t border-[#e5e7eb] my-1.5 sm:my-2" />
         <div className="flex flex-wrap items-center justify-between gap-1 text-[#6b7280] text-xs">
-          {showMileage && (
+          {showMileage && mileageText && (
             <span className="flex items-center gap-2 min-w-0">
               {images.milesIcon && (
                 <img
@@ -461,13 +457,7 @@ const CarCard = ({
                 />
               )}
               <span className="truncate">
-                {displayMileage === "—" || displayMileage == null
-                  ? "—"
-                  : typeof displayMileage === "number"
-                    ? `${displayMileage.toLocaleString()} km`
-                    : String(displayMileage).endsWith("km")
-                      ? displayMileage
-                      : `${displayMileage} km`}
+                {mileageText}
               </span>
             </span>
           )}
@@ -502,6 +492,7 @@ const CarCard = ({
           {showBatteryRange && car?.batteryRange != null && (
             <span className="truncate">{car.batteryRange} km range</span>
           )}
+          {facts.map(({ name, label, value }) => <span key={name} title={label} className="truncate">{name === "permitAvailable" ? `Permit: ${value}` : value}</span>)}
           {showMotorPower && car?.motorPower != null && (
             <span className="truncate">{car.motorPower}W</span>
           )}

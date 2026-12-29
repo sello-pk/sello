@@ -74,7 +74,7 @@ export const getAllCars = async (req, res) => {
       query = { $and: [query, { $or: [{ featured: true }, paidPlacement] }] };
     }
 
-    const fields = "title make model year price images city location status featured condition fuelType transmission mileage postedBy createdAt views geoLocation vehicleType features carDoors horsepower engineCapacity contactNumber whatsappNumber isSold saleInProgress listingType batteryRange motorPower";
+    const fields = "title make model year price images city location status featured condition fuelType transmission mileage postedBy createdAt views geoLocation vehicleType features carDoors horsepower engineCapacity contactNumber whatsappNumber isSold saleInProgress listingType batteryRange motorPower bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg";
     const nextPaidExpiry = await Car.findOne({ $and: [query, paidPlacement] })
       .sort({ "paidFeatured.expiresAt": 1 }).select("paidFeatured.expiresAt").lean();
     let carsDocuments;

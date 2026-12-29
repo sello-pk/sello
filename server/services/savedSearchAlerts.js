@@ -4,6 +4,7 @@
  * SAVED_SEARCH_TEST_MAILBOX, so a test can never reach a customer.
  */
 import crypto from "node:crypto";
+import { commercialFilter } from "../../client/src/utils/commercialFields.js";
 import Car from "../models/carModel.js";
 import SavedSearch from "../models/savedSearchModel.js";
 import Settings from "../models/settingsModel.js";
@@ -50,6 +51,8 @@ export function searchFilter(criteria = {}) {
     const range = { ...(criteria[min] != null && { $gte: Number(criteria[min]) }), ...(criteria[max] != null && { $lte: Number(criteria[max]) }) };
     if (Object.keys(range).length) and.push({ [field]: range });
   }
+  const extra = commercialFilter(criteria);
+  if (Object.keys(extra).length) and.push(extra);
   return and;
 }
 

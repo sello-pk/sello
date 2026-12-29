@@ -1,3 +1,4 @@
+import { usageLabel } from "../../client/src/utils/commercialFields.js";
 /**
  * Inject crawlable meta + Product JSON-LD into the SPA shell for a car.
  * Used when Express serves the client and a build-time shell is missing.
@@ -107,9 +108,7 @@ function carDescription(car) {
     car.price != null ? `PKR ${Number(car.price).toLocaleString()}` : "";
   const parts = [carTitle(car)];
   if (price) parts.push(price);
-  if (car.mileage != null) {
-    parts.push(`${Number(car.mileage).toLocaleString()} KM`);
-  }
+  if (usageLabel(car)) parts.push(usageLabel(car).replace(/ km$/, " KM"));
   if (car.transmission) parts.push(String(car.transmission));
   if (car.fuelType) parts.push(String(car.fuelType));
   return `${parts.join(" · ")}. Buy or contact the seller on Sello.pk.`.slice(
@@ -128,7 +127,7 @@ export async function buildCarDetailHtml(shellPath, slugSegment) {
 
   const car = await Car.findById(id)
     .select(
-      "title make model year price images city location status condition fuelType transmission mileage isSold saleInProgress vehicleType bodyType description isApproved",
+      "title make model year price images city location status condition fuelType transmission mileage hoursUsed isSold saleInProgress vehicleType bodyType description isApproved",
     )
     .maxTimeMS(2000)
     .lean();

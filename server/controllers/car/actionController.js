@@ -1,3 +1,4 @@
+import { readCommercialFields } from "../../../client/src/utils/commercialFields.js";
 import { describeFee, feeForAccount, recordMarketplaceFee, reverseMarketplaceFee } from "../../services/saleFees.js";
 import { runInTransaction } from "../../services/auctionHolds.js";
 import Car from "../../models/carModel.js";
@@ -185,6 +186,11 @@ const scrubVehicleData = (vehicleType, data) => {
     }
   });
 
+  // Working hours, payload, seats and the other details of this vehicle type, checked and in the right unit.
+  const extra = readCommercialFields(vn, data);
+  if (extra.problem) throw Object.assign(new Error(extra.problem), { statusCode: 400 });
+  Object.assign(scrubbed, extra.values);
+
   // Ensure mandatory schema internal fields are maintained
   scrubbed.vehicleType = vn;
   
@@ -214,6 +220,9 @@ export const createCar = async (req, res) => {
     if (!validation.isValid) {
       return res.status(400).json({ success: false, message: `Missing: ${validation.missing.join(", ")}` });
     }
+
+    const extra = readCommercialFields(req.body.vehicleType || "Car", req.body);
+    if (extra.problem) return res.status(400).json({ success: false, message: extra.problem });
 
     let images = [];
     if (req.files && req.files.length > 0) {
@@ -340,6 +349,9 @@ export const editCar = async (req, res) => {
     if (!validation.isValid) {
       return res.status(400).json({ success: false, message: `Missing: ${validation.missing.join(", ")}` });
     }
+
+    const extra = readCommercialFields(req.body.vehicleType || car.vehicleType || "Car", req.body);
+    if (extra.problem) return res.status(400).json({ success: false, message: extra.problem });
 
     let existingImages = [];
     if (req.body.existingImages) {

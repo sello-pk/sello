@@ -128,8 +128,8 @@ export const readAIValue = (raw, category) => {
 
 const listingPrices = async ({ category, make, model, year }) => (await Car.find({
   vehicleType: category, make: alike(make), model: alike(model), year: { $gte: year - 12, $lte: year + 12 }, status: "active", isApproved: { $ne: false },
-}).select("price year mileage city").sort({ createdAt: -1 }).limit(60).maxTimeMS(5_000).lean())
-  .map((row) => ({ price: row.price, year: row.year, usage: row.mileage || null, city: row.city, source: "SELLO", url: `/cars/${row._id}` }));
+}).select("price year mileage hoursUsed city").sort({ createdAt: -1 }).limit(60).maxTimeMS(5_000).lean())
+  .map((row) => ({ price: row.price, year: row.year, usage: (category === "Farm" ? row.hoursUsed : row.mileage) || null, city: row.city, source: "SELLO", url: `/cars/${row._id}` }));
 
 const host = (value) => { try { const url = new URL(value); return /^https?:$/.test(url.protocol) ? url.hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
 

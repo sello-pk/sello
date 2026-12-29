@@ -93,6 +93,8 @@ const cancelBooking = async (record, { by, reason }, session) => {
   await record.save({ session });
   return paid;
 };
+/** The inspection keeps one usage number: working hours for farm vehicles, kilometres for the others. Kilometres of a farm advert are never used as hours. */
+const inspectionUsage = (car) => car.vehicleType === "Farm" ? car.hoursUsed ?? undefined : car.mileage;
 const nextStep = (paid) => paid ? "Open My Inspections to choose a full refund or a new booking." : "You can book another provider from My Inspections.";
 const distance = (lat, lng, provider, precise = false) => {
   if (![lat, lng, provider.latitude, provider.longitude].every(Number.isFinite)) return null;
@@ -222,15 +224,15 @@ router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) =>
   if (listingId) {
     if (!objectId(listingId)) fail(400, "Invalid vehicle listing.");
     const car = await Car.findOne({ _id: listingId, postedBy: req.user._id, status: { $ne: "deleted" } })
-      .select("make model variant year mileage vehicleType").lean();
+      .select("make model variant year mileage hoursUsed vehicleType").lean();
     if (!car) fail(404, "Your vehicle listing was not found.");
-    details = { category: car.vehicleType || "Car", listing: car._id, make: car.make, model: car.model, variant: car.variant, year: car.year, mileage: car.mileage,
+    details = { category: car.vehicleType || "Car", listing: car._id, make: car.make, model: car.model, variant: car.variant, year: car.year, mileage: inspectionUsage(car),
       registration: trim(vehicle?.registration, 40) };
   } else if (auctionCarId) {
     if (!objectId(auctionCarId)) fail(400, "Invalid auction vehicle.");
-    const lot = await AuctionCar.findOne({ _id: auctionCarId, status: { $in: ["approved", "live"] } }).select("car").populate("car", "make model variant year mileage vehicleType").lean();
+    const lot = await AuctionCar.findOne({ _id: auctionCarId, status: { $in: ["approved", "live"] } }).select("car").populate("car", "make model variant year mileage hoursUsed vehicleType").lean();
     if (!lot?.car) fail(404, "This auction vehicle can no longer be inspected.");
-    const { make, model, variant, year, mileage, vehicleType } = lot.car;
+    const { make, model, variant, year, vehicleType } = lot.car, mileage = inspectionUsage(lot.car);
     details = { category: vehicleType || "Car", auctionCar: lot._id, make, model, variant, year, mileage, registration: trim(vehicle?.registration, 40) };
   } else if (savedBookingId) {
     if (!objectId(savedBookingId)) fail(400, "Choose a valid saved vehicle.");

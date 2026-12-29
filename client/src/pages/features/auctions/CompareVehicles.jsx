@@ -1,3 +1,4 @@
+import { commercialFacts, usageLabel } from "../../../utils/commercialFields";
 import React from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useGetAuctionCarDetailQuery } from "@redux/services/api";
@@ -15,9 +16,9 @@ function CompareCard({ id }) {
         {car.title || `${car.year} ${car.make} ${car.model}`}
       </h3>
       <p className="text-sm text-slate-500 mt-1">
-        {car.mileage?.toLocaleString?.() || car.mileage || 0} km • {car.fuelType || "—"} •{" "}
-        {car.transmission || "—"}
+        {[usageLabel(car), car.fuelType, car.transmission, car.bodyType].filter(Boolean).join(" • ")}
       </p>
+      {commercialFacts(car).filter(({ name }) => name !== "hoursUsed").length > 0 && <dl className="mt-2 space-y-1 text-sm text-slate-600">{commercialFacts(car).filter(({ name }) => name !== "hoursUsed").map(({ name, label, value }) => <div key={name} className="flex flex-wrap justify-between gap-x-3"><dt>{label}</dt><dd className="font-semibold text-slate-900 [overflow-wrap:anywhere]">{value}</dd></div>)}</dl>}
       <p className="text-lg mt-3 font-bold text-[#FFA602]">PKR {amount.toLocaleString()}</p>
       <Link className="text-sm text-[#FFA602] mt-2 inline-block" to={`/auctions/car-detail?id=${id}`}>
         Open details →

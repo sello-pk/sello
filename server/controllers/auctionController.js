@@ -1,3 +1,4 @@
+import { compareUsage, readCommercialFields } from "../../client/src/utils/commercialFields.js";
 import { getPaymentMethods, openManualMethods, paymentReferenceInUse, reconcileAuctionFunds, startAuctionCheckout } from "../services/paymentMethods.js";
 import { checkSharedAddress, recordRisk } from "../services/riskEvents.js";
 import { closeCase, openCase } from "../services/customerCases.js";
@@ -429,7 +430,7 @@ export const getAuctionCars = async (req, res) => {
       .populate({
         path: "car", match: publicRecordFilter(["title"]),
         select:
-          "title make model year condition mileage fuelType transmission images colorExterior registrationCity vehicleType price",
+          "title make model year condition mileage fuelType transmission images colorExterior registrationCity vehicleType price bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg",
       })
       .lean();
 
@@ -477,7 +478,7 @@ export const getAuctionCars = async (req, res) => {
         (b.currentBid || b.startingBid) - (a.currentBid || a.startingBid),
       year_new: (a, b) => b.car.year - a.car.year,
       year_old: (a, b) => a.car.year - b.car.year,
-      mileage_low: (a, b) => (a.car.mileage || 0) - (b.car.mileage || 0),
+      mileage_low: (a, b) => compareUsage(a.car, b.car),
     };
     if (sortFns[sortBy]) result.sort(sortFns[sortBy]);
 
@@ -546,7 +547,7 @@ export const getAuctionCarDetail = async (req, res) => {
       .populate({
         path: "car", match: publicRecordFilter(["title"]),
         select:
-          "title make model variant year condition mileage fuelType transmission images colorExterior colorInterior registrationCity engineCapacity features description vehicleType price",
+          "title make model variant year condition mileage fuelType transmission images colorExterior colorInterior registrationCity engineCapacity features description vehicleType price bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg",
       })
       .populate({ path: "auction", select: "title startTime endTime status location", match: publicAuctionMatch("all") })
       .lean();
@@ -1551,7 +1552,7 @@ export const getMyWatchlist = async (req, res) => {
           {
             path: "car",
             select:
-              "make model year mileage condition images fuelType transmission",
+              "make model year mileage hoursUsed vehicleType condition images fuelType transmission",
           },
           { path: "auction", select: "title endTime status" },
         ],
@@ -1611,7 +1612,7 @@ export const getMyBids = async (req, res) => {
       .populate({
         path: "auctionCar",
         populate: [
-          { path: "car", select: "make model year images mileage" },
+          { path: "car", select: "make model year images mileage hoursUsed vehicleType" },
           { path: "auction", select: "title status" },
         ],
       })
@@ -1831,7 +1832,7 @@ export const getMyAuctionResult = async (req, res) => {
       .populate({
         path: "car",
         select:
-          "title make model variant year condition mileage fuelType transmission images colorExterior registrationCity vehicleType",
+          "title make model variant year condition mileage fuelType transmission images colorExterior registrationCity vehicleType bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg",
       })
       .populate("auction", "title startTime endTime status location")
       .populate("winner", "name")
@@ -1893,6 +1894,8 @@ export const getMyAuctionSubmissionByCar = async (req, res) => {
       req.params.carId,
       req.user,
     );
+    const details = readCommercialFields(car.vehicleType || "Car", req.body);
+    if (details.problem) return res.status(400).json({ success: false, message: details.problem });
 
     return res.json({
       success: true,
@@ -2115,6 +2118,8 @@ export const submitCarToAuction = async (req, res) => {
         parsedFeatures = [];
       }
 
+      const details = readCommercialFields(vehicleType || "Car", req.body);
+      if (details.problem) return res.status(400).json({ success: false, message: details.problem });
       const normalizedAuctionTitle = generateCarTitle({ make, model, year, city });
       const normalizedYear = Number(year);
       const normalizedMileage = Number(mileage || 0);
@@ -2179,6 +2184,7 @@ export const submitCarToAuction = async (req, res) => {
         engineCapacity,
         transmission: normalizeAuctionTransmission(transmission),
         mileage: mileage || 0,
+        ...details.values,
         features: parsedFeatures,
         regionalSpec,
         bodyType,
@@ -2539,6 +2545,7 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
     car.transmission = transmission
       ? normalizeAuctionTransmission(transmission)
       : car.transmission;
+    car.set(details.values);
     car.mileage =
       mileage !== undefined && mileage !== "" ? Number(mileage) : car.mileage;
     car.bodyType = bodyType ?? car.bodyType;

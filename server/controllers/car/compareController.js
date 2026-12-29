@@ -2,11 +2,12 @@ import { publicRecordFilter } from "../../services/publicRecordVisibility.js";
 import Car from "../../models/carModel.js";
 import { escapeRegex } from "../../utils/helpers.js";
 
-const summaryFields = "make model year variant price city";
-const comparisonFields = `${summaryFields} images condition mileage fuelType engineCapacity transmission bodyType regionalSpec batteryRange motorPower status createdAt`;
+const summaryFields = "make model year variant price city vehicleType";
+const comparisonFields = `${summaryFields} images condition mileage fuelType engineCapacity transmission bodyType regionalSpec batteryRange motorPower hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg status createdAt`;
 
-const publicActiveListings = (now) => ({
-  vehicleType: "Car",
+const vehicleTypes = Car.schema.path("vehicleType").enumValues;
+const publicActiveListings = (now, vehicleType) => ({
+  vehicleType,
   status: "active",
   isSold: { $ne: true },
   saleInProgress: { $ne: true },
@@ -19,7 +20,7 @@ const publicActiveListings = (now) => ({
 
 export const getComparisonListings = async (req, res, next) => {
   const { ids, q = "", year = "" } = req.query;
-  const filter = publicActiveListings(new Date());
+  const filter = publicActiveListings(new Date(), vehicleTypes.includes(req.query.vehicleType) ? req.query.vehicleType : "Car");
   res.set("Cache-Control", "no-store");
 
   try {
@@ -30,6 +31,7 @@ export const getComparisonListings = async (req, res, next) => {
         return res.status(400).json({ message: "Select up to three unique listing IDs." });
       }
 
+      delete filter.vehicleType; // Any vehicle type can be opened by its ID.
       const summaryOnly = req.query.summary === "1";
       const query = Car.find({ ...filter, _id: { $in: selected } })
         .select(summaryOnly ? summaryFields : comparisonFields);

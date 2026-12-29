@@ -917,7 +917,7 @@ const InspectionMarketplace = () => {
                     <label className="grid gap-1.5 text-sm font-medium">Number plate (optional)
                       <input className={input} maxLength={40} placeholder="For example, LEB-1234" value={draft.vehicle.registration || ""} onChange={(event) => update({ vehicle: { ...draft.vehicle, registration: event.target.value } })} />
                     </label>
-                    {!auctionCar && !listingId && !savedBookingId && <label className="grid gap-1.5 text-sm font-medium">Kilometres driven (optional)
+                    {!auctionCar && !listingId && !savedBookingId && <label className="grid gap-1.5 text-sm font-medium">{vehicleCategory === "Farm" ? "Working hours (optional)" : "Kilometres driven (optional)"}
                       <input className={input} inputMode="numeric" maxLength={7} placeholder="For example, 45000" value={draft.vehicle.mileage || ""} onChange={(event) => update({ vehicle: { ...draft.vehicle, mileage: event.target.value.replace(/\D/g, "") } })} />
                     </label>}
                   </div>

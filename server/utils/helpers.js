@@ -1,3 +1,4 @@
+import { commercialFilter } from "../../client/src/utils/commercialFields.js";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import fs from "fs";
@@ -592,6 +593,8 @@ export const buildCarQuery = (query) => {
       if (query[max]) filter[key].$lte = Number(query[max]);
     }
   });
+
+  Object.assign(filter, commercialFilter(query));
 
   // 4. Specific boolean / flag fields
   if (query.featured === "true") filter.featured = true;

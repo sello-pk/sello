@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { commercialFilterKeys } from '../../client/src/utils/commercialFields.js';
 
 const savedSearchSchema = new mongoose.Schema({
     user: {
@@ -38,6 +39,8 @@ const savedSearchSchema = new mongoose.Schema({
         regionalSpec: { type: [String], default: [] },
         mileageMin: { type: Number, default: null },
         mileageMax: { type: Number, default: null },
+        // Working hours, payload, seats, cargo, equipment type and permit. A range is a number, a choice is a list.
+        ...Object.fromEntries(commercialFilterKeys.map((key) => [key, /M(?:in|ax)$/.test(key) ? { type: Number, default: undefined } : { type: [String], default: undefined }])),
         
         // Location
         city: { type: String, default: null },

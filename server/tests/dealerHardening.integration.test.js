@@ -1389,6 +1389,66 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal((await answer("/inspections/book",customer,"POST",{})).status,410,"the old second booking system is closed");
   });
 
+  await t.test("commercial and farm details: saved, edited, searched, compared, inspected and valued without touching mileage",async()=>{
+    const { COMMERCIAL_FIELD_NAMES }=await import("../../client/src/utils/commercialFields.js"),{ searchFilter }=await import("../services/savedSearchAlerts.js"),{ default:Car }=await import("../models/carModel.js");
+    const owner=await user("commercial","individual"),word=`Qq${prefix}`;
+    const send=async(path,method,fields,status)=>{const body=new FormData();for(const [key,value] of Object.entries(fields))body.append(key,String(value));const response=await fetch(api+path,{method,headers:{Authorization:`Bearer ${bearer(owner)}`,"User-Agent":marker},body});const json=await response.json();assert.equal(response.status,status,`${path} ${JSON.stringify(json).slice(0,300)}`);return json;};
+    const base=(vehicleType,extra)=>({vehicleType,make:word,model:`${vehicleType}model`,year:2020,condition:"Used",price:1000000+Math.floor(Math.random()*900000),city:"Okara",country:"Pakistan",contactNumber:"+923001112233",fuelType:"Diesel",...extra});
+    const cases={
+      Farm:{hoursUsed:2500,equipmentType:"Tractor",implements:"Rotavator and trolley",equipmentCapacity:"85 HP"},Truck:{bodyType:"Dump Truck",payloadTons:7.5},
+      Bus:{bodyType:"Coach",seatingCapacity:45,permitAvailable:"Yes",routePermitDetails:"Lahore to Okara"},Van:{bodyType:"Cargo Van",seatingCapacity:3,cargoCapacityKg:800},
+      Car:{seatingCapacity:7,transmission:"Manual",warranty:"No",ownerType:"Owner"},
+    };
+    const saved={};
+    for(const [type,extra] of Object.entries(cases)){
+      const made=(await send("/cars","POST",base(type,extra),201)).data;saved[type]=made._id;const row=await Car.findById(made._id).lean();
+      for(const [key,value] of Object.entries(extra))assert.equal(row[key],value,`${type}.${key}`);
+      const page=await read(`/cars/${made._id}`,owner);for(const [key,value] of Object.entries(extra))assert.equal(page[key],value,`page ${type}.${key}`);
+      for(const key of COMMERCIAL_FIELD_NAMES)if(!(key in extra))assert.ok(row[key]==null,`${type} must not save ${key}`);
+    }
+    // A detail of another vehicle type is ignored, and a wrong value is refused with a clear message.
+    const bike=(await send("/cars","POST",base("Bike",{payloadTons:5,hoursUsed:9,seatingCapacity:2}),201)).data;for(const key of COMMERCIAL_FIELD_NAMES)assert.ok(bike[key]==null);
+    for(const [type,extra,text] of [["Truck",{payloadTons:-1},/Payload/],["Truck",{payloadTons:"heavy"},/Payload/],["Farm",{hoursUsed:12.5},/whole number/],["Farm",{hoursUsed:200001},/Hours used/],["Farm",{equipmentType:"Spaceship"},/Equipment type/],["Bus",{permitAvailable:"Maybe"},/permit/],["Bus",{seatingCapacity:0},/Seating/],["Van",{cargoCapacityKg:99999},/Cargo/],["Farm",{implements:"x".repeat(301)},/300/]])
+      assert.match((await send("/cars","POST",base(type,extra),400)).message,text);
+    // Editing: a new value is saved, an emptied one is removed, one that was not sent stays.
+    const edit=(type,extra,status=200)=>send(`/cars/${saved[type]}`,"PUT",base(type,extra),status);
+    await edit("Truck",{payloadTons:9});assert.equal((await Car.findById(saved.Truck)).payloadTons,9);assert.equal((await Car.findById(saved.Truck)).bodyType,"Dump Truck");
+    await edit("Truck",{payloadTons:""});assert.equal((await Car.findById(saved.Truck)).payloadTons,null);await edit("Truck",{});assert.equal((await Car.findById(saved.Truck)).payloadTons,null);await edit("Truck",{payloadTons:7.5});
+    await edit("Van",{cargoCapacityKg:0},400);assert.equal((await Car.findById(saved.Van)).cargoCapacityKg,800,"a refused edit changes nothing");
+    // An older farm advert: its kilometres stay, are never shown or used as hours, and survive an edit.
+    const old=await insert("cars",{postedBy:owner._id,title:word,...base("Farm",{}),mileage:4000,status:"active",isApproved:true,images:[],createdAt:new Date()},true),oldId=String(old._id);
+    const opened=await read(`/cars/${oldId}`,owner);assert.equal(opened.mileage,4000);assert.equal(opened.hoursUsed,undefined);
+    await send(`/cars/${oldId}`,"PUT",base("Farm",{equipmentType:"Harvester"}),200);let after=await Car.findById(oldId).lean();assert.equal(after.mileage,4000);assert.ok(after.hoursUsed==null);assert.equal(after.equipmentType,"Harvester");
+    // Search: each filter alone, and together.
+    const found=async query=>{const response=await fetch(`${api}/cars?make=${word}&limit=100&${new URLSearchParams(query)}`);assert.equal(response.status,200);const body=await response.json(),list=body.cars||body.data?.cars||body.data;return list.map(row=>String(row._id)).sort();};
+    const only=async(query,...types)=>assert.deepEqual(await found(query),types.map(type=>String(saved[type]||type)).sort(),JSON.stringify(query));
+    await only({hoursUsedMin:2000},"Farm");await only({hoursUsedMax:2000});await only({hoursUsedMax:5000},"Farm");await only({equipmentType:"Tractor"},"Farm");await only({equipmentType:"Harvester"},oldId);await only({equipmentType:"{$ne:1}"},...Object.keys(saved),oldId,String(bike._id));
+    await only({payloadTonsMin:7,payloadTonsMax:8},"Truck");await only({payloadTonsMin:8});await only({cargoCapacityKgMin:500},"Van");await only({permitAvailable:"Yes"},"Bus");await only({permitAvailable:"No"});
+    await only({seatingCapacityMin:3},"Bus","Van","Car");await only({seatingCapacityMin:3,seatingCapacityMax:10},"Van","Car");await only({seatingCapacityMin:3,vehicleType:"Bus",bodyType:"Coach",permitAvailable:"Yes",fuelType:"Diesel",priceMin:1000},"Bus");await only({seatingCapacityMin:3,vehicleType:"Bus",bodyType:"Mini Bus"});await only({bodyType:"Dump Truck"},"Truck");
+    // Saved searches use the same rules.
+    const criteria={make:word,vehicleType:["Farm"],hoursUsedMax:3000,equipmentType:["Tractor"]},stored=(await answer("/saved-searches",owner,"POST",{name:word,searchCriteria:criteria}));assert.ok(stored);
+    const back=await (await import("../models/savedSearchModel.js")).default.findOne({user:owner._id,name:word}).lean();assert.equal(back.searchCriteria.hoursUsedMax,3000);assert.deepEqual(back.searchCriteria.equipmentType,["Tractor"]);
+    assert.deepEqual((await Car.find({$and:searchFilter(back.searchCriteria)}).distinct("_id")).map(String),[String(saved.Farm)]);await (await import("../models/savedSearchModel.js")).default.deleteOne({_id:back._id});
+    // Comparison.
+    const compared=await (await fetch(`${api}/cars/compare?ids=${saved.Farm},${saved.Truck},${saved.Bus}`)).json();assert.equal(compared.listings.length,3);assert.equal(compared.listings[0].hoursUsed,2500);assert.equal(compared.listings[1].payloadTons,7.5);assert.equal(compared.listings[2].seatingCapacity,45);
+    const picker=await (await fetch(`${api}/cars/compare?make=${word}&vehicleType=Truck`)).json();assert.deepEqual(picker.listings.map(row=>row._id),[String(saved.Truck)]);
+    // Inspection booking: hours for farm, kilometres for the others. Kilometres of an old farm advert are not used.
+    const { InspectionProvider,MarketplaceInspectionBooking:Booking }=await import("../models/inspectionMarketplaceModel.js");
+    const office=await InspectionProvider.create({owner:admin._id,kind:"okara_office",status:"approved",setupComplete:true,name:`${marker} office`,city:"Okara",address:"QA",hours:Array.from({length:7},(_,weekday)=>({weekday,opens:0,closes:1440})),capacity:20,slotMinutes:30,bufferMinutes:0,vehicleCategories:["Car","Farm","Truck"],services:[{name:"Full",pricePaisas:100000,durationMinutes:30,modes:["onsite"],active:true}]});
+    const { inspectionSettingsKey }=await import("../services/inspectionSettings.js"),settingsBefore=await db.collection("settings").findOne({key:inspectionSettingsKey});
+    try{
+      await db.collection("settings").updateOne({key:inspectionSettingsKey},{$set:{value:{...(settingsBefore?.value||{}),vehicleCategories:["Car","Farm","Truck"]}}},{upsert:true});{let hour=30;for(const [listing,expected] of [[saved.Farm,2500],[oldId,undefined]]){
+        const start=new Date(Math.ceil(Date.now()/36e5)*36e5+(hour+=2)*36e5),response=await fetch(`${api}/inspection-marketplace/bookings`,{method:"POST",headers:{Authorization:`Bearer ${bearer(owner)}`,"Content-Type":"application/json","Idempotency-Key":`${prefix}${hour}`},body:JSON.stringify({providerId:office.id,serviceId:office.services[0].id,mode:"onsite",start:start.toISOString(),listingId:listing})});
+        const made=await response.json();assert.equal(response.status,201,JSON.stringify(made));assert.equal((await Booking.findById(made.data.id)).vehicle.mileage,expected);await db.collection("paymentorders").deleteMany({target:new mongoose.Types.ObjectId(made.data.id)});await Booking.deleteOne({_id:made.data.id});
+      }}
+    }finally{await InspectionProvider.deleteOne({_id:office._id});if(settingsBefore)await db.collection("settings").replaceOne({key:inspectionSettingsKey},settingsBefore);else await db.collection("settings").deleteOne({key:inspectionSettingsKey});}
+    // Estimator: the hours of other farm adverts count, their kilometres never do.
+    delete process.env.OPENAI_API_KEY;delete process.env.OPENAI_KEY;const farm=`Ff${prefix}`,make=await insert("categories",{name:farm,slug:`${farm}-m`.toLowerCase(),type:"car",subType:"make",vehicleType:"Farm",isActive:true});
+    await insert("categories",{name:`${farm}m`,slug:`${farm}-mm`.toLowerCase(),type:"car",subType:"model",vehicleType:"Farm",parentCategory:make._id,isActive:true});
+    for(const price of [1900000,2000000,2050000,2100000]) await insert("cars",{postedBy:owner._id,title:farm,make:farm,model:`${farm}m`,year:2020,price,city:"Okara",vehicleType:"Farm",status:"active",isApproved:true,createdAt:new Date()});
+    const estimate=async()=>{const value=await answer("/valuations",owner,"POST",{category:"Farm",make:farm,model:`${farm}m`,year:2020,condition:"good",usage:9000,details:{drive:"4 wheel drive",horsepower:"50"}});assert.equal(value.status,201,JSON.stringify(value).slice(0,300));return value.data.estimation.averagePrice;};
+    const plain=await estimate();await Car.updateMany({make:farm},{$set:{mileage:900}});assert.equal(await estimate(),plain,"kilometres are not read as hours");await Car.updateMany({make:farm},{$set:{hoursUsed:900}});assert.notEqual(await estimate(),plain,"saved hours are used");
+  });
   await t.test("the estimator keeps the Car calculation and values the other six categories from real prices first, then from the AI",async()=>{
     const { VALUATION_CATEGORIES }=await import("../utils/vehicleValuation.js"),{ calculateEstimation }=await import("../utils/valuationHelper.js");
     delete process.env.OPENAI_API_KEY;delete process.env.OPENAI_KEY;

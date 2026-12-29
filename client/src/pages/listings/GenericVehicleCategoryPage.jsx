@@ -1,3 +1,4 @@
+import { compareUsage } from "../../utils/commercialFields";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   useSearchParams,
@@ -27,9 +28,9 @@ const sortCars = (cars, sortBy) => {
     case "year-old":
       return list.sort((a, b) => (a.year || 0) - (b.year || 0));
     case "mileage-low":
-      return list.sort((a, b) => (a.mileage || 0) - (b.mileage || 0));
+      return list.sort(compareUsage);
     case "mileage-high":
-      return list.sort((a, b) => (b.mileage || 0) - (a.mileage || 0));
+      return list.sort((a, b) => compareUsage(b, a));
     case "oldest":
       return list.sort(
         (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),

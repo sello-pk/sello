@@ -233,7 +233,7 @@ const CarDetails = () => {
         const price = car.price?.toLocaleString() || "0";
         const cc = clean(car.engineCapacity);
         const color = clean(car.colorExterior);
-        const mileage = car.mileage?.toLocaleString() || "";
+        const mileage = car.vehicleType === "Farm" ? "" : car.mileage?.toLocaleString() || "";
         const transmission = clean(car.transmission);
         const vehicleType = clean(car.vehicleType);
         const condition = clean(car.condition);
