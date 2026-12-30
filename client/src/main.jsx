@@ -6,6 +6,7 @@ import React, { Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
+import { prepareEstimator } from "./routes/AppRouter.jsx";
 import { Provider } from "react-redux";
 import { store } from "./redux/store.js";
 import { BrowserRouter } from "react-router-dom";
@@ -135,6 +136,8 @@ registerAuthCacheResetter(() => {
  * The pages then ask the API again. The page code is loaded first for the same reason.
  */
 async function startFromPreparedLists() {
+  // The estimator page is not in the main script. Its code comes first, so the page does not jump.
+  if (window.location.pathname.startsWith("/car-estimator")) await prepareEstimator().catch(() => null);
   const element = document.getElementById("sello-prepared-lists");
   if (!element) return;
   try {
