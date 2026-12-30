@@ -2,7 +2,7 @@ import http from "http";
 import { app } from "./app.js";
 import connectDB from "./config/db.js";
 import { initializeSocket } from "./socket/socketServer.js";
-import { deliverScheduledNotices } from "./services/notificationDelivery.js";
+import { deliverScheduledNotices, watchWebsite } from "./services/notificationDelivery.js";
 import { initializeRoles } from "./controllers/roleController.js";
 import Logger from "./utils/logger.js";
 import mongoose from "mongoose";
@@ -41,7 +41,8 @@ let noticeTimer;
 /** Planned notifications. This runs with the server and does not need ENABLE_CRON_JOBS. */
 const startNoticeDelivery = () => {
   if (noticeTimer) return;
-  const run = () => deliverScheduledNotices(app.get("io")).catch((error) => Logger.error("Planned notifications failed", { error: error.message }));
+  const run = () => deliverScheduledNotices(app.get("io")).catch((error) => Logger.error("Planned notifications failed", { error: error.message }))
+    .then(() => watchWebsite(app.get("io"))).catch((error) => Logger.error("The website check failed", { error: error.message }));
   void run();
   noticeTimer = setInterval(run, 60_000);
   noticeTimer.unref?.();

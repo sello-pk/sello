@@ -15,6 +15,7 @@
     "site:publish": "node scripts/site-release.js publish",
     "site:rollback": "node scripts/site-release.js rollback",
     "site:refresh": "node scripts/site-release.js refresh",
+    "site:nightly": "node scripts/site-release.js nightly",
     "site:watch": "node scripts/site-release.js watch",
     "site:status": "node scripts/site-release.js status",
     "lint": "eslint .",
