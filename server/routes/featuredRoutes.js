@@ -10,6 +10,7 @@ import Settings from "../models/settingsModel.js";
 import { auth, authorize } from "../middlewares/authMiddleware.js";
 import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
 import { createAuditLog } from "../utils/helpers.js";
+import { firstConfirmation } from "../services/staffControls.js";
 import { createSafepayCheckout, getSafepayConfig } from "../services/safepayCheckout.js";
 import { fulfillFeaturedOrder, hasPaidFeatured, recordFeaturedAdjustment } from "../services/featuredPlacement.js";
 import { featuredPaymentSettingsKey, featuredSafepayAvailable, manualFeaturedMethods, readFeaturedPaymentSettings } from "../services/featuredPaymentSettings.js";
@@ -216,7 +217,7 @@ router.get("/billing/admin/manual-payments", auth, authorize("admin"), managePay
   const page = Math.max(1, Math.min(10000, parseInt(req.query.page, 10) || 1));
   const [orders, total] = await Promise.all([
     PaymentOrder.find(query).sort({ "manualPayment.submittedAt": -1 }).skip((page - 1) * 25).limit(25)
-      .select("type status amountPaisas productSnapshot.name productSnapshot.serviceName manualPayment.method manualPayment.reference manualPayment.submittedAt manualPayment.reviewedAt manualPayment.reviewedBy manualPayment.reason fulfillment.status target buyer createdAt")
+      .select("type status amountPaisas productSnapshot.name productSnapshot.serviceName manualPayment.method manualPayment.reference manualPayment.submittedAt manualPayment.received manualPayment.reviewedAt manualPayment.reviewedBy manualPayment.reason fulfillment.status target buyer createdAt")
       .populate("buyer", "name email").populate("manualPayment.reviewedBy", "name").lean(),
     PaymentOrder.countDocuments(query),
   ]);
@@ -269,10 +270,27 @@ router.patch(["/billing/admin/featured-orders/:id/review", "/billing/admin/manua
   } };
   if (action === "approve") update.$set["payment.verifiedAt"] = now;
   else update.$unset = { checkoutReserved: 1, "manualPayment.receiptHash": 1 };
-  let order = await PaymentOrder.findOneAndUpdate({ ...lookup, status: "manual_review" }, update, { new: true });
+  const waiting = { ...lookup, status: "manual_review" };
+  if (action === "approve") {
+    // Always two people, whatever the amount: one records that the money arrived, another one checks it again and approves.
+    const current = await PaymentOrder.findOne(waiting).select("manualPayment.received");
+    const received = current && await firstConfirmation(req.user, { firstApproval: current.manualPayment.received });
+    if (current) waiting["manualPayment.received.by"] = current.manualPayment.received?.by || null;
+    if (received) {
+      const recorded = await PaymentOrder.findOneAndUpdate(waiting, { $set: { "manualPayment.received": { ...received, note: reason.trim() } } }, { new: true });
+      if (!recorded) return fail(res, 409, "Another staff member just worked on this receipt. Refresh and look again.");
+      await createAuditLog(req.user, "sensitive_action", {
+        operation: "manual_payment_recorded", type: recorded.type, orderId: recorded.id, method: recorded.manualPayment.method, reason: reason.trim(),
+      }, recorded.buyer, req);
+      await notifyManualPayment(recorded, "recorded");
+      return res.json({ success: true, data: { status: "manual_review", waitsForSecondPerson: true } });
+    }
+  }
+  let order = await PaymentOrder.findOneAndUpdate(waiting, update, { new: true });
   if (order) {
     await createAuditLog(req.user, "sensitive_action", {
       operation: "manual_payment_reviewed", type: order.type, orderId: order.id, method: order.manualPayment.method, action, reason: reason.trim(),
+      ...(action === "approve" && { recordedBy: order.manualPayment.received?.by }),
     }, order.buyer, req);
     await notifyManualPayment(order, action === "approve" ? "approved" : "rejected", reason.trim());
   } else {

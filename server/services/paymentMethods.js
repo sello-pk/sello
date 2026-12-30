@@ -19,13 +19,19 @@ export const MANUAL_METHODS = { jazzcash: "JazzCash", easypaisa: "Easypaisa", ba
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status, statusCode: status }); };
 
-export async function getPaymentMethods({ featured = false } = {}) {
+/**
+ * Auction tokens and wallet deposits cannot be paid by card yet: the previous version of the website cannot read these payments,
+ * so going back to it would lose them (CEO, 30 December 2026). Set to true only after that is solved and checked.
+ */
+export const AUCTION_CARD_OPEN = false;
+
+export async function getPaymentMethods({ featured = false, auction = false } = {}) {
   // Read directly, not from the one-minute settings cache: a closed account must disappear at once.
   const [settings, saved, enabled] = await Promise.all([
     AuctionSettings.findOne().sort({ updatedAt: -1 }).select("paymentAccounts").lean(), readFeaturedPaymentSettings(), platformPaymentsEnabled(),
   ]);
   const paymentAccounts = settings?.paymentAccounts || [];
-  const card = enabled && Boolean(getSafepayConfig()?.webhookSecret) && (!featured || saved.safepay === true);
+  const card = enabled && Boolean(getSafepayConfig()?.webhookSecret) && (!featured || saved.safepay === true) && (!auction || AUCTION_CARD_OPEN);
   return [{
     id: "safepay", name: "Safepay", detail: "Debit or credit card", available: card,
     ...(!card && { message: "Card payment is not open yet." }),
@@ -106,6 +112,9 @@ export const notifyManualPayment = async (order, state, reason = "") => {
     approved: ["Payment confirmed", `SELLO confirmed your ${MANUAL_METHODS[order.manualPayment.method]} payment for ${name}.`, "success"],
     rejected: ["Payment not confirmed", `SELLO could not confirm your ${MANUAL_METHODS[order.manualPayment.method]} payment for ${name}. Reason: ${reason}`, "warning"],
   }[state];
+  // The customer hears nothing until the second person has decided.
+  if (state === "recorded") return Notification.create({ title: "Payment receipt needs a second person", type: "info", targetRole: "admin", actionUrl: "/admin/payments?tab=receipts", actionText: "Check receipts",
+    message: `${name}: ${order.manualPayment.received.name || "A staff member"} recorded the payment. Another staff member must check and approve it.` });
   await Notification.create([{ title: text[0], message: text[1], type: text[2], recipient: order.buyer, actionUrl, actionText: "Open" },
     ...(state === "submitted" ? [{ title: "Payment receipt to check", message: `${name}: a ${MANUAL_METHODS[order.manualPayment.method]} receipt is waiting for a check.`,
       targetRole: "admin", actionUrl: "/admin/payments?tab=receipts", actionText: "Check receipts" }] : [])]);
@@ -164,7 +173,7 @@ export async function reconcileAuctionFunds(user) {
 
 export async function startAuctionCheckout({ user, type, amount, returnPath }) {
   const config = getSafepayConfig();
-  if (!config?.webhookSecret || !await platformPaymentsEnabled()) fail(503, "Card payment is not open yet. No money was taken.");
+  if (!AUCTION_CARD_OPEN || !config?.webhookSecret || !await platformPaymentsEnabled()) fail(503, "Card payment is not open yet. No money was taken.");
   const _id = new mongoose.Types.ObjectId();
   const order = await PaymentOrder.create({
     _id, buyer: user, type, target: user, product: user, amountPaisas: amount * 100, idempotencyKey: `${type}:${_id}`,

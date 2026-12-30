@@ -24,17 +24,6 @@ export async function assertSuperAdmin(actor) {
   return user;
 }
 
-/**
- * SELLO's own accounts, ready to fill in under Payment accounts. JazzCash and Easypaisa came from the CEO on 28 December 2026.
- * The UBL account is from the earlier version of this website, so the CEO must confirm it before it is switched on.
- * Only the Super Admin sees this list. An account reaches customers after the Super Admin saves it and turns it on.
- */
-export const READY_ACCOUNTS = [
-  { method: "jazzcash", accountName: "Muhammad Adnan Amin", accountValue: "ENTER-IN-ADMIN-SETTINGS" },
-  { method: "easypaisa", accountName: "Muhammad Adnan Amin", accountValue: "ENTER-IN-ADMIN-SETTINGS" },
-  { method: "bank_transfer", accountName: "SELLO", accountValue: "ENTER-IN-ADMIN-SETTINGS", needsConfirmation: true },
-];
-
 // ─── Settings ───────────────────────────────────────────────────────────────
 
 const has = (value) => value !== undefined && value !== null && value !== "";
@@ -174,7 +163,7 @@ export async function getFinanceSettings(actor) {
   ]);
   const data = Object.fromEntries(sections);
   data.buyerFee = { enabled: false, amountPkr: 2000, ...data.buyerFee }; // The CEO's proposed amount fills the empty form. It is off and charges nothing until it is saved and turned on.
-  return { ...data, readyAccounts: READY_ACCOUNTS, sellerFees, changes, categories: VEHICLE_CATEGORIES, paymentHours: AUCTION_CONFIG.MAX_PAYMENT_HOURS };
+  return { ...data, sellerFees, changes, categories: VEHICLE_CATEGORIES, paymentHours: AUCTION_CONFIG.MAX_PAYMENT_HOURS };
 }
 
 const readReason = (value) => {

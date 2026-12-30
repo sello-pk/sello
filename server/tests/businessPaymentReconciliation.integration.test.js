@@ -235,6 +235,8 @@ test("completed Safepay membership payments recover without a webhook on guarded
     const ids = ["safepay", "jazzcash", "easypaisa", "bank_transfer"];
     const account = (method, enabled = true) => ({ method, accountName: "QA TITLE", accountValue: `QA-${method}`, instructions: "QA note", enabled });
     const review = (id, action, user = admin, status = 200) => json(`/billing/admin/manual-payments/${id}/review`, user, "PATCH", { action, reason: `Local ${action}` }, status);
+    // Two people: Finance records the money, the Admin approves it.
+    const approve = async (id) => { assert.equal((await review(id, "approve", finance)).data.waitsForSecondPerson, true); return review(id, "approve"); };
 
     await part.test("without saved accounts every method is still listed, closed, with no invented number", async () => {
       await setAccounts([]);
@@ -244,27 +246,25 @@ test("completed Safepay membership payments recover without a webhook on guarded
       }
       assert.equal((await fetch(api + "/payment-methods")).status, 401);
       const finances = (await json("/payments/admin/auction-finance", admin)).data;
-      assert.deepEqual(finances.readyAccounts.map((row) => [row.method, Boolean(row.needsConfirmation)]), [["jazzcash", false], ["easypaisa", false], ["bank_transfer", true]]);
+      assert.equal(finances.readyAccounts, undefined, "no account number comes from the code");
       await json("/payments/admin/auction-finance", customer, "GET", undefined, 403);
       assert.equal(finances.paymentAccounts.accounts.length, 0);
       assert.equal((await send("/business-membership/receipt", customer, { method: "jazzcash", reference: "QA-CLOSED-1" })).status, 409);
     });
     await part.test("SELLO's own accounts: saved switched off they stay hidden, switched on each shows its own title and details", async () => {
-      const { readyAccounts } = (await json("/payments/admin/auction-finance", admin)).data;
+      const own = [["jazzcash", "QA OWNER", "QA-WALLET-1"], ["easypaisa", "QA OWNER", "QA-WALLET-2"], ["bank_transfer", "QA COMPANY", "QA BANK | A/C: QA-ACCOUNT | IBAN: QA-IBAN"]];
       const paths = [["/payment-methods", (body) => body.data], ["/auctions/token-payment/meta", (body) => body.data.paymentMethods], ["/featured/packages", (body) => body.paymentMethods]];
-      const save = (enabled) => setAccounts(readyAccounts.map(({ method, accountName, accountValue }) => ({ method, accountName, accountValue, enabled })));
+      const save = (enabled) => setAccounts(own.map(([method, accountName, accountValue]) => ({ method, accountName, accountValue, enabled })));
       await save(false);
       for (const [path, read] of paths) {
         const body = await json(path, customer); assert.deepEqual(read(body).map((row) => row.id), ids);
-        for (const row of readyAccounts) assert.equal(JSON.stringify(body).includes(row.accountValue), false, "a closed account is never sent to customers");
+        for (const row of own) assert.equal(JSON.stringify(body).includes(row[2]), false, "a closed account is never sent to customers");
       }
       assert.equal((await send("/business-membership/receipt", customer, { method: "bank_transfer", reference: "QA-CLOSED-2" })).status, 409);
       await save(true);
       for (const [path, read] of paths) {
         const methods = read(await json(path, customer));
-        assert.deepEqual(methods.slice(1).map((row) => [row.id, row.available, row.accountName, row.accountValue]), [
-          ["jazzcash", true, "Muhammad Adnan Amin", "ENTER-IN-ADMIN-SETTINGS"], ["easypaisa", true, "Muhammad Adnan Amin", "ENTER-IN-ADMIN-SETTINGS"],
-          ["bank_transfer", true, "SELLO", "ENTER-IN-ADMIN-SETTINGS"]], path);
+        assert.deepEqual(methods.slice(1).map((row) => [row.id, row.available, row.accountName, row.accountValue]), own.map(([method, name, value]) => [method, true, name, value]), path);
       }
     });
     await part.test("an account that is switched on appears at every checkout from one place", async () => {
@@ -304,10 +304,17 @@ test("completed Safepay membership payments recover without a webhook on guarded
         assert.equal((await PaymentOrder.findById(order.id)).status, "rejected"); assert.ok(!(await BusinessMembership.findById(f.business._id)).expiresAt);
         assert.equal((await send("/business-membership/receipt", f.user, { ...base, reference: marker + "M1" }, receipt(), { "Idempotency-Key": marker + "manual3" })).status, 201);
         const again = await PaymentOrder.findOne({ buyer: f.user._id, status: "manual_review" });
+        assert.equal((await review(again.id, "approve", finance)).data.waitsForSecondPerson, true);
+        const recorded = await PaymentOrder.findById(again.id); assert.equal(recorded.status, "manual_review"); assert.equal(String(recorded.manualPayment.received.by), String(finance._id)); assert.equal(recorded.payment?.verifiedAt, undefined);
+        assert.ok(!(await BusinessMembership.findById(f.business._id)).expiresAt, "one person alone starts nothing");
+        await review(again.id, "approve", finance, 403); assert.equal((await PaymentOrder.findById(again.id)).status, "manual_review", "the same person cannot approve");
+        assert.equal(JSON.stringify((await json("/business-membership/me", f.user)).data).includes("received"), false, "the customer does not see staff names");
         await review(again.id, "approve"); const end = +(await BusinessMembership.findById(f.business._id)).expiresAt; assert.ok(end > Date.now() + 29 * 86400000);
         await review(again.id, "approve"); assert.equal(+(await BusinessMembership.findById(f.business._id)).expiresAt, end, "a second approval adds nothing");
         await review(again.id, "reject", admin, 409);
         assert.equal(await db.collection("notifications").countDocuments({ recipient: f.user._id, title: { $in: ["Payment receipt received", "Payment not confirmed", "Payment confirmed"] } }), 4);
+        const log = await db.collection("auditlogs").find({ "details.orderId": again.id }).toArray();
+        assert.deepEqual(log.map((row) => [row.details.operation, String(row.actor?._id || row.actor || row.user)]).filter(([name]) => /^manual_payment/.test(name)), [["manual_payment_recorded", String(finance._id)], ["manual_payment_reviewed", String(admin._id)]]);
       } finally { await db.collection("businessmembershipplans").updateMany({ _id: { $in: plans.map((row) => row._id) } }, { $set: { active: true } }); }
     });
     await part.test("a manual membership payment that never started is returned with a transfer reference", async () => {
@@ -326,7 +333,7 @@ test("completed Safepay membership payments recover without a webhook on guarded
       assert.equal((await send(`/featured/orders/${order._id}/receipt`, customer, { method: "easypaisa", reference: marker + "F1" })).status, 404);
       assert.equal((await send(`/featured/orders/${order._id}/receipt`, seller, { method: "easypaisa", reference: marker + "F1" })).status, 201);
       assert.equal((await db.collection("cars").findOne({ _id: car._id })).paidFeatured, undefined);
-      await review(order._id, "approve"); assert.ok((await db.collection("cars").findOne({ _id: car._id })).paidFeatured.expiresAt > new Date());
+      await review(order._id, "approve", finance); assert.equal((await db.collection("cars").findOne({ _id: car._id })).paidFeatured, undefined, "one person alone starts nothing"); await review(order._id, "approve"); assert.ok((await db.collection("cars").findOne({ _id: car._id })).paidFeatured.expiresAt > new Date());
     });
 
     const allDay = Array.from({ length: 7 }, (_, weekday) => ({ weekday, opens: 0, closes: 1440 }));
@@ -358,10 +365,10 @@ test("completed Safepay membership payments recover without a webhook on guarded
       const { booking, order } = await paidBooking("I1"); await Booking.updateOne({ _id: booking.id }, { $set: { holdUntil: new Date(Date.now() - 1000) } });
       const { expireInspectionPaymentHolds } = await import("../services/inspectionHoldExpiry.js"); await expireInspectionPaymentHolds();
       assert.equal((await Booking.findById(booking.id)).status, "expired"); assert.equal((await PaymentOrder.findById(order.id)).status, "manual_review");
-      await review(order.id, "approve"); assert.equal((await Booking.findById(booking.id)).status, "needs_reschedule");
+      await approve(order.id); assert.equal((await Booking.findById(booking.id)).status, "needs_reschedule");
     });
     await part.test("customer cancellation: refund choice, manual refund by one Admin, checked by another", async () => {
-      const { booking, order } = await paidBooking("I2"); await review(order.id, "approve"); assert.equal((await Booking.findById(booking.id)).status, "confirmed"); await accept(booking.id);
+      const { booking, order } = await paidBooking("I2"); await approve(order.id); assert.equal((await Booking.findById(booking.id)).status, "confirmed"); await accept(booking.id);
       const cancelled = (await json(`/inspection-marketplace/bookings/${booking.id}/cancel`, customer, "PATCH", {})).data; assert.equal(cancelled.refundRequired, true);
       assert.equal((await json(`/inspection-marketplace/bookings/${booking.id}/resolution`, customer, "POST", { choice: "refund" })).data.refund, "queued");
       const path = `/admin/inspection-marketplace/bookings/${booking.id}`;
@@ -375,12 +382,12 @@ test("completed Safepay membership payments recover without a webhook on guarded
       assert.ok(!(await Wallet.findOne({ user: providerUser._id }))?.inspectionBalancePaisas, "a cancelled booking earns nothing");
     });
     await part.test("a customer cannot cancel inside the cancellation window", async () => {
-      const { booking, order } = await paidBooking("I3"); await review(order.id, "approve"); await accept(booking.id);
+      const { booking, order } = await paidBooking("I3"); await approve(order.id); await accept(booking.id);
       await Booking.updateOne({ _id: booking.id }, { $set: { startsAt: new Date(Date.now() + 3600000) } });
       await json(`/inspection-marketplace/bookings/${booking.id}/cancel`, customer, "PATCH", {}, 409);
     });
     await part.test("inspection not completed: the customer reports it, complains, and SELLO answers", async () => {
-      const { booking, order } = await paidBooking("I4"); await review(order.id, "approve"); await accept(booking.id);
+      const { booking, order } = await paidBooking("I4"); await approve(order.id); await accept(booking.id);
       await json(`/inspection-marketplace/bookings/${booking.id}/not-delivered`, customer, "PATCH", {}, 409);
       await json(`/inspection-marketplace/bookings/${booking.id}/not-delivered`, seller, "PATCH", {}, 404);
       await Booking.updateOne({ _id: booking.id }, { $set: { startsAt: new Date(Date.now() - 6 * 3600000), endsAt: new Date(Date.now() - 5 * 3600000) } });
@@ -392,7 +399,7 @@ test("completed Safepay membership payments recover without a webhook on guarded
       const seen = (await json("/inspection-marketplace/my-bookings", customer)).data.find((row) => row.id === booking.id); assert.equal(seen.complaints[0].response, "A full refund was arranged");
     });
     await part.test("report finished: earnings once, then withdrawal request, approval and paid", async () => {
-      const { booking, order } = await paidBooking("I5"); await review(order.id, "approve"); await accept(booking.id);
+      const { booking, order } = await paidBooking("I5"); await approve(order.id); await accept(booking.id);
       const owed = (await Booking.findById(booking.id)).providerPayablePaisas; assert.ok(owed > 0 && owed <= 500000);
       const before = (await json("/inspection-marketplace/provider/wallet", providerUser)).data; assert.equal(before.availablePaisas, 0); assert.ok(before.pendingPaisas >= owed);
       await json(`/inspection-marketplace/provider/bookings/${booking.id}/progress`, providerUser, "PATCH", { status: "in_progress" });
@@ -442,6 +449,12 @@ test("completed Safepay membership payments recover without a webhook on guarded
       assert.equal(await Deposit.countDocuments({ user: seller._id, method: "safepay", status: "approved" }), 1); assert.equal(await TokenPayment.countDocuments({ user: seller._id, paymentMethod: "safepay", status: "verified" }), 1);
       const rows = (await json(`/billing/admin/transactions?owner=${seller._id}&limit=100`, admin)).data.rows;
       assert.equal(rows.filter((row) => ["wallet_deposit", "auction_token"].includes(row.source)).length, 0, "the card payment is listed once"); assert.equal(rows.filter((row) => /_card$/.test(row.type)).length, 2);
+    });
+    await part.test("auction tokens and wallet deposits by card stay closed while cards are open elsewhere", async () => {
+      assert.equal((await json("/payment-methods", customer)).data[0].available, true);
+      const own = (await json("/auctions/token-payment/meta", customer)).data.paymentMethods[0]; assert.equal(own.id, "safepay"); assert.equal(own.available, false); assert.equal(own.message, "Card payment is not open yet.");
+      await json("/payments/deposit", customer, "POST", { amount: 20000, method: "safepay" }, 503); await json("/auctions/token-payment/checkout", customer, "POST", {}, 503);
+      assert.equal(await PaymentOrder.countDocuments({ buyer: customer._id, type: /_card$/ }), 0);
     });
     await part.test("card payment closed: every checkout says so and takes no money", async () => {
       process.env.SAFEPAY_SANDBOX_ENABLED = "false";

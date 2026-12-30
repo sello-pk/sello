@@ -37,6 +37,8 @@ const paymentOrderSchema = new mongoose.Schema(
       receiptHash: { type: String, select: false },
       contentType: String,
       submittedAt: Date,
+      // The first person who checked the money. Another person must approve it.
+      received: { by: { type: ObjectId, ref: "User" }, name: String, at: Date, note: String },
       reviewedAt: Date,
       reviewedBy: { type: ObjectId, ref: "User" },
       reason: String,
