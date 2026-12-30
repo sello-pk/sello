@@ -88,9 +88,9 @@ const escrowColors = {
 const txnTypeLabels = {
   token_deposit: "Token Deposit",
   token_refund: "Token Refund",
-  escrow_payment: "Escrow Payment",
-  escrow_release: "Escrow Released",
-  escrow_refund: "Escrow Refund",
+  escrow_payment: "Sale Payment",
+  escrow_release: "Sale Payment Released",
+  escrow_refund: "Sale Payment Refund",
   platform_fee: "Participation Fee",
   deposit: "Deposit",
   bid_hold: "Bid Hold",
@@ -115,7 +115,7 @@ const txnTypeLabels = {
 const tabs = [
   { id: "bids", label: "My Bids", icon: Gavel },
   { id: "won", label: "Won Auctions", icon: Trophy },
-  { id: "escrow", label: "Escrow", icon: ShieldCheck },
+  { id: "escrow", label: "Sale payments", icon: ShieldCheck },
   { id: "deposits", label: "Deposits", icon: PlusCircle },
   { id: "refunds", label: "Refunds", icon: Undo },
   { id: "tokens", label: "Token Payments", icon: Receipt },
@@ -310,7 +310,7 @@ export default function BuyerTransactions() {
     <>
       <SEO
         title="Auction Transactions & Payments | Sello.pk"
-        description="Manage your auction bids, won vehicles, escrow payments, deposits, refunds, and token transactions in one place on Sello.pk."
+        description="Manage your auction bids, won vehicles, sale payments, deposits, refunds, and token transactions in one place on Sello.pk."
         canonical="https://sello.pk/auctions/transactions"
       />
       <div className="min-h-screen bg-slate-50">
@@ -399,7 +399,7 @@ export default function BuyerTransactions() {
                 <p className="text-xl font-bold text-slate-900">
                   {summaryCards.activeEscrowCount}
                 </p>
-                <p className="text-xs text-slate-500">Active Escrows</p>
+                <p className="text-xs text-slate-500">Active Sale Payments</p>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
                 <ArrowDown className="w-5 h-5 text-red-500 mb-1" />
@@ -602,10 +602,10 @@ export default function BuyerTransactions() {
               <div className="text-center py-20">
                 <ShieldCheck className="w-16 h-16 text-slate-300 mx-auto mb-4" />
                 <h3 className="text-xl font-semibold text-slate-700 mb-2">
-                  No escrow transactions
+                  No sale payments
                 </h3>
                 <p className="text-slate-500">
-                  Escrow records will appear here after you win an auction
+                  Sale payments will appear here after you win an auction
                 </p>
               </div>
             ) : (
@@ -678,7 +678,7 @@ export default function BuyerTransactions() {
                                   {step === "pending"
                                     ? "Awaiting Payment"
                                     : step === "in_escrow"
-                                      ? "Paid / In Escrow"
+                                      ? "Paid"
                                       : "Released"}
                                 </p>
                               </div>
@@ -757,7 +757,7 @@ export default function BuyerTransactions() {
                             onClick={async () => {
                               try {
                                 await payEscrow({ escrowId: escrow._id }).unwrap();
-                                toast.success("Payment received. Escrow updated.");
+                                toast.success("Payment received.");
                                 refetchEscrows();
                               } catch (e) {
                                 toast.error(e?.data?.message || "Payment failed");
@@ -779,7 +779,7 @@ export default function BuyerTransactions() {
                             Issue with vehicle, payment, or delivery?
                           </p>
                           <p className="text-xs text-red-600 mt-1">
-                            Raise a dispute and our admin team will review this escrow.
+                            Raise a dispute and our admin team will review this sale.
                           </p>
                           <Button
                             variant="danger"
@@ -834,7 +834,7 @@ export default function BuyerTransactions() {
                   Deposit Funds
                 </h3>
                 <p className="text-sm text-slate-500">
-                  Add money to your wallet for purchases, escrow payments, and other auction charges
+                  Add money to your wallet for purchases, sale payments, and other auction charges
                 </p>
               </div>
               <Button onClick={() => setShowDepositForm(true)}>

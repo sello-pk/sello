@@ -4,16 +4,23 @@ import { BidAuditLog } from "../models/bidAuditLogModel.js";
 import User from "../models/userModel.js";
 import Logger from "../utils/logger.js";
 
+const saving = new Map();
+
 /**
  * Write one event for the Risk Monitor. The same thing again within a day adds to the open event instead of a new one.
  * This only records. It never blocks, punishes or charges anybody.
  */
 export async function recordRisk({ type, severity = "medium", userId, auctionId, auctionCarId, details = {} }) {
-  try {
+  // Several refusals at the same moment are saved one after the other. Together they would each create their own event.
+  const key = [type, userId, auctionCarId].join(":"), before = saving.get(key), turn = Promise.resolve(before).then(() => save());
+  saving.set(key, turn);
+  await turn;
+  if (saving.get(key) === turn) saving.delete(key);
+  async function save() { try {
     const now = new Date();
     await SecurityEvent.updateOne({ type, resolved: false, userId: userId || null, auctionCarId: auctionCarId || null, createdAt: { $gte: new Date(+now - 86400000) } },
       { $inc: { count: 1 }, $set: { lastAt: now, details, severity }, $setOnInsert: { auctionId: auctionId || null } }, { upsert: true, setDefaultsOnInsert: true });
-  } catch (error) { Logger.warn("Risk event could not be saved", { type, message: error.message }); }
+  } catch (error) { Logger.warn("Risk event could not be saved", { type, message: error.message }); } }
 }
 
 /** Two accounts bidding on one vehicle from the same internet address. It can be one family or office, so staff decide. */

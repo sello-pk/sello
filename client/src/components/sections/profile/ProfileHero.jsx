@@ -970,7 +970,7 @@ const ProfileHero = () => {
                         <span className="text-sm font-medium text-gray-700">Auction Payments</span>
                         <FiCreditCard className="text-blue-500" size={16} />
                       </div>
-                      <p className="text-sm text-gray-600 mb-1">Pay escrow, view ledger</p>
+                      <p className="text-sm text-gray-600 mb-1">Pay for won vehicles, view records</p>
                       <p className="text-xs text-orange-500 font-medium">Wallet →</p>
                     </Link>
 

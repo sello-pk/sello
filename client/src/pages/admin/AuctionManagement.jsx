@@ -146,7 +146,7 @@ const tabs = [
   { id: "cars", label: "Cars" },
   { id: "results", label: "Results" },
   { id: "payments", label: "Token Payments" },
-  { id: "escrows", label: "Escrow" },
+  { id: "escrows", label: "Sale payments" },
   { id: "money", label: "Deposits, Fees & Blocks" },
   { id: "extensions", label: "Auction Extensions" },
   { id: "risk", label: "Risk Monitor" },
@@ -358,7 +358,7 @@ export default function AuctionManagement() {
       toast.success(saved?.message || "Saved");
       refetchEscrows();
       refetchDash();
-    } catch (err) { toast.error(err?.data?.message || "Failed to update escrow"); }
+    } catch (err) { toast.error(err?.data?.message || "Failed to update the sale payment"); }
   };
 
   const handleRefundToken = async (id) => {
@@ -448,7 +448,7 @@ export default function AuctionManagement() {
               <div className="rounded-xl border border-gray-200 bg-white p-5 text-[#0B1736] shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                 <ShieldCheck className="w-6 h-6 mb-2 opacity-80" />
                 <p className="text-2xl font-bold">{paymentStats.escrows?.pending?.count || 0}</p>
-                <p className="text-sm opacity-80">Pending Escrows</p>
+                <p className="text-sm opacity-80">Pending Sale Payments</p>
               </div>
               <div className="rounded-xl border border-gray-200 bg-white p-5 text-[#0B1736] shadow-sm dark:border-gray-700 dark:bg-gray-800 dark:text-white">
                 <AlertTriangle className="w-6 h-6 mb-2 opacity-80" />
@@ -684,7 +684,7 @@ export default function AuctionManagement() {
             {["all", "pending", "in_escrow", "released", "refunded", "disputed", "expired", "overdue"].map((s) => (
               <button key={s} onClick={() => setEscrowStatusFilter(s)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${escrowStatusFilter === s ? "bg-primary-500 text-[#0B1736]" : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"}`}
-              >{s === "all" ? "All" : s === "in_escrow" ? "In Escrow" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
+              >{s === "all" ? "All" : s === "in_escrow" ? "Paid" : s.charAt(0).toUpperCase() + s.slice(1)}</button>
             ))}
           </div>
           <div className="overflow-x-auto bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
@@ -694,7 +694,7 @@ export default function AuctionManagement() {
               </tr></thead>
               <tbody>
                 {allEscrows.length === 0 ? (
-                  <tr><td colSpan="7" className="text-center py-10 text-slate-500 dark:text-slate-300">No escrows found</td></tr>
+                  <tr><td colSpan="7" className="text-center py-10 text-slate-500 dark:text-slate-300">No sale payments found</td></tr>
                 ) : allEscrows.map((esc) => {
                   const car = esc.auctionCar?.car || {};
                   const isOverdue = esc.status === "pending" && new Date(esc.paymentDeadline) < new Date();
@@ -706,7 +706,7 @@ export default function AuctionManagement() {
                       <td className="p-4 font-semibold text-slate-900 dark:text-slate-100">PKR {esc.amount?.toLocaleString()}</td>
                       <td className="p-4 font-semibold text-slate-900 dark:text-slate-100">PKR {esc.amountDue?.toLocaleString()}</td>
                       <td className="p-4">
-                        <Badge className={statusColors[esc.status] || "bg-slate-100 text-slate-600"}>{esc.status?.replace("_", " ")}</Badge>
+                        <Badge className={statusColors[esc.status] || "bg-slate-100 text-slate-600"}>{esc.status === "in_escrow" ? "paid" : esc.status?.replace("_", " ")}</Badge>
                         {isOverdue && <Badge className="bg-red-500 text-white ml-1">Overdue</Badge>}
                         {esc.status === "pending" && esc.failedAttempts > 0 && <p className="mt-1 max-w-48 text-xs text-red-600">Payment failed {esc.failedAttempts}×: {esc.lastFailureReason}</p>}
                       </td>

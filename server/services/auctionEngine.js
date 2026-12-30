@@ -382,7 +382,7 @@ export async function settleLot(lotId, deps) {
         amount: -held,
         reference: escrow._id,
         referenceModel: "Escrow",
-        description: "Winning bid moved to escrow",
+        description: "Winning bid moved to the sale payment",
         session,
       });
     }

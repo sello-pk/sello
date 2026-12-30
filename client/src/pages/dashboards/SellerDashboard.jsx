@@ -586,7 +586,7 @@ const SellerDashboard = () => {
                   </div>
                   <div>
                     <p className="font-semibold text-gray-900">Wallet & Transactions</p>
-                    <p className="text-sm text-gray-500">View balance, deposits, bids, escrow</p>
+                    <p className="text-sm text-gray-500">View balance, deposits, bids and sale payments</p>
                   </div>
                   <FiChevronRight className="text-gray-400 ml-auto" size={20} />
                 </Link>
