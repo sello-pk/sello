@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React from "react";
 import {
   Link,
   Navigate,
@@ -17,6 +17,7 @@ import useListingUrl from "../../hooks/useListingUrl";
 import { categorySlug, listingQuery } from "../../utils/listingUrl";
 import { vehicleCategoryConfig } from "../../config/vehicleCategoryConfig";
 import StructuredData from "../../components/common/StructuredData";
+import NotFound from "../NotFound";
 
 const GenericVehicleCategoryPage = () => {
   const { categoryType } = useParams();
@@ -27,13 +28,6 @@ const GenericVehicleCategoryPage = () => {
   const slug = categorySlug(categoryType);
   const { page, sort: sortBy, setSort: setSortBy, viewMode, setViewMode, filters, pageHref } = useListingUrl("category-results");
 
-  // Redirect if invalid category
-  useEffect(() => {
-    if (!config) {
-      navigate("/listings", { replace: true });
-    }
-  }, [config, navigate]);
-
   const vehicleType = config?.label;
 
   const { data, isLoading, error } = useGetFilteredCarsQuery(
@@ -43,7 +37,8 @@ const GenericVehicleCategoryPage = () => {
   const total = data?.total || 0;
   const pages = data?.pages || 0;
 
-  if (!config) return null;
+  // SELLO has no such category. The server answers 404 for this address too.
+  if (!config) return <NotFound />;
   // One address per category: /listings/car opens /listings/cars with the same filters.
   if (slug !== categoryType) return <Navigate to={`/listings/${slug}${location.search}`} replace />;
 

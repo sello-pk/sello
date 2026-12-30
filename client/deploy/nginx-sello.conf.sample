@@ -1,8 +1,12 @@
 # Sello client — Nginx static site config (sample).
 # On the Hostinger VPS, in client/:  npm run build && npm run site:publish
 # site:publish checks the build and only then moves /var/www/sello/current to it.
-# A build that fails changes nothing. npm run site:rollback goes back one release.
-# Keep "npm run site:watch" running (PM2): it refreshes the changed pages every 5 minutes.
+# A build that fails changes nothing. npm run site:rollback goes back one release,
+# and "npm run site:rollback -- code" goes back to the version before the last code update.
+# Keep the refresh job running with PM2, in client/:
+#   pm2 start deploy/sello-site.config.cjs && pm2 save      (once "pm2 startup", so it also starts after a restart of the server)
+# It refreshes the changed pages every 5 minutes and makes a complete new build every night after 3 am.
+# The API needs the same SELLO_SITE_DIR. It tells the Admin team when the job has a problem.
 # Adjust paths, TLS (certbot), the API port and server_name to your actual setup.
 #
 # Why this layout:
@@ -96,12 +100,24 @@ server {
     location = /used-cars/ { return 301 /listings$is_args$args; }
 
     # --- Vehicles and cities ---
-    # Most pages are files. A vehicle or a city that is newer than the last refresh has no file yet, so the API makes the page.
-    # The API also sends old vehicle links to the right address, and answers 404 when there is no such vehicle or city.
-    location ^~ /cars/      { try_files $uri/index.html @live_page; }
+    # The API checks every vehicle first: it sends the prepared page, sends old links to the right address, and answers 404
+    # as soon as a vehicle is deleted. Only when the API does not answer is the file sent directly.
+    location ^~ /cars/      { try_files /.made-by-the-api @vehicle; }
+    # City pages are files. A city that is newer than the last refresh has no file yet, so the API makes the page, or answers 404.
     location ^~ /used-cars/ { try_files $uri/index.html @live_page; }
     # Brand and model pages differ only after the "?", so the API makes them. The marker file never exists.
     location = /search-results { try_files /.made-by-the-api @live_page; }
+    location @vehicle {
+        proxy_pass http://127.0.0.1:4002;   # the same port as below
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 8s;
+        proxy_intercept_errors on;
+        error_page 500 502 503 504 = @vehicle_file;
+    }
+    location @vehicle_file { try_files $uri/index.html /app-shell.html; }
     location @live_page {
         proxy_pass http://127.0.0.1:4002;   # the port of the API (PORT in its settings)
         proxy_set_header Host $host;

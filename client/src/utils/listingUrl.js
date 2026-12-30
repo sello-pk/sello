@@ -9,6 +9,13 @@ const CATEGORY_ALIASES = { car: "cars", bike: "bikes", "e-bike": "e-bikes", bus:
 export const CATEGORY_TYPES = { cars: "Car", bikes: "Bike", "e-bikes": "E-bike", buses: "Bus", trucks: "Truck", vans: "Van", farm: "Farm" };
 export const categorySlug = (slug = "") => { const name = String(slug).toLowerCase(); return Object.hasOwn(CATEGORY_ALIASES, name) ? CATEGORY_ALIASES[name] : name; };
 
+/** False for an address below /listings that SELLO does not have, for example /listings/boats. The website and the server both answer "not found" there. */
+export const isListingPath = (pathname = "") => {
+  const [, first, slug, part, id, more] = String(pathname).replace(/\/+$/, "").split("/");
+  if (first !== "listings" || !slug || (slug === "categories" && !part)) return true;
+  return Object.hasOwn(CATEGORY_TYPES, categorySlug(slug)) && (!part || (part === "guide" && Boolean(id) && !more));
+};
+
 /** Old and misspelled addresses, each with its one right address. A city whose name is corrected keeps its visitors this way. */
 export const OLD_ADDRESSES = {
   "/home": "/", "/cars": "/listings", "/used-cars": "/listings", "/cars/compare": "/car-compare", "/petrol-prices": "/fuel-prices",

@@ -35,7 +35,8 @@ import { safepayWebhook } from "./controllers/safepayWebhookController.js";
 import { stripeWebhook } from "./controllers/billingDomainController.js";
 import { sandboxImageDirectory } from "./services/featuredSandboxImages.js";
 import { INDEXNOW_KEY } from "./utils/indexNow.js";
-import { cleanPath } from "../client/src/utils/listingUrl.js";
+import { cleanPath, isListingPath } from "../client/src/utils/listingUrl.js";
+import { SITE_FOLDER, websiteState } from "./services/notificationDelivery.js";
 
 if (process.env.SELLO_FEATURED_SANDBOX !== "true") dotenv.config();
 
@@ -53,9 +54,12 @@ app.set("trust proxy", 1);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(__dirname, "../client/dist");
 const clientIndex = path.join(clientDist, "index.html");
+// The live release is refreshed every few minutes and can be rolled back. client/dist stays as the last build left it, so it is used only without a release.
+const siteRoot = () => { const release = path.join(SITE_FOLDER, "current"); return fs.existsSync(path.join(release, "app-shell.html")) ? release : clientDist; };
 // The app without the homepage's own title, text and canonical. Pages without a prepared file start from it.
-const appShell = () => { const file = path.join(clientDist, "app-shell.html"); return fs.existsSync(file) ? file : clientIndex; };
-const servesClient = fs.existsSync(clientIndex);
+const appShell = () => { const file = path.join(siteRoot(), "app-shell.html"); return fs.existsSync(file) ? file : clientIndex; };
+// A new build empties client/dist for some minutes. A failed one can leave it empty. The live release is then enough.
+const servesClient = fs.existsSync(clientIndex) || siteRoot() !== clientDist;
 
 /* ---------------------------- SECURITY (HELMET) --------------------------- */
 app.use(
@@ -284,6 +288,7 @@ app.get("/api/health", (req, res) => {
     database:
       mongoose.connection.readyState === 1 ? "Connected" : "Disconnected",
     uptime: process.uptime(),
+    website: websiteState().state,
   });
 });
 
@@ -392,8 +397,10 @@ if (servesClient) {
   app.get("*", async (req, res, next) => {
     if (req.path.startsWith("/api")) return next();
     // A page prepared by the build, for example /used-cars/lahore.
-    if (/^(?:\/[\w-]+)+$/.test(req.path)) {
-      const prepared = path.join(clientDist, req.path, "index.html");
+    // A vehicle is checked in the database first (below), so the page of a deleted one is never sent.
+    const carMatch = req.path.match(/^\/cars\/([^/]+)\/?$/);
+    if (!carMatch && /^(?:\/[\w-]+)+$/.test(req.path)) {
+      const prepared = path.join(siteRoot(), req.path, "index.html");
       if (fs.existsSync(prepared)) return res.set("Cache-Control", "no-cache").sendFile(prepared);
     }
     const city = req.path.match(/^\/used-cars\/([^/]+)$/)?.[1];
@@ -417,13 +424,10 @@ if (servesClient) {
         Logger.warn("Brand page skipped", { message: error?.message });
       }
     }
-    const carMatch = req.path.match(/^\/cars\/([^/]+)\/?$/);
     if (carMatch) {
       const slug = carMatch[1];
-      const shellFile = path.join(clientDist, "cars", slug, "index.html");
-      if (fs.existsSync(shellFile)) {
-        return res.sendFile(shellFile);
-      }
+      const preparedCar = /^[\w-]+$/.test(slug) ? path.join(siteRoot(), "cars", slug, "index.html") : "";
+      const sendPrepared = () => preparedCar && fs.existsSync(preparedCar) && (res.set("Cache-Control", "no-cache").sendFile(preparedCar), true);
       try {
         const { buildCarDetailHtml, listingNotFoundHtml } = await import(
           "./utils/seoHtmlInject.js"
@@ -442,7 +446,8 @@ if (servesClient) {
           const queryIndex = req.originalUrl.indexOf("?");
           return res.redirect(301, `${html.redirect}${queryIndex >= 0 && !html.redirect.includes("?") ? req.originalUrl.slice(queryIndex) : ""}`);
         }
-        if (html) return res.type("html").send(html);
+        // The prepared page has the full content. The vehicle exists, so it may be sent.
+        if (html) return sendPrepared() || res.type("html").send(html);
         // Inject finished with null → invalid/missing listing. Do not soft-404.
         if (!timedOut) {
           return res.status(404).type("html").send(listingNotFoundHtml(slug));
@@ -451,9 +456,10 @@ if (servesClient) {
       } catch (error) {
         Logger.warn("Car SEO HTML inject skipped", { message: error?.message });
       }
+      if (sendPrepared()) return;
     }
     // Pages the app does not have, and articles that do not exist, answer 404. The app still shows its own "not found" page.
-    let known = APP_PAGES.has(req.path.split("/")[1] || "");
+    let known = APP_PAGES.has(req.path.split("/")[1] || "") && isListingPath(req.path);
     const article = known && req.path.match(/^\/blog\/([^/]+)\/?$/)?.[1];
     if (article && article !== "all" && mongoose.connection.readyState === 1) {
       try {
