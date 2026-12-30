@@ -1,3 +1,4 @@
+import { commercialFacts, usageLabel } from "../../../utils/commercialFields";
 import { AuctionTermsList, useAuctionTerms } from "../../../components/auction/AuctionTerms";
 import { LotInspectionReport } from "../../../components/features/CarInspection/InspectionReport";
 import { auctionDisplay, formatAuctionDate } from "../../../utils/auctionDisplay.js";
@@ -410,11 +411,9 @@ export default function CarDetail() {
     { label: "Make", value: car.make, icon: Car },
     { label: "Model", value: car.model, icon: Award },
     { label: "Year", value: car.year, icon: Calendar },
-    {
-      label: "Mileage",
-      value: `${car.mileage?.toLocaleString() || 0} km`,
-      icon: Gauge,
-    },
+    ...(usageLabel(car) ? [{ label: car.vehicleType === "Farm" && car.hoursUsed != null ? "Hours used" : "Mileage", value: usageLabel(car), icon: Gauge }] : []),
+    ...(car.bodyType ? [{ label: "Body type", value: car.bodyType, icon: Car }] : []),
+    ...commercialFacts(car).filter(({ name }) => name !== "hoursUsed").map(({ label, value }) => ({ label, value, icon: Info })),
     { label: "Engine", value: car.fuelType, icon: Fuel },
     { label: "Transmission", value: car.transmission, icon: Settings2 },
     { label: "Color", value: car.colorExterior, icon: Info },
@@ -584,10 +583,10 @@ export default function CarDetail() {
                     {car.title || `${car.year} ${car.make} ${car.model}`}
                   </h1>
                   <div className="flex flex-wrap items-center gap-4 text-base text-slate-500 mb-4">
-                    <span className="flex items-center gap-1">
+                    {usageLabel(car) && <span className="flex items-center gap-1">
                       <Gauge className="w-4 h-4" />
-                      {car.mileage?.toLocaleString()} km
-                    </span>
+                      {usageLabel(car)}
+                    </span>}
                     <span className="flex items-center gap-1">
                       <Fuel className="w-4 h-4" />
                       {car.fuelType}

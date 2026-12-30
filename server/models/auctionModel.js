@@ -190,7 +190,7 @@ const tokenPaymentSchema = new mongoose.Schema(
     amount: { type: Number, required: true, default: 10000 },
     paymentMethod: {
       type: String,
-      enum: ["jazzcash", "easypaisa", "bank_transfer"],
+      enum: ["jazzcash", "easypaisa", "bank_transfer", "safepay"],
       required: true,
     },
     transactionId: { type: String, required: true },
@@ -409,12 +409,13 @@ const auctionSettingsSchema = new mongoose.Schema(
     dealerCommissionPercent: { type: Number, default: 0 },
     /** Dealer commission: fixed PKR per sale (alternative to percent). */
     dealerCommissionFixed: { type: Number, default: 0 },
-    /** Accounts customers pay tokens and deposits into. Hidden until an Admin enters and enables them. */
+    /** The accounts customers pay into, for every paid service on SELLO. Hidden until an Admin enters and enables them. */
     paymentAccounts: [{
       _id: false,
       method: { type: String, enum: ["jazzcash", "easypaisa", "bank_transfer"], required: true },
       accountName: { type: String, trim: true, maxlength: 100, default: "" },
       accountValue: { type: String, trim: true, maxlength: 200, default: "" },
+      instructions: { type: String, trim: true, maxlength: 500, default: "" },
       enabled: { type: Boolean, default: false },
     }],
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

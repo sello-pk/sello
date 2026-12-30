@@ -51,3 +51,10 @@ export const freeMembershipEnd = ({ noExpiry, durationDays, durationMonths, endD
 export const canReceiveComplimentaryMembership = (account) => Boolean(
   ["dealer", "individual"].includes(account?.role) && account.status === "active",
 );
+
+/** What customers may read about the business. Qualifications always say who stated or checked them. */
+export const providerDetailsView = (record) => ({
+  yearsExperience: record?.profile?.yearsExperience ?? undefined, qualifications: record?.profile?.qualifications?.length ? record.profile.qualifications : undefined,
+  qualificationsVerified: Boolean(record?.qualificationsVerified?.at), inspectionEquipment: record?.profile?.inspectionEquipment?.length ? record.profile.inspectionEquipment : undefined,
+  inspectionStaff: record?.profile?.inspectionStaff ?? undefined, inspectionBays: record?.profile?.inspectionBays ?? undefined,
+});

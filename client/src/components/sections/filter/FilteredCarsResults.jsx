@@ -57,7 +57,7 @@ const FilteredCarsResults = ({
         cars.length > 0 && (
           <>
             <h2 className="text-xl font-semibold text-gray-800 mb-4 px-2">
-              {cars.length} {cars.length === 1 ? "Car Found" : "Cars Found"}
+              {filteredCars?.total ?? cars.length} {(filteredCars?.total ?? cars.length) === 1 ? "Car Found" : "Cars Found"}
             </h2>
             <div
               className={

@@ -1,3 +1,5 @@
+import { compareUsage, readCommercialFields } from "../../client/src/utils/commercialFields.js";
+import { getPaymentMethods, openManualMethods, paymentReferenceInUse, reconcileAuctionFunds, startAuctionCheckout } from "../services/paymentMethods.js";
 import { checkSharedAddress, recordRisk } from "../services/riskEvents.js";
 import { closeCase, openCase } from "../services/customerCases.js";
 import { moneySummary } from "../services/moneySummary.js";
@@ -41,7 +43,9 @@ import {
   parseArray,
 } from "../utils/helpers.js";
 import {
+  LISTING_MAX_IMAGES,
   LISTING_MAX_TOTAL_BYTES,
+  MSG_IMAGE_TOO_MANY,
   MSG_IMAGE_TOTAL_EXCEEDED,
 } from "../constants/listingUpload.js";
 import { findOpenAuctionLots } from "../services/dealerDashboardSummary.js";
@@ -61,7 +65,6 @@ import {
   getActiveBidderCount as engineGetActiveBidderCount,
   settleAuctionParticipantTokens,
   completeAuction,
-  getOpenPaymentMethods,
   isLotSeller,
   publicLiveBid,
   syncSaleInProgress,
@@ -77,6 +80,9 @@ import {
 } from "../services/auctionEngine.js";
 import { AuctionExtensionLog } from "../models/auctionExtensionLogModel.js";
 import { SecurityEvent } from "../models/securityEventModel.js";
+
+/** SELLO does not call this escrow (CEO rule). The saved status names stay the same. */
+const SALE_PAYMENT_STATES = { pending: "waiting for payment", in_escrow: "paid" };
 
 const MIN_BID_INCREMENT = AUCTION_CONFIG.MIN_BID_INCREMENT;
 const MAX_PROXY_BID = AUCTION_CONFIG.MAX_PROXY_BID ?? 100_000_000;
@@ -138,11 +144,7 @@ const hasAuctionDealerSubmissionAccess = async (user) => {
 };
 
 /** Another payment that is not rejected already uses this transaction ID. */
-const tokenTransactionInUse = (transactionId, exceptId = null) => TokenPayment.exists({
-  transactionId: new RegExp(`^${String(transactionId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-  status: { $ne: "rejected" },
-  ...(exceptId ? { _id: { $ne: exceptId } } : {}),
-});
+const tokenTransactionInUse = (transactionId, exceptId = null) => paymentReferenceInUse(transactionId, { token: exceptId });
 
 /** A security deposit held for this vehicle is money SELLO has already checked, so it also counts as the token. */
 const requireVerifiedBidToken = async (userId, lot) => {
@@ -433,7 +435,7 @@ export const getAuctionCars = async (req, res) => {
       .populate({
         path: "car", match: publicRecordFilter(["title"]),
         select:
-          "title make model year condition mileage fuelType transmission images colorExterior registrationCity vehicleType price",
+          "title make model year condition mileage fuelType transmission images colorExterior registrationCity vehicleType price bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg",
       })
       .lean();
 
@@ -481,7 +483,7 @@ export const getAuctionCars = async (req, res) => {
         (b.currentBid || b.startingBid) - (a.currentBid || a.startingBid),
       year_new: (a, b) => b.car.year - a.car.year,
       year_old: (a, b) => a.car.year - b.car.year,
-      mileage_low: (a, b) => (a.car.mileage || 0) - (b.car.mileage || 0),
+      mileage_low: (a, b) => compareUsage(a.car, b.car),
     };
     if (sortFns[sortBy]) result.sort(sortFns[sortBy]);
 
@@ -550,7 +552,7 @@ export const getAuctionCarDetail = async (req, res) => {
       .populate({
         path: "car", match: publicRecordFilter(["title"]),
         select:
-          "title make model variant year condition mileage fuelType transmission images colorExterior colorInterior registrationCity engineCapacity features description vehicleType price",
+          "title make model variant year condition mileage fuelType transmission images colorExterior colorInterior registrationCity engineCapacity features description vehicleType price bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg",
       })
       .populate({ path: "auction", select: "title startTime endTime status location", match: publicAuctionMatch("all") })
       .lean();
@@ -1134,7 +1136,7 @@ export const buyNow = async (req, res) => {
           amount: -buyNowPrice,
           reference: escrow._id,
           referenceModel: "Escrow",
-          description: "Winning buy now moved to escrow",
+          description: "Winning buy now moved to the sale payment",
           session,
         });
 
@@ -1326,7 +1328,7 @@ export const submitTokenPayment = async (req, res) => {
     const paymentMethod = String(req.body?.paymentMethod || "").trim().toLowerCase();
     const transactionId = String(req.body?.transactionId || "").trim();
     const receiptUrl = String(req.body?.receiptUrl || "").trim();
-    const allowedMethods = (await getOpenPaymentMethods()).map(({ id }) => id);
+    const allowedMethods = (await openManualMethods()).map(({ id }) => id);
 
     if (!paymentMethod || !transactionId || !receiptUrl) {
       return res.status(400).json({
@@ -1441,8 +1443,25 @@ export const submitTokenPayment = async (req, res) => {
   }
 };
 
+/** The same token, paid by card. The token is added only after Safepay confirms the payment. */
+export const startTokenCheckout = async (req, res) => {
+  try {
+    const eligibility = await loadAccountFeatureEligibility(req.user);
+    if (eligibility && !eligibility.auctions) throw refuse(eligibility.reasons.join(" "), 403);
+    await reconcileAuctionFunds(req.user._id);
+    const existing = await TokenPayment.findOne({ user: req.user._id, status: { $in: ["pending", "verified"] } }).lean();
+    if (existing) throw refuse(existing.status === "verified" ? "You already have a verified token" : "Your previous payment is still pending verification");
+    const amount = Number((await getAuctionSettings())?.tokenDeposit || 10000);
+    const url = await startAuctionCheckout({ user: req.user._id, type: "auction_token_card", amount, returnPath: "/auctions/token-payment" });
+    res.json({ success: true, data: { url } });
+  } catch (error) {
+    sendAuctionError(res, error, "startTokenCheckout", "Failed to start the payment");
+  }
+};
+
 export const getMyTokenPayments = async (req, res) => {
   try {
+    await reconcileAuctionFunds(req.user._id);
     const syncedWallet = await syncVerifiedTokenCreditsToWallet(req.user._id);
     const settings = await getAuctionSettings();
     const payments = await TokenPayment.find({ user: req.user._id }).select("-firstApproval -verifiedBy")
@@ -1480,7 +1499,8 @@ export const getTokenPaymentMeta = async (req, res) => {
       data: {
         tokenDepositAmount: Number(settings?.tokenDeposit || 10000),
         paymentWindowHours: Number(settings?.paymentWindowHours || 48),
-        methods: await getOpenPaymentMethods(),
+        methods: await openManualMethods(),
+        paymentMethods: await getPaymentMethods({ auction: true }),
         supportPhone: officialContactPhone,
       },
     });
@@ -1537,7 +1557,7 @@ export const getMyWatchlist = async (req, res) => {
           {
             path: "car",
             select:
-              "make model year mileage condition images fuelType transmission",
+              "make model year mileage hoursUsed vehicleType condition images fuelType transmission",
           },
           { path: "auction", select: "title endTime status" },
         ],
@@ -1597,7 +1617,7 @@ export const getMyBids = async (req, res) => {
       .populate({
         path: "auctionCar",
         populate: [
-          { path: "car", select: "make model year images mileage" },
+          { path: "car", select: "make model year images mileage hoursUsed vehicleType" },
           { path: "auction", select: "title status" },
         ],
       })
@@ -1645,14 +1665,14 @@ export const getEscrowById = async (req, res) => {
     if (!escrow)
       return res
         .status(404)
-        .json({ success: false, message: "Escrow not found" });
+        .json({ success: false, message: "Sale payment not found" });
 
     const isBuyer = escrow.buyer?._id?.toString() === req.user._id.toString();
     const isAdmin = await userHasPermission(req.user, "viewFinancialReports") || await userHasPermission(req.user, "managePayments");
     if (!isBuyer && !isAdmin)
       return res.status(403).json({
         success: false,
-        message: "Not authorized to view this escrow",
+        message: "Not authorized to view this sale payment",
       });
 
     res.json({ success: true, data: escrow });
@@ -1673,12 +1693,12 @@ export const payEscrow = async (req, res) => {
 
     const { escrow, paid, fee } = await runInTransaction(async (session) => {
       const current = await Escrow.findById(escrowId).session(session);
-      if (!current) throw refuse("Escrow not found", 404);
-      if (String(current.buyer) !== String(req.user._id)) throw refuse("Not authorized to pay this escrow", 403);
+      if (!current) throw refuse("Sale payment not found", 404);
+      if (String(current.buyer) !== String(req.user._id)) throw refuse("Not authorized to pay this sale", 403);
       if (current.status !== "pending") {
         throw refuse(current.status === "expired"
           ? "The payment time for this purchase has ended. Contact SELLO before paying."
-          : `Escrow is already ${current.status}. No payment needed.`);
+          : `This sale payment is already ${SALE_PAYMENT_STATES[current.status] || current.status}. No payment is needed.`);
       }
       if (Number(current.amountDue) > 0 && new Date(current.paymentDeadline) <= new Date()) {
         throw refuse("The payment time for this purchase has ended. Contact SELLO before paying.");
@@ -1696,7 +1716,7 @@ export const payEscrow = async (req, res) => {
           amount: -due,
           reference: current._id,
           referenceModel: "Escrow",
-          description: "Escrow remaining balance paid",
+          description: "Remaining sale amount paid",
           session,
         });
       }
@@ -1707,11 +1727,11 @@ export const payEscrow = async (req, res) => {
       return { escrow: current, paid: due + fee, fee };
     });
     if (!paid) {
-      return res.json({ success: true, data: escrow, message: "No balance due. Escrow marked as paid." });
+      return res.json({ success: true, data: escrow, message: "No balance due. The sale is marked as paid." });
     }
 
     await Notification.create({
-      title: "Escrow Payment Received",
+      title: "Sale Payment Received",
       message: `Your payment of PKR ${paid.toLocaleString()} has been received${fee ? `, including the SELLO buyer fee of PKR ${fee.toLocaleString()}` : ""}. The seller will be notified when funds are released.`,
       type: "success",
       recipient: req.user._id,
@@ -1721,7 +1741,7 @@ export const payEscrow = async (req, res) => {
     res.json({
       success: true,
       data: escrow,
-      message: "Payment received. Escrow is now in_escrow.",
+      message: "Payment received.",
     });
   } catch (error) {
     // Keep a record of a payment that could not be taken. The money itself was never moved.
@@ -1729,7 +1749,7 @@ export const payEscrow = async (req, res) => {
       $inc: { failedAttempts: 1 }, $set: { lastFailureAt: new Date(), lastFailureReason: error?.statusCode ? error.message : "Payment could not be completed" },
     }).catch(() => {});
     if (error.statusCode === 400) void recordRisk({ type: "failed_wallet_payment", severity: "low", userId: req.user._id, details: { reason: error.message } });
-    sendAuctionError(res, error, "payEscrow", "Failed to process escrow payment");
+    sendAuctionError(res, error, "payEscrow", "Failed to process the sale payment");
   }
 };
 
@@ -1765,20 +1785,20 @@ export const raiseEscrowDispute = async (req, res) => {
     if (!escrow) {
       return res
         .status(404)
-        .json({ success: false, message: "Escrow not found" });
+        .json({ success: false, message: "Sale payment not found" });
     }
 
     if (escrow.buyer._id.toString() !== req.user._id.toString()) {
       return res.status(403).json({
         success: false,
-        message: "Not authorized to dispute this escrow",
+        message: "Not authorized to dispute this sale payment",
       });
     }
 
     if (!["pending", "in_escrow"].includes(escrow.status)) {
       return res.status(400).json({
         success: false,
-        message: `This escrow cannot be disputed in status "${escrow.status}".`,
+        message: `This sale payment cannot be disputed now (${SALE_PAYMENT_STATES[escrow.status] || escrow.status}).`,
       });
     }
 
@@ -1789,7 +1809,7 @@ export const raiseEscrowDispute = async (req, res) => {
     await openCase({ user: req.user._id, kind: "escrow", record: escrow._id, subject: "Auction payment dispute", description: reason });
 
     await Notification.create({
-      title: "Escrow dispute submitted",
+      title: "Sale payment dispute submitted",
       message:
         "We received your dispute. Our team will review and contact you shortly.",
       type: "warning",
@@ -1817,7 +1837,7 @@ export const getMyAuctionResult = async (req, res) => {
       .populate({
         path: "car",
         select:
-          "title make model variant year condition mileage fuelType transmission images colorExterior registrationCity vehicleType",
+          "title make model variant year condition mileage fuelType transmission images colorExterior registrationCity vehicleType bodyType hoursUsed equipmentType implements equipmentCapacity payloadTons seatingCapacity permitAvailable routePermitDetails cargoCapacityKg",
       })
       .populate("auction", "title startTime endTime status location")
       .populate("winner", "name")
@@ -2101,6 +2121,8 @@ export const submitCarToAuction = async (req, res) => {
         parsedFeatures = [];
       }
 
+      const details = readCommercialFields(vehicleType || "Car", req.body);
+      if (details.problem) return res.status(400).json({ success: false, message: details.problem });
       const normalizedAuctionTitle = generateCarTitle({ make, model, year, city });
       const normalizedYear = Number(year);
       const normalizedMileage = Number(mileage || 0);
@@ -2165,6 +2187,7 @@ export const submitCarToAuction = async (req, res) => {
         engineCapacity,
         transmission: normalizeAuctionTransmission(transmission),
         mileage: mileage || 0,
+        ...details.values,
         features: parsedFeatures,
         regionalSpec,
         bodyType,
@@ -2344,6 +2367,8 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
           "This auction listing can no longer be edited because it is already live or closed.",
       });
     }
+    const details = readCommercialFields(car.vehicleType || "Car", req.body);
+    if (details.problem) return res.status(400).json({ success: false, message: details.problem });
 
     if (Array.isArray(req.body.contactNumber)) {
       req.body.contactNumber =
@@ -2397,6 +2422,13 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
       });
     }
 
+    const existingImages = parseStringArrayField(
+      req.body["existingImages[]"] ?? req.body.existingImages,
+    );
+    if (imageFiles.length && existingImages.length + imageFiles.length > LISTING_MAX_IMAGES) {
+      return res.status(400).json({ success: false, message: MSG_IMAGE_TOO_MANY });
+    }
+
     let newImageUrls = [];
     if (imageFiles.length > 0) {
       try {
@@ -2412,9 +2444,6 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
       }
     }
 
-    const existingImages = parseStringArrayField(
-      req.body["existingImages[]"] ?? req.body.existingImages,
-    );
     const newImagesFirst = req.body.newImagesFirst === "true";
     const images = (
       newImagesFirst
@@ -2525,6 +2554,7 @@ export const updateMyAuctionSubmissionByCar = async (req, res) => {
     car.transmission = transmission
       ? normalizeAuctionTransmission(transmission)
       : car.transmission;
+    car.set(details.values);
     car.mileage =
       mileage !== undefined && mileage !== "" ? Number(mileage) : car.mileage;
     car.bodyType = bodyType ?? car.bodyType;
@@ -3379,7 +3409,7 @@ export const adminUpdateEscrowStatus = async (req, res) => {
           ],
         })
         .session(session);
-      if (!escrow) throw refuse("Escrow not found", 404);
+      if (!escrow) throw refuse("Sale payment not found", 404);
       const prev = escrow.status;
       if (!ESCROW_TRANSITIONS[prev]?.includes(newStatus)) {
         throw refuse(`Cannot transition from "${prev}" to "${newStatus}"`);
@@ -3404,13 +3434,13 @@ export const adminUpdateEscrowStatus = async (req, res) => {
         // Paid outside the wallet, so the wallet balance does not change.
         if (due && buyerId) await logWalletTxn({
           ...entry, user: buyerId, type: "escrow_payment", amount: -due,
-          description: `Escrow payment received outside the wallet (${prev} → in_escrow)`,
+          description: `Sale payment received outside the wallet (was ${SALE_PAYMENT_STATES[prev] || prev})`,
         });
       } else if (newStatus === "released") {
         if (!fullyPaid) throw refuse("The buyer has not paid the remaining amount, so this cannot be released");
         escrow.releasedAt = new Date();
         if (buyerId) await logWalletTxn({
-          ...entry, user: buyerId, type: "escrow_release", amount: 0, description: "Escrow funds released to seller",
+          ...entry, user: buyerId, type: "escrow_release", amount: 0, description: "Sale payment released to seller",
         });
 
         const ac = escrow.auctionCar;
@@ -3425,7 +3455,7 @@ export const adminUpdateEscrowStatus = async (req, res) => {
       } else if (newStatus === "refunded" && buyerId) {
         // Return exactly what SELLO holds: the token or bid money, plus the rest if it was paid.
         const paid = Math.max(0, Number(escrow.amount || 0) - due) + (escrow.paidAt ? due : 0);
-        if (paid > 0) await credit(buyerId, paid, "escrow_refund", "Escrow refunded to buyer");
+        if (paid > 0) await credit(buyerId, paid, "escrow_refund", "Sale payment refunded to buyer");
       }
 
       if (newStatus === "refunded") {
@@ -3438,10 +3468,10 @@ export const adminUpdateEscrowStatus = async (req, res) => {
       return { escrow, prev };
     });
 
-    if (prev === "disputed" && newStatus !== "disputed") await closeCase({ kind: "escrow", record: escrow._id, by: req.user._id, note: `The auction payment is now ${newStatus}. ${notes || ""}` });
+    if (prev === "disputed" && newStatus !== "disputed") await closeCase({ kind: "escrow", record: escrow._id, by: req.user._id, note: `The auction payment is now ${SALE_PAYMENT_STATES[newStatus] || newStatus}. ${notes || ""}` });
     if (escrow.buyer) await Notification.create({
-      title: "Escrow Status Updated",
-      message: `Your escrow has been updated to "${newStatus}".${notes ? ` Note: ${notes}` : ""}`,
+      title: "Sale Payment Updated",
+      message: `Your sale payment is now: ${SALE_PAYMENT_STATES[newStatus] || newStatus}.${notes ? ` Note: ${notes}` : ""}`,
       type:
         newStatus === "released"
           ? "success"
@@ -3455,7 +3485,7 @@ export const adminUpdateEscrowStatus = async (req, res) => {
     res.json({
       success: true,
       data: escrow,
-      message: `Escrow updated: ${prev} → ${newStatus}`,
+      message: `Sale payment updated: ${SALE_PAYMENT_STATES[prev] || prev} → ${SALE_PAYMENT_STATES[newStatus] || newStatus}`,
     });
   } catch (error) {
     sendAuctionError(res, error, "adminUpdateEscrowStatus", "Failed to update escrow");

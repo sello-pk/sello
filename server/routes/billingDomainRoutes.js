@@ -25,6 +25,8 @@ const legacySources = [
   ["auction_token", TokenPayment, "paymentMethod transactionId verifiedAt refundedAt walletTransactionId"],
   ["auction_escrow", Escrow, "auctionCar amountDue tokenDeduction paidAt releasedAt"],
 ];
+// Paid by card: the payment order is already in the list, so the wallet record is not shown twice.
+const cardPaid = { wallet_deposit: "method", auction_token: "paymentMethod" };
 const legacyFilterFields = {
   wallet_ledger: { owner: "user", references: ["reference"] },
   wallet_deposit: { owner: "user", method: "method", references: ["transactionId"] },
@@ -58,7 +60,7 @@ router.get("/billing/admin/transactions", auth, authorize("admin"), hasAnyPermis
       reference: { $ifNull: ["$manualPayment.reference", { $ifNull: ["$safepayTracker", id] }] },
     } }];
     for (const [source, model] of legacySources) {
-      pipeline.push({ $unionWith: { coll: model.collection.name, pipeline: [{ $project: { _id: 0, recordId: id,
+      pipeline.push({ $unionWith: { coll: model.collection.name, pipeline: [...(cardPaid[source] ? [{ $match: { [cardPaid[source]]: { $ne: "safepay" } } }] : []), { $project: { _id: 0, recordId: id,
         source: { $literal: source }, type: { $literal: source }, status: { $ifNull: ["$status", "recorded"] },
         owner: source === "auction_escrow" ? "$buyer" : "$user", createdAt: 1, currency: { $literal: "PKR" },
         amountMinor: { $cond: [{ $isNumber: "$amount" }, { $round: [{ $multiply: ["$amount", 100] }, 0] }, null] },
@@ -139,8 +141,8 @@ router.get("/billing/admin/order-export", auth, authorize("admin"), hasPermissio
         .sort({ createdAt: -1, _id: -1 }).limit(5001).lean(),
       ...legacySources.map(async ([source, model, fields]) => {
         const mapping = legacyFilterFields[source];
-        if ((type && type !== source) || (method && !mapping.method)) return [];
-        const rows = await model.find({ ...filter, ...(owner && { [mapping.owner]: owner }), ...(method && { [mapping.method]: method }),
+        if ((type && type !== source) || method === "safepay" || (method && !mapping.method)) return [];
+        const rows = await model.find({ ...filter, ...(cardPaid[source] && { [cardPaid[source]]: { $ne: "safepay" } }), ...(owner && { [mapping.owner]: owner }), ...(method && { [mapping.method]: method }),
           ...referenceFilter(["_id", ...mapping.references], model) }).select(`createdAt status amount ${fields}`)
           .sort({ createdAt: -1, _id: -1 }).limit(5001).lean();
         return rows.map(({ _id, amount, ...row }) => {

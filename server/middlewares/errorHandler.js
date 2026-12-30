@@ -6,10 +6,13 @@
 import Logger from "../utils/logger.js";
 import {
   LISTING_MAX_IMAGES,
+  LISTING_MAX_TOTAL_BYTES,
   MSG_IMAGE_FILE_TOO_LARGE,
   MSG_IMAGE_TOO_MANY,
   UPLOAD_PROXY_MIN_BODY_MB,
 } from "../constants/listingUpload.js";
+
+const LISTING_TOTAL_MB = Math.round(LISTING_MAX_TOTAL_BYTES / (1024 * 1024));
 
 /**
  * Custom Error class for application errors
@@ -176,7 +179,7 @@ export const multerErrorHandler = (err, req, res, next) => {
         details = "Maximum file size: 10MB for dealer documents";
       } else if (isAuctionUpload) {
         message = MSG_IMAGE_FILE_TOO_LARGE;
-        details = "Each image can be up to 35MB, but all images together must stay within 35MB total";
+        details = `Each image can be up to ${LISTING_TOTAL_MB}MB, but all images together must stay within ${LISTING_TOTAL_MB}MB total`;
       } else {
         message =
           "The uploaded file is too large. Please use a smaller file and try again.";
@@ -214,9 +217,9 @@ export const multerErrorHandler = (err, req, res, next) => {
         details = `Required minimum: ${UPLOAD_PROXY_MIN_BODY_MB}MB body size`;
       } else {
         message = isProd 
-          ? `Your upload is too large. You can upload up to ${LISTING_MAX_IMAGES} images with a total size of 35MB. Please try compressing your images or uploading fewer files.`
-          : `Upload request is too large. Allowed: up to ${LISTING_MAX_IMAGES} images, 35MB total. If using a reverse proxy (e.g. nginx), set body limit to at least ${UPLOAD_PROXY_MIN_BODY_MB}MB (client_max_body_size ${UPLOAD_PROXY_MIN_BODY_MB}m) and reload.`;
-        details = `Allowed: ${LISTING_MAX_IMAGES} images, 35MB total`;
+          ? `Your upload is too large. You can upload up to ${LISTING_MAX_IMAGES} images with a total size of ${LISTING_TOTAL_MB}MB. Please try compressing your images or uploading fewer files.`
+          : `Upload request is too large. Allowed: up to ${LISTING_MAX_IMAGES} images, ${LISTING_TOTAL_MB}MB total. If using a reverse proxy (e.g. nginx), set body limit to at least ${UPLOAD_PROXY_MIN_BODY_MB}MB (client_max_body_size ${UPLOAD_PROXY_MIN_BODY_MB}m) and reload.`;
+        details = `Allowed: ${LISTING_MAX_IMAGES} images, ${LISTING_TOTAL_MB}MB total`;
       }
     } else if (
       err.message &&
@@ -241,9 +244,9 @@ export const multerErrorHandler = (err, req, res, next) => {
         details = "Check file format and size requirements";
       } else {
         message = isProd
-          ? `Image upload failed. Please use JPG, PNG, or WebP files only. You can upload up to ${LISTING_MAX_IMAGES} images with a total size of 35MB.`
-          : `Image upload failed. Use JPG, PNG, or WebP only — up to ${LISTING_MAX_IMAGES} images and 35MB total per listing. If upload fails after a few images, set proxy body limit to at least ${UPLOAD_PROXY_MIN_BODY_MB}MB (e.g. nginx: client_max_body_size ${UPLOAD_PROXY_MIN_BODY_MB}m).`;
-        details = `Requirements: JPG/PNG/WebP, ${LISTING_MAX_IMAGES} images max, 35MB total`;
+          ? `Image upload failed. Please use JPG, PNG, or WebP files only. You can upload up to ${LISTING_MAX_IMAGES} images with a total size of ${LISTING_TOTAL_MB}MB.`
+          : `Image upload failed. Use JPG, PNG, or WebP only — up to ${LISTING_MAX_IMAGES} images and ${LISTING_TOTAL_MB}MB total per listing. If upload fails after a few images, set proxy body limit to at least ${UPLOAD_PROXY_MIN_BODY_MB}MB (e.g. nginx: client_max_body_size ${UPLOAD_PROXY_MIN_BODY_MB}m).`;
+        details = `Requirements: JPG/PNG/WebP, ${LISTING_MAX_IMAGES} images max, ${LISTING_TOTAL_MB}MB total`;
       }
     }
 

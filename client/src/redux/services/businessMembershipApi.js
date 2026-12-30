@@ -20,6 +20,13 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
       query: (body) => ({ url: "/business-membership/inspection-evidence", method: "PUT", body }),
       invalidatesTags: ["BusinessMembership"],
     }),
+    myDocumentRenewals: builder.query({ query: () => "/business-membership/documents", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    sendDocumentRenewal: builder.mutation({ query: (body) => ({ url: "/business-membership/documents", method: "POST", body }), invalidatesTags: ["BusinessMembership"] }),
+    adminExpiringDocuments: builder.query({ query: () => "/admin/business-membership/documents/expiring", transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    adminDocumentRenewals: builder.query({ query: (id) => `/admin/business-membership/${id}/documents`, transformResponse: unwrap, providesTags: ["BusinessMembership"] }),
+    setDocumentExpiry: builder.mutation({ query: ({ id, kind, expiresOn }) => ({ url: `/admin/business-membership/${id}/documents/${kind}`, method: "PATCH", body: { expiresOn } }), invalidatesTags: ["BusinessMembership"] }),
+    reviewDocumentRenewal: builder.mutation({ query: ({ id, ...body }) => ({ url: `/admin/business-membership/document-renewals/${id}`, method: "PATCH", body }), invalidatesTags: ["BusinessMembership"] }),
+    verifyQualifications: builder.mutation({ query: ({ id, verified }) => ({ url: `/admin/business-membership/${id}/qualifications`, method: "PATCH", body: { verified } }), invalidatesTags: ["BusinessMembership"] }),
     requestInspectionEvidence: builder.mutation({
       query: ({ id, reason }) => ({ url: `/admin/business-membership/${id}/request-inspection-evidence`, method: "POST", body: { reason } }),
       invalidatesTags: ["BusinessMembership"],
@@ -29,6 +36,10 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
     businessCheckout: builder.mutation({
       query: ({ planId, orderId, key, promoCode }) => ({ url: "/business-membership/checkout", method: "POST", headers: { "Idempotency-Key": key }, body: { planId, orderId, ...(promoCode && { promoCode }) } }),
       transformResponse: unwrap,
+    }),
+    sendMembershipReceipt: builder.mutation({
+      query: ({ key, body }) => ({ url: "/business-membership/receipt", method: "POST", headers: { "Idempotency-Key": key }, body }),
+      transformResponse: unwrap, invalidatesTags: ["BusinessMembership"],
     }),
     refreshBusinessPayment: builder.mutation({
       query: id => ({ url: `/business-membership/orders/${id}/refresh`, method: "POST" }),
@@ -52,7 +63,7 @@ export const businessMembershipApi = api.enhanceEndpoints({ addTagTypes: ["Busin
     saveBusinessPlan: builder.mutation({ query: (body) => ({ url: "/admin/business-membership/plans", method: "POST", body }), invalidatesTags: ["BusinessMembership"] }),
     archiveBusinessPlan: builder.mutation({ query: (id) => ({ url: `/admin/business-membership/plans/${id}`, method: "DELETE" }), invalidatesTags: ["BusinessMembership"] }),
     refundBusinessPayment: builder.mutation({
-      query: ({ id, reason }) => ({ url: `/admin/business-membership/orders/${id}/refund`, method: "POST", body: { reason } }),
+      query: ({ id, ...body }) => ({ url: `/admin/business-membership/orders/${id}/refund`, method: "POST", body }),
       transformResponse: unwrap,
       invalidatesTags: ["BusinessMembership"],
     }),

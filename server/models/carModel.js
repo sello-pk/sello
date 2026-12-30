@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { COMMERCIAL_FIELDS } from "../../client/src/utils/commercialFields.js";
 
 const carSchema = new mongoose.Schema(
   {
@@ -138,11 +139,11 @@ const carSchema = new mongoose.Schema(
         "Passenger Van",
       ],
     },
-    city: { type: String, required: true },
+    city: { type: String, required: true, set: (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : value },
     country: { type: String, default: "" },
     state: { type: String, default: "" },
     location: { type: String, default: "" },
-    carDoors: { type: Number, default: 4 },
+    carDoors: { type: Number, default() { return ["Bike", "E-bike"].includes(this?.vehicleType) ? undefined : 4; } },
     contactNumber: {
       type: String,
       required: true,
@@ -215,6 +216,9 @@ const carSchema = new mongoose.Schema(
       default: null,
       min: 0,
     },
+    // Details of commercial and farm vehicles. All optional. "hoursUsed" is separate from "mileage": one is never copied into the other.
+    ...Object.fromEntries(Object.entries(COMMERCIAL_FIELDS).map(([name, { kind, min, max, options }]) => [name, kind === "number" ? { type: Number, min, max }
+      : kind === "choice" ? { type: String, enum: [...options, null] } : { type: String, trim: true, maxlength: max }])),
     images: [{ type: String }],
 
     // Legacy sold flags (kept for backwards compatibility)

@@ -48,6 +48,11 @@ export function seedBlogList(store, data) {
   }
 }
 
+/** Vehicle lists, in the shape of each endpoint: [[endpoint, arguments, data]]. */
+export function seedLists(store, rows) {
+  for (const [endpoint, args, data] of rows) store.dispatch(api.util.upsertQueryData(endpoint, args, data));
+}
+
 export function seedCategories(store, categories) {
   store.dispatch(
     api.util.upsertQueryData(

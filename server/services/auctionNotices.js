@@ -96,7 +96,7 @@ export async function sendResultNotices(lotId, io) {
     if (lot.winner) await sendOnce(Escrow, escrow._id, "won", [{
       recipient: lot.winner._id, title: "Auction Won!", type: "success",
       message: escrow.amountDue > 0
-        ? `Congratulations! You won ${name} for ${pkr(lot.finalPrice)}. Remaining payment: ${pkr(escrow.amountDue)}, due by ${when(escrow.paymentDeadline)}. Add this amount to your SELLO wallet, then open Transactions, Escrow and press Pay.`
+        ? `Congratulations! You won ${name} for ${pkr(lot.finalPrice)}. Remaining payment: ${pkr(escrow.amountDue)}, due by ${when(escrow.paymentDeadline)}. Add this amount to your SELLO wallet, then open Transactions, Sale payments and press Pay.`
         : `Congratulations! You won ${name} for ${pkr(lot.finalPrice)}. Your wallet balance covered the full amount.`,
       actionUrl: `/auctions/result?car_id=${lot._id}`, actionText: "Auction result", metadata: { emailPending: true },
     }], io);
@@ -118,7 +118,7 @@ export async function sendPaymentReminders(io, now = new Date()) {
     const lot = await loadLot(escrow.auctionCar);
     await sendOnce(Escrow, escrow._id, "payment-24", [{
       recipient: escrow.buyer, title: "Auction payment due soon", type: "warning",
-      message: `${pkr(escrow.amountDue)} for ${lotName(lot)} is due by ${when(escrow.paymentDeadline)}. Open Transactions, Escrow and press Pay.`,
+      message: `${pkr(escrow.amountDue)} for ${lotName(lot)} is due by ${when(escrow.paymentDeadline)}. Open Transactions, Sale payments and press Pay.`,
       actionUrl: "/auctions/transactions?tab=escrow", actionText: "Transactions", metadata: { emailPending: true },
     }], io);
   }

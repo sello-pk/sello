@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { pkDateTime } from "./AdminUI";
 import { useState } from "react";
 import { useDispatch } from "react-redux";
@@ -51,7 +52,7 @@ const FeaturedOrdersSection = () => {
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `featured-receipt.${file.type === "image/png" ? "png" : "jpg"}`;
+      link.download = `featured-receipt.${{ "image/png": "png", "application/pdf": "pdf" }[file.type] || "jpg"}`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -62,14 +63,15 @@ const FeaturedOrdersSection = () => {
   const submitReview = async (event) => {
     event.preventDefault();
     try {
+      let result;
       if (review.action === "reconcile") {
         const { id, reason, reference } = review;
         await reconcileOrder({ id, reason, reference }).unwrap();
       } else {
-        await reviewOrder(review).unwrap();
+        result = await reviewOrder(review).unwrap();
       }
       setReview(null);
-      toast.success("Payment review recorded.");
+      toast.success((result?.data ?? result)?.waitsForSecondPerson ? "Recorded. Another staff member must approve it." : "Payment review recorded.");
     } catch (err) {
       toast.error(err?.data?.message || "Could not review payment.");
     }
@@ -84,10 +86,11 @@ const FeaturedOrdersSection = () => {
           <h3 className="font-semibold">Payment methods</h3>
           <fieldset disabled={saving} className="space-y-3">
             <label className="flex gap-2 text-sm"><input type="checkbox" checked={config.safepay === true} onChange={(event) => setDraft({ ...config, safepay: event.target.checked })} /> Safepay</label>
-            {Object.entries(methods).map(([id, label]) => (
+            <p className="text-sm text-gray-600">JazzCash, Easypaisa and bank accounts are kept in one place for all of SELLO: <Link className="font-semibold underline" to="/admin/auction-financial-settings?view=paymentAccounts">Payment accounts</Link>.</p>
+            {Object.entries(methods).filter(([id]) => settings[id]?.instructions).map(([id, label]) => (
               <div key={id} className="space-y-2">
                 <label className="flex gap-2 text-sm"><input type="checkbox" checked={config[id]?.enabled === true}
-                  onChange={(event) => setDraft({ ...config, [id]: { ...config[id], enabled: event.target.checked } })} /> {label}</label>
+                  onChange={(event) => setDraft({ ...config, [id]: { ...config[id], enabled: event.target.checked } })} /> {label} (older Featured instructions, used only while the shared account is empty)</label>
                 <textarea aria-label={`${label} payment instructions`} placeholder={`${label} payment instructions`} className={`w-full ${input}`}
                   maxLength={500} required={config[id]?.enabled === true} value={config[id]?.instructions || ""}
                   onChange={(event) => setDraft({ ...config, [id]: { ...config[id], instructions: event.target.value } })} />
@@ -127,11 +130,12 @@ const FeaturedOrdersSection = () => {
           {order.manualPayment?.method && (
             <>
               <p>{methods[order.manualPayment.method]} · Ref. {order.manualPayment.reference}</p>
+              {order.status === "manual_review" && order.manualPayment.received && <p>Recorded by {order.manualPayment.received.name || "staff"}. Another staff member must approve it.</p>}
               {order.manualPayment.reason && <p>Review: {order.manualPayment.reason}</p>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => download(order._id)} className={button}>Download receipt</button>
                 {order.status === "manual_review" && ["approve", "reject"].map((action) => (
-                  <button key={action} type="button" onClick={() => setReview({ id: order._id, action, reason: "" })} className={button}>{action === "approve" ? "Approve" : "Reject"}</button>
+                  <button key={action} type="button" onClick={() => setReview({ id: order._id, action, reason: "" })} className={button}>{action === "reject" ? "Reject" : order.manualPayment.received ? "Approve payment" : "Record payment"}</button>
                 ))}
               </div>
             </>
@@ -144,7 +148,7 @@ const FeaturedOrdersSection = () => {
                 <input aria-label="Completed refund reference" placeholder="Completed refund reference" required maxLength={120}
                   value={review.reference} className={input} onChange={(event) => setReview({ ...review, reference: event.target.value })} />
               )}
-              <button type="submit" disabled={reviewing || reconciling || !review.reason.trim()} className={button}>Confirm {review.action}</button>
+              <button type="submit" disabled={reviewing || reconciling || !review.reason.trim()} className={button}>{review.action === "approve" ? order.manualPayment?.received ? "Approve payment" : "Money received" : `Confirm ${review.action}`}</button>
               <button type="button" disabled={reviewing || reconciling} onClick={() => setReview(null)} className={button}>Cancel</button>
             </form>
           )}

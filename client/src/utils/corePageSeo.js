@@ -89,7 +89,7 @@ export const categoryPageSeo = {
     canonical: "https://sello.pk/",
   },
   vans: {
-    title: "Van for Sale in Pakistan | Bus Listings – Sello.pk",
+    title: "Van for Sale in Pakistan | Van Listings – Sello.pk",
     description:
       "Browse van listings in Pakistan on Sello.pk. Compare prices, explore features, and contact sellers directly.",
     keywords:
@@ -137,3 +137,21 @@ export function getCategoryPageSeo(slug) {
   const { title, description, keywords } = entry;
   return { title, description, keywords, exactTitle: true };
 }
+
+/** The words of the inspection page. The page and its first HTML use the same text. */
+export const inspectionPageSeo = {
+  title: "Car Inspection Services in Pakistan | SELLO",
+  description: "Find eligible inspection providers in the locations they serve. Compare available services, prices and appointments, then book a car inspection online with SELLO.",
+  canonical: "https://sello.pk/car-inspection",
+};
+export const inspectionSteps = [
+  ["Tell us your vehicle and city", "It takes less than a minute."],
+  ["Choose an inspector on the map", "Compare distance, price and free times near you."],
+  ["Book, pay and get your report", "Pay online with Safepay. If the inspector cancels, you can get a full refund."],
+];
+export const inspectionFaqs = [
+  { q: "What does the inspector check?", a: "The mechanical parts, body, tyres, electrical system and interior. The report describes the vehicle on that day. It does not promise that the vehicle will not have a fault later." },
+  { q: "Do I have to take the vehicle somewhere?", a: "You can take it to the inspector. Some inspectors also come to your address if you are in their area." },
+  { q: "When is my booking confirmed?", a: "After your payment is received. The inspector then accepts the booking. If they decline, you can get a full refund or book another inspector." },
+  { q: "Does the report prove ownership?", a: "No. It is only about the vehicle’s condition. It is not a government verification, transfer, fitness or emissions record." },
+];

@@ -1,3 +1,4 @@
+import { commercialFilterKeys } from "../../../utils/commercialFields";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -7,7 +8,7 @@ import { useDeleteSavedSearchMutation, useGetSavedSearchesQuery, useSaveSearchMu
 
 const field = "min-h-11 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900";
 const button = "min-h-11 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50";
-const FILTERS = ["search", "vehicleType", "make", "model", "yearMin", "yearMax", "condition", "priceMin", "priceMax", "fuelType", "transmission", "bodyType", "regionalSpec", "mileageMin", "mileageMax", "city", "ownerType", "warranty"];
+const FILTERS = ["search", "vehicleType", "make", "model", "yearMin", "yearMax", "condition", "priceMin", "priceMax", "fuelType", "transmission", "bodyType", "regionalSpec", "mileageMin", "mileageMax", "city", "ownerType", "warranty", ...commercialFilterKeys];
 const problem = (error, text) => toast.error(error?.data?.message || text);
 
 /** The page of the link in an email. It works without signing in, and also while the feature is switched off. */

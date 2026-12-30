@@ -1,3 +1,4 @@
+import { usageLabel } from "../../../utils/commercialFields";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useRecentlyViewedCars } from "../../../hooks/useRecentlyViewedCars";
@@ -252,7 +253,7 @@ const RecentlyViewedCars = () => {
                           {car.year}
                         </span>
                       )}
-                      {car.mileage && (
+                      {usageLabel(car) && (
                         <span className="flex items-center gap-1">
                           <svg
                             className="w-4 h-4"
@@ -267,7 +268,7 @@ const RecentlyViewedCars = () => {
                               d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"
                             />
                           </svg>
-                          {car.mileage.toLocaleString()} km
+                          {usageLabel(car)}
                         </span>
                       )}
                     </div>

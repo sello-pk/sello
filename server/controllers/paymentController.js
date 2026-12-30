@@ -5,14 +5,14 @@ import {
   changeWalletBalance, logWalletTxn, parseMoney, refuse, runInTransaction,
   syncVerifiedTokenCredits as syncVerifiedTokenCreditsToWallet,
 } from "../services/auctionHolds.js";
-import { getOpenPaymentMethods } from "../services/auctionEngine.js";
+import { openManualMethods, paymentReferenceInUse, reconcileAuctionFunds, startAuctionCheckout } from "../services/paymentMethods.js";
 import { AUCTION_CONFIG } from "../config/auctionConfig.js";
 import { SaleFee, FEE_ACCOUNT_TYPES, FEE_CHANNELS } from "../models/saleFeeModel.js";
 import { activeFeeRule, changeFeeStatus, describeFee, feeAccountType } from "../services/saleFees.js";
 import { refundDeductionPercent } from "../services/auctionFinance.js";
 import User from "../models/userModel.js";
 import Logger from "../utils/logger.js";
-import { createAuditLog, escapeRegex, listPage, pageInfo } from "../utils/helpers.js";
+import { createAuditLog, escapeRegex, listPage, pageInfo, uploadPrivateDocument } from "../utils/helpers.js";
 import { firstConfirmation, moneyApprovalLimit, needsSecondPerson, refuseOwnMoney, sameAccount, stillHandlesMoney } from "../services/staffControls.js";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -107,11 +107,7 @@ export const getMyWallet = async (req, res) => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 /** Another deposit that is not rejected already uses this transaction ID. */
-const depositTransactionInUse = (transactionId, exceptId = null) => Deposit.exists({
-  transactionId: new RegExp(`^${transactionId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-  status: { $ne: "rejected" },
-  ...(exceptId ? { _id: { $ne: exceptId } } : {}),
-});
+const depositTransactionInUse = (transactionId, exceptId = null) => paymentReferenceInUse(transactionId, { deposit: exceptId });
 
 export const createDeposit = async (req, res) => {
   try {
@@ -121,8 +117,8 @@ export const createDeposit = async (req, res) => {
     if (!amount || !method) {
       return res.status(400).json({ success: false, message: "A valid amount in PKR and a payment method are required" });
     }
-    if (method !== "cash_office") {
-      if (!(await getOpenPaymentMethods()).some(({ id }) => id === method)) {
+    if (!["cash_office", "safepay"].includes(method)) {
+      if (!(await openManualMethods()).some(({ id }) => id === method)) {
         return res.status(400).json({ success: false, message: "This payment method is not available right now" });
       }
       if (transactionId.length < 4 || transactionId.length > 64) {
@@ -146,17 +142,28 @@ export const createDeposit = async (req, res) => {
       return res.status(400).json({ success: false, message: "You already have a pending deposit. Wait for it to be processed." });
     }
 
+    // Paid by card: the wallet entry is made only after Safepay confirms the payment.
+    if (method === "safepay") {
+      const url = await startAuctionCheckout({ user: req.user._id, type: "wallet_deposit_card", amount, returnPath: "/auctions/transactions" });
+      return res.json({ success: true, data: { url } });
+    }
+    const receipt = /^data:(?:image\/(?:jpe?g|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(req.body.receipt || "");
+    if (method !== "cash_office" && !receipt) return res.status(400).json({ success: false, message: "Upload your payment receipt (JPG, PNG, WebP or PDF)" });
+    // The receipt is stored as a private file. The database keeps only its reference.
+    const receiptUrl = receipt ? await uploadPrivateDocument(Buffer.from(receipt[1], "base64"), { folder: "auction_receipts" }) : "";
+
     const deposit = await Deposit.create({
       user: req.user._id,
       amount,
       method,
       transactionId,
-      receiptUrl: /^https:\/\/\S{4,2000}$/.test(req.body.receiptUrl || "") ? req.body.receiptUrl : "",
+      receiptUrl,
       notes: String(notes || "").slice(0, 1000),
     });
 
     res.status(201).json({ success: true, data: deposit, message: "Deposit submitted for approval" });
   } catch (error) {
+    if (error.statusCode) return res.status(error.statusCode).json({ success: false, message: error.message });
     Logger.error("createDeposit error", error);
     res.status(500).json({ success: false, message: "Failed to submit deposit" });
   }
@@ -164,6 +171,7 @@ export const createDeposit = async (req, res) => {
 
 export const getMyDeposits = async (req, res) => {
   try {
+    await reconcileAuctionFunds(req.user._id);
     const deposits = await Deposit.find({ user: req.user._id }).select("-firstApproval -processedBy")
       .sort({ createdAt: -1 })
       .lean();

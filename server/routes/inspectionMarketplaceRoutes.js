@@ -1,7 +1,10 @@
+import Notification from "../models/notificationModel.js";
+import { providerDetailsView } from "../services/businessMembershipRules.js";
 import { needsSecondPerson, sameAccount, SECOND_PERSON_MESSAGE, stillHandlesMoney, waitsForSecondRefundPerson } from "../services/staffControls.js";
 import { closeCase, openCase } from "../services/customerCases.js";
 import { requirePaymentsEnabled } from "../services/featuredPaymentSettings.js";
 import { applyDealerInspectionBackfill, INSPECTION_BACKFILL_CONFIRMATION, INSPECTION_BACKFILL_BATCH_SIZE } from "../services/dealerInspectionBackfill.js";
+import { notifyManualPayment, readManualPayment, receiptUpload, saveManualPayment } from "../services/paymentMethods.js";
 import express from "express";
 import { createHash, randomBytes } from "node:crypto";
 import jwt from "jsonwebtoken";
@@ -80,8 +83,10 @@ const publicService = (provider, service, settings, now = new Date()) => ({
     provider.mobileRadiusKm && Number.isFinite(provider.latitude) && Number.isFinite(provider.longitude)
   )).flatMap((mode) => publicOption(provider, service, mode, settings, now)),
 });
+const requestedCategories = (provider) => provider.vehicleCategories?.length ? [...provider.vehicleCategories] : ["Car"];
+/** What customers can book: asked for by the provider, allowed on SELLO, and allowed by Admin for this provider. */
 const providerVehicleCategories = (provider, settings) =>
-  (provider.vehicleCategories?.length ? provider.vehicleCategories : ["Car"]).filter((name) => settings.vehicleCategories.includes(name));
+  requestedCategories(provider).filter((name) => settings.vehicleCategories.includes(name) && (!Array.isArray(provider.approvedCategories) || provider.approvedCategories.includes(name)));
 // End a booking, free its slot and, when it was paid, let the customer choose what happens next.
 const cancelBooking = async (record, { by, reason }, session) => {
   const paid = record.status !== "held" && record.totalPaisas > 0 && Boolean(record.order);
@@ -92,6 +97,8 @@ const cancelBooking = async (record, { by, reason }, session) => {
   await record.save({ session });
   return paid;
 };
+/** The inspection keeps one usage number: working hours for farm vehicles, kilometres for the others. Kilometres of a farm advert are never used as hours. */
+const inspectionUsage = (car) => car.vehicleType === "Farm" ? car.hoursUsed ?? undefined : car.mileage;
 const nextStep = (paid) => paid ? "Open My Inspections to choose a full refund or a new booking." : "You can book another provider from My Inspections.";
 const distance = (lat, lng, provider, precise = false) => {
   if (![lat, lng, provider.latitude, provider.longitude].every(Number.isFinite)) return null;
@@ -106,6 +113,8 @@ const customerBooking = (booking) => ({
   mode: booking.mode, startsAt: booking.startsAt, endsAt: booking.endsAt, holdUntil: booking.holdUntil, cancellationHours: booking.cancellationHours,
   totalPaisas: booking.totalPaisas, order: booking.order?._id ?? booking.order,
   paymentStatus: booking.populated("order") ? booking.order?.status : undefined,
+  paymentMethod: booking.populated("order") ? booking.order?.manualPayment?.method : undefined,
+  paymentNote: booking.populated("order") && booking.order?.status === "rejected" ? booking.order.manualPayment?.reason : undefined,
   canCancelHold: booking.status === "held" && booking.order?.status === "draft" && !booking.order.checkoutClaimedAt,
   location: booking.mode === "mobile" ? booking.visitAddress : booking.providerAddress,
   providerDecision: booking.providerDecision,
@@ -148,7 +157,7 @@ router.get("/inspection-marketplace/providers", handle(async (req, res) => {
   const [accounts, profiles] = await Promise.all([
     User.find({ _id: { $in: owners }, status: "active" }).select("sellerRating reviewCount").lean(),
     BusinessMembership.find({ owner: { $in: owners }, verification: "approved", membership: "enabled",
-      startsAt: { $lte: now }, expiresAt: { $gt: now } }).select("owner providerType").lean(),
+      startsAt: { $lte: now }, expiresAt: { $gt: now } }).select("owner providerType profile qualificationsVerified").lean(),
   ]);
   const accountById = new Map(accounts.map((account) => [String(account._id), account]));
   const profileByOwner = new Map(profiles.map((profile) => [String(profile.owner), profile]));
@@ -165,6 +174,7 @@ router.get("/inspection-marketplace/providers", handle(async (req, res) => {
       verifiedBusiness: Boolean(profile),
       professional: profile?.providerType === "professional",
       vehicleCategories: providerVehicleCategories(provider, settings),
+      ...(profile && providerDetailsView(profile)),
       sellerRating: account?.reviewCount > 0 ? account.sellerRating : undefined,
       sellerReviewCount: account?.reviewCount || 0,
       services: provider.services.filter((service) => service.active && publicService(provider, service, settings, now).options.length > 0).map((service) => ({
@@ -219,15 +229,15 @@ router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) =>
   if (listingId) {
     if (!objectId(listingId)) fail(400, "Invalid vehicle listing.");
     const car = await Car.findOne({ _id: listingId, postedBy: req.user._id, status: { $ne: "deleted" } })
-      .select("make model variant year mileage vehicleType").lean();
+      .select("make model variant year mileage hoursUsed vehicleType").lean();
     if (!car) fail(404, "Your vehicle listing was not found.");
-    details = { category: car.vehicleType || "Car", listing: car._id, make: car.make, model: car.model, variant: car.variant, year: car.year, mileage: car.mileage,
+    details = { category: car.vehicleType || "Car", listing: car._id, make: car.make, model: car.model, variant: car.variant, year: car.year, mileage: inspectionUsage(car),
       registration: trim(vehicle?.registration, 40) };
   } else if (auctionCarId) {
     if (!objectId(auctionCarId)) fail(400, "Invalid auction vehicle.");
-    const lot = await AuctionCar.findOne({ _id: auctionCarId, status: { $in: ["approved", "live"] } }).select("car").populate("car", "make model variant year mileage vehicleType").lean();
+    const lot = await AuctionCar.findOne({ _id: auctionCarId, status: { $in: ["approved", "live"] } }).select("car").populate("car", "make model variant year mileage hoursUsed vehicleType").lean();
     if (!lot?.car) fail(404, "This auction vehicle can no longer be inspected.");
-    const { make, model, variant, year, mileage, vehicleType } = lot.car;
+    const { make, model, variant, year, vehicleType } = lot.car, mileage = inspectionUsage(lot.car);
     details = { category: vehicleType || "Car", auctionCar: lot._id, make, model, variant, year, mileage, registration: trim(vehicle?.registration, 40) };
   } else if (savedBookingId) {
     if (!objectId(savedBookingId)) fail(400, "Choose a valid saved vehicle.");
@@ -316,7 +326,7 @@ router.post("/inspection-marketplace/bookings", auth, handle(async (req, res) =>
 
 router.get("/inspection-marketplace/my-bookings", auth, handle(async (req, res) => {
   const records = await Booking.find({ customer: req.user._id }).sort({ startsAt: -1 }).limit(100)
-    .populate("order", "status inspectionRefund.status +checkoutClaimedAt");
+    .populate("order", "status inspectionRefund.status manualPayment.method manualPayment.reason +checkoutClaimedAt");
   const { noShowMinutes } = await loadInspectionSettings();
   const accepted = records.filter((row) => row.providerDecision?.status === "accepted" && row.status !== "cancelled");
   const providers = await InspectionProvider.find({ _id: { $in: accepted.map((row) => row.provider) } }).select("owner name").lean();
@@ -386,14 +396,15 @@ router.post("/inspection-marketplace/bookings/:id/resolution", auth, handle(asyn
   if (!booking) fail(409, "This booking is not cancelled.");
   let refund;
   if (booking.cancellation.refundRequired) {
-    const order = await PaymentOrder.findById(booking.order).select("inspectionRefund.status");
+    const order = await PaymentOrder.findById(booking.order).select("inspectionRefund.status manualPayment.method");
+    const manual = order?.manualPayment?.method;
     refund = order?.inspectionRefund?.status;
     if (!refund) {
       // If Safepay cannot answer now, the background job retries and Admin can see it.
       refund = await requestInspectionRefund(booking._id, req.user._id).catch(() => "queued");
       await notifyInspection(booking, "Full refund requested", refund === "pending"
         ? "Your full refund was sent to Safepay. Your bank decides how long it takes to arrive." : "We received your refund request and SELLO is processing it.", null,
-        { provider: "The customer is receiving a full refund for this cancelled booking.", admin: `Full refund ${refund === "pending" ? "requested from Safepay" : "needs attention: Safepay did not confirm the request"}.` });
+        { provider: "The customer is receiving a full refund for this cancelled booking.", admin: `Full refund ${refund === "pending" ? "requested from Safepay" : manual ? "needed: send the money back and record the transfer" : "needs attention: Safepay did not confirm the request"}.` });
     }
   }
   send(res, { choice, refund });
@@ -458,7 +469,7 @@ router.patch("/inspection-marketplace/bookings/:id/reschedule", auth, handle(asy
 router.post("/inspection-marketplace/bookings/:id/checkout", auth, requirePaymentsEnabled, handle(async (req, res) => {
   if (!objectId(req.params.id)) fail(400, "Invalid booking.");
   const config = getSafepayConfig();
-  if (!config?.webhookSecret) fail(503, "Online payment is not open yet, so this booking cannot be paid now. No money was taken. Please contact SELLO support.");
+  if (!config?.webhookSecret) fail(503, "Card payment is not open yet. No money was taken. Choose another payment method.");
   const booking = await Booking.findOne({
     _id: req.params.id, customer: req.user._id, status: "held", holdUntil: { $gt: new Date() },
   });
@@ -498,6 +509,29 @@ router.post("/inspection-marketplace/bookings/:id/checkout", auth, requirePaymen
   try { url = await checkout.getHostedUrl(order, tracker, "/car-inspection"); }
   catch { fail(502, "Safepay checkout is unavailable."); }
   send(res, { url });
+}));
+
+// JazzCash, Easypaisa or bank transfer. The time stays reserved until an Admin has checked the money.
+router.post("/inspection-marketplace/bookings/:id/receipt", auth, receiptUpload, handle(async (req, res) => {
+  if (!objectId(req.params.id)) fail(400, "Invalid booking.");
+  const held = await Booking.findOne({ _id: req.params.id, customer: req.user._id, status: "held", holdUntil: { $gt: new Date() } });
+  if (!held) fail(409, "No active payment hold. Choose another appointment.");
+  const match = { _id: held.order, buyer: req.user._id, type: "inspection_booking" };
+  if (await PaymentOrder.exists({ ...match, status: "manual_review" })) return send(res, { status: "manual_review" });
+  const provider = await InspectionProvider.findById(held.provider);
+  if (!provider || provider.status !== "approved" || !await isEligible(provider, new Date())) {
+    fail(409, "The inspection provider is no longer available. Choose another provider.");
+  }
+  const payment = await readManualPayment(req);
+  await PaymentOrder.init();
+  const order = await mongoose.connection.transaction(async (session) => {
+    const saved = await saveManualPayment(match, payment, { session });
+    const kept = await Booking.updateOne({ _id: held._id, status: "held", holdUntil: { $gt: new Date() } }, { $set: { holdUntil: held.startsAt } }, { session });
+    if (!kept.modifiedCount) fail(409, "The payment time ran out. Choose a time again.");
+    return saved;
+  });
+  await notifyManualPayment(order, "submitted");
+  send(res, { status: "manual_review" }, 201);
 }));
 
 router.get("/inspection-marketplace/provider/wallet", auth, handle(async (req, res) => {
@@ -1124,7 +1158,7 @@ router.get("/admin/inspection-marketplace", ...adminFinance, handle(async (req, 
     Booking.find(filter).sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit).limit(limit)
       .populate("customer", "name email")
-      .populate("order", "status payment.verifiedAt adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt"),
+      .populate("order", "status payment.verifiedAt manualPayment.method manualPayment.reference adjustment.state inspectionRefund.status inspectionRefund.manualReference inspectionRefund.manualReviewedAt"),
     Booking.countDocuments(filter),
     Booking.countDocuments(openComplaint),
     Booking.aggregate([
@@ -1355,7 +1389,15 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
     }
     input.reportTemplate = { instructions, requirePhotos };
   }
+  // Categories the provider already offered stay allowed. A new one waits for Admin, who allows each category for each provider.
+  const offered = provider.isNew ? [] : requestedCategories(provider);
   provider.set(input);
+  if (selfService) {
+    if (!Array.isArray(provider.approvedCategories)) provider.approvedCategories = offered;
+  } else if (Array.isArray(provider.approvedCategories)) {
+    // A category that Admin adds in this form is allowed. One that the provider asked for still needs its own decision.
+    provider.approvedCategories = [...new Set([...provider.approvedCategories, ...requestedCategories(provider).filter((name) => !offered.includes(name))])];
+  }
   await provider.validate();
   const settings = await loadInspectionSettings();
   if (provider.vehicleCategories?.some((name) => !settings.vehicleCategories.includes(name))) {
@@ -1391,12 +1433,32 @@ const saveInspectionProvider = (selfService = false) => handle(async (req, res) 
   const created = provider.isNew;
   provider.setupComplete = inspectionSetupComplete({ ...provider.toObject(), setupComplete: undefined });
   if (provider.status === "approved" && !provider.setupComplete) fail(400, "Complete the provider address, working hours and at least one bookable service.");
+  const waiting = requestedCategories(provider).filter((name) => !provider.approvedCategories?.includes(name));
+  const newRequest = selfService && waiting.some((name) => !offered.includes(name));
   await provider.save();
+  if (newRequest) await Notification.create({ targetRole: "admin", title: "Vehicle category to approve", message: `${provider.name} asks to inspect: ${waiting.join(", ")}.`,
+    actionUrl: "/admin/inspection-marketplace", actionText: "Inspection providers", metadata: { businessOwner: String(provider.owner) } });
   await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_saved", providerId: provider.id,
     status: provider.status, reason: provider.statusReason, before,
     after: Object.fromEntries(fields.map(field => [field, provider.toObject()[field] ?? null])) }, null, req);
   send(res, provider, created ? 201 : 200);
 });
+
+// Admin allows or stops one or more vehicle categories for one provider. Bookings that already exist stay as they are.
+router.patch("/admin/inspection-marketplace/providers/:id/categories", ...admin, handle(async (req, res) => {
+  const { approved } = req.body ?? {};
+  if (!objectId(req.params.id) || !Array.isArray(approved) || approved.some((name) => !inspectionVehicleTypes.includes(name))) fail(400, "Choose valid vehicle categories.");
+  const provider = await InspectionProvider.findById(req.params.id);
+  if (!provider) fail(404, "Provider not found.");
+  if (sameAccount(req.user, provider.owner)) fail(403, "This is your own account. Another staff member must do this.");
+  const before = Array.isArray(provider.approvedCategories) ? [...provider.approvedCategories] : null;
+  provider.approvedCategories = [...new Set(approved)];
+  await provider.save();
+  await createAuditLog(req.user, "settings_changed", { operation: "inspection_provider_categories_changed", providerId: provider.id, before, after: provider.approvedCategories }, provider.owner, req);
+  if (provider.owner) await Notification.create({ recipient: provider.owner, title: "Vehicle categories updated", message: approved.length ? `SELLO allows you to inspect: ${provider.approvedCategories.join(", ")}.` : "SELLO has stopped your vehicle categories for now. Contact SELLO support.",
+    actionUrl: `/${provider.kind === "garage" ? "garage" : "dealer"}/dashboard?tab=inspections`, actionText: "Inspection setup" });
+  send(res, provider);
+}));
 
 router.get("/inspection-marketplace/provider/settings", auth, authorize("dealer", "individual"), handle(async (req, res) => {
   const business = await BusinessMembership.findOne({ owner: req.user._id }).lean();

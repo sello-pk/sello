@@ -1,6 +1,13 @@
 import { loadPublishedBlogArchive } from "./lib/blogArchive.js";
 import { corePageSeo } from "../src/utils/corePageSeo.js";
-import { getRouteSeo } from "../src/utils/routeSeo.js";
+import { getCategoryPageSeo } from "../src/utils/corePageSeo.js";
+import { cityGuides } from "../src/utils/listingsSeo.js";
+import { CATEGORY_TYPES, LISTING_PAGE_SIZE, cleanPath, listingQuery } from "../src/utils/listingUrl.js";
+import { getListingsPageCopy, slugify, unslugify } from "../src/utils/urlBuilders.js";
+import { vehicleGraph, vehicleSeo } from "../src/utils/vehicleSeo.js";
+import { createHash } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import { getRouteSeo, staticSeoPaths } from "../src/utils/routeSeo.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,10 +16,14 @@ import {
   API_BASE_URL,
   SITE_URL,
   articlePlainText,
+  fetchJson,
 } from "./lib/api.js";
-import { applyPageHead, injectScript, injectPrerenderIntoRoot, stripHeroPreloads } from "./lib/htmlHead.js";
+import { applyPageHead, injectScript, injectPrerenderIntoRoot, landingGraph, stripHeroPreloads, toAppShell } from "./lib/htmlHead.js";
 
-const DIST_ROOT = process.env.SELLO_STATIC_OUTPUT_DIR || path.join(CLIENT_ROOT, "dist");
+// site-release.js sets another folder when it refreshes the pages of the live release.
+let DIST_ROOT = process.env.SELLO_STATIC_OUTPUT_DIR || path.join(CLIENT_ROOT, "dist");
+/** The pages of this folder and a short code of the data in each. A page whose data did not change is not made again. */
+export const PAGES_FILE = "prepared-pages.json";
 
 const SKIP_BLOG_PAGES = process.env.SKIP_BLOG_PAGES === "1";
 const ONLY = process.env.ONLY_ROUTE ? String(process.env.ONLY_ROUTE) : null;
@@ -25,12 +36,6 @@ function log(...args) {
     `[render-static] ${new Date().toISOString().slice(11, 19)}`,
     ...args,
   );
-}
-
-function fail(message) {
-  
-  console.error(`[render-static] FATAL: ${message}`);
-  process.exit(1);
 }
 
 // ---------------------------------------------------------------- head utils
@@ -119,7 +124,7 @@ const STATIC_META = {
     canonical: `${SITE_URL}/blog`,
   },
   "/blog/all": {
-    title: "All Blog Posts | Car News & Buying Guides - Sello.pk",
+    title: "All Blog Posts | Car News & Buying Guides – Sello.pk",
     description:
       "Browse all blog articles on Sello.pk covering car buying, selling, auctions, maintenance, and automotive trends in Pakistan.",
     keywords:
@@ -205,11 +210,30 @@ function buildBlogHead(blog) {
 
 // ------------------------------------------------------------------- writing
 
+/** The new file takes the place of the old one in one step, so a visitor never gets half a page. */
+function writeFile(file, content) {
+  const next = `${file}.${process.pid}.new`;
+  fs.writeFileSync(next, content, "utf8");
+  fs.renameSync(next, file);
+}
+
 function outputPathFor(routePath) {
   const clean = routePath.replace(/^\/+|\/+$/g, "");
   return clean
     ? path.join(DIST_ROOT, clean, "index.html")
     : path.join(DIST_ROOT, "index.html");
+}
+
+/** While a page is made, a picture has its source address. Here it gets the address that the visitor's browser can open. */
+function publicPictures(html) {
+  const folder = path.join(DIST_ROOT, "assets"), built = fs.existsSync(folder) ? fs.readdirSync(folder) : [];
+  return html.replace(/(["'(])\/src\/(assets\/[^"')?]+)/g, (found, open, source) => {
+    const { name, ext } = path.parse(source), file = built.find((row) => row.startsWith(`${name}-`) && row.endsWith(ext) && row.length === name.length + ext.length + 9);
+    if (file) return `${open}/assets/${file}`;
+    const small = path.join(CLIENT_ROOT, "src", source);
+    // The build puts very small pictures into the code itself, so they have no file.
+    return fs.existsSync(small) && fs.statSync(small).size < 8192 ? `${open}data:image/${ext === ".svg" ? "svg+xml" : ext.slice(1)};base64,${fs.readFileSync(small).toString("base64")}` : found;
+  });
 }
 
 async function renderOne(renderer, entry, route) {
@@ -218,9 +242,9 @@ async function renderOne(renderer, entry, route) {
   if (route.seed) {
     route.seed(store);
   }
-  const body = await renderer.renderRoute(route.path, store);
+  const body = publicPictures(await renderer.renderRoute(route.path, store));
 
-  const shellPath = path.join(DIST_ROOT, "index.html");
+  const shellPath = path.join(DIST_ROOT, "app-shell.html");
   if (!fs.existsSync(shellPath)) {
     throw new Error(
       `${shellPath} not found - run "vite build" before render-static-html`,
@@ -243,7 +267,7 @@ async function renderOne(renderer, entry, route) {
   }
   const outPath = outputPathFor(route.path);
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
-  fs.writeFileSync(outPath, finalHtml, "utf8");
+  writeFile(outPath, finalHtml);
 
   const bodyWords = (body.replace(/<[^>]+>/g, " ") || "")
     .split(/\s+/)
@@ -296,6 +320,10 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
       seed: null,
     });
   }
+  // The guides bring most visitors from Google, so their text is in the first HTML too.
+  for (const guide of staticSeoPaths.filter((address) => /^\/(vehicle-verification|driving-licence)(\/|$)/.test(address))) {
+    routes.push({ path: guide, head: (html) => applyPageHead(html, { ...getRouteSeo(guide), title: guide.startsWith("/driving") ? getRouteSeo(guide).title : fullTitle(getRouteSeo(guide).title), canonical: `${SITE_URL}${guide}` }), seed: null });
+  }
 
   const seedBlogListing = (store) => {
     entry.seedBlogList(store, listData);
@@ -304,11 +332,13 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
 
   routes.push({
     path: "/blog",
+    data: listData,
     head: buildStaticHead(STATIC_META["/blog"]),
     seed: seedBlogListing,
   });
   routes.push({
     path: "/blog/all",
+    data: listData,
     head: buildStaticHead(STATIC_META["/blog/all"]),
     seed: seedBlogListing,
   });
@@ -317,6 +347,7 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
     const slug = String(blog.slug || blog._id);
     routes.push({
       path: `/blog/${slug}`,
+      data: blog,
       head: buildBlogHead(blog),
       seed: (store) => {
         entry.seedArticle(store, blog);
@@ -336,6 +367,105 @@ function buildRoutes({ entry, categories, listData, blogsBySlug, relatedDataBySl
     });
   }
   return routes;
+}
+
+const readApi = async (route, args) => (await fetchJson(`${API_BASE_URL}${route}?${new URLSearchParams(args)}`, { retries: 2, timeoutMs: 30_000 })).data;
+const forSale = (car) => !car.isSold && car.status !== "sold";
+
+/** Every public vehicle, with all its details. Sold vehicles are included. */
+export async function loadVehicles() {
+  const cars = [];
+  for (let page = 1, pages = 1; page <= pages && page <= 1000; page += 1) {
+    const data = await readApi("/cars/pages", { page, limit: 100 });
+    if (!Array.isArray(data?.cars) || !Number.isInteger(data.total)) throw new Error("The API gave no vehicle list");
+    cars.push(...data.cars); pages = data.pages;
+    if (page === pages && cars.length < data.total) throw new Error(`The API gave ${cars.length} of ${data.total} vehicles`);
+  }
+  return cars;
+}
+
+/**
+ * The main list, each category, each city and each vehicle, with its real content in the first HTML.
+ * The browser starts from the same data and then asks the API again, so visitors always see today's vehicles.
+ * An API problem stops the build. An empty page must never take the place of a good one.
+ */
+export async function buildListingRoutes(entry) {
+  const vehicles = await loadVehicles();
+  const read = async (route, args) => {
+    const { cars, total, page = 1, pages = 1 } = await readApi(route, args);
+    if (!Array.isArray(cars)) throw new Error(`No list for ${route}`);
+    // Phone numbers stay out of the saved page. The browser asks the API for them, as before. Views change all the time and are not shown.
+    return { cars: cars.map(({ contactNumber: _phone, whatsappNumber: _whatsapp, views: _views, ...car }) => car), total, page, pages };
+  };
+  const withData = (lists) => (html) => injectScript(html, "application/json", "sello-prepared-lists", safeJson(lists));
+  const listPage = (address, lists, seo, heading) => ({ path: address, data: [lists, seo], seed: (store) => entry.seedLists(store, lists), head: (html) => {
+    const canonical = `${SITE_URL}${address}`;
+    const out = applyPageHead(html, { ...seo, title: fullTitle(seo.title), canonical });
+    return withData(lists)(injectScript(out, "application/ld+json", "structured-data", safeJson(landingGraph(SITE_URL, { ...seo, canonical, heading }))));
+  } });
+  const routes = [];
+  const all = { page: 1, limit: LISTING_PAGE_SIZE };
+  routes.push(listPage("/listings", [["getCars", all, await read("/cars", all)]], corePageSeo.listings, "Cars for sale in Pakistan"));
+  routes.push(listPage("/listings/categories", [], getRouteSeo("/listings/categories"), "Browse vehicles by category"));
+  for (const [slug, vehicleType] of Object.entries(CATEGORY_TYPES)) {
+    const args = listingQuery({ filters: { vehicleType } });
+    routes.push(listPage(`/listings/${slug}`, [["getFilteredCars", args, await read("/cars/filter", args)]], getCategoryPageSeo(slug), `${unslugify(slug)} for sale in Pakistan`));
+  }
+  // The prepared cities, and the plain result page of every other city that has a vehicle.
+  const slugs = new Set([...Object.keys(cityGuides), ...vehicles.map((car) => slugify(car.city)).filter(Boolean)]);
+  for (const slug of slugs) {
+    if (cleanPath(`/used-cars/${slug}`) !== `/used-cars/${slug}`) continue;
+    const name = cityGuides[slug]?.name || unslugify(slug), args = listingQuery({ filters: { city: unslugify(slug) } });
+    const found = await read("/cars/filter", args), lists = [["getFilteredCars", args, found]];
+    if (cityGuides[slug]) lists.push(["getCitySummary", name, await readApi("/cars/stats/city", { city: name })]);
+    // A city without a vehicle for sale stays open for visitors. Google gets it back with the next vehicle.
+    routes.push(listPage(`/used-cars/${slug}`, lists, { ...getListingsPageCopy({ city: name }), ...(!found.cars.some(forSale) && { robots: "noindex, follow" }) }, `Used cars for sale in ${name}`));
+  }
+  for (const car of vehicles) {
+    const seo = vehicleSeo(car), lists = [["getSingleCar", String(car._id), { ...car, prepared: true }]];
+    routes.push({ path: seo.canonical.slice(SITE_URL.length), vehicle: true, data: car, seed: (store) => entry.seedLists(store, lists),
+      head: (html) => withData(lists)(injectScript(applyPageHead(html, seo), "application/ld+json", "structured-data", safeJson(vehicleGraph(car)))) });
+  }
+  return routes;
+}
+
+const dataCode = (route) => createHash("sha1").update(JSON.stringify(route.data ?? "")).digest("hex").slice(0, 16);
+const readPages = (root) => { try { return JSON.parse(fs.readFileSync(path.join(root, PAGES_FILE), "utf8")); } catch { return {}; } };
+
+async function renderAll(renderer, routes) {
+  const results = await mapLimit(routes, CONCURRENCY, (route) => renderOne(renderer, renderer.entry, route));
+  const errors = results.filter((row) => row.error);
+  for (const { route, error } of errors) console.error(`[render-static] ERROR ${route?.path}: ${process.env.SELLO_DEBUG ? error?.stack : error?.message}`);
+  if (errors.length) throw new Error(`${errors.length} page(s) failed`);
+  return results.length;
+}
+
+/**
+ * Makes only the pages whose data changed since the last time, in the folder of the live release.
+ * Every page is prepared from the API answer first. When the API fails or gives far fewer vehicles than before, nothing is written.
+ */
+export async function refreshPages(root) {
+  DIST_ROOT = root;
+  const { createRenderer } = await import("./ssr-render.js");
+  const renderer = await createRenderer();
+  try {
+    const before = readPages(root), routes = await buildListingRoutes(renderer.entry);
+    const isVehicle = (address) => /^\/cars\/.+-[a-f0-9]{24}$/i.test(address), count = (list) => list.filter(isVehicle).length;
+    const had = count(Object.keys(before)), has = routes.filter((route) => route.vehicle).length;
+    if (had >= 10 && has < had * 0.7) throw new Error(`Only ${has} of ${had} vehicles came back. Nothing was changed.`);
+    const archive = await loadPublishedBlogArchive(), articles = Object.keys(before).filter((address) => address.startsWith("/blog/")).length;
+    if (articles >= 10 && archive.blogsBySlug.size < articles * 0.7) throw new Error("Far fewer articles came back. Nothing was changed.");
+    routes.push(...buildRoutes({ entry: renderer.entry, ...archive }).filter((route) => route.path.startsWith("/blog")));
+    const changed = routes.filter((route) => before[route.path] !== dataCode(route) || !fs.existsSync(outputPathFor(route.path)));
+    if (changed.length) await renderAll(renderer, changed);
+    const now = Object.fromEntries(routes.map((route) => [route.path, dataCode(route)]));
+    // A deleted vehicle, a corrected city or an unpublished article: its old file goes, so the server can give the right answer.
+    const removed = Object.keys(before).filter((address) => !now[address] && /^\/(cars|used-cars|blog)\//.test(address));
+    for (const address of removed) fs.rmSync(path.dirname(outputPathFor(address)), { recursive: true, force: true });
+    const kept = Object.fromEntries(Object.entries(before).filter(([address]) => !removed.includes(address)));
+    if (changed.length || removed.length) writeFile(path.join(root, PAGES_FILE), JSON.stringify({ ...kept, ...now }));
+    return { changed: changed.map((route) => route.path), removed, vehicles: has };
+  } finally { await renderer.close(); }
 }
 
 // -------------------------------------------------------------------- run
@@ -368,6 +498,9 @@ async function main() {
     relatedDataBySlug,
   });
 
+  fs.writeFileSync(path.join(DIST_ROOT, "app-shell.html"), toAppShell(stripHeroPreloads(fs.readFileSync(path.join(DIST_ROOT, "index.html"), "utf8"))), "utf8");
+  if (!ONLY?.startsWith("/blog")) routes.push(...await buildListingRoutes(entry));
+
   let targets = routes;
   if (ONLY) {
     targets = routes.filter(
@@ -375,26 +508,9 @@ async function main() {
     );
     log(`--only filter: ${targets.length} route(s) match ${ONLY}`);
   }
-
-  const results = await mapLimit(targets, CONCURRENCY, (route) =>
-    renderOne(renderer, entry, route),
-  );
-
-  const errors = results.filter((r) => r.error);
-  if (errors.length) {
-    for (const e of errors) {
-      
-      console.error(`[render-static] ERROR ${e.route?.path}: ${e.error?.message}`);
-      if (e.error?.stack && process.env.SELLO_DEBUG) {
-        
-        console.error(e.error.stack);
-      }
-    }
-    fail(`${errors.length} route(s) failed`);
-  }
-
-  const ok = results.filter((r) => !r.error);
-  log(`✓ wrote ${ok.length} static pages, ${errors.length} errors (set SELLO_VERBOSE=1 to list each page)`);
+  const made = await renderAll(renderer, targets);
+  fs.writeFileSync(path.join(DIST_ROOT, PAGES_FILE), JSON.stringify(Object.fromEntries(targets.filter((route) => route.data !== undefined).map((route) => [route.path, dataCode(route)]))), "utf8");
+  log(`✓ wrote ${made} static pages (set SELLO_VERBOSE=1 to list each page)`);
 
   // Homepage-only hero LCP preloads, statically present at parse time. The
   // client (src/main.jsx) id-guards the same tags, so no duplicates on hydration.
@@ -423,7 +539,7 @@ async function main() {
   log("done");
 }
 
-main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
   .then(() => {
     // Exit explicitly: open keep-alive sockets / timers from the SSR bundle
     // kept Node alive ~60s after "done", delaying the sitemap step.

@@ -1100,6 +1100,15 @@ export const adminApi = createApi({
       transformResponse: (response) => response.data,
       providesTags: ["FeaturedOrders"],
     }),
+    getManualPayments: builder.query({
+      query: (params) => ({ url: "/billing/admin/manual-payments", params }),
+      transformResponse: (response) => response.data,
+      providesTags: ["FeaturedOrders"],
+    }),
+    reviewManualPayment: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/billing/admin/manual-payments/${id}/review`, method: "PATCH", body }),
+      invalidatesTags: ["FeaturedOrders"],
+    }),
     reviewFeaturedOrder: builder.mutation({
       query: ({ id, ...body }) => ({ url: `/billing/admin/featured-orders/${id}/review`, method: "PATCH", body }),
       invalidatesTags: ["FeaturedOrders"],
@@ -1675,6 +1684,8 @@ export const {
   useSaveFeaturedPaymentMethodsMutation,
   useGetAdminFeaturedOrdersQuery,
   useReviewFeaturedOrderMutation,
+  useGetManualPaymentsQuery,
+  useReviewManualPaymentMutation,
   useReconcileFeaturedOrderMutation,
   useSaveFeaturedPackageMutation,
   useGetSubscriptionPlanByIdQuery,

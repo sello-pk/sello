@@ -1,3 +1,4 @@
+import { COMMERCIAL_FIELDS, commercialFacts, usageLabel } from "../../utils/commercialFields";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -29,7 +30,8 @@ const listingName = (car) => car.title || [car.make, car.model, car.year].filter
 const listingState = (car) => car.status === "deleted" ? ["Deleted", "bad"] : car.status === "sold" ? ["Sold", "quiet"] : car.saleInProgress ? ["Sale in progress", "info"] : car.isApproved ? ["Approved", "good"] : car.approvedAt ? ["Rejected", "bad"] : ["Waiting", "warn"];
 const csvColumns = [
   { label: "Title", accessor: listingName }, ...["make", "model", "year"].map((key) => ({ label: key[0].toUpperCase() + key.slice(1), accessor: key })),
-  { label: "Price", accessor: (car) => formatCurrencyForExport(car.price) }, { label: "Condition", accessor: "condition" }, { label: "Mileage", accessor: "mileage" },
+  { label: "Price", accessor: (car) => formatCurrencyForExport(car.price) }, { label: "Condition", accessor: "condition" }, { label: "Mileage", accessor: "mileage" }, { label: "Vehicle type", accessor: "vehicleType" }, { label: "Body type", accessor: "bodyType" },
+  ...Object.entries(COMMERCIAL_FIELDS).map(([name, { label, unit }]) => ({ label: unit ? `${label} (${unit})` : label, accessor: name })),
   { label: "Fuel type", accessor: "fuelType" }, { label: "Transmission", accessor: "transmission" }, { label: "City", accessor: "city" },
   { label: "Status", accessor: (car) => listingState(car)[0] }, { label: "Reason", accessor: "rejectionReason" }, { label: "Featured", accessor: (car) => car.featured ? "Yes" : "No" },
   { label: "Created", accessor: (car) => formatDateForExport(car.createdAt) }, { label: "Seller", accessor: (car) => car.postedBy?.name || "" },
@@ -136,7 +138,8 @@ const Listings = () => {
                   return <tr key={car._id} className={selected.has(car._id) ? "bg-amber-50 dark:bg-gray-700" : ""}>
                     <td className="px-4 py-3"><input type="checkbox" className="h-5 w-5" aria-label={`Select ${listingName(car)}`} checked={selected.has(car._id)} onChange={() => toggle(car._id)} /></td>
                     <td className="px-4 py-3"><span className="flex items-center gap-3">{car.images?.[0] ? <img src={car.images[0]} alt="" loading="lazy" className="h-12 w-16 rounded-lg object-cover" /> : <span className="grid h-12 w-16 place-items-center rounded-lg bg-gray-200 text-xs text-gray-700">No photo</span>}
-                      <Link to={`/cars/${car.slug || car._id}`} className="font-semibold text-gray-900 underline dark:text-white">{listingName(car)}</Link></span></td>
+                      <Link to={`/cars/${car.slug || car._id}`} className="font-semibold text-gray-900 underline dark:text-white">{listingName(car)}</Link></span>
+                      <span className="mt-1 block text-xs text-gray-600 dark:text-gray-300">{[car.vehicleType, car.bodyType, usageLabel(car), ...commercialFacts(car).filter(({ name }) => name !== "hoursUsed").map(({ label, value }) => `${label}: ${value}`)].filter(Boolean).join(" · ")}</span></td>
                     <td className="whitespace-nowrap px-4 py-3">{pkr(car.price)}</td><td className="px-4 py-3">{car.city || "—"}</td>
                     <td className="px-4 py-3"><div><StatusBadge tone={tone}>{label}</StatusBadge>{car.featured && <span className="ml-1"><StatusBadge tone="info">Featured</StatusBadge></span>}{label === "Rejected" && car.rejectionReason && <span className="mt-1 block max-w-[16rem] text-gray-600 dark:text-gray-300">{car.rejectionReason}</span>}</div></td>
                     <td className="px-4 py-3">{car.postedBy?.name || "—"}</td><td className="whitespace-nowrap px-4 py-3">{pkDate(car.createdAt)}</td>

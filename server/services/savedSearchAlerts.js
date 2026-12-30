@@ -4,13 +4,14 @@
  * SAVED_SEARCH_TEST_MAILBOX, so a test can never reach a customer.
  */
 import crypto from "node:crypto";
+import { commercialFilter } from "../../client/src/utils/commercialFields.js";
 import Car from "../models/carModel.js";
 import SavedSearch from "../models/savedSearchModel.js";
 import Settings from "../models/settingsModel.js";
 import User from "../models/userModel.js";
 import { getEmailStyles } from "../utils/emailTemplates.js";
 import { buildCarAbsoluteUrl, getPublicSiteOrigin } from "../utils/carUrls.js";
-import { escapeRegex, sendEmail } from "../utils/helpers.js";
+import { cityPattern, escapeRegex, keywordSearch, sendEmail } from "../utils/helpers.js";
 import Logger from "../utils/logger.js";
 import { publicRecordFilter } from "./publicRecordVisibility.js";
 
@@ -42,14 +43,16 @@ export function searchFilter(criteria = {}) {
   const and = [], exact = (value) => new RegExp(`^${escapeRegex(value)}$`, "i");
   for (const field of TEXT) {
     const values = [].concat(criteria[field] ?? []).filter(Boolean);
-    if (values.length) and.push({ $or: values.map((value) => ({ [field]: exact(value) })) });
+    if (values.length) and.push({ $or: values.map((value) => ({ [field]: field === "city" ? cityPattern(value) : exact(value) })) });
   }
   if (criteria.model) and.push({ model: new RegExp(escapeRegex(criteria.model), "i") });
-  if (criteria.search) and.push({ $or: ["title", "make", "model", "description"].map((field) => ({ [field]: new RegExp(escapeRegex(criteria.search), "i") })) });
+  if (criteria.search) and.push({ $or: keywordSearch(criteria.search) });
   for (const [field, min, max] of RANGES) {
     const range = { ...(criteria[min] != null && { $gte: Number(criteria[min]) }), ...(criteria[max] != null && { $lte: Number(criteria[max]) }) };
     if (Object.keys(range).length) and.push({ [field]: range });
   }
+  const extra = commercialFilter(criteria);
+  if (Object.keys(extra).length) and.push(extra);
   return and;
 }
 

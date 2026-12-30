@@ -19,9 +19,16 @@ import Login from "../pages/auth/Login.jsx";
 import CarListings from "../pages/listings/CarListings.jsx";
 import CarDetails from "../pages/listings/CarDetails.jsx";
 import AuctionsActions from "../pages/features/auctions/Actions.jsx";
-// Eager like listings/auctions — avoids post-deploy chunk 404s Google indexed on this URL
-import CarEstimator from "../pages/features/CarEstimator.jsx";
 // Public core routes (Lazy)
+// The estimator and its animation library are a third of the main script, so other pages do not download them.
+const LazyCarEstimator = lazyImport(() => import("../pages/features/CarEstimator.jsx"));
+let readyEstimator = null;
+/** A visit that starts on the estimator loads its code before the first paint, so the page does not jump (main.jsx). */
+export const prepareEstimator = () => import("../pages/features/CarEstimator.jsx").then((page) => { readyEstimator = page.default; });
+const CarEstimator = () => {
+  const [Page] = useState(() => readyEstimator || LazyCarEstimator);
+  return <Page />;
+};
 const Signup = lazyImport(() => import("../pages/auth/SignUp.jsx"));
 const Blog = lazyImport(() => import("../pages/blog/Blog.jsx"));
 const AllBlog = lazyImport(() => import("../pages/blog/AllBlog.jsx"));
@@ -208,7 +215,7 @@ const AppRouter = () => {
       <Routes key={location.pathname === "/car-compare" ? location.pathname : (location.key ?? location.pathname)}>
         {/* Public Routes */}
         <Route path="/" element={<Home />} />
-        <Route path="/home" element={<Home />} />
+        <Route path="/home" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/sign-up" element={<Signup />} />
 
@@ -230,6 +237,8 @@ const AppRouter = () => {
         <Route path="/cars/:id" element={<CarDetails />} />
         <Route path="/filter" element={<FilterPage />} />
         <Route path="/search-results" element={<FilteredResults />} />
+        <Route path="/used-cars/new-satlitite-town-sargodha" element={<Navigate to="/used-cars/sargodha" replace />} />
+        <Route path="/used-cars" element={<Navigate to="/listings" replace />} />
         <Route path="/used-cars/:citySlug" element={<FilteredResults />} />
         <Route path="/view-all-brands" element={<AllBrands />} />
 

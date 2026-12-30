@@ -15,6 +15,8 @@ import { getErrorMessage } from "../../../utils/errorHandler";
 import ImagesUpload from "../createPost/ImagesUpload";
 import Input from "../../utils/filter/Input";
 import SearchableSelect from "../../common/SearchableSelect";
+import CommercialFields, { CommercialInput } from "../../utils/filter/CommercialFields";
+import { BODY_TYPE_VEHICLES, commercialFieldsFor, commercialFormValues } from "../../../utils/commercialFields";
 import FilterSpecs from "../../utils/filter/FilterSpecs";
 import { useCarCategories } from "../../../hooks/useCarCategories";
 import {
@@ -79,6 +81,7 @@ const EditCarForm = () => {
     transmission: "",
     mileage: "",
     bodyType: "",
+    ...commercialFormValues(),
     city: "",
     location: "",
     contactNumber: "",
@@ -132,6 +135,8 @@ const EditCarForm = () => {
   const isLoading = isAuction ? isSavingAuction : isSavingRegular;
 
   const activeCar = isAuction ? (auctionData?.car || auctionData?.auctionCar?.car) : regularCar;
+  // The details follow the real vehicle type, also for a farm or commercial vehicle in an auction.
+  const detailType = isAuction ? (activeCar?.vehicleType || "Car") : formData.vehicleType;
   const activeAuction = isAuction ? auctionData?.auctionCar : null;
 
   // Filter categories by vehicle type from formData
@@ -224,6 +229,7 @@ const EditCarForm = () => {
         transmission: activeCar.transmission || "",
         mileage: activeCar.mileage?.toString() || "",
         bodyType: activeCar.bodyType || "",
+        ...commercialFormValues(activeCar),
         city: activeCar.city || "",
         location: activeCar.location || "",
         contactNumber: activeCar.contactNumber || "",
@@ -295,7 +301,7 @@ const EditCarForm = () => {
     setFormData((prev) => ({ ...prev, [field]: value }));
 
     if (field === "vehicleType" && !isAuction) {
-      setFormData((prev) => ({ ...prev, make: "", model: "" }));
+      setFormData((prev) => ({ ...prev, make: "", model: "", bodyType: "" }));
       setSelectedMake("");
       setAvailableModels([]);
     }
@@ -395,7 +401,12 @@ const EditCarForm = () => {
       "vehicleTypeCategory",
     ];
 
+    // An emptied detail is sent too, so it is really removed. Saved mileage of a farm vehicle is left alone.
+    commercialFieldsFor(formData.vehicleType).forEach((key) => data.append(key, formData[key] ?? ""));
+
     scalarFields.forEach((key) => {
+      if (key === "mileage" && formData.vehicleType === "Farm") return;
+      if (key === "bodyType" && formData.vehicleType !== (activeCar?.vehicleType || "Car") && !BODY_TYPE_VEHICLES.includes(formData.vehicleType)) return;
       const raw = defaults[key] !== undefined ? defaults[key] : formData[key];
       if (raw === undefined || raw === null || raw === "") return;
       data.append(key, String(raw));
@@ -456,7 +467,8 @@ const EditCarForm = () => {
       ["reservePrice", formData.reservePrice],
       ["buyNowPrice", formData.buyNowPrice],
       ["price", formData.price],
-      ["mileage", formData.mileage],
+      ...(detailType === "Farm" ? [] : [["mileage", formData.mileage]]),
+      ...commercialFieldsFor(detailType).map((key) => [key, formData[key] ?? ""]),
       ["fuelType", formData.fuelType],
       ["transmission", formData.transmission],
       ["bodyType", formData.bodyType],
@@ -581,7 +593,8 @@ const EditCarForm = () => {
 
             </div>
           )}
-          <ImagesUpload 
+          <ImagesUpload
+            savedCount={formData.existingImages.length}
             onImagesChange={(files) => {
               handleChange("images", files);
               // If there's a new file and it's the only image or we want to allow it as cover
@@ -633,6 +646,7 @@ const EditCarForm = () => {
         <div className="min-w-0">
           <label className="block mb-1">Description</label>
           <textarea
+            dir="auto"
             value={formData.description}
             onChange={(e) => handleChange("description", e.target.value)}
             placeholder="Describe the vehicle"
@@ -679,10 +693,10 @@ const EditCarForm = () => {
               required
             />
           </div>
-          <div>
+          {detailType === "Farm" ? <CommercialInput name="hoursUsed" value={formData.hoursUsed} onChange={handleChange} /> : <div>
             <label className="block mb-1">Mileage (km)</label>
             <Input inputType="number" value={formData.mileage} onChange={(e) => handleChange("mileage", e.target.value)} placeholder="Mileage" />
-          </div>
+          </div>}
         </div>
 
         {/* SPECS */}
@@ -706,6 +720,8 @@ const EditCarForm = () => {
             </div>
           )}
         </div>
+
+        <CommercialFields vehicleType={detailType} values={formData} onChange={handleChange} savedMileage={activeCar?.mileage} />
 
         {/* CONTACT & LOCATION */}
         <div className="grid min-w-0 [&>div]:min-w-0 md:grid-cols-2 gap-4">

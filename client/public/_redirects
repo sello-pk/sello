@@ -7,6 +7,8 @@
 
 # Consolidate the duplicate listings entry point (exact paths only)
 /cars  /listings  301
+/used-cars  /listings  301
+/used-cars/  /listings  301
 /cars/  /listings  301
 /cars/compare  /car-compare  301
 /cars/compare/  /car-compare  301
@@ -21,10 +23,27 @@
 /assets/categories/farmCat.svg  /assets/categories/farmCat.webp  301
 
 # Brand-specific category redirects (specific brands only, no catch-all)
-/cars/audi  /listings?make=Audi  301
+/cars/audi  /search-results?make=Audi  301
+/cars/bmw  /search-results?make=BMW  301
 
 # Public page renamed: "Petrol Prices" -> "Fuel Prices" (keep old links/indexed URLs working)
 /petrol-prices  /fuel-prices  301
+/home  /  301
+/auctions/betting  /auctions/live  301
+/used-cars/new-satlitite-town-sargodha  /used-cars/sargodha  301
+/blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide-7005  /blog/ev-cars-in-pakistan-2026-complete-price-list-and-buying-guide  301
+/blog/buy-cars-in-pakistan-why-used-car-inspection-matters-0203  /blog/buy-cars-in-pakistan-why-used-car-inspection-matters  301
+
+# One address for every vehicle category
+/listings/car  /listings/cars  301
+/listings/bike  /listings/bikes  301
+/listings/e-bike  /listings/e-bikes  301
+/listings/bus  /listings/buses  301
+/listings/truck  /listings/trucks  301
+/listings/van  /listings/vans  301
+
+# A city without a page made by the build is "not found"
+/used-cars/*  /404.html  404
 
 # SPA fallback (must stay last: first matching rule wins) — all unmatched routes serve index.html
-/*  /index.html  200
+/*  /app-shell.html  200

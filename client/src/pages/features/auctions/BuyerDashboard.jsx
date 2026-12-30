@@ -17,7 +17,7 @@ export default function BuyerDashboard() {
             Buyer Auction Dashboard
           </h1>
           <p className="text-slate-500 mt-1">
-            Quick access to live bidding, results, escrow, wallet and token
+            Quick access to live bidding, results, sale payments, wallet and token
             payments.
           </p>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-6">

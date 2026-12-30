@@ -1,5 +1,4 @@
-import React from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useEffect, useState } from "react";
 import { Plus, Minus } from "lucide-react";
 
 export const FaqAccordionItem = ({
@@ -13,6 +12,15 @@ export const FaqAccordionItem = ({
   buttonClassName = "",
 }) => {
   const Heading = headingAs || "h3";
+  // A closed answer is not in the page. It stays only while it closes. An answer that starts open does not move.
+  const [shown, setShown] = useState(open);
+  const [still, setStill] = useState(open);
+  useEffect(() => {
+    if (open) return void setShown(true);
+    setStill(false);
+    const timer = setTimeout(() => setShown(false), 280);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   return (
     <div
@@ -43,24 +51,17 @@ export const FaqAccordionItem = ({
         </span>
       </button>
 
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            key="content"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.28, ease: [0.04, 0.62, 0.23, 0.98] }}
-            className="overflow-hidden"
-          >
+      {(open || shown) && (
+        <div className={`grid ${open ? still ? "" : "faq-opening" : "faq-closing"}`}>
+          <div className="min-h-0 overflow-hidden">
             <div
               className={`px-5 sm:px-6 pb-5 sm:pb-6 text-slate-600 text-sm leading-relaxed space-y-3 ${contentClassName}`}
             >
               {children}
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

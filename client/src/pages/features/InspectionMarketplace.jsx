@@ -1,8 +1,12 @@
+import { trackEvent, vehicleDetails } from "../../utils/analyticsEvents";
+import { inspectionSteps as howItWorks, inspectionFaqs, inspectionPageSeo } from "../../utils/corePageSeo";
 import toast from "react-hot-toast";
 import { inspectionInput as input, inspectionPrimary as button, inspectionSecondary as secondary, inspectionStatus } from "../../components/features/CarInspection/inspectionStyles";
 import InspectionLoading from "../../components/features/CarInspection/InspectionLoading";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import { ProviderDetails } from "./BusinessMembership";
+import PaymentOptions, { openSafepay } from "../../components/payments/PaymentOptions";
 import {
   FiArrowRight,
   FiArrowLeft,
@@ -82,17 +86,6 @@ const timeLabel = (value) =>
   new Date(value).toLocaleTimeString("en-PK", { ...zone, timeStyle: "short" });
 const dayParts = [["Morning", 0, 12], ["Afternoon", 12, 17], ["Evening", 17, 24]];
 const karachiHour = (value) => Number(new Date(value).toLocaleString("en-GB", { ...zone, hour: "2-digit", hourCycle: "h23" }));
-const howItWorks = [
-  ["Tell us your vehicle and city", "It takes less than a minute."],
-  ["Choose an inspector on the map", "Compare distance, price and free times near you."],
-  ["Book, pay and get your report", "Pay online with Safepay. If the inspector cancels, you can get a full refund."],
-];
-const inspectionFaqs = [
-  { q: "What does the inspector check?", a: "The mechanical parts, body, tyres, electrical system and interior. The report describes the vehicle on that day. It does not promise that the vehicle will not have a fault later." },
-  { q: "Do I have to take the vehicle somewhere?", a: "You can take it to the inspector. Some inspectors also come to your address if you are in their area." },
-  { q: "When is my booking confirmed?", a: "After your payment is received. The inspector then accepts the booking. If they decline, you can get a full refund or book another inspector." },
-  { q: "Does the report prove ownership?", a: "No. It is only about the vehicle’s condition. It is not a government verification, transfer, fitness or emissions record." },
-];
 const visitStatus = {
   held: "Payment needed",
   confirmed: "Confirmed",
@@ -104,7 +97,9 @@ const visitStatus = {
 };
 /** One plain sentence that tells the customer what happens next. */
 const visitNextStep = (visit) => {
+  if (visit.paymentStatus === "manual_review") return "We received your receipt. SELLO is checking the money. Please do not pay again.";
   if (visit.status === "held") return `Pay before ${timeLabel(visit.holdUntil)} to keep this time.`;
+  if (visit.paymentStatus === "rejected") return `We could not confirm your payment. ${visit.paymentNote || ""} Please book again and add the correct receipt.`;
   if (visit.status === "expired") return "The payment was not completed in time, so this inspection was not booked.";
   if (visit.status === "needs_reschedule") return "We received your payment, but this time is no longer free. Choose another time, or cancel and get a full refund.";
   if (visit.status === "in_progress") return "The inspector is working on your vehicle. Your report will appear here.";
@@ -113,14 +108,8 @@ const visitNextStep = (visit) => {
   if (visit.providerDecision?.status === "pending") return "You are booked. The inspector will accept or decline soon, and we will notify you.";
   return visit.mode === "mobile" ? "The inspector will come to your address at this time. Keep the vehicle ready." : "Take the vehicle to the inspector at this time.";
 };
-const needsCustomer = (visit) => ["held", "needs_reschedule"].includes(visit.status) || (visit.status === "cancelled" && !visit.cancellation?.choice) || Boolean(visit.rescheduleProposal?.startsAt);
-const isOldVisit = (visit) => visit.status === "expired" || (visit.status === "cancelled" && !visit.refundRequired);
-
-const inspectionPageSeo = {
-  title: "Car Inspection Services in Pakistan | SELLO",
-  description: "Find eligible inspection providers in the locations they serve. Compare available services, prices and appointments, then book a car inspection online with SELLO.",
-  canonical: "https://sello.pk/car-inspection",
-};
+const needsCustomer = (visit) => visit.paymentStatus === "manual_review" || ["held", "needs_reschedule"].includes(visit.status) || (visit.status === "cancelled" && !visit.cancellation?.choice) || Boolean(visit.rescheduleProposal?.startsAt);
+const isOldVisit = (visit) => (visit.status === "expired" && visit.paymentStatus !== "manual_review") || (visit.status === "cancelled" && !visit.refundRequired);
 
 const inspectionStructuredData = {
   "@context": "https://schema.org",
@@ -316,6 +305,8 @@ const InspectionMarketplace = () => {
   const [locationError, setLocationError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmation, setConfirmation] = useState(null);
+  const [payingVisit, setPayingVisit] = useState("");
+  const [sendReceipt] = inspectionApi.useSendInspectionReceiptMutation();
   const confirmationHeading = useRef(null);
   const [error, setError] = useState("");
   const cards = useRef(new Map());
@@ -526,6 +517,7 @@ const InspectionMarketplace = () => {
       setBookingStep(2);
       return focusBooking();
     }
+    if (bookingStep === 0 && !stepIssue(0)) trackEvent("inspection_booking_start", vehicleDetails({ ...draft.vehicle, vehicleType: vehicleCategory }));
     goToStep(bookingStep + 1);
   };
   const locateMe = () => {
@@ -590,17 +582,25 @@ const InspectionMarketplace = () => {
   const selectDate = (selectedDate) => {
     update({ selectedDate, start: "" });
   };
-  const startPayment = async (id) => {
-    const { url } = await checkout(id).unwrap();
-    const checkoutUrl = new URL(url);
-    if (
-      ![
-        "https://sandbox.api.getsafepay.com",
-        "https://api.getsafepay.com",
-      ].includes(checkoutUrl.origin)
-    )
-      throw Error("Invalid checkout URL.");
-    window.location.assign(checkoutUrl.href);
+  const startPayment = async (id) => openSafepay((await checkout(id).unwrap()).url);
+  const payByReceipt = async (id, { method, reference, receipt }) => {
+    const body = new FormData();
+    body.append("method", method);
+    body.append("reference", reference);
+    body.append("receipt", receipt);
+    await sendReceipt({ id, body }).unwrap();
+    setPayingVisit("");
+    toast.success("Receipt sent. SELLO will check the money and notify you.");
+  };
+  const choosePayment = (id) => {
+    setPayingVisit(id);
+    let tries = 0;
+    const show = () => {
+      const card = document.getElementById(`inspection-${id}`);
+      if (card) card.scrollIntoView({ block: "start", behavior: "smooth" });
+      else if ((tries += 1) < 30) setTimeout(show, 200);
+    };
+    requestAnimationFrame(show);
   };
   const submit = async (event) => {
     event.preventDefault();
@@ -650,8 +650,11 @@ const InspectionMarketplace = () => {
         navigate(`/car-inspection?booking=${booking.id}#my-inspections`, { replace: true });
         requestAnimationFrame(() => document.getElementById("my-inspections")?.scrollIntoView({ behavior: "smooth" }));
       } else if (booking.status === "held") {
-        setNotice("We are keeping this time for you while you pay.");
-        await startPayment(booking.id);
+        setNotice("We are keeping this time for you. Choose how to pay below.");
+        setDraft(fresh);
+        setBookingStep(0);
+        key.current = null;
+        choosePayment(booking.id);
       } else {
         key.current = null;
         setError(
@@ -679,7 +682,7 @@ const InspectionMarketplace = () => {
     return <article key={visit.id} id={`inspection-${visit.id}`} className="scroll-mt-28 space-y-3 rounded-xl border bg-white p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-lg font-semibold">{[visit.vehicle?.year, visit.vehicle?.make, visit.vehicle?.model].filter(Boolean).join(" ")}</h3>
-        <span className={inspectionStatus(visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "pending" : visit.status)}>{visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "Waiting for inspector" : visitStatus[visit.status] || visit.status}</span>
+        <span className={inspectionStatus(visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "pending" : visit.status)}>{visit.status === "confirmed" && visit.providerDecision?.status === "pending" ? "Waiting for inspector" : visit.paymentStatus === "manual_review" ? "Checking payment" : visitStatus[visit.status] || visit.status}</span>
       </div>
       {visitNextStep(visit) && <p className="rounded-lg bg-slate-50 p-3 text-sm font-medium">{visitNextStep(visit)}</p>}
       <dl className="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-2">
@@ -690,9 +693,10 @@ const InspectionMarketplace = () => {
       </dl>
       {visit.status === "cancelled" && visit.cancellation && <CancellationOptions visit={visit} findNew={findNew} onError={setError} />}
       {visit.status === "completed" && <DownloadInspectionReport id={visit.id} share />}
+      {visit.status === "held" && visit.paymentStatus !== "manual_review" && payingVisit === visit.id && <div className="rounded-xl border border-primary-200 p-3 sm:p-4">
+        <PaymentOptions amountText={money(visit.totalPaisas)} onSafepay={() => startPayment(visit.id)} onManual={(payment) => payByReceipt(visit.id, payment)} /></div>}
       <div className="flex flex-wrap items-start gap-2 empty:hidden">
-        {visit.status === "held" && <button type="button" className={button} disabled={paying}
-          onClick={() => startPayment(visit.id).catch((failure) => setError(failure?.data?.message || "Payment is not available right now."))}>Pay now</button>}
+        {visit.status === "held" && visit.paymentStatus !== "manual_review" && payingVisit !== visit.id && <button type="button" className={button} disabled={paying} onClick={() => setPayingVisit(visit.id)}>Pay now</button>}
         {missed && <button type="button" className={button} disabled={reportingMissed} onClick={() => {
           if (window.confirm("Did this inspection not happen? We will cancel the booking and you can choose a full refund or a new booking."))
             reportMissed(visit.id).unwrap().catch((failure) => setError(failure?.data?.message || "Could not report this booking."));
@@ -712,7 +716,8 @@ const InspectionMarketplace = () => {
 
   return (
     <main className="bg-slate-50 text-slate-900">
-      <SEO {...inspectionPageSeo} exactTitle robots="noindex, follow" keywords="" />
+      {/* The public page may be found on Google. An address with a booking or payment in it may not. */}
+      <SEO {...inspectionPageSeo} exactTitle {...(searchParams.size > 0 && { robots: "noindex, follow" })} keywords="" />
       <script type="application/ld+json">{JSON.stringify(inspectionStructuredData)}</script>
       {bookingStep === 0 && <header className="bg-[#0B1736] px-4 pb-16 pt-8 text-center text-white sm:pb-20 sm:pt-12">
         <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-4xl">Get your vehicle checked by an expert</h1>
@@ -732,7 +737,7 @@ const InspectionMarketplace = () => {
                 ["Vehicle", confirmedBooking.vehicleName || [confirmedBooking.vehicle?.year, confirmedBooking.vehicle?.make, confirmedBooking.vehicle?.model].filter(Boolean).join(" ")], ["Inspection", confirmedBooking.serviceName],
                 ["Date", dateLabel(confirmedBooking.startsAt)], ["Time", timeLabel(confirmedBooking.startsAt)],
                 ["Place", confirmedBooking.location || (confirmedProvider ? [confirmedProvider.address, confirmedProvider.city].filter(Boolean).join(", ") : locationName(confirmedBooking.mode))],
-                ["Total", money(confirmedBooking.totalPaisas)], ["Payment", confirmedBooking.totalPaisas ? "Paid with Safepay" : "Free booking"],
+                ["Total", money(confirmedBooking.totalPaisas)], ["Payment", confirmedBooking.totalPaisas ? `Paid with ${({ jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_transfer: "bank transfer" })[confirmedBooking.paymentMethod] || "Safepay"}` : "Free booking"],
               ].map(([label, value]) => <div key={label} className="grid gap-1 py-3 sm:grid-cols-[9rem_1fr]">
                 <dt className="text-slate-600">{label}</dt><dd className="break-words font-semibold">{value}</dd>
               </div>)}
@@ -900,7 +905,7 @@ const InspectionMarketplace = () => {
                     <label className="grid gap-1.5 text-sm font-medium">Number plate (optional)
                       <input className={input} maxLength={40} placeholder="For example, LEB-1234" value={draft.vehicle.registration || ""} onChange={(event) => update({ vehicle: { ...draft.vehicle, registration: event.target.value } })} />
                     </label>
-                    {!auctionCar && !listingId && !savedBookingId && <label className="grid gap-1.5 text-sm font-medium">Kilometres driven (optional)
+                    {!auctionCar && !listingId && !savedBookingId && <label className="grid gap-1.5 text-sm font-medium">{vehicleCategory === "Farm" ? "Working hours (optional)" : "Kilometres driven (optional)"}
                       <input className={input} inputMode="numeric" maxLength={7} placeholder="For example, 45000" value={draft.vehicle.mileage || ""} onChange={(event) => update({ vehicle: { ...draft.vehicle, mileage: event.target.value.replace(/\D/g, "") } })} />
                     </label>}
                   </div>
@@ -1013,6 +1018,7 @@ const InspectionMarketplace = () => {
                   {draft.vehicle.registration && <p className="text-sm text-slate-600">{draft.vehicle.registration}</p>}
                   <button type="button" className="min-h-11 text-sm font-semibold underline underline-offset-4" onClick={() => goToStep(0)}>Change vehicle</button></div>
               </div>
+<ProviderDetails item={provider} className="rounded-xl border border-slate-200 p-4 empty:hidden" />
 {provider.services.length > 1 && <section className="rounded-xl border border-slate-200 p-4 sm:p-5">
                 <fieldset className="grid gap-3">
                   <legend className="mb-3 text-lg font-semibold">Which inspection do you want?</legend>
@@ -1174,7 +1180,7 @@ const InspectionMarketplace = () => {
                     <div className="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 text-slate-950">
                       {option.offerName && <p className="flex justify-between gap-3 text-sm"><span>{option.offerName}: you save {money(option.listPaisas - option.totalPaisas)}</span><del>{money(option.listPaisas)}</del></p>}
                       <p className="flex flex-wrap items-center justify-between gap-3"><span className="font-semibold">{option.totalPaisas ? "You pay" : "Nothing to pay"}</span><strong className="text-2xl">{money(option.totalPaisas)}</strong></p>
-                      {option.totalPaisas > 0 && <p className="text-sm">No other charges. You pay safely on the Safepay page.</p>}
+                      {option.totalPaisas > 0 && <p className="text-sm">No other charges. Next, choose card, JazzCash, Easypaisa or bank transfer.</p>}
                     </div>
                   )}
                   <ul className="list-disc space-y-1 pl-5 text-sm text-slate-600">
@@ -1195,7 +1201,7 @@ const InspectionMarketplace = () => {
                 </button>
               ) : (
                 <button key="confirm-booking" type="submit" className={button} disabled={reserving || paying || loadingSlots || !provider}>
-                  {reserving || paying ? "Please wait…" : loadingSlots ? "Checking the time…" : !authenticated ? "Sign in to book" : option?.totalPaisas ? `Pay ${money(option.totalPaisas)}` : "Confirm free booking"}
+                  {reserving || paying ? "Please wait…" : loadingSlots ? "Checking the time…" : !authenticated ? "Sign in to book" : option?.totalPaisas ? "Continue to payment" : "Confirm free booking"}
                   <FiArrowRight aria-hidden />
                 </button>
               )}

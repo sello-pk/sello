@@ -27,7 +27,7 @@ const evidenceLabels = { proof: "Registration or identity proof", video: "Busine
 const readable = (value = "") => String(value).replaceAll("_", " ");
 
 /** Private files are fetched with the Admin session and shown here, not downloaded first. */
-function EvidenceFile({ businessId, kind }) {
+function EvidenceFile({ businessId, kind, path }) {
   const [file, setFile] = useState(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
@@ -38,7 +38,7 @@ function EvidenceFile({ businessId, kind }) {
     setLoading(true);
     try {
       const token = getAccessToken();
-      const response = await fetch(`${API_BASE_URL}/admin/business-membership/${businessId}/inspection-evidence/${kind}`, {
+      const response = await fetch(`${API_BASE_URL}/admin/business-membership/${path || `${businessId}/inspection-evidence/${kind}`}`, {
         credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!response.ok) throw new Error("Evidence unavailable.");
@@ -62,24 +62,70 @@ function EvidenceFile({ businessId, kind }) {
   </div>;
 }
 
+const pkDay = (value) => value ? new Date(value).toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }) : "";
+const expiryText = (days) => days < 0 ? `Expired ${-days} ${days === -1 ? "day" : "days"} ago` : days === 0 ? "Expires today" : `Expires in ${days} ${days === 1 ? "day" : "days"}`;
+/** One saved document with its optional last day. Admin can correct the date. */
+function DocumentExpiry({ businessId, kind, expiresOn, canDecide, process }) {
+  const [save, { isLoading }] = api.useSetDocumentExpiryMutation();
+  if (!canDecide) return expiresOn ? <p>Valid until {pkDay(expiresOn)}</p> : null;
+  return <form key={expiresOn || "none"} className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); const value = new FormData(event.currentTarget).get("expiresOn"); process(() => save({ id: businessId, kind, expiresOn: value || null }).unwrap(), "Expiry date saved.", businessId); }}>
+    <label>Last valid day (optional)<input type="date" name="expiresOn" defaultValue={pkDay(expiresOn)} className={businessInput} /></label><button className={inspectionSecondary} disabled={isLoading}>Save date</button></form>;
+}
+/** New copies sent by an approved business. The approved document stays in use until one is accepted here. */
+function RenewedDocuments({ businessId, canDecide, process }) {
+  const { data = [] } = api.useAdminDocumentRenewalsQuery(businessId);
+  const [review, { isLoading }] = api.useReviewDocumentRenewalMutation();
+  const [ask, dialog] = useConfirm();
+  const decide = async (row, action) => {
+    const reason = await ask({ title: action === "approved" ? "Accept this new document?" : "Reject this new document?", danger: action !== "approved", message: action === "approved" ? "It replaces the saved document. The old one is kept as a record." : "The saved document stays in use. Bookings continue.",
+      ...(action === "approved" ? {} : { input: { label: "Reason for the business", min: 3 } }), confirmText: action === "approved" ? "Accept" : "Reject" });
+    if (reason) process(() => review({ id: row._id, action, ...(action === "rejected" && { reason }) }).unwrap(), action === "approved" ? "New document accepted." : "New document rejected.", businessId);
+  };
+  if (!data.length) return null;
+  return <div className="my-3 space-y-3 border-t border-slate-200 pt-3">{dialog}<h4 className="font-semibold">Renewed documents</h4>{data.map((row) => <div key={row._id} className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <p>{evidenceLabels[row.kind]} · sent {pkDay(row.createdAt)}{row.expiresOn && ` · valid until ${pkDay(row.expiresOn)}`} · <strong>{row.status === "pending" ? "Waiting for a check" : row.status === "approved" ? "Accepted" : "Rejected"}</strong>{row.reviewedBy?.name && ` by ${row.reviewedBy.name}`}{row.reason && `: ${row.reason}`}</p>
+    {row.status === "pending" && <><EvidenceFile kind={row.kind} path={`document-renewals/${row._id}/file`} />
+      {canDecide && <div className="flex flex-wrap gap-2"><button type="button" className={businessButton} disabled={isLoading} onClick={() => decide(row, "approved")}>Accept new document</button><button type="button" className={inspectionSecondary} disabled={isLoading} onClick={() => decide(row, "rejected")}>Reject</button></div>}</>}
+  </div>)}</div>;
+}
+/** Always up to date, also when reminders have not run yet. */
+function ExpiringDocuments() {
+  const { data } = api.useAdminExpiringDocumentsQuery();
+  if (!data?.expiring.length && !data?.renewals.length) return null;
+  const open = (owner, name) => <Link className="font-semibold underline" to={`/admin/dealers?tab=verification&owner=${owner}`}>{name}</Link>;
+  return <section className={panel + " space-y-2 text-sm"}><h3 className="font-semibold">Documents to look at</h3><p className="text-slate-600 dark:text-slate-300">An expired document does not stop a business or its bookings.</p>
+    <ul className="divide-y divide-slate-100 dark:divide-slate-700">{data.renewals.map((row) => <li key={row._id} className="py-2">{open(row.business?.owner, row.business?.name || "Business")} · New {evidenceLabels[row.kind].toLowerCase()} to check</li>)}
+      {data.expiring.map((row) => <li key={row.id + row.kind} className="py-2">{open(row.owner, row.name)} · {evidenceLabels[row.kind] || row.kind} · <strong className={row.days <= 0 ? "text-red-700 dark:text-red-300" : ""}>{expiryText(row.days)}</strong> ({pkDay(row.expiresOn)})</li>)}</ul></section>;
+}
+function Qualifications({ business, canDecide, process }) {
+  const [verify, { isLoading }] = api.useVerifyQualificationsMutation();
+  const { yearsExperience, qualifications, inspectionEquipment, inspectionStaff, inspectionBays } = business.profile || {};
+  const facts = [yearsExperience != null && `${yearsExperience} years of experience`, inspectionStaff != null && `${inspectionStaff} inspection staff`, inspectionBays != null && `${inspectionBays} bays`, inspectionEquipment?.length > 0 && `Equipment: ${inspectionEquipment.join(", ")}`].filter(Boolean);
+  if (!facts.length && !qualifications?.length) return null;
+  return <div className="space-y-2">{facts.length > 0 && <p>{facts.join(" · ")}</p>}{qualifications?.length > 0 && <p>Qualifications ({business.qualificationsVerified ? "checked by SELLO" : "stated by the provider"}): {qualifications.join(", ")}</p>}
+    {canDecide && qualifications?.length > 0 && <button type="button" className={inspectionSecondary} disabled={isLoading} onClick={() => process(() => verify({ id: business.id, verified: !business.qualificationsVerified }).unwrap(), business.qualificationsVerified ? "Mark removed." : "Marked as checked by SELLO.", business.id)}>{business.qualificationsVerified ? "Remove the checked mark" : "I have checked these qualifications"}</button>}</div>;
+}
+
 /** Refund for a verified payment that never started a membership, for example after a rejection. */
 function MembershipRefund({ order, process, businessId }) {
   const [refund, { isLoading: refunding }] = api.useRefundBusinessPaymentMutation();
   const [check, { isLoading: checking }] = api.useCheckBusinessRefundMutation();
   const state = order.membershipRefund?.status;
+  const manual = Boolean(order.manualPayment?.method);
   if (order.status !== "paid" || order.fulfillment?.status) return null;
   return <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">
     <p><strong>{businessPrice(order.amountPaisas)} received, membership not started.</strong> {state === "pending" ? "Refund requested. Safepay has not confirmed it yet." :
       state === "needs_review" ? "The last refund attempt is unconfirmed. Check its status before trying again." : "It starts after approval. If you will not approve this business, refund the payment."}</p>
-    {state && <button type="button" className={inspectionSecondary} disabled={checking}
+    {state && !manual && <button type="button" className={inspectionSecondary} disabled={checking}
       onClick={() => process(() => check(order._id).unwrap(), "Safepay refund status updated.", businessId)}>Check refund status</button>}
     {state !== "pending" && <form className="space-y-2" onSubmit={(event) => {
       event.preventDefault();
-      const reason = new FormData(event.currentTarget).get("reason");
-      process(() => refund({ id: order._id, reason }).unwrap(), "Refund requested. Check its status to confirm.", businessId);
+      const values = new FormData(event.currentTarget);
+      process(() => refund({ id: order._id, reason: values.get("reason"), ...(manual && { reference: values.get("reference") }) }).unwrap(), manual ? "Refund recorded." : "Refund requested. Check its status to confirm.", businessId);
     }}>
       <label>Refund reason<input name="reason" required maxLength={500} className={businessInput} /></label>
-      <button className={inspectionSecondary} disabled={refunding}>Refund {businessPrice(order.amountPaisas)}</button>
+      {manual && <label>Transfer reference. Send the money back by {order.manualPayment.method.replace("_", " ")} first.<input name="reference" required minLength={4} maxLength={120} className={businessInput} /></label>}
+      <button className={inspectionSecondary} disabled={refunding}>{manual ? "Record refund of" : "Refund"} {businessPrice(order.amountPaisas)}</button>
     </form>}
   </div>;
 }
@@ -337,6 +383,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
             </select></label>
             <button className={businessButton}>Search</button>
           </form>
+          {!membershipArea && !owner && canReadVerification && <ExpiringDocuments />}
           {data?.records.length === 0 && <p className={panel + " py-10 text-center text-sm text-slate-500"}>{owner ? "This account has not sent a business application." : "No matching businesses."}</p>}
           {data?.records.length === 0 && owner && canManagePayments && <div className={panel + " space-y-3 text-sm"}>
             <p>An already approved dealer can still get a free membership. Vehicle inspections open after the documents are approved.</p>
@@ -362,6 +409,7 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
               {membershipArea && business.eligibility && <p>Feature access: Auctions {business.eligibility.auctions ? "available" : "locked"} · Inspections {business.eligibility.inspections ? "available" : "locked"}. Review access in Dealer Management.</p>}
               {!membershipArea && featureControls(business.eligibility, business.owner?._id)}
               {business.profile && <p>{[business.profile.city, business.profile.address, business.profile.contact].filter(Boolean).join(" · ")}</p>}
+              {!membershipArea && <Qualifications business={business} canDecide={canDecideVerification} process={process} />}
               {!membershipArea && business.kind === "dealer" && !business.owner?.dealerInfo?.verified && <p className="text-sm text-slate-600">Dealer registration is verified with the business document approval below.</p>}
               {business.kind === "dealer" && business.verification === "pending" && !business.inspectionApplication &&
                 <p className="rounded-lg bg-slate-50 p-3 dark:bg-slate-800">Business verification documents have not been submitted. The dealer must submit them from Business Membership before approval.</p>}
@@ -374,8 +422,10 @@ export default function BusinessMembershipAdmin({ embedded = false, area = "all"
                 <p>{(business.inspectionApplication.path || "Submitted").toUpperCase()} · {business.inspectionApplication.representative}</p>
                 <div className="my-3 space-y-3">
                   {(business.inspectionApplication.documentKinds || ["proof", ...(business.inspectionApplication.path === "unregistered" ? ["video"] : []), "support"]).map((kind) =>
-                    <EvidenceFile key={kind} businessId={business.id} kind={kind} />)}
+                    <div key={kind} className="space-y-2"><EvidenceFile businessId={business.id} kind={kind} />
+                      {business.inspectionApplication.documentKinds && <DocumentExpiry businessId={business.id} kind={kind} canDecide={canDecideVerification} process={process} expiresOn={business.inspectionApplication.documents?.find((row) => row.kind === kind)?.expiresOn} />}</div>)}
                 </div>
+                <RenewedDocuments businessId={business.id} canDecide={canDecideVerification} process={process} />
               </details>}
               <div className="flex flex-wrap gap-3 text-sm underline"><Link to={`/admin/dealers?tab=verification&owner=${business.owner?._id}`}>Open verification & access</Link>{canManagePayments && <><Link to={`/admin/settings?tab=memberships&view=members&owner=${business.owner?._id}`}>Open membership</Link><Link to={`/admin/payments?owner=${business.owner?._id}`}>Open payments</Link></>}</div>
               {termText(business) && <p>{termText(business)}</p>}

@@ -1,3 +1,8 @@
+import { cityGuides, getListingsSeoForParams, makeSeo } from "../../client/src/utils/listingsSeo.js";
+import { vehicleArticle, vehicleGraph, vehicleSeo } from "../../client/src/utils/vehicleSeo.js";
+import { brandName, buildListingsSearchUrl, getListingsPageCopy, unslugify } from "../../client/src/utils/urlBuilders.js";
+import { PUBLIC_SELLER_SELECT, publicListing, publicRecordFilter } from "../services/publicRecordVisibility.js";
+import { cityPattern, escapeRegex } from "./helpers.js";
 /**
  * Inject crawlable meta + Product JSON-LD into the SPA shell for a car.
  * Used when Express serves the client and a build-time shell is missing.
@@ -99,125 +104,58 @@ function carTitle(car) {
     .join(" ");
 }
 
-function carDescription(car) {
-  if (car.description && String(car.description).trim().length > 40) {
-    return String(car.description).replace(/\s+/g, " ").trim().slice(0, 300);
-  }
-  const price =
-    car.price != null ? `PKR ${Number(car.price).toLocaleString()}` : "";
-  const parts = [carTitle(car)];
-  if (price) parts.push(price);
-  if (car.mileage != null) {
-    parts.push(`${Number(car.mileage).toLocaleString()} KM`);
-  }
-  if (car.transmission) parts.push(String(car.transmission));
-  if (car.fuelType) parts.push(String(car.fuelType));
-  return `${parts.join(" · ")}. Buy or contact the seller on Sello.pk.`.slice(
-    0,
-    320,
-  );
+/** A list page as plain HTML with its own title and its first vehicles. The app takes its place as soon as it has loaded. */
+async function buildLandingHtml(shellPath, { where, title, description, heading, address, needsVehicle }) {
+  const cars = await Car.find({ $and: [publicRecordFilter(), where, { isApproved: { $ne: false }, status: { $nin: ["deleted", "expired"] } }] })
+    .select("title make model year price city location status isSold").sort({ status: 1, createdAt: -1 }).limit(36).maxTimeMS(2000).lean();
+  if (!cars.length && needsVehicle) return null;
+  const canonical = `https://sello.pk${address}`, isSold = (car) => car.isSold || car.status === "sold";
+  let html = updateCanonical(updateTitle(fs.readFileSync(shellPath, "utf8"), title.includes("Sello") ? title : `${title} | Sello`), canonical);
+  for (const [key, id, text] of [["name", "description", description], ["property", "og:title", title], ["property", "og:description", description],
+    ["name", "twitter:title", title], ["name", "twitter:description", description], ["property", "og:url", canonical], ["name", "twitter:url", canonical],
+    ["name", "robots", cars.some((car) => !isSold(car)) ? "" : "noindex, follow"]]) html = updateMeta(html, key, id, text);
+  const rows = cars.map((car) => `<li><a href="${escapeAttr(buildCarPath(car))}">${escapeHtml(carTitle(car))}</a>${car.price ? `, PKR ${Number(car.price).toLocaleString("en-US")}` : ""}${isSold(car) ? ", sold" : ""}</li>`).join("");
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root"><main class="mx-auto max-w-5xl px-4 py-6"><h1 class="text-2xl font-bold text-gray-900">${escapeHtml(heading)}</h1><p class="mt-2">${escapeHtml(description)}</p><ul class="mt-4 space-y-2">${rows}</ul></main></div>`);
+}
+
+/** A city without a prepared file. null: SELLO has no page for it. */
+export async function buildCityHtml(shellPath, slug) {
+  if (!/^[a-z0-9-]{2,60}$/i.test(slug)) return null;
+  const name = cityGuides[slug]?.name || unslugify(slug);
+  return buildLandingHtml(shellPath, { where: { city: cityPattern(name) }, ...getListingsPageCopy({ city: name }), heading: `Used cars for sale in ${name}`,
+    address: `/used-cars/${slug.toLowerCase()}`, needsVehicle: !cityGuides[slug] });
+}
+
+/** /search-results?make=Suzuki, with or without a model. Any other search gives null, and the app shows it as before. */
+export async function buildBrandHtml(shellPath, query = {}) {
+  const keys = Object.keys(query).filter((key) => query[key]), { make, model } = query;
+  if (!make || keys.some((key) => !["make", "model"].includes(key)) || [make, model].some((value) => value && (typeof value !== "string" || value.length > 60))) return null;
+  const brand = brandName(make), name = [brand, model].filter(Boolean).join(" "), copy = getListingsPageCopy({ make: brand, model }), seo = getListingsSeoForParams({ make, model });
+  return buildLandingHtml(shellPath, { where: { make: new RegExp(`^${escapeRegex(brand)}$`, "i"), ...(model && { model: new RegExp(escapeRegex(model), "i") }) },
+    title: seo?.seoTitle || copy.title, description: seo?.seoDescription || copy.description, heading: `Used ${name} for sale in Pakistan`, address: buildListingsSearchUrl({ make, model }) });
 }
 
 /**
- * @returns {Promise<string|null>} HTML or null to fall back to plain shell
+ * One vehicle as complete HTML, for a vehicle that has no prepared file yet.
+ * @returns {Promise<string|{redirect:string}|null>} the page, the right address for an old link, or null when there is no such vehicle
  */
 export async function buildCarDetailHtml(shellPath, slugSegment) {
   const id = extractCarIdFromSlug(slugSegment);
-  if (!id || !/^[a-f0-9]{24}$/i.test(id)) return null;
-  if (!fs.existsSync(shellPath)) return null;
-
-  const car = await Car.findById(id)
-    .select(
-      "title make model year price images city location status condition fuelType transmission mileage isSold saleInProgress vehicleType bodyType description isApproved",
-    )
-    .maxTimeMS(2000)
-    .lean();
-  if (!car) return null;
-  if (car.isApproved === false) return null;
-  // Sold/deleted cars still get a shell so crawlers see SoldOut, not a soft 200 SPA
-  // with wrong generic title — Product availability reflects status below.
-
-  const origin = getPublicSiteOrigin();
-  const path = buildCarPath(car);
-  const canonical = `${origin}${path}`;
-  const title = `${carTitle(car)} | Sello.pk`;
-  const description = carDescription(car);
-  const image = Array.isArray(car.images) && car.images[0] ? car.images[0] : "";
-  const availability =
-    car.isSold || car.status === "sold"
-      ? "https://schema.org/SoldOut"
-      : car.saleInProgress ? "https://schema.org/Reserved" : "https://schema.org/InStock";
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Product",
-        name: carTitle(car),
-        description,
-        image: image || undefined,
-        sku: String(car._id),
-        brand: { "@type": "Brand", name: car.make || "Unknown" },
-        offers: {
-          "@type": "Offer",
-          priceCurrency: "PKR",
-          price: car.price,
-          availability,
-          url: canonical,
-          seller: { "@type": "Organization", name: "Sello.pk" },
-        },
-      },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: origin },
-          {
-            "@type": "ListItem",
-            position: 2,
-            name: "Listings",
-            item: `${origin}/listings`,
-          },
-          {
-            "@type": "ListItem",
-            position: 3,
-            name: carTitle(car),
-            item: canonical,
-          },
-        ],
-      },
-    ],
-  };
-
-  let html = fs.readFileSync(shellPath, "utf8");
-  html = updateTitle(html, title);
-  html = updateMeta(html, "name", "description", description);
-  html = updateMeta(html, "property", "og:title", title);
-  html = updateMeta(html, "property", "og:description", description);
-  html = updateMeta(html, "name", "twitter:title", title);
-  html = updateMeta(html, "name", "twitter:description", description);
-  html = updateMeta(html, "name", "twitter:url", canonical);
-  html = updateMeta(html, "property", "og:url", canonical);
-  if (image) html = updateMeta(html, "property", "og:image", image);
-  html = updateCanonical(html, canonical);
-  html = html.replace(
-    "</head>",
-    `<script type="application/ld+json" id="structured-data">${safeJson(jsonLd)}</script>\n</head>`,
-  );
-
-  const price =
-    car.price != null ? `PKR ${Number(car.price).toLocaleString()}` : "";
-  const noscript = `
-    <noscript>
-      <article>
-        <h1>${escapeHtml(carTitle(car))}</h1>
-        ${price ? `<p><strong>Price:</strong> ${escapeHtml(price)}</p>` : ""}
-        ${car.city ? `<p><strong>Location:</strong> ${escapeHtml(car.city)}</p>` : ""}
-        <p>${escapeHtml(description)}</p>
-      </article>
-    </noscript>`;
-  if (html.includes('id="root"')) {
-    html = html.replace(/<div id="root"><\/div>/, `${noscript}\n<div id="root"></div>`);
+  if (!/^[a-f0-9]{24}$/i.test(id)) {
+    // /cars/bmw is an old brand address. The brand page has another one.
+    const make = String(slugSegment).toLowerCase().replace(/-/g, " ");
+    return Object.hasOwn(makeSeo, make) ? { redirect: buildListingsSearchUrl({ make: brandName(make) }) } : null;
   }
-
-  return html;
+  const found = await Car.findOne({ $and: [{ _id: id, status: { $ne: "deleted" }, isApproved: { $ne: false } }, publicRecordFilter()] })
+    .populate("postedBy", PUBLIC_SELLER_SELECT).maxTimeMS(2000).lean();
+  if (!found) return null;
+  const car = publicListing(found), path = buildCarPath(car);
+  if (path !== `/cars/${slugSegment}`) return { redirect: path };
+  const { title, description, canonical, image } = vehicleSeo(car);
+  let html = updateCanonical(updateTitle(fs.readFileSync(shellPath, "utf8"), title), canonical);
+  for (const [key, name, content] of [["name", "description", description], ["property", "og:title", title], ["property", "og:description", description],
+    ["property", "og:url", canonical], ["property", "og:image", image], ["name", "twitter:title", title], ["name", "twitter:description", description],
+    ["name", "twitter:url", canonical], ["name", "twitter:image", image], ["name", "robots", car.status === "expired" ? "noindex, follow" : ""]]) html = updateMeta(html, key, name, content);
+  html = html.replace("</head>", () => `<script type="application/ld+json" id="structured-data">${safeJson(vehicleGraph(car))}</script>\n</head>`);
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${vehicleArticle(car)}</div>`);
 }

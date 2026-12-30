@@ -44,6 +44,8 @@ const providerSchema = new mongoose.Schema({
   taxBasisPoints: integer(0, 10000, 0),
   scheduleVersion: { type: Number, default: 0 },
   vehicleCategories: { type: [String], default: undefined },
+  /** Categories that Admin allows for this provider. Absent on providers saved before this rule: they keep what they had. */
+  approvedCategories: { type: [String], default: undefined },
   hours: [hours],
   blockedDates: [String],
   reportTemplate: {

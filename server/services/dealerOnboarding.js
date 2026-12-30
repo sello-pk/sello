@@ -14,7 +14,7 @@ export function getDealerOnboarding({ business, eligibility, provider, orders = 
   else if (currentTerm && !business.requiresActivationApproval) membership = "active";
   else if (paidPending || (currentTerm && business.requiresActivationApproval)) membership = "pending_approval";
   else if (business?.expiresAt && new Date(business.expiresAt) <= now) membership = "expired";
-  else if (orders.some(order => ["draft", "awaiting_payment"].includes(order.status))) membership = "pending_payment";
+  else if (orders.some(order => ["draft", "awaiting_payment", "manual_review"].includes(order.status))) membership = "pending_payment";
   const setup = !provider ? "not_started" : provider.setupComplete === false ? "setup_needed" :
     provider.services?.some(service => service.active) && provider.hours?.length ? "complete" : "setup_needed";
   const stop = ["suspended", "cancelled"].includes(membership) || ["suspended", "revoked"].includes(verification) ||

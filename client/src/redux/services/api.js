@@ -598,6 +598,7 @@ export const api = createApi({
             token: response.data.token || response.data.accessToken,
             accessToken: response.data.accessToken,
             user: response.data.user,
+            isNewUser: response.data.isNewUser,
             message: response.message,
           };
         }
@@ -796,6 +797,7 @@ export const api = createApi({
         fuelType,
         bodyType,
         vehicleType,
+        sort,
       } = {}) => {
         const params = new URLSearchParams({
           page: String(page),
@@ -817,6 +819,7 @@ export const api = createApi({
         if (fuelType) params.append("fuelType", fuelType);
         if (bodyType) params.append("bodyType", bodyType);
         if (vehicleType) params.append("vehicleType", vehicleType);
+        if (sort) params.append("sort", sort);
 
         return {
           url: `/cars?${params.toString()}`,
@@ -1005,6 +1008,11 @@ export const api = createApi({
           pages: data?.pages || 1,
         };
       },
+      providesTags: ["Cars"],
+    }),
+    getCitySummary: builder.query({
+      query: (city) => `/cars/stats/city?city=${encodeURIComponent(city)}`,
+      transformResponse: (response) => response?.data,
       providesTags: ["Cars"],
     }),
     // Get My Cars or My listings (with optional status filter)
@@ -1531,6 +1539,9 @@ export const api = createApi({
       query: (orderId) => `/featured/orders/${orderId}`,
       transformResponse: (response) => response.data,
     }),
+    /** One payment configuration for every checkout. */
+    getPaymentMethods: builder.query({ query: () => "/payment-methods", transformResponse: (response) => response.data }),
+    startTokenCheckout: builder.mutation({ query: () => ({ url: "/auctions/token-payment/checkout", method: "POST" }), transformResponse: (response) => response.data }),
     submitFeaturedReceipt: builder.mutation({
       query: ({ orderId, body }) => ({ url: `/featured/orders/${orderId}/receipt`, method: "POST", body }),
     }),
@@ -1940,6 +1951,7 @@ export const api = createApi({
             "engineCapacity",
             "transmission",
             "mileage",
+            "seatingCapacity",
             "features",
             "regionalSpec",
             "bodyType",
@@ -2223,6 +2235,7 @@ export const {
   useGetCarCountsByMakeQuery,
   useCreateCarMutation,
   useGetFilteredCarsQuery,
+  useGetCitySummaryQuery,
   useGetMyCarsQuery,
   useCreateSupportChatMutation,
   useGetUserSupportChatsQuery,
@@ -2270,6 +2283,8 @@ export const {
   useStartFeaturedCheckoutMutation,
   useGetFeaturedOrderQuery,
   useSubmitFeaturedReceiptMutation,
+  useGetPaymentMethodsQuery,
+  useStartTokenCheckoutMutation,
   useGetBoostStatusQuery,
   useRemoveBoostMutation,
   usePurchaseCreditsMutation,

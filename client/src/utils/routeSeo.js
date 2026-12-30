@@ -1,4 +1,4 @@
-import { corePageSeo, getCategoryPageSeo } from "./corePageSeo.js";
+import { corePageSeo, getCategoryPageSeo, inspectionPageSeo } from "./corePageSeo.js";
 import { matchPath } from "react-router-dom";
 import { getListingsPageCopy } from "./urlBuilders.js";
 import { CAR_LOAN_SEO } from "./carLoanCalculator.js";
@@ -145,12 +145,7 @@ const routeSeoConfigs = [
   { path: "/car-estimator", seo: corePageSeo.estimator },
   { path: "/car-compare", seo: corePageSeo.compare },
   { path: "/car-insurance", seo: corePageSeo.insurance },
-  { path: "/car-inspection", seo: {
-    exactTitle: true,
-    title: "Car Inspection Services in Pakistan | SELLO",
-    description: "Find eligible inspection providers in the locations they serve. Compare available services, prices and appointments, then book a car inspection online with SELLO.",
-    canonical: "https://sello.pk/car-inspection",
-  } },
+  { path: "/car-inspection", seo: { exactTitle: true, ...inspectionPageSeo } },
   {
     path: "/vehicle-verification",
     seo: {
@@ -326,7 +321,7 @@ const routeSeoConfigs = [
   {
     path: "/auctions/trust-legal",
     seo: {
-      title: "Auction Trust & Legal Information | Secure Bidding – Sello.pk",
+      title: "Trust & Legal | Secure Auctions & Policies – Sello.pk",
       description:
         "Review auction trust, compliance, and legal information on Sello.pk before buying or selling vehicles through our auction platform.",
     },

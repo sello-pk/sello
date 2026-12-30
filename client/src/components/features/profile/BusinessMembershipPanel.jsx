@@ -1,4 +1,5 @@
 import PromoCodeField from "../../payments/PromoCodeField";
+import PaymentOptions, { openSafepay } from "../../payments/PaymentOptions";
 import toast from "react-hot-toast";
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -58,13 +59,40 @@ function InspectionEvidenceForm({ business }) {
       <label>Business address<input name="address" className={businessInput} required maxLength={250} defaultValue={business.profile?.address} /></label>
       <label>Business contact<input name="contact" className={businessInput} required maxLength={40} defaultValue={business.profile?.contact} /></label>
       <label>{path === "unregistered" ? "Owner CNIC or identity document" : "Registration proof"}<input name="proof" type="file" className={businessInput} required accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <label>Last valid day of this document (optional)<input name="proofExpiresOn" type="date" className={businessInput} /></label>
       {path === "unregistered" && <label>Video of the business<input name="video" type="file" className={businessInput} required accept="video/mp4" /></label>}
       <label>{path === "unregistered" ? "Legal document, such as a rent agreement, property paper or trade licence" : "Supporting document (optional)"}<input name="support" type="file" className={businessInput} required={path === "unregistered"} accept=".pdf,.jpg,.jpeg,.png" /></label>
+      <label>Last valid day of the legal or supporting document (optional)<input name="supportExpiresOn" type="date" className={businessInput} /></label>
       <p className="text-sm text-slate-500 sm:col-span-2">Evidence is private. Each file may be up to 6 MB, with 10 MB total.</p>
       <button disabled={isLoading} className={businessButton}>Submit evidence</button>
       {message && <p role="status">{message}</p>}
     </form>
   </details>;
+}
+
+const documentLabels = { proof: "Registration or identity proof", video: "Business video", support: "Legal or supporting document" };
+const renewalLabels = { pending: "SELLO is checking it", approved: "Accepted", rejected: "Not accepted" };
+/** For approved businesses: when each document ends, and a place to send a new copy. Nothing here stops bookings. */
+function DocumentRenewals({ business }) {
+  const { data: renewals = [] } = api.useMyDocumentRenewalsQuery();
+  const [send, { isLoading }] = api.useSendDocumentRenewalMutation();
+  const [message, setMessage] = useState("");
+  const documents = business.inspectionApplication?.documents || [];
+  return <details className="group/accordion rounded-xl border border-slate-200 p-4"><AccordionSummary>Your business documents</AccordionSummary>
+    <ul className="mt-3 divide-y divide-slate-100 text-sm">{documents.map(({ kind, expiresOn }) => <li key={kind} className="flex flex-wrap justify-between gap-2 py-2"><span>{documentLabels[kind] || kind}</span>
+      <span className={expiresOn && new Date(expiresOn) < new Date() ? "font-semibold text-red-800" : "text-slate-600"}>{expiresOn ? `Valid until ${formatDate(expiresOn)}` : "No expiry date"}</span></li>)}
+      {renewals.filter((row, index) => row.status === "pending" || index < 3).map((row) => <li key={row._id} className="py-2">New copy of {(documentLabels[row.kind] || row.kind).toLowerCase()}, sent {formatDate(row.createdAt)}: <strong>{renewalLabels[row.status]}</strong>{row.reason && `. ${row.reason}`}</li>)}</ul>
+    <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={async (event) => {
+      event.preventDefault(); const form = event.currentTarget;
+      try { await send(new FormData(form)).unwrap(); form.reset(); setMessage("New copy sent. SELLO will check it. Your bookings continue."); }
+      catch (failure) { setMessage(failure?.data?.message || "Could not send the document."); }
+    }}>
+      <label>Which document?<select name="kind" className={businessInput}>{Object.entries(documentLabels).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}</select></label>
+      <label>Last valid day (optional)<input name="expiresOn" type="date" className={businessInput} /></label>
+      <label className="sm:col-span-2">New copy (PDF, JPG or PNG up to 6 MB, or an MP4 video)<input name="document" type="file" required accept=".pdf,.jpg,.jpeg,.png,video/mp4" className={businessInput} /></label>
+      <button className={businessButton} disabled={isLoading}>{isLoading ? "Sending…" : "Send new copy"}</button>
+      {message && <p role="status" className="text-sm sm:col-span-2">{message}</p>}
+    </form></details>;
 }
 
 export function GarageMediaForm({ media }) {
@@ -103,7 +131,7 @@ export const BusinessProfileForm = ({ profile }) => {
       <form className="space-y-3 text-sm" onSubmit={async (event) => {
         event.preventDefault();
         const body = Object.fromEntries(new FormData(event.currentTarget));
-        body.services = body.services.split("\n").map((value) => value.trim()).filter(Boolean);
+        for (const list of ["services", "qualifications", "inspectionEquipment"]) body[list] = body[list].split("\n").map((value) => value.trim()).filter(Boolean);
         try { await save(body).unwrap(); setMessage("Business profile saved."); }
         catch (error) { setMessage(error?.data?.message || "Could not save the business profile."); }
       }}>
@@ -112,6 +140,13 @@ export const BusinessProfileForm = ({ profile }) => {
         ))}
         <label className="block">Description<textarea className={businessInput} name="description" maxLength={1500} defaultValue={profile?.description || ""} /></label>
         <label className="block">Services (one per line)<textarea className={businessInput} name="services" defaultValue={profile?.services?.join("\n") || ""} /></label>
+        <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3"><legend className="px-1 font-semibold">For vehicle inspections (optional)</legend>
+          <div className="grid gap-3 sm:grid-cols-3">{[["yearsExperience", "Years of experience", 70], ["inspectionStaff", "Number of inspection staff", 200], ["inspectionBays", "Number of inspection bays", 200]].map(([name, label, max]) =>
+            <label key={name} className="block">{label}<input className={businessInput} type="number" min={0} max={max} step={1} inputMode="numeric" name={name} defaultValue={profile?.[name] ?? ""} /></label>)}</div>
+          <label className="block">Qualifications (one per line)<textarea className={businessInput} rows={3} name="qualifications" defaultValue={profile?.qualifications?.join("\n") || ""} /></label>
+          <p className="text-slate-600">Customers see these as stated by you, until SELLO has checked them.</p>
+          <label className="block">Inspection equipment (one per line)<textarea className={businessInput} rows={3} name="inspectionEquipment" defaultValue={profile?.inspectionEquipment?.join("\n") || ""} /></label>
+        </fieldset>
         <button className={businessButton} disabled={isLoading}>Save details</button>
         {message && <p role="status">{message}</p>}
       </form>
@@ -215,6 +250,9 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
   const { data: plans = [] } = api.useBusinessPlansQuery();
   const [apply, { isLoading: applying }] = api.useApplyBusinessMembershipMutation();
   const [checkout, { isLoading: paying }] = api.useBusinessCheckoutMutation();
+  const [sendReceipt] = api.useSendMembershipReceiptMutation();
+  const [paymentOpen, setPaymentOpen] = useState(false);
+  const [price, setPrice] = useState(null);
   const [refreshPayment, { isLoading: checkingPayment }] = api.useRefreshBusinessPaymentMutation();
   const [error, setError] = useState("");
   const [searchParams] = useSearchParams();
@@ -234,29 +272,36 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
     : awaitingApproval ? "Payment received. Admin approval is pending."
       : "Payment received. Membership activation is in progress.";
   const status = !business ? "No Membership" : business.membership !== "enabled" ? business.membership :
-    business.badge ? "Active" : paidPending ? (business.verification === "approved" ? "Activation pending" : "Verification pending") : pending ? "Payment Pending" : business.expiresAt && new Date(business.expiresAt) <= new Date()
+    business.badge ? "Active" : paidPending ? (business.verification === "approved" ? "Activation pending" : "Verification pending") : pending || data?.orders.some((order) => order.status === "manual_review") ? "Payment Pending" : business.expiresAt && new Date(business.expiresAt) <= new Date()
       ? "Expired" : business.verification !== "approved" ? (business.inspectionApplication && !business.inspectionApplication.requestedDocuments && business.verification === "pending" ? "Documents under review" : "Documents needed") : "No Membership";
   const plan = plans[0];
   // A plan is offered only when paying makes sense: no current term, or its final 7 days.
-  const offerPlan = Boolean(business) && !paidPending && business.membership === "enabled" && ["approved", "pending"].includes(business.verification) && business.canRenew;
-  const pay = async (plan, orderId) => {
+  const offerPlan = Boolean(business) && !paidPending && !data?.orders.some((order) => order.status === "manual_review") && business.membership === "enabled" && ["approved", "pending"].includes(business.verification) && business.canRenew;
+  const checking = data?.orders.find((order) => order.status === "manual_review");
+  const refused = !checking && data?.orders[0]?.status === "rejected" ? data.orders[0] : null;
+  // The same key is used again for the same choice, so a double tap never makes two orders.
+  const attempt = async (planId, orderId, work) => {
     setError("");
-    try {
-      const code = orderId ? "" : promoCode;
-      const keyName = `${plan._id}|${code}`;
-      if (!keys.current.has(keyName)) keys.current.set(keyName, crypto.randomUUID());
-      const { url } = await checkout({ planId: plan._id, orderId, promoCode: code, key: keys.current.get(keyName) }).unwrap();
-      const next = new URL(url);
-      if (!["https://sandbox.api.getsafepay.com", "https://api.getsafepay.com"].includes(next.origin)) throw Error("Invalid checkout URL.");
-      window.location.assign(next.href);
-    } catch (failure) {
-      if (failure?.status === 409) {
-        keys.current.clear();
-        refetch();
-      }
-      setError(failure?.data?.message || failure.message || "Could not start checkout.");
+    const code = orderId ? "" : promoCode;
+    const keyName = `${planId}|${code}`;
+    if (!keys.current.has(keyName)) keys.current.set(keyName, crypto.randomUUID());
+    try { return await work(code, keys.current.get(keyName)); }
+    catch (failure) {
+      if (failure?.status === 409) { keys.current.clear(); refetch(); }
+      throw failure;
     }
   };
+  const payByCard = (planId, orderId) => attempt(planId, orderId, async (code, key) =>
+    openSafepay((await checkout({ planId, orderId, promoCode: code, key }).unwrap()).url));
+  const payByReceipt = (planId, orderId, { method, reference, receipt }) => attempt(planId, orderId, async (code, key) => {
+    const body = new FormData();
+    Object.entries({ planId, orderId, promoCode: code, method, reference }).forEach(([name, value]) => { if (value) body.append(name, value); });
+    body.append("receipt", receipt);
+    await sendReceipt({ key, body }).unwrap();
+    keys.current.clear();
+    setPaymentOpen(false);
+    toast.success("Receipt sent. SELLO will check the money and notify you.");
+  });
   return (
     <section className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm sm:p-6 [&_label]:text-sm [&_label]:font-medium">
       <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
@@ -298,7 +343,10 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
               {!feature.open && <p className="mt-1 text-slate-600">{feature.reason}</p>}</li>;
           })}</ul>}
           {["pending", "rejected"].includes(business.verification) && <InspectionEvidenceForm business={business} />}
+          {business.verification === "approved" && <DocumentRenewals business={business} />}
           {paymentStatus && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm">{paymentStatus}</p>}
+          {checking && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 px-4 py-3 text-sm">SELLO is checking your {checking.manualPayment?.method?.replace("_", " ")} payment of {businessPrice(checking.amountPaisas)} (transaction {checking.manualPayment?.reference}). Your membership starts after the check. Please do not pay again.</p>}
+          {refused && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">Your last payment could not be confirmed. {refused.manualPayment?.reason}</p>}
           {pending && business.canRenew && <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
             <p>Pending payment · {pending.productSnapshot?.name} · {businessPrice(pending.amountPaisas)}</p>
             <p>If you already paid, check payment status before trying again.</p>
@@ -308,19 +356,21 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
               catch (failure) { setError(failure?.data?.message || "Could not verify payment status. Please do not pay again until it is confirmed."); }
             }}>{checkingPayment ? "Checking payment…" : "Check payment status"}</button>
             {pending.product && business.membership === "enabled" && ["pending", "approved"].includes(business.verification) &&
-              <button type="button" className={businessButton} disabled={checkingPayment || paying || data.checkoutAvailable === false} onClick={() => pay({ _id: pending.product }, pending._id)}>Resume payment</button>}
+              <button type="button" className={businessButton} disabled={checkingPayment || paying} onClick={() => setPaymentOpen((open) => !open)}>{paymentOpen ? "Hide payment options" : "Resume payment"}</button>}
+            {paymentOpen && pending.product && <PaymentOptions amountText={businessPrice(pending.amountPaisas)} onSafepay={() => payByCard(pending.product, pending._id)} onManual={(payment) => payByReceipt(pending.product, pending._id, payment)} />}
           </div>}
           {business.badge && !business.noExpiry && business.canRenew && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">Your membership ends on {formatDate(business.expiresAt)}. Renew now to keep auctions and inspections open.</p>}
           {offerPlan && data.checkoutEnabled === false && !pending && <p>New membership checkout is paused.</p>}
-          {offerPlan && data.checkoutAvailable === false && <p role="status">Online payment is currently unavailable. Please contact support or try again later.</p>}
           {offerPlan && (plan ? <article className="space-y-3 rounded-xl border border-slate-200 p-4 sm:max-w-md sm:p-5">
             <h3 className="font-semibold">{plan.name} · {plan.durationDays} days</h3>
             {plan.discountPaisas > 0 && <p className="text-sm">{businessPrice(plan.pricePaisas)} less {businessPrice(plan.discountPaisas)}</p>}
             <p className="text-2xl font-bold tracking-tight">{businessPrice(plan.pricePaisas - plan.discountPaisas)}</p>
             {(plan.benefits || []).length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm">{plan.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>}
             {!canPay && <p className="text-sm text-slate-600">You can pay after SELLO approves your documents.</p>}
-            {canPay && !pending && data.checkoutEnabled !== false && data.checkoutAvailable !== false && <PromoCodeField product="membership" amount={(plan.pricePaisas - plan.discountPaisas) / 100} disabled={paying} onChange={setPromoCode} />}
-            <button type="button" className={businessButton + " w-full"} disabled={paying || !canPay || Boolean(pending) || data.checkoutEnabled === false || data.checkoutAvailable === false} onClick={() => pay(plan)}>{business.badge ? "Renew with Safepay" : "Continue to Safepay"}</button>
+            {canPay && !pending && data.checkoutEnabled !== false && <PromoCodeField product="membership" amount={(plan.pricePaisas - plan.discountPaisas) / 100} disabled={paying} onChange={(code, amount) => { setPromoCode(code); setPrice(amount ?? null); }} />}
+            {!pending && !checking && canPay && data.checkoutEnabled !== false && (paymentOpen
+              ? <PaymentOptions amountText={businessPrice(promoCode && price != null ? Math.round(price * 100) : plan.pricePaisas - plan.discountPaisas)} onSafepay={() => payByCard(plan._id)} onManual={(payment) => payByReceipt(plan._id, null, payment)} />
+              : <button type="button" className={businessButton + " w-full"} onClick={() => setPaymentOpen(true)}>{business.badge ? "Renew membership" : "Continue to payment"}</button>)}
           </article> : <p className="text-sm text-slate-600">The paid plan is not on sale right now. Contact SELLO about your membership.</p>)}
           <details className="group/accordion rounded-xl border border-slate-200 p-4"><AccordionSummary>Membership payment history</AccordionSummary><div className="mt-3 divide-y divide-slate-100">
           {data.orders.map((order) => <p className="break-words py-3 text-sm" key={order._id}>{order.productSnapshot.name} · {businessPrice(order.amountPaisas)} · {order.status.replaceAll("_", " ")}</p>)}

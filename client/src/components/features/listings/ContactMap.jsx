@@ -1,3 +1,4 @@
+import { OFFICE_ADDRESS } from "../../../config/socialLinks";
 import { FiMail, FiMapPin, FiClock } from "react-icons/fi";
 import OfficialContact from "../../common/OfficialContact";
 
@@ -47,7 +48,7 @@ const ContactMap = () => {
     title: "Visit Our Office",
     subtitle: "Sello Head Office",
     email: "info@sello.pk",
-    address: "RFJW+4XR Okara, Pakistan",
+    address: OFFICE_ADDRESS,
     hours: [
       { day: "Sunday - Thursday", hours: "9:00 AM - 6:00 PM" },
       { day: "Friday", hours: "9:00 AM - 1:00 PM" },

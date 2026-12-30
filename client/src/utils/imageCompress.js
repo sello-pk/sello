@@ -1,42 +1,9 @@
 /**
- * Client-side image compression + aspect normalization before upload.
- * - Resize long edge to MAX_EDGE
- * - Center-crop to 4:3 so listing grids can use object-cover without
- *   portrait letterboxing or inconsistent landscape crops.
+ * Makes a photo smaller before upload: the longest side becomes 1600 pixels at most.
+ * The whole photo is kept. Lists show the middle of it, the vehicle page shows all of it.
  */
 const MAX_EDGE = 1600;
-const JPEG_QUALITY = 0.72;
-/**
- * Center-crop canvas to target aspect (w/h). Returns new canvas.
- */
-function centerCropToAspect(canvas, aspectW, aspectH) {
-  const w = canvas.width;
-  const h = canvas.height;
-  const imgAspect = w / h;
-  const targetAspect = aspectW / aspectH;
-  let sx = 0,
-    sy = 0,
-    sw = w,
-    sh = h;
-
-  if (imgAspect > targetAspect) {
-    // Image wider than target — crop left/right
-    sw = Math.round(h * targetAspect);
-    sx = Math.round((w - sw) / 2);
-  } else if (imgAspect < targetAspect) {
-    // Image taller than target — crop top/bottom
-    sh = Math.round(w / targetAspect);
-    sy = Math.round((h - sh) / 2);
-  }
-
-  const out = document.createElement("canvas");
-  out.width = sw;
-  out.height = sh;
-  const ctx = out.getContext("2d");
-  if (!ctx) return canvas;
-  ctx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-  return out;
-}
+const JPEG_QUALITY = 0.82;
 
 export async function compressImageFile(file) {
   if (!file || !file.type.startsWith("image/")) return file;
@@ -65,10 +32,7 @@ export async function compressImageFile(file) {
       }
       ctx.drawImage(img, 0, 0, width, height);
 
-      // Normalize to 4:3 so listing cards look consistent (no gray bars, no random crops)
-      const cropped = centerCropToAspect(canvas, 4, 3);
-
-      cropped.toBlob(
+      canvas.toBlob(
         (blob) => {
           if (!blob) {
             resolve(file);

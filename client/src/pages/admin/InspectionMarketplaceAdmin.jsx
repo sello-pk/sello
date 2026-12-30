@@ -1,3 +1,4 @@
+import toast from "react-hot-toast";
 import { useGetInspectionBookingsQuery, useUpdateInspectionBookingMutation } from "../../redux/services/adminApi";
 import { useRef, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -311,6 +312,7 @@ export default function InspectionMarketplaceAdmin() {
                     <span className={badge(provider.status)}>{human(provider.status)}</span>
                     <button type="button" className={action + " text-xs"} aria-label={`View details for ${provider.name}`} aria-pressed={selectedProvider?._id === provider._id}
                       onClick={() => { setSelectedId(provider._id); requestAnimationFrame(() => providerDetails.current?.focus()); }}>View details <FiArrowRight aria-hidden /></button>
+                    <ProviderCategories provider={provider} offered={rules?.vehicleCategories} />
                   </article>)}
                 </div>
                 {providers.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
@@ -412,6 +414,24 @@ export default function InspectionMarketplaceAdmin() {
   );
 }
 
+/** Admin decides on each vehicle category for each provider. Bookings that already exist stay as they are. */
+function ProviderCategories({ provider, offered }) {
+  const [save, { isLoading }] = inspectionApi.useSetProviderCategoriesMutation();
+  const [ask, dialog] = useConfirm();
+  const requested = provider.vehicleCategories?.length ? provider.vehicleCategories : ["Car"];
+  const approved = Array.isArray(provider.approvedCategories) ? provider.approvedCategories : requested;
+  const waiting = requested.filter((name) => !approved.includes(name));
+  const change = async (name) => {
+    const stop = approved.includes(name);
+    if (!await ask({ title: `${stop ? "Stop" : "Allow"} ${name} for ${provider.name}?`, danger: stop, message: stop ? "Customers can no longer book this vehicle type here. Bookings that already exist continue." : "Customers can book this vehicle type with this provider.", confirmText: stop ? "Stop" : "Allow" })) return;
+    try { await save({ id: provider._id, approved: stop ? approved.filter((value) => value !== name) : [...approved, name] }).unwrap(); toast.success("Vehicle categories saved."); }
+    catch (failure) { toast.error(failure?.data?.message || "Could not save the vehicle categories."); }
+  };
+  return <div className="basis-full">{dialog}{waiting.length > 0 && <p className="mb-2 rounded-lg bg-amber-50 p-2 text-sm font-semibold text-amber-950">Asks to inspect: {waiting.join(", ")}</p>}
+    <div className="flex flex-wrap items-center gap-2 text-xs"><span className={muted}>Vehicle categories:</span>{[...new Set([...requested, ...approved])].map((name) => <button key={name} type="button" disabled={isLoading} aria-pressed={approved.includes(name)} onClick={() => change(name)}
+      className={`min-h-9 rounded-full border px-3 font-semibold ${approved.includes(name) ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-slate-300 bg-white text-slate-700"}`}>{name}: {approved.includes(name) ? "allowed" : "allow"}{offered && !offered.includes(name) ? " (closed on SELLO)" : ""}</button>)}</div></div>;
+}
+
 export function InspectionBookingFinance({ booking }) {
   const [recordSettlement, { isLoading: recording }] = inspectionApi.useRecordInspectionSettlementMutation();
   const [refreshRefund, { isLoading: refreshing }] = inspectionApi.useRefreshInspectionRefundMutation();
@@ -422,6 +442,7 @@ export function InspectionBookingFinance({ booking }) {
   return <section className="space-y-3 rounded-xl border bg-white p-4 dark:bg-slate-900"><h3 className="text-lg font-semibold">Inspection payment review</h3><p>{booking.serviceName} · {booking.status} · {booking._id}</p>
               {booking.cancellation?.refundRequired && <>
                 <p>Refund review required</p>
+                {booking.order?.manualPayment?.method && <p>Paid by {booking.order.manualPayment.method.replace("_", " ")} (transaction {booking.order.manualPayment.reference}). Send the money back, then record the transfer below. A second Admin confirms it.</p>}
                 {booking.order?.inspectionRefund?.status && <p>Refund request · {booking.order.inspectionRefund.status.replaceAll("_", " ")}</p>}
                 {booking.order?.status === "paid" && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
                   <form className="flex flex-wrap items-end gap-2" onSubmit={async (event) => {
@@ -451,7 +472,7 @@ export function InspectionBookingFinance({ booking }) {
                       setNotice(failure?.data?.message || "Could not verify the external refund.");
                     }
                   }}>Verify external refund · {booking.order.inspectionRefund.manualReference}</button>}
-                {booking.order?.status === "paid" && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
+                {booking.order?.status === "paid" && !booking.order.manualPayment?.method && !booking.order.adjustment?.state && !booking.order.inspectionRefund?.status &&
                   <button className={action} disabled={requesting} onClick={async () => {
                     if (!await ask({ title: "Request a full refund through Safepay?", message: "The customer gets the full amount back.", confirmText: "Request refund" })) return;
                     try {
@@ -461,14 +482,14 @@ export function InspectionBookingFinance({ booking }) {
                       setNotice(failure?.data?.message || "Could not request the refund.");
                     }
                   }}>Request Safepay refund</button>}
-                <button className={action} disabled={refreshing} onClick={async () => {
+                {!booking.order?.manualPayment?.method && <button className={action} disabled={refreshing} onClick={async () => {
                   try {
                     const result = await refreshRefund(booking._id).unwrap();
                     setNotice(result.data.status === "refunded" ? "Safepay confirmed the refund." : "Safepay payment status refreshed.");
                   } catch (failure) {
                     setNotice(failure?.data?.message || "Could not refresh refund status.");
                   }
-                }}>Check Safepay refund status</button>
+                }}>Check Safepay refund status</button>}
               </>}
               {booking.settlement?.reference && <p>Payout recorded · {booking.settlement.reference} · PKR {booking.settlement.amountPaisas / 100}</p>}
               {booking.status === "completed" && booking.providerPayablePaisas > 0 && booking.order?.status === "paid" &&

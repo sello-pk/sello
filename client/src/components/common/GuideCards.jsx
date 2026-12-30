@@ -1,5 +1,4 @@
 import { useEffect, useId, useState } from "react";
-import { motion as Motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, ChevronDown, ChevronUp, Clock, ShieldCheck, User } from "lucide-react";
 import { FaCheck } from "react-icons/fa6";
 
@@ -109,7 +108,6 @@ export default function GuideCards({
 }) {
   const [expandedId, setExpandedId] = useState(initialPostId);
   const idPrefix = useId();
-  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (initialPostId === null || !scrollToInitialPost) return undefined;
@@ -255,15 +253,7 @@ export default function GuideCards({
             </div>
             <div id={`${idPrefix}-content-${post.id}`} hidden={!isExpanded}>
               {isExpanded && (
-                <Motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{
-                    duration: reduceMotion ? 0 : 0.18,
-                    ease: "easeInOut",
-                  }}
-                  className="overflow-hidden"
-                >
+                <div className="guide-card-open overflow-hidden">
                   <div className="border-t border-stone-200/80 p-6 sm:p-8 lg:p-10">
                     {checklistFirst && post.excerpt ? (
                       <p className="mb-5 text-base leading-relaxed text-gray-700 lg:text-lg">
@@ -327,7 +317,7 @@ export default function GuideCards({
                       </button>
                     </div>
                   </div>
-                </Motion.div>
+                </div>
               )}
             </div>
           </article>

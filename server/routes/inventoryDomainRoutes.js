@@ -1,6 +1,6 @@
 import express from "express";
 import {
-  createCar, deleteCar, editCar, getAllCars, getFilteredCars, getMyCars, getSingleCar, markCarAsSold, relistCar, getCarCountsByMake
+  createCar, deleteCar, editCar, getAllCars, getFilteredCars, getMyCars, getSingleCar, markCarAsSold, relistCar, getCarCountsByMake, getCitySummary, getVehiclePages
 } from "../controllers/carController.js";
 import {
   getModelsByMake, getYears
@@ -30,7 +30,9 @@ const router = express.Router();
 router.get("/cars", cache(300, cacheKeys.carListings), getAllCars);
 router.get("/cars/filter", cache(300, cacheKeys.carListings), getFilteredCars);
 router.get("/cars/compare", getComparisonListings);
+router.get("/cars/stats/city", cache(300, (req) => `cache:cars:stats:city:${String(req.query?.city || "").trim().toLowerCase().slice(0, 60)}`), getCitySummary);
 router.get("/cars/stats/counts-by-make", cache(1800, (req) => `cache:cars:stats:counts-by-make:${req.query?.vehicleType || "all"}${req.query?.groupBy === "vehicleType" ? ":by-type" : ""}`), getCarCountsByMake);
+router.get("/cars/pages", cache(60, (req) => `cache:cars:pages:${Number.parseInt(req.query?.page, 10) || 1}:${Number.parseInt(req.query?.limit, 10) || 100}`), getVehiclePages);
 router.get("/cars/:id", validateObjectId('id'), cache(600, cacheKeys.car), getSingleCar);
 
 // Actions

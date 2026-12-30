@@ -224,6 +224,28 @@ div[style*="border"]:focus {
   animation: buttonPulse 2s ease-out infinite;
 }
 
+/* An opened guide card: opacity only */
+@keyframes guideCardOpen {
+  from { opacity: 0; }
+}
+.guide-card-open {
+  animation: guideCardOpen 0.18s ease-in-out;
+}
+/* FAQ answers open and close without a script library */
+@keyframes faqOpen {
+  from { grid-template-rows: 0fr; opacity: 0; }
+  to { grid-template-rows: 1fr; opacity: 1; }
+}
+.faq-opening { grid-template-rows: 1fr; animation: faqOpen 0.28s cubic-bezier(0.04, 0.62, 0.23, 0.98); }
+@keyframes faqClose {
+  from { grid-template-rows: 1fr; opacity: 1; }
+  to { grid-template-rows: 0fr; opacity: 0; }
+}
+.faq-closing { grid-template-rows: 0fr; opacity: 0; animation: faqClose 0.28s cubic-bezier(0.04, 0.62, 0.23, 0.98); }
+@media (prefers-reduced-motion: reduce) {
+  .guide-card-open, .faq-opening, .faq-closing { animation: none; }
+}
+
 /* Generic fade-in used in modals/popups */
 @keyframes fadeIn {
   from {

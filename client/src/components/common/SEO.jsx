@@ -117,8 +117,9 @@ const SEO = ({
 
   // Canonical defaults to the path plus whitelisted landing params only
   // (make/model/city/page); sort, view, search and tracking params are dropped.
+  // One form for every address: no slash at the end, the same as in the links and the sitemap.
   const derivedPath =
-    location.pathname +
+    (location.pathname.replace(/\/+$/, "") || "/") +
     cleanCanonicalSearch(stripTrackingParams(location.search || ""));
   const canonicalUrl = toAbsoluteUrl(canonical || url || derivedPath || "/");
 

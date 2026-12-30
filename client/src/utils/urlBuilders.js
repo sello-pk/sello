@@ -72,6 +72,13 @@ export const unslugify = (slug) =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
+const SHORT_BRANDS = ["bmw", "kia", "mg", "faw", "dfsk"];
+/** One spelling per brand, so "bmw", "Bmw" and "BMW" are one page for Google. */
+export const brandName = (make) => {
+  const name = String(make || "").trim().replace(/\s+/g, " ");
+  return SHORT_BRANDS.includes(name.toLowerCase()) ? name.toUpperCase() : toTitleCase(name);
+};
+
 /**
  * City landings: /used-cars/lahore
  * Other filters stay on /search-results?...
@@ -86,7 +93,7 @@ export const buildListingsSearchUrl = (filters = {}) => {
       city = String(value);
       return;
     }
-    params.set(key, String(value));
+    params.set(key, key === "make" ? brandName(value) : String(value));
   });
 
   const qs = params.toString();

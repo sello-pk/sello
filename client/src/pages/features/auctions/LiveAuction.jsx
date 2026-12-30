@@ -1,3 +1,4 @@
+import { usageLabel } from "../../../utils/commercialFields";
 import { corePageSeo } from "../../../utils/corePageSeo.js";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
@@ -129,7 +130,7 @@ const CarCard = ({ auctionCar, compact = false, auctionLocation, auctionEndTime 
   const img = Array.isArray(car.images) ? car.images[0] : car.images;
   const bidValue = auctionCar.currentBid || auctionCar.startingBid || car.price || 0;
   const city = car.city || car.registrationCity || "Unknown";
-  const mileage = Number(car.mileage || 0).toLocaleString();
+  const usage = usageLabel(car);
 
   const getTimeLeft = () => {
     if (!auctionEndTime) return { h: "00", m: "00", s: "00" };
@@ -163,7 +164,7 @@ const CarCard = ({ auctionCar, compact = false, auctionLocation, auctionEndTime 
                     {car.make} {car.model}
                   </h3>
                   <p className="text-slate-500 text-sm">
-                    {car.year} - {mileage} km
+                    {[car.year, usage].filter(Boolean).join(" - ")}
                   </p>
                 </div>
                 <Badge className="inline-flex items-center px-3 py-1 gap-2 rounded-full text-xs font-medium bg-white !text-red-400 border border-white whitespace-nowrap animate-pulse duration-500 ease">
@@ -221,7 +222,7 @@ const CarCard = ({ auctionCar, compact = false, auctionLocation, auctionEndTime 
             {car.title || `${car.year} ${car.make} ${car.model}`}
           </h3>
           <div className="flex items-center gap-4 mt-2 text-slate-500 text-sm">
-            <span>{mileage} km</span>
+            {usage && <span>{usage}</span>}
             <span>{city}</span>
           </div>
 

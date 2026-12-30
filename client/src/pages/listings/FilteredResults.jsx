@@ -1,22 +1,28 @@
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useMemo, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams, useParams } from "react-router-dom";
 import FilterResultsSection from "../../components/sections/filter/FilterResultsSection";
 import SortAndViewOptions from "../../components/listings/SortAndViewOptions";
+import ListingPagination from "../../components/listings/ListingPagination";
+import useListingUrl from "../../hooks/useListingUrl";
+import { LISTING_PAGE_SIZE, listingHref, listingQuery } from "../../utils/listingUrl";
 import FilterForm from "../../components/sections/filter/FilterForm";
 import { FiX, FiFilter } from "react-icons/fi";
 import Breadcrumb from "../../components/common/Breadcrumb";
 import StructuredData from "../../components/common/StructuredData";
 import SEO from "../../components/common/SEO";
+import NotFound from "../NotFound";
 import { useGetFilteredCarsQuery } from "../../redux/services/api";
 import { trackSearch } from "../../utils/metaPixel.js";
+import { trackEvent } from "../../utils/analyticsEvents.js";
 import {
   getListingsSeoForParams,
-  cityLandingContent,
+  cityGuides,
 } from "../../utils/listingsSeo";
 import SavedSearches from "../../components/features/listings/SavedSearches";
 import CityLandingContent from "../../components/common/CityLandingContent";
 import {
   unslugify,
+  brandName,
   buildListingsSearchUrl,
   getListingsPageCopy,
 } from "../../utils/urlBuilders";
@@ -25,8 +31,7 @@ const FilteredResults = () => {
   const navigate = useNavigate();
   const { citySlug } = useParams();
   const [searchParams] = useSearchParams();
-  const [sortBy, setSortBy] = useState("newest");
-  const [viewMode, setViewMode] = useState("grid");
+  const { page, sort: sortBy, setSort: setSortBy, viewMode, setViewMode, filters: urlFilters, pageHref } = useListingUrl("search-results");
   const searchTrackedKey = useRef("");
 
   const cityFromPath = citySlug ? unslugify(citySlug) : "";
@@ -35,7 +40,7 @@ const FilteredResults = () => {
   const model = searchParams.get("model") || "";
   const city = cityFromPath || searchParams.get("city") || "";
 
-  const cityContent = citySlug ? cityLandingContent[citySlug] : null;
+  const cityContent = Object.hasOwn(cityGuides, citySlug || "");
 
   const pageCopy = getListingsPageCopy({
     city,
@@ -51,27 +56,14 @@ const FilteredResults = () => {
 
   // Build query parameters based on URL params only
   const queryParams = useMemo(() => {
-    const urlFilters = {};
-    searchParams.forEach((value, key) => {
-      if (value && value.trim() !== "") {
-        urlFilters[key] = value;
-      }
-    });
-    if (cityFromPath) {
-      urlFilters.city = cityFromPath;
-    }
-
-    if (Object.keys(urlFilters).length > 0) {
-      return { ...urlFilters, limit: 50, page: 1 };
-    }
-
-    return null;
-  }, [searchParams, cityFromPath]);
+    const filters = { ...urlFilters, ...(cityFromPath && { city: cityFromPath }) };
+    return Object.keys(filters).length > 0 ? listingQuery({ page, sort: sortBy, filters }) : null;
+  }, [urlFilters, cityFromPath, page, sortBy]);
 
   // Fetch data using the correct query parameters
   const { data: apiResults, isLoading: apiLoading, isFetching, error: apiError } = useGetFilteredCarsQuery(
     queryParams,
-    { skip: !queryParams },
+    { skip: !queryParams, refetchOnMountOrArgChange: true },
   );
 
   useEffect(() => {
@@ -81,46 +73,17 @@ const FilteredResults = () => {
     if (searchTrackedKey.current === key) return;
     searchTrackedKey.current = key;
     trackSearch(q);
+    // The typed words stay here: people sometimes type a phone number or a name.
+    trackEvent("search_vehicle", { results: apiResults.total ?? apiResults.cars?.length, make: searchParams.get("make"), city: searchParams.get("city") });
   }, [searchTerm, apiLoading, apiError, apiResults, searchParams]);
 
   const carsData = apiResults;
   const carsLoading = apiLoading || (isFetching && !apiResults);
 
-  // Sort cars based on selected option
-  const sortedCars = useMemo(() => {
-    if (!carsData?.cars || !Array.isArray(carsData.cars)) return [];
-
-    const cars = [...carsData.cars];
-
-    switch (sortBy) {
-      case "price-low":
-        return cars.sort((a, b) => (a.price || 0) - (b.price || 0));
-      case "price-high":
-        return cars.sort((a, b) => (b.price || 0) - (a.price || 0));
-      case "year-new":
-        return cars.sort((a, b) => (b.year || 0) - (a.year || 0));
-      case "year-old":
-        return cars.sort((a, b) => (a.year || 0) - (b.year || 0));
-      case "mileage-low":
-        return cars.sort((a, b) => (a.mileage || 0) - (b.mileage || 0));
-      case "mileage-high":
-        return cars.sort((a, b) => (b.mileage || 0) - (a.mileage || 0));
-      case "oldest":
-        return cars.sort(
-          (a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0),
-        );
-      case "newest":
-      default:
-        return cars.sort(
-          (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
-        );
-    }
-  }, [carsData?.cars, sortBy]);
-
   const activeFilters = useMemo(() => {
     const filters = [];
     searchParams.forEach((value, key) => {
-      if (value && value !== "" && key !== "city") {
+      if (value && value !== "" && !["city", "page", "sort"].includes(key)) {
         filters.push([key, value]);
       }
     });
@@ -144,28 +107,38 @@ const FilteredResults = () => {
   const hasLanding = Boolean(cityFromPath || make || model || city);
   const isEmptyResults =
     !carsLoading && !apiError && totalResults === 0 && !cityContent && !curatedSeo;
+  // Sold vehicles come last, so the first one tells whether this city, brand or model has a vehicle for sale now.
+  // Without one the page stays open for visitors and leaves Google until the next vehicle is listed.
+  const first = carsData?.cars?.[0];
+  const nothingForSale = hasLanding && page === 1 && !carsLoading && !apiError && (!first || first.isSold || first.status === "sold");
   const seoRobots =
-    searchTerm.trim() || hasNonLandingParams || !hasLanding || isEmptyResults
+    searchTerm.trim() || hasNonLandingParams || !hasLanding || isEmptyResults || nothingForSale
       ? "noindex, follow"
       : undefined;
-  const canonicalPath = buildListingsSearchUrl({ city, make, model });
-  const shownCount = sortedCars.length;
+  const landing = buildListingsSearchUrl({ city, make, model });
+  // Page 2 and later show other vehicles, so each names itself, as the category pages do.
+  const canonicalPath = page > 1 ? listingHref(landing.split("?")[0], new URLSearchParams(landing.split("?")[1]), { page }) : landing;
+  const cars = carsData?.cars || [];
+  const firstShown = (page - 1) * LISTING_PAGE_SIZE + 1;
   const rangeLabel =
-    totalResults > 0
-      ? `1 - ${shownCount} of ${totalResults} Results`
-      : "0 Results";
+    cars.length > 0
+      ? `${firstShown} - ${firstShown + cars.length - 1} of ${totalResults} Results`
+      : `${totalResults} Results`;
 
   const breadcrumbItems = city
     ? [
         { label: "Home", path: "/" },
         { label: "Used Cars", path: "/listings" },
-        { label: pageCopy.title, path: citySlug ? `/used-cars/${citySlug}` : "/search-results" },
+        { label: cityGuides[citySlug]?.name || city, path: citySlug ? `/used-cars/${citySlug}` : "/search-results" },
       ]
     : [
         { label: "Home", path: "/" },
         { label: "Used Cars", path: "/listings" },
         { label: pageCopy.title, path: "/search-results" },
       ];
+
+  // An address such as /used-cars/not-a-city: no prepared page and no vehicle, with or without filters.
+  if (citySlug && !cityContent && !carsLoading && !apiError && totalResults === 0 && Object.keys(urlFilters).length === 0) return <NotFound />;
 
   const navigateWithFilters = (nextFilters) => {
     navigate(buildListingsSearchUrl(nextFilters));
@@ -174,7 +147,7 @@ const FilteredResults = () => {
   const removeFilter = (keyToRemove) => {
     const next = {};
     searchParams.forEach((value, key) => {
-      if (value && key !== keyToRemove && key !== "city") {
+      if (value && key !== keyToRemove && !["city", "page", "sort"].includes(key)) {
         next[key] = value;
       }
     });
@@ -199,7 +172,7 @@ const FilteredResults = () => {
       <StructuredData.ItemListSchema cars={carsData?.cars} />
       <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 min-w-0 pt-4">
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mb-1">
-          {pageCopy.title}
+          {!citySlug && make && !city ? `Used ${[brandName(make), model].filter(Boolean).join(" ")} for sale in Pakistan` : citySlug && !make && !model ? `Used cars for sale in ${cityGuides[citySlug]?.name || city}` : pageCopy.title}
         </h1>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
           <Breadcrumb items={breadcrumbItems} hideHome />
@@ -209,7 +182,7 @@ const FilteredResults = () => {
         </div>
       </div>
 
-      <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-6 min-w-0">
+      <div id="search-results" className="max-w-8xl mx-auto scroll-mt-24 px-4 sm:px-6 lg:px-8 py-6 min-w-0">
         <SavedSearches filters={Object.fromEntries(activeFilters)} />
         {carsLoading ? (
           <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
@@ -261,6 +234,7 @@ const FilteredResults = () => {
                   </span>
                   <button
                     onClick={() => removeFilter(key)}
+                    aria-label="Remove this filter"
                     className="hover:text-primary-500"
                   >
                     <FiX size={14} />
@@ -295,11 +269,14 @@ const FilteredResults = () => {
 
         {/* Results */}
         {totalResults > 0 ? (
+          <>
           <FilterResultsSection
-            filteredCars={{ ...carsData, cars: sortedCars }}
+            filteredCars={carsData}
             isLoading={carsLoading}
             viewMode={viewMode}
           />
+          <ListingPagination page={page} pages={carsData?.pages || 1} hrefFor={pageHref} />
+          </>
         ) : (
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8 text-center">
             <div className="text-gray-400 mb-4">
@@ -366,7 +343,7 @@ const FilteredResults = () => {
       </div>
 
       {cityContent ? (
-        <CityLandingContent content={cityContent} cityName={cityFromPath} />
+        <CityLandingContent citySlug={citySlug} />
       ) : null}
     </div>
   );

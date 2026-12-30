@@ -4,7 +4,8 @@ import { businessMembershipApi } from "../../../redux/services/businessMembershi
 import { useGetSingleCarQuery } from "../../../redux/services/api";
 import { FaCheckCircle, FaStar, FaMapMarkerAlt } from "react-icons/fa";
 import { FiZap } from "react-icons/fi";
-import { extractCarIdFromSlug } from "../../../utils/urlBuilders";
+import { buildListingsSearchUrl, extractCarIdFromSlug } from "../../../utils/urlBuilders";
+import { vehicleHeading } from "../../../utils/vehicleSeo";
 
 const CarDetailsHeroSection = () => {
   const { id: routeParam } = useParams();
@@ -30,9 +31,7 @@ const CarDetailsHeroSection = () => {
     );
   }
 
-  const carTitle = `${car.year || ""} ${car.make || ""} ${
-    car.model || ""
-  }`.trim();
+  const carTitle = vehicleHeading(car);
   const vehicleType = car.vehicleType || "Car";
   const subtitleParts = [];
   if (vehicleType === "Car" && car.transmission) subtitleParts.push(car.transmission);
@@ -48,6 +47,7 @@ const CarDetailsHeroSection = () => {
             <h1 className="text-2xl md:text-4xl font-bold text-gray-900 mb-2">
               {carTitle}
             </h1>
+            {car.title && <p dir="auto" className="mb-2 break-words text-gray-700">{car.title}</p>}
             <div className="flex flex-wrap items-center gap-3 text-sm md:text-base text-gray-600">
               {carSubtitle && <span>{carSubtitle}</span>}
               {car.city && (
@@ -55,7 +55,7 @@ const CarDetailsHeroSection = () => {
                   <span className="text-gray-400">•</span>
                   <div className="flex items-center gap-1">
                     <FaMapMarkerAlt className="text-primary-500" size={14} />
-                    <span>{car.city}</span>
+                    <Link to={buildListingsSearchUrl({ city: car.city })} className="underline-offset-2 hover:underline">{car.city}</Link>
                   </div>
                 </>
               )}

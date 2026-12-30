@@ -1,5 +1,5 @@
 import React, { memo, useMemo, Suspense } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { brandsCategory } from "../../../assets/assets";
 import { AdSenseSlot } from "../../ads";
 
@@ -7,32 +7,30 @@ import { AdSenseSlot } from "../../ads";
 const BrandMarquee = React.lazy(() => import("../../BrandMarquee"));
 
 const BrandsSection = () => {
-  const navigate = useNavigate();
-
   const categoryMeta = useMemo(
     () => ({
       Car: {
-        slug: "car",
+        slug: "cars",
         description: "Cars, sedans, SUVs, and other passenger vehicles",
       },
       Bus: {
-        slug: "bus",
+        slug: "buses",
         description: "Buses and commercial passenger vehicles",
       },
       Truck: {
-        slug: "truck",
+        slug: "trucks",
         description: "Trucks and heavy-duty vehicles",
       },
       Van: {
-        slug: "van",
+        slug: "vans",
         description: "Vans and utility vehicles",
       },
       Bike: {
-        slug: "bike",
+        slug: "bikes",
         description: "Motorcycles and bikes",
       },
       "E-Bike": {
-        slug: "e-bike",
+        slug: "e-bikes",
         description: "Electric bikes and scooters",
       },
       Farm: {
@@ -42,29 +40,6 @@ const BrandsSection = () => {
     }),
     [],
   );
-
-  const handleCategoryClick = (title) => {
-    const meta = categoryMeta[title];
-    if (meta?.slug) {
-      const routeMap = {
-        car: "/listings/car",
-        cars: "/listings/car",
-        bus: "/listings/bus",
-        buses: "/listings/bus",
-        truck: "/listings/truck",
-        trucks: "/listings/truck",
-        van: "/listings/van",
-        vans: "/listings/van",
-        bike: "/listings/bike",
-        bikes: "/listings/bike",
-        "e-bike": "/listings/e-bike",
-        "e-bikes": "/listings/e-bike",
-        farm: "/listings/farm",
-      };
-      const route = routeMap[meta.slug] || `/listings/${meta.slug}`;
-      navigate(route);
-    }
-  };
 
   return (
     <section className="bg-[#EEEEEE] w-full md:py-8 md:rounded-tl-[80px]">
@@ -102,11 +77,9 @@ const BrandsSection = () => {
                 const meta = categoryMeta[brand.title];
 
                 return (
-                  <button
+                  <Link
                     key={index}
-                    type="button"
-                    onClick={() => handleCategoryClick(brand.title)}
-                    disabled={!meta?.slug}
+                    to={meta ? `/listings/${meta.slug}` : "/listings/categories"}
                     className={`
                     bg-white rounded-2xl 
                     flex flex-col items-center justify-start
@@ -143,7 +116,7 @@ const BrandsSection = () => {
                     <span className="mt-1 text-xs md:text-sm text-gray-600 text-center leading-snug min-h-[40px]">
                       {meta?.description || ""}
                     </span>
-                  </button>
+                  </Link>
                 );
               })}
             </div>

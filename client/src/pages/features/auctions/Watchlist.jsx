@@ -1,3 +1,4 @@
+import { usageLabel } from "../../../utils/commercialFields";
 import { motion } from "framer-motion";
 import React from "react";
 import { Link } from "react-router-dom";
@@ -144,8 +145,7 @@ export default function Watchlist() {
                           {car.make} {car.model}
                         </h3>
                         <p className="text-slate-500 text-sm">
-                          {car.year} • {car.mileage?.toLocaleString()} km •{" "}
-                          {car.condition}
+                          {[car.year, usageLabel(car), car.condition].filter(Boolean).join(" • ")}
                         </p>
                         <div className="flex items-center gap-2 mt-2">
                           <Badge className="bg-slate-100 text-slate-600">

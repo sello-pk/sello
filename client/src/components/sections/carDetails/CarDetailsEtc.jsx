@@ -1,3 +1,4 @@
+import { commercialFacts, usageLabel } from "../../../utils/commercialFields";
 import { withSaleFee } from "../../../utils/saleFee";
 import SellerContactActions from "../../common/SellerContactActions";
 import React, { useState, lazy, Suspense } from "react";
@@ -91,21 +92,18 @@ const CarDetailsEtc = () => {
   const vehicleType = car.vehicleType || "Car";
 
   const specs = [];
-  if (["Car", "Bus", "Truck", "Van", "Bike", "E-bike", "Farm"].includes(vehicleType)) {
-    specs.push({
-      icon: FaTachometerAlt,
-      label: "Mileage",
-      value: `${car.mileage?.toLocaleString() || "N/A"} km`,
-    });
-  }
+  const facts = commercialFacts({ ...car, vehicleType });
+  const usage = usageLabel({ ...car, vehicleType });
+  // Farm vehicles: saved hours, or the kilometres of an older advert. Nothing is shown when nothing was saved.
+  if (usage) specs.push({ icon: FaTachometerAlt, label: vehicleType === "Farm" && facts.some(({ name }) => name === "hoursUsed") ? "Hours used" : "Mileage", value: usage });
   if (["Car", "Bus", "Truck", "Van", "Farm"].includes(vehicleType)) {
     specs.push({ icon: FaGasPump, label: "Fuel Type", value: car.fuelType || "N/A" });
   }
   if (vehicleType === "Car") {
     specs.push({ icon: FaCog, label: "Transmission", value: car.transmission || "N/A" });
   }
-  if (["Car", "Bus", "Truck", "Van"].includes(vehicleType)) {
-    specs.push({ icon: FaCar, label: "Body Type", value: car.bodyType || "N/A" });
+  if (["Car", "Bus", "Truck", "Van"].includes(vehicleType) && car.bodyType) {
+    specs.push({ icon: FaCar, label: "Body Type", value: car.bodyType });
   }
   if (vehicleType === "E-bike") {
     if (car.batteryRange != null) {
@@ -130,13 +128,19 @@ const CarDetailsEtc = () => {
       value: car.colorExterior,
       color: car.colorExterior,
     });
-    additionalSpecs.push({ label: "Seats", value: car.seats || "4" });
     additionalSpecs.push({ label: "Seller Type", value: car.ownerType });
     additionalSpecs.push({ label: "Warranty", value: car.warranty });
   }
   if (vehicleType === "E-bike") {
     additionalSpecs.push({ label: "Battery Range", value: car.batteryRange ? `${car.batteryRange} km` : "N/A" });
     additionalSpecs.push({ label: "Motor Power", value: car.motorPower ? `${car.motorPower}W` : "N/A" });
+  }
+
+  // Only details that the seller saved. Cars keep their seats in the second list.
+  for (const { name, label, value } of facts) {
+    if (name === "hoursUsed") continue;
+    if (vehicleType === "Car") additionalSpecs.push({ label, value });
+    else specs.push({ icon: FaCog, label, value });
   }
 
   return (
@@ -224,7 +228,8 @@ const CarDetailsEtc = () => {
               <h2 className="text-2xl font-bold text-gray-900 mb-4">
                 Description
               </h2>
-              <p className="text-gray-700 leading-relaxed whitespace-pre-wrap">
+              {/* Each line starts on the right for Urdu and on the left for English, also when both are in one description. */}
+              <p dir="auto" style={{ unicodeBidi: "plaintext" }} className="text-start text-gray-700 leading-relaxed whitespace-pre-wrap break-words">
                 {car.description || "No description available."}
               </p>
             </div>
@@ -238,7 +243,7 @@ const CarDetailsEtc = () => {
                 <FaMapMarkerAlt className="text-primary-500" />
                 Location
               </h2>
-              {coordinates && <div
+              {coordinates && typeof window !== "undefined" && <div
                 className="rounded-lg overflow-hidden border border-gray-200 relative"
                 style={{ zIndex: 1 }}
               >

@@ -7,6 +7,7 @@ import toast from "react-hot-toast";
 import { API_BASE_URL } from "../../../redux/config";
 import { useCarCategories } from "../../../hooks/useCarCategories";
 import { useCreateValuationMutation } from "../../../redux/services/api";
+import { trackEvent } from "../../../utils/analyticsEvents";
 import { capitalize } from "../../../utils/formatters";
 import { isAuthenticated } from "../../../utils/tokenManager";
 
@@ -107,6 +108,7 @@ export const VehicleEstimatorForm = ({ category, onEstimate }) => {
     const found = problems(step);
     setErrors(found);
     if (Object.keys(found).length) return toast.error("Please complete required fields before continuing.");
+    if (step === 1) trackEvent("estimator_start", { vehicle_type: category });
     setStep(step + 1);
   };
   const submit = async (event) => {

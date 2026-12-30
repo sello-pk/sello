@@ -1,3 +1,4 @@
+import { commercialFilter } from "../../client/src/utils/commercialFields.js";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
 import fs from "fs";
@@ -451,7 +452,10 @@ export async function uploadListingImagesToCloudinary(files, options = {}) {
   for (let i = 0; i < buffers.length; i += effectiveConcurrency) {
     const chunk = buffers.slice(i, i + effectiveConcurrency);
     const chunkUrls = await Promise.all(
-      chunk.map((buffer) => uploadCloudinaryWithRetry(buffer, { folder })),
+      // The browser already made the photo smaller. It is not shrunk a second time here.
+      chunk.map((buffer) => uploadCloudinaryWithRetry(buffer, {
+        folder, quality: "auto:good", transformation: [{ width: 1600, height: 1600, crop: "limit" }],
+      })),
     );
     urls.push(...chunkUrls);
   }
@@ -523,6 +527,41 @@ export const trackEvent = async (event, userId = null, metadata = {}) => {
 export const escapeRegex = (s) =>
   String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** One spelling of a city name for saving: no spaces around it and single spaces inside. The letters stay as typed. */
+export const cleanCityName = (value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : value;
+/** Finds a city in any letter case, also in older records that were saved with extra spaces. */
+export const cityPattern = (city) => new RegExp(`^\\s*${cleanCityName(String(city)).split(" ").map(escapeRegex).join("\\s+")}\\s*$`, "i");
+
+/** Words people use for a whole vehicle type. Longer names are read first, so "electric bike" is not read as "bike". */
+const VEHICLE_WORDS = [
+  [["electric scooters?", "electric scooty", "electric scooties", "electric motor ?(?:bikes?|cycles?)", "electric bikes?", "e[- ]?(?:bikes?|scooters?)", "ev bikes?", "scoot(?:y|ies)", "scooters?"], ["E-bike"]],
+  [["motor ?(?:bikes?|cycles?)", "bikes?"], ["Bike", "E-bike"]],
+  [["tractors?", "harvesters?", "farm (?:vehicles?|equipment|machinery)"], ["Farm"]],
+  [["trucks?", "lorr(?:y|ies)"], ["Truck"]], [["bus(?:es)?", "coaches"], ["Bus"]], [["(?:mini)?vans?"], ["Van"]], [["cars?"], ["Car"]],
+];
+const SEARCH_FIELDS = ["title", "make", "model", "variant", "city", "description"];
+/**
+ * What a visitor types in the search box: the text exactly as typed, or every word of it somewhere in the listing.
+ * A word for a vehicle type ("scooty", "tractor") also finds that whole category.
+ */
+export const keywordSearch = (value) => {
+  const text = String(Array.isArray(value) ? value[0] : value).replace(/\s+/g, " ").trim().slice(0, 100);
+  if (!text) return [{}];
+  let rest = ` ${text.toLowerCase()} `, types = null;
+  for (const [words, names] of VEHICLE_WORDS) {
+    const word = new RegExp(`(?<=\\s)(?:${words.join("|")})(?=\\s)`, "g");
+    if (types || !word.test(rest)) continue;
+    types = names;
+    rest = rest.replace(word, " ");
+  }
+  const words = rest.replace(/\s(?:for|in|sale)(?=\s)/g, " ").split(" ").filter(Boolean).slice(0, 8);
+  const has = (word, fields = SEARCH_FIELDS) => ({ $or: [...fields.map((field) => ({ [field]: new RegExp(escapeRegex(word), "i") })), ...(/^(?:19|20)\d{2}$/.test(word) ? [{ year: Number(word) }] : [])] });
+  const every = [...(types ? [{ vehicleType: { $in: types } }] : []), ...words.map((word) => has(word))];
+  // A plain category word must not match every advert that only mentions it in its description.
+  const asTyped = has(text, types && !words.length ? ["title", "make", "model"] : SEARCH_FIELDS);
+  return [asTyped, ...(every.length ? [{ $and: every }] : [])];
+};
+
 export const buildCarQuery = (query) => {
   const filter = {};
 
@@ -534,17 +573,8 @@ export const buildCarQuery = (query) => {
     }
   };
 
-  // 1. Keyword search (Across title, make, model, description)
-  if (query.search) {
-    const regex = safeRegex(escapeRegex(query.search), "i");
-    if (regex) {
-      filter.$or = [
-        { title: regex },
-        { make: regex },
-        { description: regex },
-      ];
-    }
-  }
+  // 1. Keyword search
+  if (query.search) filter.$or = keywordSearch(query.search);
 
   // 2. Exact match fields (make needs exact match for brand filtering)
   const exactMatchFields = [
@@ -565,7 +595,7 @@ export const buildCarQuery = (query) => {
 
   exactMatchFields.forEach((field) => {
     if (query[field]) {
-      const regex = safeRegex(`^${escapeRegex(query[field])}$`, "i");
+      const regex = field === "city" ? cityPattern(query.city) : safeRegex(`^${escapeRegex(query[field])}$`, "i");
       if (regex) filter[field] = { $regex: regex };
     }
   });
@@ -592,6 +622,8 @@ export const buildCarQuery = (query) => {
       if (query[max]) filter[key].$lte = Number(query[max]);
     }
   });
+
+  Object.assign(filter, commercialFilter(query));
 
   // 4. Specific boolean / flag fields
   if (query.featured === "true") filter.featured = true;

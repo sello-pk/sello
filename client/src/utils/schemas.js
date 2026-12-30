@@ -1,3 +1,4 @@
+import { commercialFacts, usageLabel } from "./commercialFields.js";
 import { auctionEventWindow } from "./auctionDisplay.js";
 import { buildCarUrl, buildListingsSearchUrl } from "./urlBuilders";
 
@@ -223,7 +224,8 @@ export const generateVehicleSchema = (car, carUrl) => {
       value: car.variant,
     });
   }
-  if (car.mileage != null) {
+  for (const { label, value } of commercialFacts(car)) additionalProperty.push({ "@type": "PropertyValue", name: label, value });
+  if (car.mileage != null && car.vehicleType !== "Farm") {
     additionalProperty.push({
       "@type": "PropertyValue",
       name: "Mileage",
@@ -297,7 +299,7 @@ export const generateVehicleSchema = (car, carUrl) => {
   const specs = [];
   if (car.engineCapacity) specs.push(`${car.engineCapacity} cc`);
   if (car.colorExterior) specs.push(car.colorExterior);
-  specs.push(`${car.mileage?.toLocaleString() || "N/A"} KM Driven`);
+  if (usageLabel(car)) specs.push(car.vehicleType === "Farm" ? usageLabel(car) : `${car.mileage?.toLocaleString() || "N/A"} KM Driven`);
   if (car.transmission) specs.push(car.transmission);
   if (car.vehicleType) specs.push(car.vehicleType);
   if (specs.length) descParts.push(`Buy this ${specs.join(", ")}.`);

@@ -14,6 +14,8 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
   const hello = await db.command({ hello: 1 }); assert.equal(hello.setName, "partner-qa"); assert.equal(hello.isWritablePrimary, true);
   mongoose.connection.setClient(client);
   Object.assign(process.env, { MONGO_URI: uri, NODE_ENV: "development", ENABLE_EMAIL_NOTIFICATIONS: "false", SAFEPAY_LIVE_ENABLED: "false", SAFEPAY_SANDBOX_ENABLED: "false", JWT_SECRET: randomBytes(32).toString("hex"), DEBUG_AUTH: "false" });
+  const { mkdtemp, mkdir: makeFolder, writeFile, rm: removeFolder } = await import("node:fs/promises"), { tmpdir } = await import("node:os"), { join: joinPath } = await import("node:path");
+  const site = process.env.SELLO_SITE_DIR = await mkdtemp(joinPath(tmpdir(), "sello-site-")); t.after(() => removeFolder(site, { recursive: true, force: true }));
   delete process.env.LEGACY_DEALER_GRACE_UNTIL;
   const prefix = randomBytes(6).toString("hex"), marker = `sello_harden_${prefix}`, owned = new Map(); let seq=0, http;
   const id = () => new mongoose.Types.ObjectId(prefix+(++seq).toString(16).padStart(12,"0"));
@@ -59,6 +61,14 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
   const request = (path, account, method="GET", body) => fetch(api+path,{method,headers:{...(account&&{Authorization:`Bearer ${bearer(account)}`}),...(body&&{"Content-Type":"application/json"}),"User-Agent":marker},body:body?JSON.stringify(body):undefined});
   const read = async (path, account) => {const response=await request(path,account);assert.equal(response.status,200);return(await response.json()).data;};
   const confirmation="CREATE_MISSING_INSPECTION_PROFILES";
+  // A real small photo, and an upload service that keeps nothing.
+  const photo=()=>new Blob([Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDACgcHiMeGSgjISMtKygwPGRBPDc3PHtYXUlkkYCZlo+AjIqgtObDoKrarYqMyP/L2u71////m8H////6/+b9//j/2wBDASstLTw1PHZBQXb4pYyl+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj4+Pj/wAARCAAIAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCkBNKf/9k=","base64")],{type:"image/jpeg"});
+  const withPhotos=async work=>{
+    const { v2:cloudinary }=await import("cloudinary"),{ Writable }=await import("node:stream"),upload=cloudinary.uploader.upload_stream,kept={...cloudinary.config()},sent=[];
+    cloudinary.config({cloud_name:"qa-cloud",api_key:"1",api_secret:"qa"});
+    cloudinary.uploader.upload_stream=(options,done)=>new Writable({write(_c,_e,next){next();},final(next){next();sent.push(options);done(null,{public_id:`x${sent.length}`,secure_url:`https://res.cloudinary.com/qa-cloud/image/upload/v1/x${sent.length}.jpg`,version:1});}});
+    try { return await work(sent); } finally { cloudinary.uploader.upload_stream=upload;cloudinary.config(kept); }
+  };
   const apply = owners => request("/admin/inspection-marketplace/provider-backfill",admin,"POST",{owners,confirmation});
 
   await t.test("production-mode dry-run is read-only and ID-only; confirmation and bounded batches are mandatory",async()=>{
@@ -1389,7 +1399,91 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     assert.equal((await answer("/inspections/book",customer,"POST",{})).status,410,"the old second booking system is closed");
   });
 
-  await t.test("the estimator keeps the Car calculation and values the other six categories from real prices first, then from the AI",async()=>{
+  await t.test("commercial and farm details: saved, edited, searched, compared, inspected and valued without touching mileage",()=>withPhotos(async()=>{
+    const { COMMERCIAL_FIELD_NAMES }=await import("../../client/src/utils/commercialFields.js"),{ searchFilter }=await import("../services/savedSearchAlerts.js"),{ default:Car }=await import("../models/carModel.js");
+    const owner=await user("commercial","individual"),word=`Qq${prefix}`;
+    const send=async(path,method,fields,status)=>{const body=new FormData();for(const [key,value] of Object.entries(fields))body.append(key,String(value));if(path==="/cars")body.append("images",photo(),"a.jpg");else body.append("existingImages","https://res.cloudinary.com/x/image/upload/a.jpg");const response=await fetch(api+path,{method,headers:{Authorization:`Bearer ${bearer(owner)}`,"User-Agent":marker},body});const json=await response.json();assert.equal(response.status,status,`${path} ${JSON.stringify(json).slice(0,300)}`);return json;};
+    const base=(vehicleType,extra)=>({vehicleType,make:word,model:`${vehicleType}model`,year:2020,condition:"Used",price:1000000+Math.floor(Math.random()*900000),city:"Okara",country:"Pakistan",contactNumber:"+923001112233",fuelType:"Diesel",...extra});
+    const cases={
+      Farm:{hoursUsed:2500,equipmentType:"Tractor",implements:"Rotavator and trolley",equipmentCapacity:"85 HP"},Truck:{bodyType:"Dump Truck",payloadTons:7.5},
+      Bus:{bodyType:"Coach",seatingCapacity:45,permitAvailable:"Yes",routePermitDetails:"Lahore to Okara"},Van:{bodyType:"Cargo Van",seatingCapacity:3,cargoCapacityKg:800},
+      Car:{seatingCapacity:7,transmission:"Manual",warranty:"No",ownerType:"Owner"},
+    };
+    const saved={};
+    for(const [type,extra] of Object.entries(cases)){
+      const made=(await send("/cars","POST",base(type,extra),201)).data;saved[type]=made._id;const row=await Car.findById(made._id).lean();
+      for(const [key,value] of Object.entries(extra))assert.equal(row[key],value,`${type}.${key}`);
+      const page=await read(`/cars/${made._id}`,owner);for(const [key,value] of Object.entries(extra))assert.equal(page[key],value,`page ${type}.${key}`);
+      for(const key of COMMERCIAL_FIELD_NAMES)if(!(key in extra))assert.ok(row[key]==null,`${type} must not save ${key}`);
+    }
+    // A detail of another vehicle type is ignored, and a wrong value is refused with a clear message.
+    const bike=(await send("/cars","POST",base("Bike",{payloadTons:5,hoursUsed:9,seatingCapacity:2}),201)).data;for(const key of COMMERCIAL_FIELD_NAMES)assert.ok(bike[key]==null);
+    for(const [type,extra,text] of [["Truck",{payloadTons:-1},/Payload/],["Truck",{payloadTons:"heavy"},/Payload/],["Farm",{hoursUsed:12.5},/whole number/],["Farm",{hoursUsed:200001},/Hours used/],["Farm",{equipmentType:"Spaceship"},/Equipment type/],["Bus",{permitAvailable:"Maybe"},/permit/],["Bus",{seatingCapacity:0},/Seating/],["Van",{cargoCapacityKg:99999},/Cargo/],["Farm",{implements:"x".repeat(301)},/300/]])
+      assert.match((await send("/cars","POST",base(type,extra),400)).message,text);
+    // Editing: a new value is saved, an emptied one is removed, one that was not sent stays.
+    const edit=(type,extra,status=200)=>send(`/cars/${saved[type]}`,"PUT",base(type,extra),status);
+    await edit("Truck",{payloadTons:9});assert.equal((await Car.findById(saved.Truck)).payloadTons,9);assert.equal((await Car.findById(saved.Truck)).bodyType,"Dump Truck");
+    await edit("Truck",{payloadTons:""});assert.equal((await Car.findById(saved.Truck)).payloadTons,null);await edit("Truck",{});assert.equal((await Car.findById(saved.Truck)).payloadTons,null);await edit("Truck",{payloadTons:7.5});
+    await edit("Van",{cargoCapacityKg:0},400);assert.equal((await Car.findById(saved.Van)).cargoCapacityKg,800,"a refused edit changes nothing");
+    // An older farm advert: its kilometres stay, are never shown or used as hours, and survive an edit.
+    const old=await insert("cars",{postedBy:owner._id,title:word,...base("Farm",{}),mileage:4000,status:"active",isApproved:true,images:[],createdAt:new Date()},true),oldId=String(old._id);
+    const opened=await read(`/cars/${oldId}`,owner);assert.equal(opened.mileage,4000);assert.equal(opened.hoursUsed,undefined);
+    await send(`/cars/${oldId}`,"PUT",base("Farm",{equipmentType:"Harvester"}),200);let after=await Car.findById(oldId).lean();assert.equal(after.mileage,4000);assert.ok(after.hoursUsed==null);assert.equal(after.equipmentType,"Harvester");
+    // Search: each filter alone, and together.
+    const found=async query=>{const response=await fetch(`${api}/cars?make=${word}&limit=100&${new URLSearchParams(query)}`);assert.equal(response.status,200);const body=await response.json(),list=body.cars||body.data?.cars||body.data;return list.map(row=>String(row._id)).sort();};
+    const only=async(query,...types)=>assert.deepEqual(await found(query),types.map(type=>String(saved[type]||type)).sort(),JSON.stringify(query));
+    await only({hoursUsedMin:2000},"Farm");await only({hoursUsedMax:2000});await only({hoursUsedMax:5000},"Farm");await only({equipmentType:"Tractor"},"Farm");await only({equipmentType:"Harvester"},oldId);await only({equipmentType:"{$ne:1}"},...Object.keys(saved),oldId,String(bike._id));
+    await only({payloadTonsMin:7,payloadTonsMax:8},"Truck");await only({payloadTonsMin:8});await only({cargoCapacityKgMin:500},"Van");await only({permitAvailable:"Yes"},"Bus");await only({permitAvailable:"No"});
+    await only({seatingCapacityMin:3},"Bus","Van","Car");await only({seatingCapacityMin:3,seatingCapacityMax:10},"Van","Car");await only({seatingCapacityMin:3,vehicleType:"Bus",bodyType:"Coach",permitAvailable:"Yes",fuelType:"Diesel",priceMin:1000},"Bus");await only({seatingCapacityMin:3,vehicleType:"Bus",bodyType:"Mini Bus"});await only({bodyType:"Dump Truck"},"Truck");
+    // Saved searches use the same rules.
+    const criteria={make:word,vehicleType:["Farm"],hoursUsedMax:3000,equipmentType:["Tractor"]},stored=(await answer("/saved-searches",owner,"POST",{name:word,searchCriteria:criteria}));assert.ok(stored);
+    const back=await (await import("../models/savedSearchModel.js")).default.findOne({user:owner._id,name:word}).lean();assert.equal(back.searchCriteria.hoursUsedMax,3000);assert.deepEqual(back.searchCriteria.equipmentType,["Tractor"]);
+    assert.deepEqual((await Car.find({$and:searchFilter(back.searchCriteria)}).distinct("_id")).map(String),[String(saved.Farm)]);await (await import("../models/savedSearchModel.js")).default.deleteOne({_id:back._id});
+    // Comparison.
+    const compared=await (await fetch(`${api}/cars/compare?ids=${saved.Farm},${saved.Truck},${saved.Bus}`)).json();assert.equal(compared.listings.length,3);assert.equal(compared.listings[0].hoursUsed,2500);assert.equal(compared.listings[1].payloadTons,7.5);assert.equal(compared.listings[2].seatingCapacity,45);
+    const picker=await (await fetch(`${api}/cars/compare?make=${word}&vehicleType=Truck`)).json();assert.deepEqual(picker.listings.map(row=>row._id),[String(saved.Truck)]);
+    // Inspection booking: hours for farm, kilometres for the others. Kilometres of an old farm advert are not used.
+    const { InspectionProvider,MarketplaceInspectionBooking:Booking }=await import("../models/inspectionMarketplaceModel.js");
+    const office=await InspectionProvider.create({owner:admin._id,kind:"okara_office",status:"approved",setupComplete:true,name:`${marker} office`,city:"Okara",address:"QA",hours:Array.from({length:7},(_,weekday)=>({weekday,opens:0,closes:1440})),capacity:20,slotMinutes:30,bufferMinutes:0,vehicleCategories:["Car","Farm","Truck"],services:[{name:"Full",pricePaisas:100000,durationMinutes:30,modes:["onsite"],active:true}]});
+    const { inspectionSettingsKey }=await import("../services/inspectionSettings.js"),settingsBefore=await db.collection("settings").findOne({key:inspectionSettingsKey});
+    try{
+      await db.collection("settings").updateOne({key:inspectionSettingsKey},{$set:{value:{...(settingsBefore?.value||{}),vehicleCategories:["Car","Farm","Truck"]}}},{upsert:true});{let hour=30;for(const [listing,expected] of [[saved.Farm,2500],[oldId,undefined]]){
+        const start=new Date(Math.ceil(Date.now()/36e5)*36e5+(hour+=2)*36e5),response=await fetch(`${api}/inspection-marketplace/bookings`,{method:"POST",headers:{Authorization:`Bearer ${bearer(owner)}`,"Content-Type":"application/json","Idempotency-Key":`${prefix}${hour}`},body:JSON.stringify({providerId:office.id,serviceId:office.services[0].id,mode:"onsite",start:start.toISOString(),listingId:listing})});
+        const made=await response.json();assert.equal(response.status,201,JSON.stringify(made));assert.equal((await Booking.findById(made.data.id)).vehicle.mileage,expected);await db.collection("paymentorders").deleteMany({target:new mongoose.Types.ObjectId(made.data.id)});await Booking.deleteOne({_id:made.data.id});
+      }}
+    }finally{await InspectionProvider.deleteOne({_id:office._id});if(settingsBefore)await db.collection("settings").replaceOne({key:inspectionSettingsKey},settingsBefore);else await db.collection("settings").deleteOne({key:inspectionSettingsKey});}
+    // Estimator: the hours of other farm adverts count, their kilometres never do.
+    delete process.env.OPENAI_API_KEY;delete process.env.OPENAI_KEY;const farm=`Ff${prefix}`,make=await insert("categories",{name:farm,slug:`${farm}-m`.toLowerCase(),type:"car",subType:"make",vehicleType:"Farm",isActive:true});
+    await insert("categories",{name:`${farm}m`,slug:`${farm}-mm`.toLowerCase(),type:"car",subType:"model",vehicleType:"Farm",parentCategory:make._id,isActive:true});
+    for(const price of [1900000,2000000,2050000,2100000]) await insert("cars",{postedBy:owner._id,title:farm,make:farm,model:`${farm}m`,year:2020,price,city:"Okara",vehicleType:"Farm",status:"active",isApproved:true,createdAt:new Date()});
+    const estimate=async()=>{const value=await answer("/valuations",owner,"POST",{category:"Farm",make:farm,model:`${farm}m`,year:2020,condition:"good",usage:9000,details:{drive:"4 wheel drive",horsepower:"50"}});assert.equal(value.status,201,JSON.stringify(value).slice(0,300));return value.data.estimation.averagePrice;};
+    const plain=await estimate();await Car.updateMany({make:farm},{$set:{mileage:900}});assert.equal(await estimate(),plain,"kilometres are not read as hours");await Car.updateMany({make:farm},{$set:{hoursUsed:900}});assert.notEqual(await estimate(),plain,"saved hours are used");
+  }));
+  await t.test("a deleted vehicle and an unknown category answer 404, also while an old prepared page exists",{skip:process.env.SELLO_TEST_BUILT_CLIENT!=="true"},async()=>{
+    const { buildCarPath }=await import("../utils/carUrls.js"),origin=new URL(api).origin,owner=await user("gone","individual"),word=`Gg${prefix}`;
+    const row=()=>insert("cars",{postedBy:owner._id,title:word,make:word,model:"Gone",year:2020,price:900000,city:"Okara",vehicleType:"Car",status:"active",isApproved:true,images:[],createdAt:new Date()},true),cars=[await row(),await row(),await row()];
+    const paths=cars.map(buildCarPath),page=async path=>{const response=await fetch(origin+path,{redirect:"manual"});return[response.status,await response.text()];};
+    for(const path of paths){await makeFolder(joinPath(site,"current",path),{recursive:true});await writeFile(joinPath(site,"current",path,"index.html"),"prepared page");}await writeFile(joinPath(site,"current","app-shell.html"),'<html><head></head><body><div id="root"></div></body></html>');
+    try{
+      for(const path of paths)assert.deepEqual(await page(path),[200,"prepared page"]);
+      assert.equal((await answer(`/cars/${cars[0].id}`,owner,"DELETE")).status,200);await db.collection("cars").deleteOne({_id:cars[1]._id});await db.collection("cars").updateOne({_id:cars[2]._id},{$set:{status:"sold",isSold:true}});
+      for(const path of paths.slice(0,2)){const [status,text]=await page(path);assert.equal(status,404,path);assert.match(text,/noindex/);assert.ok(!text.includes("prepared page"));}
+      assert.equal((await page(paths[2]))[0],200,"a sold vehicle keeps its page");
+      for(const path of ["/listings/nosuchcategory","/listings/constructor","/listings/cars/other","/listings/nosuch/guide/1"])assert.equal((await page(path))[0],404,path);
+      for(const slug of ["","/categories","/cars","/bikes","/e-bikes","/buses","/trucks","/vans","/farm"])assert.equal((await page(`/listings${slug}`))[0],200,slug);
+    }finally{await removeFolder(joinPath(site,"current"),{recursive:true,force:true});}
+  });
+  await t.test("staff are told once when the website is no longer refreshed, and once when it works again",async()=>{
+    const { watchWebsite }=await import("../services/notificationDelivery.js"),file=joinPath(site,"refresh-status.json"),ago=minutes=>new Date(Date.now()-minutes*60000).toISOString(),notices=()=>db.collection("notifications").find({"metadata.website":true,createdAt:{$gte:from}}).sort({createdAt:1}).toArray(),from=new Date();
+    try{
+      await writeFile(file,JSON.stringify({lastGood:ago(5)}));assert.equal(await watchWebsite(),null);
+      const since=ago(45);await writeFile(file,JSON.stringify({lastGood:since,failures:3,error:"API down"}));await Promise.all([watchWebsite(),watchWebsite(),watchWebsite()]);await watchWebsite();
+      let told=await notices();assert.equal(told.length,1);assert.equal(told[0].targetRole,"admin");assert.match(told[0].message,/API down/);assert.equal(told[0].metadata.emailPermission,"managePlatformSettings");
+      await writeFile(file,JSON.stringify({lastGood:ago(0),failures:0,outage:since,outageEnded:ago(0)}));await watchWebsite();await watchWebsite();
+      told=await notices();assert.deepEqual(told.map(row=>row.type),["error","success"]);
+    }finally{await db.collection("notifications").deleteMany({"metadata.website":true,createdAt:{$gte:from}});await removeFolder(file,{force:true});}
+  });
+  await t.test("the estimator keeps the Car calculation and values the other six categories only from three or more real prices",async()=>{
     const { VALUATION_CATEGORIES }=await import("../utils/vehicleValuation.js"),{ calculateEstimation }=await import("../utils/valuationHelper.js");
     delete process.env.OPENAI_API_KEY;delete process.env.OPENAI_KEY;
     const name=`Zz${prefix}`,make=await insert("categories",{name,slug:`${name}-m`.toLowerCase(),type:"car",subType:"make",vehicleType:"Bike",isActive:true});
@@ -1397,7 +1491,7 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     // The tool allows a limited number of estimates for one person, so the test changes the person.
     const people=[];let calls=0;const send=async body=>{if(calls++%25===0)people.push(await user(`estimate-${people.length}`,"individual"));return answer("/valuations",people.at(-1),"POST",body);};
     const ask={category:"Bike",make:name,model:`${name} m`,year:2020,condition:"good",usage:20000,details:{engineCc:"70",accident:"none"}};
-    const none=await send(ask);assert.equal(none.status,200);assert.equal(none.data.insufficient,true);assert.match(none.data.message,/not switched on/);
+    const none=await send(ask);assert.equal(none.status,200);assert.equal(none.data.insufficient,true);assert.match(none.data.message,/^Not enough price data\. .*at least 3/);
     for(const [n,price] of [100000,110000,120000,125000].entries()) await insert("cars",{postedBy:dealer._id,title:name,make:name,model:`${name}m`,year:2019+n%3,price,city:"Lahore",vehicleType:"Bike",status:"active",isApproved:true,mileage:20000});
     const some=await send(ask);assert.equal(some.status,201,JSON.stringify(some));const value=some.data.estimation;assert.equal(some.data.vehicleData.model,`${name}m`,"the catalogue spelling is kept");
     assert.ok(value.averagePrice>=100000&&value.averagePrice<=125000);assert.ok(value.minPrice<value.averagePrice&&value.maxPrice>value.averagePrice);assert.equal(value.isAIPowered,false);
@@ -1417,32 +1511,28 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     // With the AI: the request carries this vehicle only, one paid search answers, and a repeat on the same day is free.
     process.env.OPENAI_API_KEY="test-only";
     try {
-      const json=value=>({ok:true,json:async()=>value}), worth={lowPkr:90000,averagePkr:105000,highPkr:120000,reason:"Common model.",trend:"Prices were stable."};
+      const json=value=>({ok:true,json:async()=>value});
       const web=value=>json({output:[{type:"web_search_call",action:{sources:[{url:"https://www.pakwheels.com/x"}]}},{type:"message",content:[{text:JSON.stringify(value)}]}]});
-      const bounds={Bike:[90000,105000,120000],"E-bike":[150000,180000,210000],Farm:[1500000,1800000,2100000],Bus:[4000000,5000000,6000000],Truck:[3000000,3600000,4200000],Van:[900000,1050000,1200000]};
+      // Fewer than three real prices is never an estimate, whatever the AI says, and nothing is saved.
       for(const [category,details] of Object.entries(needed)) {
-        const [lowPkr,averagePkr,highPkr]=bounds[category], vehicle={category,make:"Typed Make",model:"T-200",year:2018,condition:"good",usage:null,details,registrationCity:"Lahore"};if(category!=="E-bike")vehicle.usage=VALUATION_CATEGORIES[category].usual*(new Date().getFullYear()-2018);
-        openai.sent=[];openai.fake=()=>web({adverts:[],value:{...worth,lowPkr,averagePkr,highPkr}});
-        const made=await send(vehicle);assert.equal(made.status,201,`${category} ${made.message}`);const e=made.data.estimation;
+        const vehicle={category,make:"Typed Make",model:"T-200",year:2018,condition:"good",usage:category==="E-bike"?null:9000,details,registrationCity:"Lahore"};
+        openai.sent=[];openai.fake=()=>web({adverts:[],value:{lowPkr:900000,averagePkr:1000000,highPkr:1100000},trend:"Prices were stable."});
+        const made=await send(vehicle);assert.equal(made.status,200,`${category} ${made.message}`);assert.equal(made.data.insufficient,true,category);assert.match(made.data.message,/^Not enough price data/);assert.equal(made.data.averagePrice,undefined);assert.equal(made.data.estimation,undefined);
         assert.equal(openai.sent.length,1);assert.match(openai.sent[0].url,/responses$/);assert.match(openai.sent[0].body.input,/Typed Make T-200, model year 2018/);assert.ok(openai.sent[0].body.input.includes(VALUATION_CATEGORIES[category].search));assert.doesNotMatch(JSON.stringify(openai.sent[0].body),/Hardening|example\.test/);
-        assert.equal(e.averagePrice,averagePkr,category);assert.equal(e.isAIPowered,true);assert.equal(e.confidenceScore,50);assert.match(e.analysisSummary,/AI estimate/);assert.equal(e.marketContext.baselineSource,"ai_market");assert.deepEqual(e.guidance.future,[],"the AI never decides later values");assert.equal(e.guidance.trend,"Prices were stable.");
-        assert.equal(made.data.vehicleData.category,category);assert.deepEqual(made.data.vehicleData.details,details);assert.equal(made.data.vehicleData.usageUnit,category==="Farm"?"hours":"km");
-        assert.equal((await send(vehicle)).status,201);assert.equal(openai.sent.length,1,"the same vehicle is not paid for twice");
+        assert.equal((await send(vehicle)).data.insufficient,true);assert.equal(openai.sent.length,1,"the same vehicle is not paid for twice");
       }
-      // The search fails: the smaller request answers with a lower confidence. Both fail: a clear message, and the next try works again.
-      const bike={...ask,make:"Typed Make",model:"T-300"};openai.sent=[];
-      openai.fake=url=>url.endsWith("/responses")?{ok:false,status:500}:json({choices:[{message:{content:JSON.stringify(worth)}}]});
-      const small=await send(bike);assert.equal(small.data.estimation.confidenceScore,40);assert.match(small.data.estimation.marketContext.dataSource,/without a web search/);assert.equal(openai.sent.length,2);
-      openai.fake=()=>{throw new Error("no network");};const failed=await send({...bike,model:"T-400"});assert.equal(failed.status,200);assert.equal(failed.data.insufficient,true);assert.match(failed.data.message,/did not answer.*try again/i);
-      openai.fake=()=>web({adverts:[],value:worth});assert.equal((await send({...bike,model:"T-400"})).status,201,"retry");
-      for(const value of [{...worth,averagePkr:5},{...worth,lowPkr:200000},{...worth,highPkr:9e9},{}]) { openai.fake=url=>url.endsWith("/responses")?web({adverts:[],value}):json({choices:[{message:{content:"{}"}}]});assert.equal((await send({...bike,model:"T-500"})).data.insufficient,true,"an impossible AI value is refused"); }
+      assert.equal(await db.collection("valuations").countDocuments({"vehicleData.model":"T-200"}),0);
+      const bike={...ask,make:"Typed Make",model:"T-300"};
+      openai.fake=()=>{throw new Error("no network");};const failed=await send({...bike,model:"T-400"});assert.equal(failed.status,200);assert.match(failed.data.message,/^Not enough price data/);
       // Real adverts win over the AI's own value. An advert from a website that was not opened is ignored.
       const advert=(pricePkr,year,site="pakwheels.com")=>({pricePkr,year,usage:20000,city:"Lahore",url:`https://www.${site}/${pricePkr}`});
-      openai.fake=()=>web({adverts:[advert(200000,2020),advert(210000,2020),advert(220000,2021),advert(900000,2020,"invented.pk")],value:worth});
-      const real=(await send({...bike,model:"T-600"})).data.estimation;assert.ok(real.averagePrice>=195000&&real.averagePrice<=225000);assert.equal(real.marketContext.similarListingsCount,3);assert.equal(real.marketContext.baselineSource,"market_prices");
+      openai.fake=()=>web({adverts:[advert(200000,2020),advert(210000,2020),advert(220000,2021),advert(900000,2020,"invented.pk")],trend:"Prices were stable. <b>x</b>"});
+      assert.equal((await send({...bike,model:"T-400"})).status,201,"a failed search is tried again");
+      const real=(await send({...bike,model:"T-600"})).data.estimation;assert.ok(real.averagePrice>=195000&&real.averagePrice<=225000);assert.equal(real.marketContext.similarListingsCount,3);assert.equal(real.marketContext.baselineSource,"market_prices");assert.equal(real.guidance.trend,"Prices were stable. bx/b");
+      openai.fake=()=>web({adverts:[advert(200000,2020),advert(210000,2020)]});assert.equal((await send({...bike,model:"T-650"})).data.insufficient,true,"two prices are not enough");
       // Later values follow real prices of different model years, and only as far as those prices reach.
       for(const [span,years] of [[4,[1,2,5]],[10,[1,2,5,10]]]) {
-        openai.fake=()=>web({adverts:Array.from({length:span+1},(_,i)=>advert(Math.round(200000*1.08**(i-span/2)),2020-span/2+i)),value:worth});
+        openai.fake=()=>web({adverts:Array.from({length:span+1},(_,i)=>advert(Math.round(200000*1.08**(i-span/2)),2020-span/2+i))});
         const later=(await send({...bike,model:`T-70${span}`})).data.estimation;assert.deepEqual(later.guidance.future.map(row=>row.years),years);assert.ok(later.guidance.future.every((row,i,all)=>row.value<(i?all[i-1].value:later.averagePrice)));
       }
       openai.sent=[];openai.fake=()=>json({choices:[{message:{content:JSON.stringify({adjustmentPercent:0,reason:"ok",confidenceScore:80})}}]});
@@ -1480,6 +1570,78 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     const log=await db.collection("auditlogs").findOne({action:"listing_edited","details.listing":advert.id});assert.deepEqual([log.details.previousPrice,log.details.price],[2000000,1900000]);assert.equal(String((await db.collection("cars").findOne({_id:advert._id})).postedBy),dealer.id);
     const mail=getStaffCodeTemplate("Ali","123456");for(const link of Object.values(SOCIAL_LINKS))assert.ok(mail.includes(`href="${link}"`),link);assert.doesNotMatch(mail,/href="#"|password reset/i);assert.match(mail,/sign in again/);
   });
+  await t.test("lists show the real total, every page and one order; cities, search words, titles and photos follow the rules",()=>withPhotos(async sent=>{
+    const { existsSync }=await import("node:fs"),{ keywordSearch }=await import("../utils/helpers.js");
+    const seller=await user("list-seller","dealer"),town=`Qasba${prefix.replace(/[^a-z0-9]/gi,"")}`,site=api.replace(/\/api$/,"");
+    await db.collection("users").updateOne({_id:seller._id},{$set:{"dealerInfo.verified":true}});
+    const add=(i,extra={})=>insert("cars",{postedBy:seller._id,title:`Suzuki Alto ${i}`,make:"Suzuki",model:"Alto",year:2010+i%5,price:1000000+(i%7)*100000,mileage:i*100,city:town,location:town,vehicleType:"Car",status:"active",isApproved:true,images:["https://res.cloudinary.com/x/image/upload/a.jpg"],createdAt:new Date(Date.now()-i*60000),...extra},true);
+    for(let i=0;i<38;i++)await add(i,i===5?{city:`${town} `}:i===6?{city:` ${town.toUpperCase()}`}:{});
+    const bike=await add(40,{title:"Metro JE 70D",make:"Metro",model:"JE 70D",vehicleType:"E-bike",carDoors:4,year:2025}),sold=await add(41,{status:"sold",isSold:true,price:1});
+    const list=async query=>(await read(`/cars/filter?${new URLSearchParams({city:town,limit:36,...query})}`,null));
+    for(const sort of ["newest","price-low","price-high","year-new","mileage-low"]) {
+      const one=await list({page:1,sort}),two=await list({page:2,sort}),rows=[...one.cars,...two.cars];
+      assert.deepEqual([one.total,one.pages,one.cars.length,two.cars.length],[40,2,36,4],sort);assert.equal(new Set(rows.map(row=>String(row._id))).size,40,`${sort}: nothing twice, nothing missing`);
+      assert.equal(String(rows.at(-1)._id),sold.id,`${sort}: sold comes last`);
+      const on=rows.slice(0,-1);for(let i=1;i<on.length;i++)assert.ok(sort==="price-low"?on[i].price>=on[i-1].price:sort==="price-high"?on[i].price<=on[i-1].price:sort==="year-new"?on[i].year<=on[i-1].year:sort==="mileage-low"?on[i].mileage>=on[i-1].mileage:true,sort);
+    }
+    const summary=await read(`/cars/stats/city?city=${town.toLowerCase()}`,null);assert.equal(summary.total,39);assert.equal(summary.models[0].count,38);
+    for(const words of ["e-bike","ebike","Electric bike","electric scooter","scooty",`scooty ${town}`,"JE 70D"])assert.ok((await list({search:words})).cars.some(row=>String(row._id)===bike.id),words);
+    assert.equal((await list({search:"electric scooter"})).cars.length,1);assert.equal((await list({search:"zzz scooter"})).total,0);assert.doesNotThrow(()=>keywordSearch("(((*"));
+    assert.equal("carDoors" in (await list({search:"JE 70D"})).cars[0],false,"a bike has no doors");
+    // Photos and titles, through the same requests as the forms.
+    {
+      const put=(id,fields,photos=0,old=1)=>{const form=new FormData();for(const [key,value] of Object.entries({make:"Suzuki",model:"Alto",year:"2010",price:"1000000",city:town,location:town,vehicleType:"Car",condition:"Used",mileage:"1000",fuelType:"Petrol",transmission:"Manual",bodyType:"Hatchback",contactNumber:"03001234567",colorExterior:"White",colorInterior:"Black",ownerType:"Dealer",engineCapacity:"660",warranty:"No",numberOfCylinders:"3",carDoors:"4",horsepower:"40",description:"Good",...fields}))form.set(key,value);
+        for(let i=0;i<old;i++)form.append("existingImages",`https://res.cloudinary.com/x/image/upload/${i}.jpg`);for(let i=0;i<photos;i++)form.append("images",photo(),`${i}.jpg`);
+        return fetch(`${api}/cars${id?`/${id}`:""}`,{method:id?"PUT":"POST",headers:{Authorization:`Bearer ${bearer(seller)}`,"User-Agent":marker},body:form});};
+      const own=await add(50,{title:`Family Alto, one owner, ${town}`,year:2010,price:1000000});
+      let edit=await put(own.id,{price:"1100000"});assert.equal(edit.status,200,await edit.text());
+      const saved=()=>db.collection("cars").findOne({_id:own._id});assert.equal((await saved()).title,`Family Alto, one owner, ${town}`,"a written title stays when the price changes");
+      edit=await put(own.id,{},0,0);assert.equal(edit.status,400);assert.match((await edit.json()).message,/photo|image/i);
+      {
+        sent.length=0;edit=await put(own.id,{},6,10);assert.equal(edit.status,400);assert.match((await edit.json()).message,/15/);assert.equal(sent.length,0,"nothing is uploaded first");
+        edit=await put(own.id,{},5,10);assert.equal(edit.status,200,await edit.text());assert.equal((await saved()).images.length,15);assert.ok(sent.every(row=>row.transformation[0].crop==="limit"),"a photo is never cropped");
+      }
+      // The same limit when an auction vehicle is edited.
+      const boss=await user("list-boss","admin");await insert("auctioncars",{auction:own._id,car:own._id,startingBid:1000000,currentBid:0,bidIncrement:10000,bidCount:0,status:"pending",submittedBy:seller._id},true);
+      const lot=new FormData();for(let i=0;i<10;i++)lot.append("existingImages",`https://res.cloudinary.com/x/image/upload/${i}.jpg`);for(let i=0;i<6;i++)lot.append("images",photo(),`${i}.jpg`);sent.length=0;
+      const refused=await fetch(`${api}/auctions/my/submissions/by-car/${own.id}`,{method:"PUT",headers:{Authorization:`Bearer ${bearer(boss)}`,"User-Agent":marker},body:lot}),why=await refused.text();assert.equal(refused.status,400,why);assert.match(why,/15/);assert.equal(sent.length,0);
+      // A commercial vehicle that waits for its auction can be opened and edited, with its own details.
+      const truck=await insert("cars",{postedBy:seller._id,title:"Hino 300",make:"Hino",model:"300",year:2020,price:2000000,city:town,vehicleType:"Truck",condition:"Used",fuelType:"Diesel",transmission:"Manual",contactNumber:"03001234567",mileage:1000,payloadTons:5,images:["https://res.cloudinary.com/x/image/upload/1.jpg"],status:"active",isApproved:true},true);
+      const waiting=await insert("auctioncars",{auction:own._id,car:truck._id,startingBid:2000000,currentBid:0,bidIncrement:10000,bidCount:0,status:"pending",submittedBy:seller._id},true);
+      const editLot=async fields=>{const form=new FormData();for(const [key,value] of Object.entries(fields))form.append(key,value);const response=await fetch(`${api}/auctions/my/submissions/by-car/${truck.id}`,{method:"PUT",headers:{Authorization:`Bearer ${bearer(boss)}`,"User-Agent":marker},body:form});return[response.status,await response.text()];};
+      const opened=await fetch(`${api}/auctions/my/submissions/by-car/${truck.id}`,{headers:{Authorization:`Bearer ${bearer(boss)}`,"User-Agent":marker}});assert.equal(opened.status,200,await opened.text());
+      const [done,doneText]=await editLot({payloadTons:"7.5",startingBid:"2100000",existingImages:"https://res.cloudinary.com/x/image/upload/1.jpg"});assert.equal(done,200,doneText);
+      const truckNow=()=>db.collection("cars").findOne({_id:truck._id});assert.equal((await truckNow()).payloadTons,7.5);assert.equal((await db.collection("auctioncars").findOne({_id:waiting._id})).startingBid,2100000);
+      const [bad,badText]=await editLot({payloadTons:"-1",description:"not saved"});assert.equal(bad,400,badText);assert.match(badText,/Payload/i);assert.equal((await truckNow()).payloadTons,7.5);assert.notEqual((await truckNow()).description,"not saved");
+      assert.equal((await editLot({description:"Only the text"}))[0],200);assert.equal((await truckNow()).payloadTons,7.5,"a detail that was not sent stays");
+      const none=await put(null,{},0,0);assert.equal(none.status,400);assert.match((await none.json()).message,/photo|image/i);
+      edit=await put(bike.id,{make:"Metro",model:"JE 70D",vehicleType:"E-bike",year:"2025",batteryRange:"70",motorPower:"800",condition:"New"});assert.equal(edit.status,200,await edit.text());
+      const after=await db.collection("cars").findOne({_id:bike._id});assert.equal(after.model,"JE 70D");assert.match(after.title,/JE 70D/);
+    }
+    if(existsSync(new URL("../../client/dist/index.html",import.meta.url))){
+      const open=path=>fetch(site+path,{redirect:"manual"}),moved=async path=>{const page=await open(path);return [page.status,new URL(page.headers.get("location")||"/",site).pathname+new URL(page.headers.get("location")||"/",site).search];};
+      // Every vehicle, sold ones too, has its own complete HTML. Two vehicles never look the same.
+      const { vehicleSeo }=await import("../../client/src/utils/vehicleSeo.js"),{ OLD_ADDRESSES,cleanPath }=await import("../../client/src/utils/listingUrl.js"),mine=[];
+      for(let number=1,pages=1;number<=pages;number++){const data=await read(`/cars/pages?page=${number}&limit=100`,null);pages=data.pages;mine.push(...data.cars.filter(row=>row.city.trim().toLowerCase()===town.toLowerCase()));}
+      assert.ok(mine.length>=40);assert.ok(mine.some(row=>row.status==="sold"));assert.doesNotMatch(JSON.stringify(mine),/contactNumber|whatsappNumber|businessPhone|"views"/);
+      const seen=new Set();
+      for(const row of mine){const {canonical,title,description}=vehicleSeo(row),address=canonical.replace("https://sello.pk",""),answer=await open(address),text=await answer.text();
+        assert.equal(answer.status,200,address);const plain=text.replace(/&amp;/g,"&");assert.ok(plain.includes(`<title>${title}</title>`));assert.ok(plain.includes(description));assert.equal((text.match(/<h1/g)||[]).length,1);assert.equal((text.match(/rel="canonical"/g)||[]).length,1);assert.ok(text.includes(`href="${canonical}"`));
+        const graph=JSON.parse(text.match(/id="structured-data">([^]*?)<\/script>/)[1])["@graph"].find(node=>node.offers);assert.equal(graph.offers.price,String(row.price));assert.equal(graph.offers.availability.endsWith("SoldOut"),row.status==="sold");
+        seen.add(text);seen.add(description);}
+      assert.equal(seen.size,mine.length*2,"every page and every description is different");
+      const viewsBefore=(await db.collection("cars").findOne({_id:mine[0]._id&&new mongoose.Types.ObjectId(mine[0]._id)}));await read("/cars/pages?limit=5",null);const opened=await read(`/cars/${mine[0]._id}`,null),viewsAfter=await db.collection("cars").findOne({_id:viewsBefore._id});
+      assert.ok(opened);assert.equal(viewsAfter.views,(viewsBefore.views||0)+1);assert.deepEqual(viewsAfter.updatedAt,viewsBefore.updatedAt,"a visit is not a change");
+      const first=vehicleSeo(mine[0]).canonical.replace("https://sello.pk","");assert.deepEqual(await moved(`/cars/old-name-${mine[0]._id}`),[301,first]);assert.deepEqual(await moved(`${first}/`),[301,first]);
+      assert.equal((await open(`/cars/gone-${"a".repeat(24)}`)).status,404);assert.deepEqual(await moved("/cars/bmw"),[301,"/search-results?make=BMW"]);assert.deepEqual(await moved("/cars/"),[301,"/listings"]);
+      for(const [old,right] of Object.entries(OLD_ADDRESSES)){assert.equal(cleanPath(right),right,"one step only");assert.deepEqual(await moved(old),[301,right]);assert.deepEqual(await moved(`${old}/`),[301,right]);}
+      const brand=await (await open("/search-results?make=suzuki")).text();assert.match(brand,/href="https:\/\/sello\.pk\/search-results\?make=Suzuki"/);assert.ok((brand.match(/href="\/cars\//g)||[]).length>=30);
+      const page=await open(`/used-cars/${town.toLowerCase()}`),html=await page.text();assert.equal(page.status,200);assert.ok((html.match(/href="\/cars\//g)||[]).length>=36);assert.match(html,new RegExp(`rel="canonical" href="[^"]*/used-cars/${town.toLowerCase()}"`));
+      assert.equal((await open("/used-cars/no-such-city")).status,404);assert.equal((await open("/used-cars/okara")).status,200);
+      assert.deepEqual(await moved("/used-cars/okara/"),[301,"/used-cars/okara"]);assert.deepEqual(await moved("/listings/e-bike?page=2"),[301,"/listings/e-bikes?page=2"]);assert.deepEqual(await moved("/listings/bike/"),[301,"/listings/bikes"]);assert.deepEqual(await moved("/about/"),[301,"/about"]);
+      assert.equal((await moved("//evil.example/"))[1],"/evil.example");
+    }
+  }));
   await t.test("the Risk Monitor records the four auction warnings from real bids and payments",async()=>{
     const { runAuctionLifecycle }=await import("../controllers/auctionController.js"), at=ms=>new Date(Date.now()+ms), io={to:()=>({emit(){}}),emit(){}};
     const settings=await db.collection("auctionfinancesettings").find({}).toArray();await db.collection("auctionfinancesettings").deleteMany({});
@@ -1525,5 +1687,20 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       const check=note=>request(`/auctions/admin/security-events/${unpaid._id}`,owner,"PUT",{note});assert.equal((await check("")).status,400);
       assert.deepEqual((await Promise.all([1,2].map(()=>check("Called the customer")))).map(r=>r.status).sort(),[200,409]);assert.equal((await db.collection("auctionblocks").countDocuments({user:late._id})),0,"Nobody is blocked automatically");
     } finally { await db.collection("auctionfinancesettings").deleteMany({});if(settings.length)await db.collection("auctionfinancesettings").insertMany(settings); }
+  });
+
+  await t.test("a cookie or field that carries a database operator cannot open a session or pass a login",async()=>{
+    // cookie-parser turns j:{...} into an object; without the guard this matched any refresh token and returned the owner's session.
+    const token=randomBytes(16).toString("hex");
+    await db.collection("refreshtokens").insertOne({ token, userId:admin._id, expiresAt:new Date(Date.now()+86400000), isRevoked:false, _qaRunPrefix:marker });
+    const attack=await fetch(`${api}/auth/refresh-token`,{method:"POST",headers:{ "User-Agent":marker, cookie:`refreshToken=${encodeURIComponent('j:'+JSON.stringify({$gt:""}))}` }});
+    assert.equal(attack.status,401,"an operator cookie must not be accepted");
+    const taken=(await attack.json())?.data?.accessToken; assert.ok(!taken,"no session token is issued to the attacker");
+    // the real string cookie still works
+    const ok=await fetch(`${api}/auth/refresh-token`,{method:"POST",headers:{ "User-Agent":marker, cookie:`refreshToken=${token}` }});
+    assert.equal(ok.status,200,"a genuine refresh token still works");
+    // a login cannot be bypassed with an operator in place of the password
+    const bypass=await fetch(`${api}/auth/login`,{method:"POST",headers:{ "Content-Type":"application/json","User-Agent":marker }, body:JSON.stringify({ email:admin.email, password:{$ne:"x"} })});
+    assert.ok([400,401].includes(bypass.status),"an operator password must be refused");
   });
 });

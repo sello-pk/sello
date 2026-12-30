@@ -128,3 +128,25 @@ export function stripHeroPreloads(html) {
     "",
   );
 }
+
+/** Structured data of a list page: the page itself and its place in the site. */
+export function landingGraph(siteUrl, { title, description, canonical, heading = title }) {
+  const list = (items) => items.map(([name, item], index) => ({ "@type": "ListItem", position: index + 1, name, item }));
+  return { "@context": "https://schema.org", "@graph": [
+    { "@type": "CollectionPage", name: heading, description, url: canonical, isPartOf: { "@type": "WebSite", name: "Sello.pk", url: siteUrl } },
+    { "@type": "BreadcrumbList", itemListElement: list([["Home", siteUrl], [heading, canonical]]) },
+  ] };
+}
+
+/**
+ * The app without the homepage's title, description and address, and with its styles loaded before the content is shown.
+ * Content that is already in the page would jump when the styles come later.
+ * A page that is made later starts from it, so it can never look like the homepage. */
+export function toAppShell(html) {
+  return updateTitle(html, "Sello.pk")
+    .replace(/<link rel="preload" as="style"([^>]*?) onload="[^"]*">\s*<noscript>[^]*?<\/noscript>/g, '<link rel="stylesheet"$1>')
+    // The homepage words for visitors without JavaScript, with their own H1, belong to the homepage only.
+    .replace(/<noscript>(?:(?!<\/noscript>)[^])*?<h1(?:(?!<\/noscript>)[^])*<\/noscript>\s*/g, "")
+    .replace(/<link\b[^>]*\brel="canonical"[^>]*>\s*/i, "")
+    .replace(/<meta\b[^>]*?(?:name="(?:description|keywords|twitter:(?:title|description|url|image))"|property="og:(?:title|description|url|image|image:alt)")[^>]*>\s*/gi, "");
+}

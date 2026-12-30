@@ -11,7 +11,6 @@ const OurPrivacyPolicy = () => {
         keywords="privacy policy, data protection, personal information, user privacy, cookies, Google AdSense, car marketplace"
         canonical="https://sello.pk/privacy-policy"
       />
-      <h1 className="sr-only">Privacy Policy - Sello.pk</h1>
       <div className="bg-gradient-to-b from-gray-50 to-white min-h-screen py-12">
         <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 text-gray-800">
           <h1 className="text-4xl font-extrabold mb-8 text-center text-gray-900">

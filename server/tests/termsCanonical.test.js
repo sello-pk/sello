@@ -40,10 +40,22 @@ test("static-host and Nginx redirects agree and run before SPA fallback", async 
   const rules = await source("client/public/_redirects"), nginx = await source("client/deploy/nginx-sello.conf.sample");
   for (const path of paths) {
     assert.ok(rules.includes(`${path}  /terms-conditions  301`));
-    assert.ok(rules.indexOf(`${path}  `) < rules.indexOf("/*  /index.html"));
+    assert.ok(rules.indexOf(`${path}  `) < rules.indexOf("/*  /app-shell.html"));
     assert.ok(nginx.includes(`location = ${path} { return 301 /terms-conditions$is_args$args; }`));
   }
-  assert.ok(nginx.includes("try_files /terms-conditions/index.html /index.html;"));
+  // The web server, the static host and the app send every old address to the same place.
+  const { CATEGORY_TYPES, OLD_ADDRESSES, categorySlug } = await import("../../client/src/utils/listingUrl.js");
+  for (const [old, right] of Object.entries(OLD_ADDRESSES)) {
+    assert.ok(rules.includes(`${old}  ${right}  301`), old);
+    assert.ok(nginx.split("\n").some(line => line.includes(old) && line.includes(`return 301 ${right}`)), old);
+  }
+  for (const one of ["car", "bike", "e-bike", "bus", "truck", "van"]) {
+    assert.ok(Object.hasOwn(CATEGORY_TYPES, categorySlug(one)));
+    assert.ok(rules.includes(`/listings/${one}  /listings/${categorySlug(one)}  301`)); assert.ok(nginx.includes(`^/listings/${one}/?$ { return 301 /listings/${categorySlug(one)}$is_args$args; }`));
+  }
+  assert.ok(nginx.includes("try_files /terms-conditions/index.html /app-shell.html;"));
+  // The web server asks the API about every vehicle, so a deleted one is never sent from its old file.
+  assert.ok(nginx.includes("location ^~ /cars/      { try_files /.made-by-the-api @vehicle; }"));
 });
 
 test("Terms redirects and a single content page work in the real browser at desktop and mobile", { skip: process.env.SELLO_TERMS_BROWSER !== "true", timeout: 120000 }, async t => {
@@ -81,4 +93,34 @@ test("Terms redirects and a single content page work in the real browser at desk
       const canonical = await fetch(origin + "/terms-conditions", { redirect: "manual" }); assert.equal(canonical.status, 200); assert.equal(canonical.headers.get("location"), null);
     } finally { await context.close(); }
   });
+});
+
+test("analytics events are sent once, only after success and consent, and never with personal details", async () => {
+  const sent = [], kept = new Map(), saved = { window: globalThis.window, localStorage: globalThis.localStorage };
+  globalThis.localStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+  globalThis.window = { location: { hostname: "sello.pk" }, gtag: (...row) => sent.push(row) };
+  try {
+    const { analyticsMiddleware, trackEvent, trackSellerContact } = await import("../../client/src/utils/analyticsEvents.js");
+    const answer = (endpointName, payload, originalArgs, end = "fulfilled") => analyticsMiddleware()((action) => action)({ type: `api/executeMutation/${end}`, payload, meta: { arg: { endpointName, originalArgs } } });
+    const names = () => sent.splice(0).map(([, name]) => name);
+    answer("registerUser", {}); assert.deepEqual(names(), [], "nothing before consent");
+    kept.set("sello-cookie-consent-v1", "1");
+    window.location.hostname = "localhost"; answer("registerUser", {}); assert.deepEqual(names(), [], "nothing outside the live website");
+    window.location.hostname = "sello.pk";
+    answer("registerUser", { user: { email: "a@b.pk" } }, { email: "a@b.pk", phone: "03001234567", password: "secret" }); answer("registerUser", {}, {}, "rejected"); answer("registerUser", {}, {}, "pending"); assert.deepEqual(names(), ["sign_up"]);
+    answer("loginUser", { user: { role: "individual" } }); answer("loginUser", { user: { role: "admin" } }); answer("loginUser", { data: { codeRequired: true } }); assert.deepEqual(names(), ["login"]);
+    answer("googleLogin", { user: { role: "individual" }, isNewUser: true }); answer("googleLogin", { user: { role: "dealer" }, isNewUser: false }); assert.deepEqual(names(), ["sign_up", "login"]);
+    const form = new FormData(); for (const [key, value] of Object.entries({ make: "Honda", model: "Civic", year: "2016", contactNumber: "03001234567", vehicleType: "Car" })) form.append(key, value);
+    answer("createCar", {}, form); assert.deepEqual(sent[0][2], { vehicle_type: "Car", make: "Honda", model: "Civic", year: 2016, send_to: "G-81SP569LXT" }); assert.deepEqual(names(), ["ad_posted"]);
+    answer("createValuation", { insufficient: true }, { category: "Bike" }); assert.deepEqual(names(), [], "no estimate is not a finished estimate");
+    answer("createValuation", { estimation: {} }, { category: "Bike", make: "Honda" }); answer("placeBid", {}, { amount: 1 }); assert.deepEqual(names(), ["estimator_complete", "auction_bid"]);
+    answer("startFeaturedCheckout", { url: "x" }, "order1"); answer("getFeaturedOrder", { _id: "order1", status: "awaiting_payment" }); assert.deepEqual(names(), [], "opening Safepay is not a payment");
+    answer("getFeaturedOrder", { _id: "order1", status: "paid", amountPaisas: 150000 }); assert.equal(sent[0][2].value, 1500); answer("getFeaturedOrder", { _id: "order1", status: "paid", amountPaisas: 150000 }); assert.deepEqual(names(), ["payment_success", "featured_purchase"], "one payment is counted once");
+    answer("bookInspectionVisit", { id: "visit1", status: "held" }); answer("myInspectionVisits", [{ id: "visit1", paymentStatus: "paid", totalPaisas: 300000 }, { id: "old", paymentStatus: "paid" }]); answer("bookInspectionVisit", { id: "visit2", status: "confirmed" });
+    assert.deepEqual(names(), ["payment_success", "inspection_booking_complete", "inspection_booking_complete"]);
+    answer("businessCheckout", { url: "x" }); answer("myBusinessMembership", { orders: [{ _id: "m1", status: "awaiting_payment" }, { _id: "m0", status: "paid", amountPaisas: 1 }] }); assert.deepEqual(names(), []);
+    answer("myBusinessMembership", { orders: [{ _id: "m1", status: "paid", amountPaisas: 500000 }] }); assert.deepEqual(names(), ["payment_success"]);
+    trackSellerContact("whatsapp", { make: "Honda", contactNumber: "03001234567" }); trackSellerContact("phone", {}); assert.doesNotMatch(JSON.stringify(sent), /0300/); assert.deepEqual(names(), ["whatsapp_click", "contact_seller", "phone_click", "contact_seller"]);
+    trackEvent("search_vehicle", { search: "03001234567", email: "a@b.pk", cnic: "1", results: 3 }); assert.deepEqual(sent[0][2], { results: 3, send_to: "G-81SP569LXT" });
+  } finally { Object.assign(globalThis, saved); if (saved.window === undefined) delete globalThis.window; if (saved.localStorage === undefined) delete globalThis.localStorage; }
 });

@@ -16,6 +16,7 @@ const listingHistorySchema = new mongoose.Schema(
     model: { type: String, required: true },
     year: { type: Number, required: true },
     mileage: { type: Number, default: 0 },
+    hoursUsed: Number,
 
     // Final status information
     finalStatus: {

@@ -1,4 +1,5 @@
 import PromoCodeField from "../../payments/PromoCodeField";
+import PaymentOptions, { openSafepay } from "../../payments/PaymentOptions";
 import { useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -12,7 +13,6 @@ export const featuredCheckoutEnabled = import.meta.env.VITE_FEATURED_CHECKOUT ==
   (import.meta.env.DEV && import.meta.env.VITE_FEATURED_SANDBOX_CHECKOUT === "true");
 
 const priceFormat = new Intl.NumberFormat("en-PK", { style: "currency", currency: "PKR" });
-const methodLabels = { safepay: "Safepay", jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_transfer: "Bank transfer" };
 const placementLabels = { homepage: "Homepage", search: "Search results", category: "Category pages" };
 const formatPrice = (paisas) => priceFormat.format(paisas / 100);
 const formatDuration = (days) => `${days} ${days === 1 ? "day" : "days"}`;
@@ -21,9 +21,6 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
   const [open, setOpen] = useState(initiallyOpen);
   const [packageId, setPackageId] = useState("");
   const [paymentOrder, setPaymentOrder] = useState(null);
-  const [method, setMethod] = useState("");
-  const [receipt, setReceipt] = useState(null);
-  const [reference, setReference] = useState("");
   const [error, setError] = useState("");
   const [promo, setPromo] = useState({ code: "", price: null });
   const orderKeys = useRef(new Map());
@@ -31,7 +28,6 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
   const dialog = useRef(null);
   const titleId = useId();
   const selectId = useId();
-  const methodId = useId();
   const navigate = useNavigate();
   const eligible = featuredCheckoutEnabled && car?.status === "active" &&
     car.isApproved !== false && !car.isSold && !car.saleInProgress && !car.featured;
@@ -45,7 +41,7 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
   const busy = creating || starting || uploading;
   const packages = data?.packages || [];
   const methods = data?.paymentMethods || [];
-  const selectedMethod = methods.find((item) => item.id === method);
+  const canPay = methods.some((item) => item.available);
   const selected = packages.find((pkg) => pkg._id === packageId);
   const details = paymentOrder?.productSnapshot || selected;
   const discount = details?.discountPaisas ?? 0;
@@ -58,7 +54,7 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
   const close = () => dialog.current?.close();
 
   const continueToPayment = async () => {
-    if (!selected || methods.length === 0 || submitting.current) return;
+    if (!selected || !canPay || submitting.current) return;
     submitting.current = true;
     setError("");
     try {
@@ -99,38 +95,17 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
 
   const backToPackages = () => {
     setPaymentOrder(null);
-    setMethod("");
-    setReceipt(null);
-    setReference("");
     setError("");
   };
 
-  const pay = async () => {
-    if (!paymentOrder || !selectedMethod || submitting.current) return;
-    if (method !== "safepay" && (!receipt || !reference.trim())) return;
-    submitting.current = true;
-    setError("");
-    try {
-      if (method !== "safepay") {
-        const body = new FormData();
-        body.append("method", method);
-        body.append("reference", reference.trim());
-        body.append("receipt", receipt);
-        await submitReceipt({ orderId: paymentOrder._id, body }).unwrap();
-        navigate(`/profile?checkout=manual&orderId=${paymentOrder._id}`);
-        return;
-      }
-      const { url } = await startCheckout(paymentOrder._id).unwrap();
-      const checkoutUrl = new URL(url);
-      if (!["https://sandbox.api.getsafepay.com", "https://api.getsafepay.com"].includes(checkoutUrl.origin)) {
-        throw new Error("Unexpected Safepay checkout URL");
-      }
-      window.location.assign(checkoutUrl.href);
-    } catch (err) {
-      setError(err?.data?.message || "Checkout is unavailable. Please try again.");
-    } finally {
-      submitting.current = false;
-    }
+  const payByCard = async () => openSafepay((await startCheckout(paymentOrder._id).unwrap()).url);
+  const sendReceipt = async ({ method, reference, receipt }) => {
+    const body = new FormData();
+    body.append("method", method);
+    body.append("reference", reference);
+    body.append("receipt", receipt);
+    await submitReceipt({ orderId: paymentOrder._id, body }).unwrap();
+    navigate(`/profile?checkout=manual&orderId=${paymentOrder._id}`);
   };
 
   if (!eligible) return null;
@@ -212,28 +187,8 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
                   </div>
                 )}
                 {selected && !paymentOrder && <PromoCodeField key={packageId} product="featured" amount={payable / 100} disabled={busy} onChange={(code, price) => { setPromo({ code, price }); setError(""); }} />}
-                {methods.length === 0 && <p role="status">No payment methods are currently available.</p>}
-                {paymentOrder && methods.length > 0 && (
-                  <>
-                    <label htmlFor={methodId} className="block font-medium">Payment method</label>
-                    <select id={methodId} value={method} onChange={(event) => setMethod(event.target.value)} disabled={busy}
-                      className="w-full rounded-lg border border-gray-300 bg-white p-2 text-gray-900">
-                      <option value="">Select a payment method</option>
-                      {methods.map(({ id }) => <option key={id} value={id}>{methodLabels[id]}</option>)}
-                    </select>
-                    {selectedMethod?.instructions && (
-                      <div className="space-y-3">
-                        <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3">{selectedMethod.instructions}</p>
-                        <label className="block">Transaction reference
-                          <input className="mt-1 w-full rounded-lg border border-gray-300 p-2" maxLength={120} value={reference} onChange={(event) => setReference(event.target.value)} disabled={busy} />
-                        </label>
-                        <label className="block">Receipt (JPEG or PNG, up to 2 MB)
-                          <input className="mt-1 block w-full" type="file" accept="image/jpeg,image/png" onChange={(event) => setReceipt(event.target.files?.[0] || null)} disabled={busy} />
-                        </label>
-                      </div>
-                    )}
-                  </>
-                )}
+                {!paymentOrder && !canPay && <p role="status">No payment method is open right now. Please contact SELLO support.</p>}
+                {paymentOrder && <PaymentOptions methods={methods} amountText={formatPrice(payable)} onSafepay={payByCard} onManual={sendReceipt} />}
               </>
             )}
             {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -245,21 +200,11 @@ const FeaturedListingOffer = ({ car, initiallyOpen = false }) => {
             {!paymentOrder && packages.length > 0 && !isError && (
               <button
                 type="button"
-                disabled={!selected || busy || methods.length === 0}
+                disabled={!selected || busy || !canPay}
                 onClick={continueToPayment}
                 className="rounded-lg bg-primary-500 px-4 py-2 font-semibold text-white disabled:opacity-50"
               >
                 {creating ? "Preparing order…" : "Continue to Payment"}
-              </button>
-            )}
-            {paymentOrder && selectedMethod && !isError && (
-              <button
-                type="button"
-                disabled={!selected || busy || (method !== "safepay" && (!receipt || !reference.trim()))}
-                onClick={pay}
-                className="rounded-lg bg-primary-500 px-4 py-2 font-semibold text-white disabled:opacity-50"
-              >
-                {busy ? "Submitting…" : method === "safepay" ? "Continue to Safepay" : "Submit receipt"}
               </button>
             )}
           </div>

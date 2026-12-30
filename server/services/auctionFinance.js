@@ -132,9 +132,10 @@ const readers = {
       const row = accounts.find((account) => account?.method === method);
       if (!row) return [];
       const accountName = String(row.accountName || "").trim().slice(0, 100), accountValue = String(row.accountValue || "").trim().slice(0, 200);
+      const instructions = String(row.instructions || "").trim().slice(0, 500);
       const enabled = row.enabled === true;
       if (enabled && (!accountName || !accountValue)) throw refuse("Enter the account title and account number before showing a payment method to customers");
-      return [{ method, accountName, accountValue, enabled }];
+      return [{ method, accountName, accountValue, instructions, enabled }];
     }) };
   },
 };
@@ -148,7 +149,7 @@ const loadPolicy = async (session = null) => {
 const readSection = async (section) => {
   if (POLICY_SECTIONS.includes(section)) return (await loadPolicy())[section];
   const auction = await AuctionSettings.findOne().sort({ updatedAt: -1 }).lean() || new AuctionSettings().toObject();
-  if (section === "paymentAccounts") return { accounts: (auction.paymentAccounts || []).map(({ method, accountName, accountValue, enabled }) => ({ method, accountName, accountValue, enabled })) };
+  if (section === "paymentAccounts") return { accounts: (auction.paymentAccounts || []).map(({ method, accountName, accountValue, instructions = "", enabled }) => ({ method, accountName, accountValue, instructions, enabled })) };
   const platform = await PlatformSettings.findOne().lean() || new PlatformSettings().toObject();
   return { tokenDeposit: auction.tokenDeposit, minDeposit: platform.minDeposit, maxDeposit: platform.maxDeposit, isWalletSystemEnabled: platform.isWalletSystemEnabled,
     depositTiers: (platform.depositTiers || []).map(({ label, minDeposit, maxBidLimit }) => ({ label, minDeposit, maxBidLimit })) };

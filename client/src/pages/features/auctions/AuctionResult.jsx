@@ -1,3 +1,4 @@
+import { usageLabel } from "../../../utils/commercialFields";
 import { motion } from "framer-motion";
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
@@ -184,8 +185,7 @@ export default function AuctionResult() {
                 </h2>
                 <div className="space-y-2 text-sm text-slate-600 mb-4">
                   <p>
-                    {car.mileage?.toLocaleString()} km • {car.fuelType} •{" "}
-                    {car.transmission}
+                    {[usageLabel(car), car.fuelType, car.transmission].filter(Boolean).join(" • ")}
                   </p>
                 </div>
                 <Badge className="bg-emerald-100 text-emerald-700 w-fit">

@@ -6,6 +6,7 @@ import React, { Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import "./index.css";
 import App from "./App.jsx";
+import { prepareEstimator } from "./routes/AppRouter.jsx";
 import { Provider } from "react-redux";
 import { store } from "./redux/store.js";
 import { BrowserRouter } from "react-router-dom";
@@ -130,7 +131,47 @@ registerAuthCacheResetter(() => {
   store.dispatch(adminApi.util.resetApiState());
 });
 
-ReactDOM.createRoot(document.getElementById("root")).render(
+/**
+ * City and category pages arrive with their vehicles in the HTML. The app starts from the same data, so the list does not disappear while it loads.
+ * The pages then ask the API again. The page code is loaded first for the same reason.
+ */
+async function startFromPreparedLists() {
+  // The estimator page is not in the main script. Its code comes first, so the page does not jump.
+  if (window.location.pathname.startsWith("/car-estimator")) await prepareEstimator().catch(() => null);
+  const element = document.getElementById("sello-prepared-lists");
+  if (!element) return;
+  try {
+    const place = window.location.pathname;
+    await Promise.all([
+      ...JSON.parse(element.textContent).map(([endpoint, args, data]) => store.dispatch(api.util.upsertQueryData(endpoint, args, data))),
+      place.startsWith("/used-cars/") ? import("./pages/listings/FilteredResults.jsx") : place === "/listings/categories" ? import("./pages/listings/CategoryListings.jsx") : place.startsWith("/listings/") ? import("./pages/listings/GenericVehicleCategoryPage.jsx") : null,
+    ]);
+  } catch { /* The page then loads its list as usual. */ }
+}
+
+/**
+ * A prepared page stays on the screen until the app has the same page ready behind it. Then the app takes its place in one step.
+ * Before, the page went empty for a moment and everything on it jumped.
+ */
+function appPlace() {
+  const shown = document.getElementById("root");
+  if (!shown.querySelector("h1")) return shown;
+  const next = document.createElement("div");
+  next.style.cssText = "position:absolute;top:0;left:0;right:0;height:0;overflow:hidden;visibility:hidden";
+  shown.after(next);
+  const latest = Date.now() + 6000;
+  const look = () => {
+    if (Date.now() < latest && (!next.querySelector("h1") || next.querySelector("[data-route-loader]"))) return setTimeout(look, 50);
+    shown.remove();
+    next.removeAttribute("style");
+    next.id = "root";
+    return undefined;
+  };
+  setTimeout(look, 50);
+  return next;
+}
+
+startFromPreparedLists().finally(() => ReactDOM.createRoot(appPlace()).render(
   <React.StrictMode>
     <AppRoot>
       <Provider store={store}>
@@ -148,4 +189,4 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       </Provider>
     </AppRoot>
   </React.StrictMode>,
-);
+));

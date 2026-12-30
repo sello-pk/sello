@@ -15,7 +15,7 @@ const money = (value) => `PKR ${Number(value || 0).toLocaleString("en-PK")}`;
 const time = (value) => new Date(value).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Karachi" });
 const views = [["deposit", "Security deposit"], ["penalty", "Unpaid winner penalty"], ["buyerFee", "Buyer fee"], ["deductions", "Refund deductions"], ["sellerFees", "Seller fees"],
   ["extension", "Last-second extension"], ["wallet", "Token and wallet"], ["paymentAccounts", "Payment accounts"], ["changes", "Change history"]];
-const accounts = [["jazzcash", "JazzCash"], ["easypaisa", "EasyPaisa"], ["bank_transfer", "Bank transfer"]];
+const accounts = [["jazzcash", "JazzCash"], ["easypaisa", "Easypaisa"], ["bank_transfer", "Bank transfer"]];
 
 const Input = ({ label, hint, set, name, value, ...rest }) => <label className="block text-sm font-medium">{label}<input className={field} value={value ?? ""} onChange={(event) => set({ [name]: event.target.value })} {...rest} />{hint && <span className={`mt-1 block font-normal ${soft}`}>{hint}</span>}</label>;
 const Money = (props) => <Input type="number" min="1" step="1" inputMode="numeric" {...props} />;
@@ -141,10 +141,11 @@ const forms = {
           <button type="button" className={plain} onClick={() => set({ depositTiers: draft.depositTiers.filter((_, at) => at !== index) })}>Remove</button></div>; })}
         <button type="button" className={plain} onClick={() => set({ depositTiers: [...draft.depositTiers, { label: "", minDeposit: "", maxBidLimit: "" }] })}>Add a level</button></fieldset></>}</Section>,
   paymentAccounts: (data) => <Section key={same(data.paymentAccounts)} section="paymentAccounts" title="Payment accounts" saved={data.paymentAccounts}
-    text="Customers send tokens and deposits to these accounts. A method stays hidden until its details are entered and it is switched on. Check every number before saving.">{(draft, set) => <div className="grid gap-4 md:grid-cols-3">{accounts.map(([method, label]) => {
+    text="Customers see these accounts at every payment on SELLO: Featured Listings, Business Membership, inspections, auction tokens and wallet deposits. A method stays closed until its details are entered and it is switched on. The numbers are kept only here, never in the website code. Check every number before saving.">{(draft, set) => <div className="grid gap-4 md:grid-cols-3">{accounts.map(([method, label]) => {
       const row = draft.accounts.find((account) => account.method === method) || { method, accountName: "", accountValue: "", enabled: false };
       const change = (value) => set({ accounts: [...draft.accounts.filter((account) => account.method !== method), { ...row, ...value }] });
-      return <fieldset key={method} className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><legend className="px-1 text-sm font-semibold">{label}</legend><Input label="Account title" name="accountName" value={row.accountName} set={change} /><Input label={method === "bank_transfer" ? "Bank, account number and IBAN" : "Account number"} name="accountValue" value={row.accountValue} set={change} /><Switch label="Show to customers" name="enabled" value={row.enabled} set={change} /></fieldset>;
+      return <fieldset key={method} className="space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700"><legend className="px-1 text-sm font-semibold">{label}</legend><Input label="Account title" name="accountName" value={row.accountName} set={change} /><Input label={method === "bank_transfer" ? "Bank, account number and IBAN" : "Account number"} name="accountValue" value={row.accountValue} set={change} /><Switch label="Show to customers" name="enabled" value={row.enabled} set={change} />
+        <Input label="Extra instructions for customers (optional)" name="instructions" maxLength={500} value={row.instructions} set={change} /></fieldset>;
     })}</div>}</Section>,
   changes: (data) => <Changes rows={data.changes} />,
 };

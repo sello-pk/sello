@@ -19,6 +19,7 @@ import {
   buyNow,
   placeOfflineBid,
   getBidsForCar,
+  startTokenCheckout,
   submitTokenPayment,
   getTokenPaymentMeta,
   getMyTokenPayments,
@@ -267,6 +268,7 @@ router.post("/bid", auth, requireAuctionBidAccess, bidRateLimiter, placeBid);
 router.post("/proxy-bid", auth, requireAuctionBidAccess, setProxyBid);
 router.post("/buy-now", auth, requireAuctionBidAccess, buyNow);
 router.post("/token-payment", auth, submitTokenPayment);
+router.post("/token-payment/checkout", auth, startTokenCheckout);
 router.get("/token-payment/meta", auth, getTokenPaymentMeta);
 router.get("/my/token-payments", auth, getMyTokenPayments);
 router.post("/watchlist", auth, addToWatchlist);

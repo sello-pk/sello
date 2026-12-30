@@ -16,7 +16,7 @@ const states = { open: ["New", "warn"], in_progress: ["In progress", "info"], re
 const types = { support: "Help", inquiry: "Question", complaint: "Complaint", dispute: "Dispute", feature_request: "Idea", bug_report: "Problem on the site", other: "Other" };
 const areas = { listing: "Advert", auction: "Auction", payment: "Payment", inspection: "Inspection", membership: "Membership", account: "Account", other: "Other" };
 const priorities = { low: "Low", medium: "Normal", high: "High", urgent: "Urgent" };
-const decidedIn = { escrow: ["/admin/auctions?tab=escrows", "Decide in Auction Management, Escrow"], inspection: ["/admin/inspection-marketplace?tab=bookings", "Decide in Vehicle Inspections, Bookings"] };
+const decidedIn = { escrow: ["/admin/auctions?tab=escrows", "Decide in Auction Management, Sale payments"], inspection: ["/admin/inspection-marketplace?tab=bookings", "Decide in Vehicle Inspections, Bookings"] };
 const day = (value) => value ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi" }).format(new Date(value)) : "";
 const small = `${adminButton.secondary} !px-3`;
 const done = (row) => ["resolved", "closed"].includes(row.status);

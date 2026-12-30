@@ -15,6 +15,8 @@ import SearchableSelect from "../../common/SearchableSelect";
 import FilterSpecs from "../../utils/filter/FilterSpecs";
 import { useCarCategories } from "../../../hooks/useCarCategories";
 import LocationButton from "../../utils/filter/LocationButton";
+import CommercialFields, { CommercialInput } from "../../utils/filter/CommercialFields";
+import { BODY_TYPE_VEHICLES, commercialFieldsFor, commercialFormValues } from "../../../utils/commercialFields";
 import {
   isFieldVisible,
   getRequiredFields,
@@ -83,6 +85,8 @@ const CreatePostForm = ({ initialPrefill = null }) => {
     ownerType: "",
     batteryRange: "",
     motorPower: "",
+    bodyType: "",
+    ...commercialFormValues(),
     images: [],
   });
 
@@ -217,6 +221,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
         vehicleType: value,
         make: "",
         model: "",
+        bodyType: "", // Each vehicle type has its own list
       }));
       setAvailableModels([]);
       return;
@@ -348,7 +353,12 @@ const CreatePostForm = ({ initialPrefill = null }) => {
       data.append("vehicleTypeCategory", formData.vehicleTypeCategory);
     }
 
+    if (BODY_TYPE_VEHICLES.includes(formData.vehicleType)) fieldsToAppend.push("bodyType");
+    fieldsToAppend.push(...commercialFieldsFor(formData.vehicleType));
+
     fieldsToAppend.forEach((key) => {
+      // Farm vehicles have working hours. Nothing is sent as mileage for them.
+      if (key === "mileage" && formData.vehicleType === "Farm") return;
       // Without a chosen map point nothing is sent, so the ad never shows a wrong place.
       if (key === "geoLocation") {
         if (parsedGeoLocation) data.append(key, JSON.stringify(parsedGeoLocation));
@@ -469,6 +479,8 @@ const CreatePostForm = ({ initialPrefill = null }) => {
         ownerType: "",
         batteryRange: "",
         motorPower: "",
+        bodyType: "",
+        ...commercialFormValues(),
         images: [],
       });
       setAvailableModels([]);
@@ -620,6 +632,8 @@ const CreatePostForm = ({ initialPrefill = null }) => {
         ownerType: "",
         batteryRange: "",
         motorPower: "",
+        bodyType: "",
+        ...commercialFormValues(),
         images: [],
       });
       setAvailableModels([]);
@@ -998,7 +1012,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
                   placeholder="Optional, Pakistan mobile or landline number"
                 />
               </div>
-              <div>
+              {formData.vehicleType === "Farm" ? <CommercialInput name="hoursUsed" value={formData.hoursUsed} onChange={handleChange} /> : <div>
                 <label className="block mb-1">Mileage (km)</label>
                 <Input
                   inputType="number"
@@ -1006,7 +1020,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
                   onChange={(e) => handleChange("mileage", e.target.value)}
                   placeholder="e.g., 50000"
                 />
-              </div>
+              </div>}
             </div>
           </>
         )}
@@ -1151,6 +1165,8 @@ const CreatePostForm = ({ initialPrefill = null }) => {
           </div>
         )}
 
+        <CommercialFields vehicleType={formData.vehicleType} values={formData} onChange={handleChange} />
+
         {/* Location Picker - Like Uber (Before Description) */}
         <div className="mb-2 pl-0 sm:pl-2">
           <label className="block mb-1">Location *</label>
@@ -1180,6 +1196,7 @@ const CreatePostForm = ({ initialPrefill = null }) => {
         <div className="mt-2 mb-2 pl-0 sm:pl-2">
           <label className="block mb-1">Description</label>
           <textarea
+            dir="auto"
             value={formData.description}
             onChange={(e) => handleChange("description", e.target.value)}
             placeholder={

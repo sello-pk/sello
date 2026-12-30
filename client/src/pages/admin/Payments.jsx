@@ -1,3 +1,5 @@
+import { API_BASE_URL } from "../../redux/config";
+import { getAccessToken } from "../../utils/tokenRefresh";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { businessMembershipApi } from "../../redux/services/businessMembershipApi";
@@ -121,7 +123,7 @@ function UnifiedTransactions() {
     {data?.pendingActivationCount > 0 && <div className="rounded-lg border p-4"><h3 className="font-semibold">Paid orders awaiting activation</h3><p>{data.pendingActivationCount} paid membership orders require fulfillment or business review.</p><button type="button" className={`mt-2 ${adminButton.secondary}`} onClick={() => setFilters({ page: 1, limit: 25, needsActivation: "true" })}>Review awaiting activation</button></div>}
     <form className="grid items-end gap-3 rounded-xl border border-gray-200 bg-white p-4 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-4 dark:border-gray-700" onSubmit={event => { event.preventDefault(); setFilters({ ...Object.fromEntries(new FormData(event.currentTarget)), page: 1, limit: 25 }); }}>
       <label>Search payments<input name="search" placeholder="Name, email or reference" className={`mt-1 ${adminField}`} maxLength={100} /></label>
-      <label>Transaction type<select name="type" className={`mt-1 ${adminField}`}><option value="">All types</option>{["business_membership", "auction_membership", "inspection_booking", "featured_listing", "legacy_subscription", "legacy_credits", "wallet_ledger", "wallet_deposit", "wallet_refund", "auction_token", "auction_escrow"].map(type => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}</select></label>
+      <label>Transaction type<select name="type" className={`mt-1 ${adminField}`}><option value="">All types</option>{["business_membership", "auction_membership", "inspection_booking", "featured_listing", "auction_token_card", "wallet_deposit_card", "legacy_subscription", "legacy_credits", "wallet_ledger", "wallet_deposit", "wallet_refund", "auction_token", "auction_escrow"].map(type => <option key={type} value={type}>{type === "auction_escrow" ? "auction sale payment" : type.replaceAll("_", " ")}</option>)}</select></label>
       <label>Payment status<select name="status" className={`mt-1 ${adminField}`}><option value="">All statuses</option>{["draft", "awaiting_payment", "manual_review", "paid", "completed", "failed", "cancelled", "expired", "refunded", "disputed", "approved", "pending", "rejected"].map(status => <option key={status}>{status}</option>)}</select></label>
       <label>From (PKT)<input type="date" name="from" className={`mt-1 ${adminField}`} /></label><label>To (PKT)<input type="date" name="to" className={`mt-1 ${adminField}`} /></label>
       <label>Owner ID<input name="owner" defaultValue={filters.owner} pattern="[a-fA-F0-9]{24}" className={`mt-1 ${adminField}`} /></label>
@@ -130,7 +132,7 @@ function UnifiedTransactions() {
     </form>
     {isFetching && <p role="status">Loading transactions…</p>}{isError && <p role="alert">Could not load transactions. <button type="button" onClick={refetch}>Retry transactions</button></p>}
     <div className="overflow-x-auto rounded-lg border bg-white dark:bg-slate-900"><table className="w-full min-w-[850px] text-left text-sm"><thead><tr>{["Account", "Purpose", "Amount", "Payment", "Fulfillment", "Reference", "Date", "Related record"].map(label => <th scope="col" key={label} className="p-3">{label}</th>)}</tr></thead><tbody>
-      {data?.rows.map(row => <tr key={`${row.source}:${row.recordId}`} className="border-t"><td className="p-3">{row.account?.name || "Account unavailable"}<span className="block text-xs">{row.account?.email}</span></td><td className="p-3">{row.type.replaceAll("_", " ")}<span className="block text-xs">{row.productName}</span></td>
+      {data?.rows.map(row => <tr key={`${row.source}:${row.recordId}`} className="border-t"><td className="p-3">{row.account?.name || "Account unavailable"}<span className="block text-xs">{row.account?.email}</span></td><td className="p-3">{row.type.replace("escrow", "sale_payment").replaceAll("_", " ")}<span className="block text-xs">{row.productName}</span></td>
         <td className="p-3">{row.amountMinor == null ? "Not recorded" : `${row.currency} ${(row.amountMinor / 100).toLocaleString("en-PK", { minimumFractionDigits: 2 })}`}</td><td className="p-3">{row.status}{row.source === "legacy_subscription" && <span className="block text-xs">Historical legacy record</span>}</td><td className="p-3">{row.fulfillmentStatus || (row.type === "business_membership" && row.status === "paid" ? "Awaiting activation" : "—")}</td><td className="max-w-52 break-all p-3">{row.reference || row.recordId}</td><td className="p-3">{formatDate(row.createdAt)}</td>
         <td className="p-3">{row.owner && <div className="grid gap-2"><Link className="underline" to={`/admin/users/${row.owner}`}>Account</Link>{row.type === "business_membership" && <><Link className="underline" to={`/admin/dealers?tab=verification&owner=${row.owner}`}>Business</Link><Link className="underline" to={`/admin/settings?tab=memberships&view=members&owner=${row.owner}`}>Membership</Link></>}{row.type === "legacy_subscription" && <Link className="underline" to={`/admin/settings?tab=memberships&view=listing&owner=${row.owner}`}>Old listing package</Link>}</div>}{row.type === "inspection_booking" && <Link className="underline" to={`/admin/payments?booking=${row.target}`}>Review inspection payment</Link>}</td></tr>)}
     </tbody></table>{data?.rows.length === 0 && <p className="p-5">No matching transactions.</p>}</div>
@@ -169,9 +171,9 @@ function PaymentOrderExport() {
       <label className="grid gap-1">To (PKT)<input className={adminField} type="date" name="to" required /></label>
       <label className="grid gap-1">Transaction type<select className={adminField} name="type">
         <option value="">All transaction types</option>
-        {["featured_listing", "business_membership", "auction_membership", "inspection_booking", "wallet_ledger",
+        {["featured_listing", "business_membership", "auction_membership", "inspection_booking", "auction_token_card", "wallet_deposit_card", "wallet_ledger",
           "wallet_deposit", "wallet_refund", "auction_token", "auction_escrow"].map((type) =>
-          <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}
+          <option key={type} value={type}>{type === "auction_escrow" ? "auction sale payment" : type.replaceAll("_", " ")}</option>)}
       </select></label>
       <label className="grid gap-1">Payment method<select className={adminField} name="method">
         <option value="">All payment methods</option>
@@ -184,7 +186,7 @@ function PaymentOrderExport() {
         <option value="">All statuses</option>
         {["draft", "awaiting_payment", "manual_review", "pending", "approved", "rejected", "paid", "verified",
           "completed", "processed", "failed", "cancelled", "expired", "in_escrow", "released", "refunded", "disputed", "penalized"].map((status) => (
-          <option key={status} value={status}>{status.replaceAll("_", " ")}</option>
+          <option key={status} value={status}>{status === "in_escrow" ? "sale paid, not released" : status.replaceAll("_", " ")}</option>
         ))}
       </select></label>
       <button type="submit" className={adminButton.secondary} disabled={isFetching}>View financial totals</button>
@@ -222,7 +224,7 @@ const statusBadge = (status) => {
 
 const txnTypeLabels = {
   token_deposit: "Token Deposit", token_refund: "Token Refund",
-  escrow_payment: "Escrow Payment", escrow_release: "Escrow Released", escrow_refund: "Escrow Refund",
+  escrow_payment: "Sale Payment", escrow_release: "Sale Payment Released", escrow_refund: "Sale Payment Refund",
   platform_fee: "Platform Fee", deposit: "Deposit", bid_hold: "Bid Hold", bid_refund: "Bid Refund",
   withdrawal: "Withdrawal", refund: "Refund", admin_credit: "Admin Credit", admin_debit: "Admin Debit",
   security_deposit: "Security Deposit", security_deposit_return: "Security Deposit Returned", buyer_fee: "Buyer Fee", buyer_fee_refund: "Buyer Fee Returned",
@@ -238,9 +240,65 @@ const mainTabs = [
   { id: "fees-dealer", label: "Dealer fees" },
   { id: "audit", label: "Wallet records" },
   { id: "provider-withdrawals", label: "Provider withdrawals" },
+  { id: "receipts", label: "Receipts to check" },
   { id: "featured", label: "Featured Packages" },
   { id: "featured-orders", label: "Featured Orders" },
 ];
+
+const receiptNames = { featured_listing: "Featured listing", business_membership: "Business Membership", inspection_booking: "Vehicle inspection" };
+const manualNames = { jazzcash: "JazzCash", easypaisa: "Easypaisa", bank_transfer: "Bank Transfer" };
+const receiptStates = [["manual_review", "To check"], ["paid", "Confirmed"], ["rejected", "Rejected"], ["refunded", "Refunded"], ["", "All"]];
+
+/** Receipts from every paid service. Nothing is activated until an authorised Admin confirms the money here. */
+function ManualPayments() {
+  const [filter, setFilter] = useState({ status: "manual_review", page: 1 });
+  const { data, isFetching, error, refetch } = adminApi.useGetManualPaymentsQuery(filter, { refetchOnMountOrArgChange: true });
+  const [review, { isLoading }] = adminApi.useReviewManualPaymentMutation();
+  const [ask, dialog] = useConfirm();
+  const openReceipt = async (id) => {
+    const tab = window.open("", "_blank");
+    try {
+      const token = getAccessToken();
+      const response = await fetch(`${API_BASE_URL}/billing/admin/manual-payments/${id}/receipt`, { credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      if (!response.ok) throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      if (tab) tab.location.href = url; else window.location.assign(url);
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch { tab?.close(); toast.error("Could not open the receipt."); }
+  };
+  const decide = async (order, action) => {
+    const approve = action === "approve", first = order.manualPayment.received;
+    const reason = await ask({ title: approve ? first ? "Approve this payment?" : "Did the money arrive?" : "Reject this payment?", danger: !approve,
+      message: approve ? `Check your ${manualNames[order.manualPayment.method]} account first. ${first ? `${first.name || "A staff member"} recorded this payment. ${receiptNames[order.type]} starts as soon as you approve.` : "Nothing starts yet: another staff member must check and approve it."}` : "The customer sees your reason and can send a new receipt.",
+      input: { label: approve ? "Note for the record" : "Reason for the customer", min: 3 }, confirmText: approve ? first ? "Approve" : "Money received" : "Reject" });
+    if (!reason) return;
+    try {
+      const result = await review({ id: order._id, action, reason }).unwrap();
+      toast.success((result?.data ?? result)?.waitsForSecondPerson ? "Recorded. Another staff member must approve it." : approve ? "Payment approved." : "Payment rejected.");
+    }
+    catch (failure) { toast.error(failure?.data?.message || "Could not save the decision."); }
+  };
+  return <section className="space-y-4">{dialog}
+    <p className="text-sm text-slate-600 dark:text-slate-300">JazzCash, Easypaisa and bank receipts for Featured Listings, Business Membership and inspections. Every payment needs two staff members: one records it, another one approves it. Auction tokens and wallet deposits are checked under Deposits and Auction Management.</p>
+    <div className="flex flex-wrap gap-2">{receiptStates.map(([id, label]) => <button key={label} type="button" aria-pressed={filter.status === id} className={filter.status === id ? adminButton.primary : adminButton.secondary} onClick={() => setFilter({ status: id, page: 1 })}>{label}</button>)}</div>
+    {error && <LoadError error={error} what="the receipts" onRetry={refetch} />}
+    {isFetching && !data && <p role="status">Loading receipts…</p>}
+    {data && !data.orders.length && <p className="rounded-xl border bg-white p-6 text-center text-sm">{filter.status === "manual_review" ? "No receipts are waiting for a check." : "No receipts found."}</p>}
+    <ul className="space-y-3">{data?.orders.map((order) => <li key={order._id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold">{receiptNames[order.type]} · {order.productSnapshot?.name || order.productSnapshot?.serviceName}</p>
+        <p className="break-all">{order.buyer?.name || "Customer unavailable"} · {order.buyer?.email}</p></div>
+        <strong className="text-lg tabular-nums">PKR {(order.amountPaisas / 100).toLocaleString("en-PK")}</strong></div>
+      <p>{manualNames[order.manualPayment.method]} · Transaction <strong className="break-all">{order.manualPayment.reference}</strong> · {formatDate(order.manualPayment.submittedAt)}</p>
+      {order.manualPayment.received && <p>Recorded by {order.manualPayment.received.name || "staff"} on {formatDate(order.manualPayment.received.at)}: {order.manualPayment.received.note}</p>}
+      {order.manualPayment.reviewedAt && <p>{order.status === "rejected" ? "Rejected" : "Approved"} by {order.manualPayment.reviewedBy?.name || "staff"}: {order.manualPayment.reason}</p>}
+      {order.status === "paid" && order.fulfillment?.status !== "active" && <p className="font-semibold">Paid, but not started yet. Open the {receiptNames[order.type]} record.</p>}
+      <div className="flex flex-wrap gap-2"><button type="button" className={adminButton.secondary} onClick={() => openReceipt(order._id)}>Open receipt</button>
+        {order.status === "manual_review" && <><button type="button" className={adminButton.primary} disabled={isLoading} onClick={() => decide(order, "approve")}>{order.manualPayment.received ? "Approve payment" : "Record payment"}</button>
+          <button type="button" className={adminButton.secondary} disabled={isLoading} onClick={() => decide(order, "reject")}>Reject</button></>}</div>
+    </li>)}</ul>
+    {data?.total > 25 && <div className="flex items-center gap-3"><button type="button" className={adminButton.secondary} disabled={filter.page === 1} onClick={() => setFilter({ ...filter, page: filter.page - 1 })}>Previous</button><span>Page {filter.page}</span><button type="button" className={adminButton.secondary} disabled={filter.page * 25 >= data.total} onClick={() => setFilter({ ...filter, page: filter.page + 1 })}>Next</button></div>}
+  </section>;
+}
 
 const Payments = () => {
   const [parameters] = useSearchParams();
@@ -315,6 +373,7 @@ const Payments = () => {
         {/* ═══════════════════════ WALLETS ═══════════════════════ */}
         {activeTab === "featured" && <Link className="underline" to="/admin/settings?tab=memberships&view=featured">Manage featured packages in Plans & Memberships</Link>}
         {activeTab === "featured-orders" && <FeaturedOrdersSection />}
+        {activeTab === "receipts" && <ManualPayments />}
         {activeTab === "payments" && <UnifiedTransactions key={parameters.toString()} />}
         {activeTab === "fees-user" && <SaleFeesSection key="normal_user" accountType="normal_user" />}
         {activeTab === "fees-dealer" && <SaleFeesSection key="dealer" accountType="dealer" />}
@@ -368,7 +427,7 @@ const Payments = () => {
                           </td>
                           <td className="px-6 py-4 text-sm font-bold text-gray-900 dark:text-white">{formatPrice(dep.amount)}</td>
                           <td className="px-6 py-4 text-sm text-gray-600 dark:text-gray-400 capitalize">{dep.method?.replace("_", " ")}</td>
-                          <td className="px-6 py-4 text-xs text-gray-500 font-mono">{dep.transactionId || "—"}</td>
+                          <td className="px-6 py-4 text-xs text-gray-500 font-mono">{dep.transactionId || "—"}{dep.receiptUrl && <a href={dep.receiptUrl} target="_blank" rel="noreferrer" className="mt-1 block font-sans font-semibold underline">Open receipt</a>}</td>
                           <td className="px-6 py-4">
                             <span className={`px-2 py-1 rounded-full text-xs font-semibold ${statusBadge(dep.status)}`}>{dep.status}</span>
                             {dep.status === "pending" && dep.firstApproval?.name && <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">Confirmed by {dep.firstApproval.name}. A second staff member must confirm it.</p>}

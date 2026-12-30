@@ -36,8 +36,10 @@ export const expireInspectionPaymentHolds = async (now = new Date()) => {
         }
       }
       await booking.save({ session });
-      await notifyInspection(booking, outcome === "expired" ? "Inspection payment hold expired" : "Inspection payment needs review",
-        outcome === "expired"
+      const checking = outcome === "expired" && order?.status === "manual_review";
+      await notifyInspection(booking, checking ? "Inspection time passed" : outcome === "expired" ? "Inspection payment hold expired" : "Inspection payment needs review",
+        checking ? "The booked time passed while SELLO was checking your receipt. When the payment is confirmed, you can choose another time or a full refund."
+        : outcome === "expired"
           ? "Your payment hold expired before payment was verified. Choose another available appointment to book."
           : "Payment was recorded after the appointment hold expired. SELLO needs to arrange another appointment or a refund.",
         session);

@@ -1,3 +1,4 @@
+import { CommercialInput } from "../../../components/utils/filter/CommercialFields";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -323,6 +324,7 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
           model: newCar.model,
           year: newCar.year,
           mileage: newCar.mileage,
+          seatingCapacity: newCar.seatingCapacity || undefined,
           condition: newCar.condition,
           fuelType: newCar.fuelType,
           transmission: newCar.transmission,
@@ -528,6 +530,7 @@ function SubmitVehicleDialog({ user, auctionOptions, onClose }) {
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:outline-none"
                       />
                     </div>
+                    <CommercialInput name="seatingCapacity" value={newCar.seatingCapacity} onChange={(name, value) => setNewCar((old) => ({ ...old, [name]: value }))} />
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">
                         Condition *
