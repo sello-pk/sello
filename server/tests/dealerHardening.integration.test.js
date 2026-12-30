@@ -1688,4 +1688,19 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       assert.deepEqual((await Promise.all([1,2].map(()=>check("Called the customer")))).map(r=>r.status).sort(),[200,409]);assert.equal((await db.collection("auctionblocks").countDocuments({user:late._id})),0,"Nobody is blocked automatically");
     } finally { await db.collection("auctionfinancesettings").deleteMany({});if(settings.length)await db.collection("auctionfinancesettings").insertMany(settings); }
   });
+
+  await t.test("a cookie or field that carries a database operator cannot open a session or pass a login",async()=>{
+    // cookie-parser turns j:{...} into an object; without the guard this matched any refresh token and returned the owner's session.
+    const token=randomBytes(16).toString("hex");
+    await db.collection("refreshtokens").insertOne({ token, userId:admin._id, expiresAt:new Date(Date.now()+86400000), isRevoked:false, _qaRunPrefix:marker });
+    const attack=await fetch(`${api}/auth/refresh-token`,{method:"POST",headers:{ "User-Agent":marker, cookie:`refreshToken=${encodeURIComponent('j:'+JSON.stringify({$gt:""}))}` }});
+    assert.equal(attack.status,401,"an operator cookie must not be accepted");
+    const taken=(await attack.json())?.data?.accessToken; assert.ok(!taken,"no session token is issued to the attacker");
+    // the real string cookie still works
+    const ok=await fetch(`${api}/auth/refresh-token`,{method:"POST",headers:{ "User-Agent":marker, cookie:`refreshToken=${token}` }});
+    assert.equal(ok.status,200,"a genuine refresh token still works");
+    // a login cannot be bypassed with an operator in place of the password
+    const bypass=await fetch(`${api}/auth/login`,{method:"POST",headers:{ "Content-Type":"application/json","User-Agent":marker }, body:JSON.stringify({ email:admin.email, password:{$ne:"x"} })});
+    assert.ok([400,401].includes(bypass.status),"an operator password must be refused");
+  });
 });

@@ -28,7 +28,7 @@ import apiRoutes from "./routes/index.js";
 import feedRoutes from "./routes/feedRoutes.js";
 import requestIdMiddleware from "./middlewares/requestIdMiddleware.js";
 import { requestTimeout } from "./middlewares/requestTimeout.js";
-import { sanitizeInput } from "./middlewares/sanitizeMiddleware.js";
+import { sanitizeInput, plainInput } from "./middlewares/sanitizeMiddleware.js";
 import { signPrivateLinks, UNAVAILABLE_DOCUMENT } from "./utils/helpers.js";
 import { apiLimiter } from "./middlewares/securityMiddleware.js";
 import { safepayWebhook } from "./controllers/safepayWebhookController.js";
@@ -185,6 +185,7 @@ app.use(["/api/auctions/token-payment", "/api/payments/deposit"], express.json({
 app.use("/api/blogs", express.json({ limit: "10mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+app.use(plainInput);
 // No request may ask for an unlimited page. 500 rows is the most that any list returns at once. The blog list checks its own value.
 app.use("/api", (req, _res, next) => {
   if (req.query?.limit !== undefined && !req.path.startsWith("/blogs") && !(Number(req.query.limit) >= 1 && Number(req.query.limit) <= 500)) req.query.limit = Number(req.query.limit) > 500 ? "500" : "20";

@@ -28,6 +28,26 @@ const sanitizeString = (str) => {
     return sanitized.trim();
 };
 
+/** Removes every key that starts with "$", so a request can never put a database operator such as {"$gt": ""} into a query. */
+export const dropOperators = (value) => {
+    if (!value || typeof value !== 'object') return value;
+    for (const key of Object.keys(value)) {
+        if (key.startsWith('$')) delete value[key];
+        else dropOperators(value[key]);
+    }
+    return value;
+};
+
+/** For every request. cookie-parser turns a cookie such as j:{"$gt":""} into an object, but SELLO's own cookies are always text. */
+export const plainInput = (req, _res, next) => {
+    for (const cookies of [req.cookies, req.signedCookies]) {
+        for (const key of Object.keys(cookies || {})) if (typeof cookies[key] !== 'string') delete cookies[key];
+    }
+    dropOperators(req.body);
+    dropOperators(req.query);
+    next();
+};
+
 /**
  * Sanitize object recursively
  * @param {Object} obj - Object to sanitize
