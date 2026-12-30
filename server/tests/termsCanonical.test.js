@@ -54,6 +54,8 @@ test("static-host and Nginx redirects agree and run before SPA fallback", async 
     assert.ok(rules.includes(`/listings/${one}  /listings/${categorySlug(one)}  301`)); assert.ok(nginx.includes(`^/listings/${one}/?$ { return 301 /listings/${categorySlug(one)}$is_args$args; }`));
   }
   assert.ok(nginx.includes("try_files /terms-conditions/index.html /app-shell.html;"));
+  // The web server asks the API about every vehicle, so a deleted one is never sent from its old file.
+  assert.ok(nginx.includes("location ^~ /cars/      { try_files /.made-by-the-api @vehicle; }"));
 });
 
 test("Terms redirects and a single content page work in the real browser at desktop and mobile", { skip: process.env.SELLO_TERMS_BROWSER !== "true", timeout: 120000 }, async t => {

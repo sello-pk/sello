@@ -14,6 +14,8 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
   const hello = await db.command({ hello: 1 }); assert.equal(hello.setName, "partner-qa"); assert.equal(hello.isWritablePrimary, true);
   mongoose.connection.setClient(client);
   Object.assign(process.env, { MONGO_URI: uri, NODE_ENV: "development", ENABLE_EMAIL_NOTIFICATIONS: "false", SAFEPAY_LIVE_ENABLED: "false", SAFEPAY_SANDBOX_ENABLED: "false", JWT_SECRET: randomBytes(32).toString("hex"), DEBUG_AUTH: "false" });
+  const { mkdtemp, mkdir: makeFolder, writeFile, rm: removeFolder } = await import("node:fs/promises"), { tmpdir } = await import("node:os"), { join: joinPath } = await import("node:path");
+  const site = process.env.SELLO_SITE_DIR = await mkdtemp(joinPath(tmpdir(), "sello-site-")); t.after(() => removeFolder(site, { recursive: true, force: true }));
   delete process.env.LEGACY_DEALER_GRACE_UNTIL;
   const prefix = randomBytes(6).toString("hex"), marker = `sello_harden_${prefix}`, owned = new Map(); let seq=0, http;
   const id = () => new mongoose.Types.ObjectId(prefix+(++seq).toString(16).padStart(12,"0"));
@@ -1457,6 +1459,30 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
     const estimate=async()=>{const value=await answer("/valuations",owner,"POST",{category:"Farm",make:farm,model:`${farm}m`,year:2020,condition:"good",usage:9000,details:{drive:"4 wheel drive",horsepower:"50"}});assert.equal(value.status,201,JSON.stringify(value).slice(0,300));return value.data.estimation.averagePrice;};
     const plain=await estimate();await Car.updateMany({make:farm},{$set:{mileage:900}});assert.equal(await estimate(),plain,"kilometres are not read as hours");await Car.updateMany({make:farm},{$set:{hoursUsed:900}});assert.notEqual(await estimate(),plain,"saved hours are used");
   }));
+  await t.test("a deleted vehicle and an unknown category answer 404, also while an old prepared page exists",{skip:process.env.SELLO_TEST_BUILT_CLIENT!=="true"},async()=>{
+    const { buildCarPath }=await import("../utils/carUrls.js"),origin=new URL(api).origin,owner=await user("gone","individual"),word=`Gg${prefix}`;
+    const row=()=>insert("cars",{postedBy:owner._id,title:word,make:word,model:"Gone",year:2020,price:900000,city:"Okara",vehicleType:"Car",status:"active",isApproved:true,images:[],createdAt:new Date()},true),cars=[await row(),await row(),await row()];
+    const paths=cars.map(buildCarPath),page=async path=>{const response=await fetch(origin+path,{redirect:"manual"});return[response.status,await response.text()];};
+    for(const path of paths){await makeFolder(joinPath(site,"current",path),{recursive:true});await writeFile(joinPath(site,"current",path,"index.html"),"prepared page");}await writeFile(joinPath(site,"current","app-shell.html"),'<html><head></head><body><div id="root"></div></body></html>');
+    try{
+      for(const path of paths)assert.deepEqual(await page(path),[200,"prepared page"]);
+      assert.equal((await answer(`/cars/${cars[0].id}`,owner,"DELETE")).status,200);await db.collection("cars").deleteOne({_id:cars[1]._id});await db.collection("cars").updateOne({_id:cars[2]._id},{$set:{status:"sold",isSold:true}});
+      for(const path of paths.slice(0,2)){const [status,text]=await page(path);assert.equal(status,404,path);assert.match(text,/noindex/);assert.ok(!text.includes("prepared page"));}
+      assert.equal((await page(paths[2]))[0],200,"a sold vehicle keeps its page");
+      for(const path of ["/listings/nosuchcategory","/listings/constructor","/listings/cars/other","/listings/nosuch/guide/1"])assert.equal((await page(path))[0],404,path);
+      for(const slug of ["","/categories","/cars","/bikes","/e-bikes","/buses","/trucks","/vans","/farm"])assert.equal((await page(`/listings${slug}`))[0],200,slug);
+    }finally{await removeFolder(joinPath(site,"current"),{recursive:true,force:true});}
+  });
+  await t.test("staff are told once when the website is no longer refreshed, and once when it works again",async()=>{
+    const { watchWebsite }=await import("../services/notificationDelivery.js"),file=joinPath(site,"refresh-status.json"),ago=minutes=>new Date(Date.now()-minutes*60000).toISOString(),notices=()=>db.collection("notifications").find({"metadata.website":true,createdAt:{$gte:from}}).sort({createdAt:1}).toArray(),from=new Date();
+    try{
+      await writeFile(file,JSON.stringify({lastGood:ago(5)}));assert.equal(await watchWebsite(),null);
+      const since=ago(45);await writeFile(file,JSON.stringify({lastGood:since,failures:3,error:"API down"}));await Promise.all([watchWebsite(),watchWebsite(),watchWebsite()]);await watchWebsite();
+      let told=await notices();assert.equal(told.length,1);assert.equal(told[0].targetRole,"admin");assert.match(told[0].message,/API down/);assert.equal(told[0].metadata.emailPermission,"managePlatformSettings");
+      await writeFile(file,JSON.stringify({lastGood:ago(0),failures:0,outage:since,outageEnded:ago(0)}));await watchWebsite();await watchWebsite();
+      told=await notices();assert.deepEqual(told.map(row=>row.type),["error","success"]);
+    }finally{await db.collection("notifications").deleteMany({"metadata.website":true,createdAt:{$gte:from}});await removeFolder(file,{force:true});}
+  });
   await t.test("the estimator keeps the Car calculation and values the other six categories only from three or more real prices",async()=>{
     const { VALUATION_CATEGORIES }=await import("../utils/vehicleValuation.js"),{ calculateEstimation }=await import("../utils/valuationHelper.js");
     delete process.env.OPENAI_API_KEY;delete process.env.OPENAI_KEY;
@@ -1579,6 +1605,15 @@ test("guarded dealer hardening integration on local sello_test", { timeout: 6000
       const boss=await user("list-boss","admin");await insert("auctioncars",{auction:own._id,car:own._id,startingBid:1000000,currentBid:0,bidIncrement:10000,bidCount:0,status:"pending",submittedBy:seller._id},true);
       const lot=new FormData();for(let i=0;i<10;i++)lot.append("existingImages",`https://res.cloudinary.com/x/image/upload/${i}.jpg`);for(let i=0;i<6;i++)lot.append("images",photo(),`${i}.jpg`);sent.length=0;
       const refused=await fetch(`${api}/auctions/my/submissions/by-car/${own.id}`,{method:"PUT",headers:{Authorization:`Bearer ${bearer(boss)}`,"User-Agent":marker},body:lot}),why=await refused.text();assert.equal(refused.status,400,why);assert.match(why,/15/);assert.equal(sent.length,0);
+      // A commercial vehicle that waits for its auction can be opened and edited, with its own details.
+      const truck=await insert("cars",{postedBy:seller._id,title:"Hino 300",make:"Hino",model:"300",year:2020,price:2000000,city:town,vehicleType:"Truck",condition:"Used",fuelType:"Diesel",transmission:"Manual",contactNumber:"03001234567",mileage:1000,payloadTons:5,images:["https://res.cloudinary.com/x/image/upload/1.jpg"],status:"active",isApproved:true},true);
+      const waiting=await insert("auctioncars",{auction:own._id,car:truck._id,startingBid:2000000,currentBid:0,bidIncrement:10000,bidCount:0,status:"pending",submittedBy:seller._id},true);
+      const editLot=async fields=>{const form=new FormData();for(const [key,value] of Object.entries(fields))form.append(key,value);const response=await fetch(`${api}/auctions/my/submissions/by-car/${truck.id}`,{method:"PUT",headers:{Authorization:`Bearer ${bearer(boss)}`,"User-Agent":marker},body:form});return[response.status,await response.text()];};
+      const opened=await fetch(`${api}/auctions/my/submissions/by-car/${truck.id}`,{headers:{Authorization:`Bearer ${bearer(boss)}`,"User-Agent":marker}});assert.equal(opened.status,200,await opened.text());
+      const [done,doneText]=await editLot({payloadTons:"7.5",startingBid:"2100000",existingImages:"https://res.cloudinary.com/x/image/upload/1.jpg"});assert.equal(done,200,doneText);
+      const truckNow=()=>db.collection("cars").findOne({_id:truck._id});assert.equal((await truckNow()).payloadTons,7.5);assert.equal((await db.collection("auctioncars").findOne({_id:waiting._id})).startingBid,2100000);
+      const [bad,badText]=await editLot({payloadTons:"-1",description:"not saved"});assert.equal(bad,400,badText);assert.match(badText,/Payload/i);assert.equal((await truckNow()).payloadTons,7.5);assert.notEqual((await truckNow()).description,"not saved");
+      assert.equal((await editLot({description:"Only the text"}))[0],200);assert.equal((await truckNow()).payloadTons,7.5,"a detail that was not sent stays");
       const none=await put(null,{},0,0);assert.equal(none.status,400);assert.match((await none.json()).message,/photo|image/i);
       edit=await put(bike.id,{make:"Metro",model:"JE 70D",vehicleType:"E-bike",year:"2025",batteryRange:"70",motorPower:"800",condition:"New"});assert.equal(edit.status,200,await edit.text());
       const after=await db.collection("cars").findOne({_id:bike._id});assert.equal(after.model,"JE 70D");assert.match(after.title,/JE 70D/);
