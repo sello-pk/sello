@@ -140,6 +140,7 @@ const Navbar = () => {
   const isActive = (path) => location.pathname === path;
   const companyLinks = [
     { path: "/about", name: "About Us" },
+    { path: "/become-a-dealer", name: "Become a Dealer" },
     { path: "/contact", name: "Contact Us" },
     { path: "/blog", name: "Blog" },
     { path: "/help/faqs", name: "FAQs" },

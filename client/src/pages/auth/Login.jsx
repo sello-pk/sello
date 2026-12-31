@@ -392,6 +392,10 @@ const Login = () => {
                   Sign up now
                 </Link>
               </p>
+              <p className="text-center text-gray-600 text-sm">
+                Want to sell as a business?{" "}
+                <Link to="/become-a-dealer" className="text-primary-500 hover:underline font-medium">Become a dealer</Link>
+              </p>
             </form>}
           </div>
         </div>

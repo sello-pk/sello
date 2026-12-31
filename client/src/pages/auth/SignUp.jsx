@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import HeaderLogo from "../../components/utils/HeaderLogo";
 import AuthFooter from "../../components/utils/AuthFooter";
 import { images } from "../../assets/assets";
@@ -25,6 +25,9 @@ const SignUp = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [showDealerForm, setShowDealerForm] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("dealer") === "1") setShowDealerForm(true);
+  }, []);
   const [data, setData] = useState({
     name: "",
     email: "",

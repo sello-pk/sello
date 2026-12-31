@@ -1,4 +1,4 @@
-import { Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Navigate, useParams, useSearchParams, Link } from "react-router-dom";
 import { FaCheckCircle } from "react-icons/fa";
 import BusinessMembershipPanel from "../../components/features/profile/BusinessMembershipPanel";
 import { useGetMeQuery } from "../../redux/services/api";
@@ -45,5 +45,6 @@ export default function BusinessMembership() {
   return <main className="mx-auto max-w-4xl space-y-5 px-4 py-8">
     <h1 className="text-3xl font-bold">Business Membership</h1>
     <BusinessMembershipPanel kind="garage" />
+    <p className="text-sm text-slate-600"><Link to="/become-a-dealer" className="text-primary-500 hover:underline font-medium">Learn more about becoming a SELLO business partner →</Link></p>
   </main>;
 }
