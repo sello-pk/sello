@@ -5,7 +5,6 @@ import { FaUpload } from "react-icons/fa";
 import { FiX } from "react-icons/fi";
 import { useRegisterUserMutation } from "../../redux/services/api";
 import { Spinner } from "../../components/ui/Loading";
-import SEO from "../../components/common/SEO";
 import DealerForm from "../../components/features/profile/DealerForm";
 import {
   DEALER_DOC_MAX_BYTES,
@@ -189,11 +188,6 @@ const DealerSignup = ({ onBack }) => {
 
   return (
     <>
-      <SEO
-        title="Dealer Signup | Sello.pk"
-        description="Register as a car dealer on Sello.pk. Start selling cars to buyers across Pakistan with our trusted platform."
-        canonical="https://sello.pk/become-a-dealer"
-      />
       {/* Hidden H1 for SEO */}
       <h1 className="sr-only">Dealer Registration - Join Sello.pk</h1>
       <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex items-center justify-center p-4 overflow-y-auto">
