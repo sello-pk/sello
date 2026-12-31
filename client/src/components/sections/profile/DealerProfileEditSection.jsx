@@ -1,4 +1,5 @@
 import React from "react";
+import { VerifiedBusinessBadge } from "../../common/VerificationBadge";
 import { FaTimes, FaUpload } from "react-icons/fa";
 import { FiEdit2, FiSave, FiX } from "react-icons/fi";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
@@ -307,15 +308,7 @@ const DealerProfileEditSection = ({
                 <p className="text-sm text-gray-600">Business Name</p>
                 <p className="font-semibold text-gray-900 inline-flex items-center gap-2">
                   {user?.dealerInfo?.businessName || "Not set"}
-                  {isVerifiedDealer ? (
-                    <span
-                      className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary-500 text-white shadow-sm"
-                      title="Verified dealer"
-                      aria-label="Verified dealer"
-                    >
-                      <RiVerifiedBadgeFill size={11} />
-                    </span>
-                  ) : null}
+                  {isVerifiedDealer ? <VerifiedBusinessBadge size="sm" /> : null}
                 </p>
               </div>
               <div>
