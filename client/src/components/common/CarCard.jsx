@@ -1,11 +1,12 @@
 import { commercialFacts, usageLabel } from "../../utils/commercialFields";
+import { SellerVerificationBadge } from "./VerificationBadge";
 import { auctionDisplay, formatAuctionDate } from "../../utils/auctionDisplay.js";
 import useAuctionClock from "../../hooks/useAuctionClock";
 import { sellerContactLinks } from "../../utils/pakistanPhone.js";
+import { useRevealContact } from "../../hooks/useRevealContact.js";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
-import ListingActions from "./ListingActions";
 import { FaPhone, FaWhatsapp } from "react-icons/fa";
 import { Image as LazyImage } from "../ui/Image";
 import { IoFlashOutline as Zap } from "react-icons/io5";import {
@@ -14,7 +15,6 @@ import { IoFlashOutline as Zap } from "react-icons/io5";import {
   useGetSavedCarsQuery,
 } from "../../redux/services/api";
 import { buildCarUrl } from "../../utils/urlBuilders";
-import ListingCompareControl from "./ListingCompareControl";
 import { images } from "../../assets/assets";
 import toast from "react-hot-toast";
 import { getErrorMessage } from "../../utils/errorHandler";
@@ -125,6 +125,7 @@ const CarCard = ({
     if (car?._id) navigate(buildCarUrl(car));
   };
   const isClickable = Boolean(car?._id);
+  const { reveal: revealContact, pending } = useRevealContact();
 
   const auctionNow = useAuctionClock(isAuction);
   const auctionView = auctionDisplay({ status: car?.auctionEventStatus || car?.auctionStatus, startTime: car?.auctionStartTime, endTime: car?.auctionEndTime }, auctionNow);
@@ -135,8 +136,9 @@ const CarCard = ({
   const whatsappUrl = contacts.whatsapp || "";
   const callSellerLabel = "Call seller";
   const whatsappSellerLabel = displayTitle ? `WhatsApp seller about ${displayTitle}` : "WhatsApp seller";
-  const showPhone = showContactButtons && !car?.isSold && !car?.saleInProgress && !!phoneUrl;
-  const showWhatsAppBtn = showContactButtons && !car?.isSold && !car?.saleInProgress && !!whatsappUrl;
+  const canRevealContact = showContactButtons && !car?.isSold && !car?.saleInProgress && Boolean(car?._id);
+  const showPhone = canRevealContact;
+  const showWhatsAppBtn = canRevealContact;
 
   const displayTitleShort =
     car && (car.make || car.model)
@@ -295,45 +297,42 @@ const CarCard = ({
               {isAuction && (auctionView.state === "live" ? <CountdownTimer targetDate={car?.auctionEndTime} />
                 : <span className="block text-xs text-slate-600">{auctionView.label}{auctionView.date ? ` · ${formatAuctionDate(auctionView.date)}` : ""}</span>)}
             </div>
-            {(showPhone || showWhatsAppBtn || showViewCta) && (
+            {(showPhone || showWhatsAppBtn) && (
               <div className="flex items-center justify-between gap-1 sm:gap-2 flex-wrap min-w-0">
                 <div className="flex items-center gap-2">
                   {showPhone && (
-                    <a
-                      href={phoneUrl}
-                      onClick={(e) => { trackSellerContact("phone", car); e.stopPropagation(); }}
-                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
+                    <button
+                      type="button"
+                      disabled={pending === "phone"}
+                      onClick={(e) => { e.stopPropagation(); trackSellerContact("phone", car); revealContact(car?._id, "phone", { title: displayTitle, pageUrl: listingUrl }); }}
+                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors disabled:opacity-60"
                       title={callSellerLabel}
                       aria-label={callSellerLabel}
                     >
                       <FaPhone className="w-4 h-4" aria-hidden />
-                    </a>
+                    </button>
                   )}
                   {showWhatsAppBtn && (
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <button
+                      type="button"
+                      disabled={pending === "whatsapp"}
                       onClick={(e) => {
-                        trackContact(); trackSellerContact("whatsapp", car);
                         e.stopPropagation();
+                        trackContact(); trackSellerContact("whatsapp", car);
+                        revealContact(car?._id, "whatsapp", { title: displayTitle, pageUrl: listingUrl });
                       }}
-                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
+                      className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-2.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors disabled:opacity-60"
                       title={whatsappSellerLabel}
                       aria-label={whatsappSellerLabel}
                     >
                       <FaWhatsapp className="w-4 h-4" />
-                    </a>
+                    </button>
                   )}
                 </div>
-                {showViewCta && <ListingActions car={car} />}
               </div>
             )}
           </div>
-          <ListingCompareControl car={car} label={displayTitle} />
-          {car.postedBy?.role === "individual" && car.postedBy.profileIdentityVerified && (
-            <p className="mt-2 text-xs font-semibold text-blue-700">✓ Verified Seller</p>
-          )}
+          <SellerVerificationBadge seller={car.postedBy} size="sm" className="mt-2" />
           {actions && (
             <div className="mt-3 pt-3 border-t border-[#e5e7eb]" onClick={(e) => e.stopPropagation()}>
               {actions}
@@ -502,39 +501,36 @@ const CarCard = ({
         <div className="mt-1.5 sm:mt-2 pt-1.5 sm:pt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[#e5e7eb]">
           <div className="flex items-center gap-1">
             {showPhone && (
-              <a
-                href={phoneUrl}
-                onClick={(e) => { trackSellerContact("phone", car); e.stopPropagation(); }}
-                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors"
+              <button
+                type="button"
+                disabled={pending === "phone"}
+                onClick={(e) => { e.stopPropagation(); trackSellerContact("phone", car); revealContact(car?._id, "phone", { title: displayTitle, pageUrl: listingUrl }); }}
+                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-gray-100 text-gray-800 hover:bg-gray-200 transition-colors disabled:opacity-60"
                 title={callSellerLabel}
                 aria-label={callSellerLabel}
               >
                 <FaPhone className="w-3.5 h-3.5" aria-hidden />
-              </a>
+              </button>
             )}
             {showWhatsAppBtn && (
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                disabled={pending === "whatsapp"}
                 onClick={(e) => {
-                  trackContact(); trackSellerContact("whatsapp", car);
                   e.stopPropagation();
+                  trackContact(); trackSellerContact("whatsapp", car);
+                  revealContact(car?._id, "whatsapp", { title: displayTitle, pageUrl: listingUrl });
                 }}
-                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors"
+                className="inline-flex min-h-[44px] min-w-11 items-center justify-center p-1.5 rounded-lg bg-[#25D366] text-white hover:opacity-90 transition-colors disabled:opacity-60"
                 title={whatsappSellerLabel}
                 aria-label={whatsappSellerLabel}
               >
                 <FaWhatsapp className="w-3.5 h-3.5" />
-              </a>
+              </button>
             )}
           </div>
-          {showViewCta && <ListingActions car={car} />}
         </div>
-        <ListingCompareControl car={car} label={displayTitle} />
-        {car.postedBy?.role === "individual" && car.postedBy.profileIdentityVerified && (
-          <p className="mt-2 text-xs font-semibold text-blue-700">✓ Verified Seller</p>
-        )}
+        <SellerVerificationBadge seller={car.postedBy} size="sm" className="mt-2" />
         {actions && (
           <div className="mt-3 pt-3 border-t border-[#e5e7eb]" onClick={(e) => e.stopPropagation()}>
             {actions}
