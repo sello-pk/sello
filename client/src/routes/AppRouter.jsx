@@ -58,6 +58,7 @@ const InspectionMarketplace = lazyImport(() => import("../pages/features/Inspect
 const SharedInspectionReport = lazyImport(() => import("../pages/features/SharedInspectionReport.jsx"));
 const InspectionMarketplaceAdmin = lazyImport(() => import("../pages/admin/InspectionMarketplaceAdmin.jsx"));
 const BusinessMembership = lazyImport(() => import("../pages/features/BusinessMembership.jsx"));
+const BecomeDealer = lazyImport(() => import("../pages/BecomeDealer.jsx"));
 const PublicBusinessMembership = lazyImport(async () => ({ default: (await import("../pages/features/BusinessMembership.jsx")).PublicBusinessMembership }));
 
 const CarLoanCalculator = lazyImport(() => import("../pages/CarLoanCalculator.jsx"));
@@ -218,6 +219,7 @@ const AppRouter = () => {
         <Route path="/home" element={<Navigate to="/" replace />} />
         <Route path="/login" element={<Login />} />
         <Route path="/sign-up" element={<Signup />} />
+        <Route path="/become-a-dealer" element={<BecomeDealer />} />
 
         {/* Listings & Categories */}
         <Route path="/listings" element={<CarListings />} />

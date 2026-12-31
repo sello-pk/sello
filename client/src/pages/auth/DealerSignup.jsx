@@ -192,7 +192,7 @@ const DealerSignup = ({ onBack }) => {
       <SEO
         title="Dealer Signup | Sello.pk"
         description="Register as a car dealer on Sello.pk. Start selling cars to buyers across Pakistan with our trusted platform."
-        canonical="https://sello.pk/dealer-signup"
+        canonical="https://sello.pk/become-a-dealer"
       />
       {/* Hidden H1 for SEO */}
       <h1 className="sr-only">Dealer Registration - Join Sello.pk</h1>
