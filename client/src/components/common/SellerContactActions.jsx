@@ -28,7 +28,8 @@ export default function SellerContactActions({ car, lookupListingId, className =
     </div>
   );
 
-  const url = `${window.location.origin}${location.pathname}${location.search}${location.hash}`;
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const url = `${origin}${location.pathname}${location.search}${location.hash}`;
   const title = listing?.title || car?.title;
   return (
     <div className={className}>

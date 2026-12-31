@@ -17,3 +17,16 @@ export const store = configureStore({
 
 // Lets queries stop refreshing while the browser tab is hidden.
 if (typeof window !== "undefined") setupListeners(store.dispatch);
+
+// SSR / hydration store factory: a fresh store per request on the server, and a
+// store seeded with the dehydrated server state on the client.
+export function makeStore(preloadedState) {
+  const s = configureStore({
+    reducer: { [api.reducerPath]: api.reducer, [adminApi.reducerPath]: adminApi.reducer },
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware().concat(api.middleware, adminApi.middleware, analyticsMiddleware),
+    preloadedState,
+  });
+  if (typeof window !== "undefined") setupListeners(s.dispatch);
+  return s;
+}
