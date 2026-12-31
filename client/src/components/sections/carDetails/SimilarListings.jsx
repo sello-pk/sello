@@ -1,4 +1,5 @@
 import { usageLabel } from "../../../utils/commercialFields";
+import { SellerVerificationBadge } from "../../common/VerificationBadge";
 import React from "react";
 import { useGetSimilarListingsQuery } from "../../../redux/services/api";
 import { Link } from "react-router-dom";
@@ -102,11 +103,7 @@ const SimilarListings = ({ carId }) => {
                 <span className="text-xl font-bold text-primary-500">
                   PKR {car.price?.toLocaleString() || "0"}
                 </span>
-                {car.postedBy?.isVerified && (
-                  <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded">
-                    Verified
-                  </span>
-                )}
+                {<SellerVerificationBadge seller={car.postedBy} size="sm" />}
               </div>
             </div>
             </Link>

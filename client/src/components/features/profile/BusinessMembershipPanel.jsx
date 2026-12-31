@@ -1,4 +1,5 @@
 import PromoCodeField from "../../payments/PromoCodeField";
+import { VerifiedBusinessBadge } from "../../common/VerificationBadge";
 import PaymentOptions, { openSafepay } from "../../payments/PaymentOptions";
 import toast from "react-hot-toast";
 import { useRef, useState } from "react";
@@ -305,7 +306,7 @@ export default function BusinessMembershipPanel({ kind = "dealer" }) {
   return (
     <section className="min-w-0 space-y-5 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm sm:p-6 [&_label]:text-sm [&_label]:font-medium">
       <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold">
-        Business Membership {business?.badge && <span className="inline-flex items-center gap-1 text-sm text-blue-700"><FaCheckCircle /> Verified Business</span>}
+        Business Membership {business?.verification === "approved" && <VerifiedBusinessBadge size="sm" />}
       </h2>
       {isLoading && <p role="status">Checking membership…</p>}
       {isError && <button type="button" onClick={() => refetch()} className="underline">Could not load membership. Retry</button>}

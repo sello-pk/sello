@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { VerifiedBusinessBadge } from "../../common/VerificationBadge";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import {
   MdKeyboardArrowRight,
@@ -488,7 +489,7 @@ const ProfileHero = () => {
                 <h2 className="text-2xl sm:text-3xl font-semibold text-gray-900 truncate">
                   {user?.name || "User"}
                 </h2>
-                {isVerifiedAccount && <VerifiedDealerIcon className="flex-shrink-0" />}
+                {user?.role === "dealer" && user?.dealerInfo?.verified === true && <VerifiedBusinessBadge size="md" className="flex-shrink-0" />}
                 {user?.role === "individual" && <ProfileVerificationBadge />}
               </div>
               <p className="text-gray-500 text-sm mb-4">{user?.email || ""}</p>

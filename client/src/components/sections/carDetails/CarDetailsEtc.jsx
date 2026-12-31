@@ -1,4 +1,5 @@
 import { commercialFacts, usageLabel } from "../../../utils/commercialFields";
+import { SellerVerificationBadge } from "../../common/VerificationBadge";
 import { withSaleFee } from "../../../utils/saleFee";
 import SellerContactActions from "../../common/SellerContactActions";
 import React, { useState, lazy, Suspense } from "react";
@@ -294,20 +295,7 @@ const CarDetailsEtc = () => {
                         ? car.postedBy.dealerInfo.businessName
                         : car.postedBy?.name || "Unknown Seller"}
                     </p>
-                    {car.postedBy?.role === "dealer" &&
-                      car.postedBy?.dealerInfo?.verified && (
-                        <span className="bg-gradient-to-r from-green-500 to-green-600 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1 font-semibold">
-                          <FaCheckCircle size={10} />
-                          VERIFIED
-                        </span>
-                      )}
-                    {car.postedBy?.isVerified &&
-                      car.postedBy?.role !== "dealer" && (
-                        <span className="bg-[#050B20] text-[#050B20] text-xs px-2 py-1 rounded-full flex items-center gap-1">
-                          <FaCheckCircle size={10} />
-                          Verified
-                        </span>
-                      )}
+                    <SellerVerificationBadge seller={car.postedBy} size="sm" />
                   </div>
 
                   {sellerId && (

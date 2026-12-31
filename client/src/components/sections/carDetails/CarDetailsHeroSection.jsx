@@ -1,4 +1,5 @@
 import React from "react";
+import { SellerVerificationBadge } from "../../common/VerificationBadge";
 import { Link, useParams } from "react-router-dom";
 import { businessMembershipApi } from "../../../redux/services/businessMembershipApi";
 import { useGetSingleCarQuery } from "../../../redux/services/api";
@@ -59,30 +60,18 @@ const CarDetailsHeroSection = () => {
                   </div>
                 </>
               )}
-              {(car.postedBy?.role === "individual" ? car.postedBy.profileIdentityVerified : car.postedBy?.isVerified) && (
+              {(car.postedBy?.role === "dealer" ? car.postedBy?.dealerInfo?.verified : car.postedBy?.profileIdentityVerified) && (
                 <>
                   <span className="text-gray-400">•</span>
-                  <div className="flex items-center gap-1 text-green-600">
-                    <FaCheckCircle size={14} />
-                    <span className="font-medium">Verified Seller</span>
-                  </div>
+                  <SellerVerificationBadge seller={car.postedBy} size="md" />
                 </>
               )}
               {!badgeError && businessBadge && new Date(businessBadge.expiresAt) > new Date() && (
                 <Link to={`/businesses/${businessBadge.id}`} className="inline-flex items-center gap-1 font-medium text-blue-700">
-                  <FaCheckCircle size={14} /> Verified Business
+                  <FaCheckCircle size={14} /> Business Profile
                 </Link>
               )}
-              {car.postedBy?.role === "dealer" &&
-                car.postedBy?.dealerInfo?.verified && (
-                  <>
-                    <span className="text-gray-400">•</span>
-                    <div className="flex items-center gap-1 text-primary-500">
-                      <FaCheckCircle size={14} />
-                      <span className="font-medium">Verified Dealer</span>
-                    </div>
-                  </>
-                )}
+
             </div>
           </div>
 
