@@ -289,6 +289,41 @@ export const getSingleCar = async (req, res) => {
   }
 };
 
+// Secure, rate-limited reveal of a single listing's contact details. Contact
+// numbers are intentionally absent from public listing payloads; this endpoint
+// returns them one listing at a time, only for eligible live listings, so the
+// public API cannot be used as a bulk phone-number harvesting source.
+export const getCarContact = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ success: false, message: "Invalid ID" });
+    }
+    const car = await Car.findOne({
+      $and: [
+        { _id: id, status: { $nin: ["deleted", "expired"] }, isApproved: { $ne: false } },
+        publicRecordFilter(["title"]),
+      ],
+    })
+      .select("contactNumber whatsappNumber status isSold postedBy")
+      .populate("postedBy", "role dealerInfo.businessPhone dealerInfo.whatsappNumber")
+      .lean();
+    if (!car) return res.status(404).json({ success: false, message: "Not found" });
+
+    const dealer = car.postedBy?.role === "dealer" ? car.postedBy.dealerInfo : null;
+    const contactNumber = car.contactNumber || dealer?.businessPhone || "";
+    const whatsappNumber = car.whatsappNumber || dealer?.whatsappNumber || "";
+    if (!contactNumber && !whatsappNumber) {
+      return res.status(404).json({ success: false, message: "No contact available" });
+    }
+    res.set("Cache-Control", "no-store");
+    return res.status(200).json({ success: true, data: { contactNumber, whatsappNumber } });
+  } catch (error) {
+    Logger.error("Get Car Contact Error", error);
+    return res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
 export const getCarCountsByMake = async (req, res) => {
   try {
     const match = {

@@ -13,10 +13,12 @@ export function publicRecordFilter() {
 const STAFF_NAME = "SELLO";
 export const PUBLIC_BLOG_AUTHOR = Object.freeze({ name: "SELLO Editorial Team" });
 const BUSINESS_FIELDS = ["businessName", "businessAddress", "businessPhone", "whatsappNumber", "city", "verified"];
+const PUBLIC_BUSINESS_FIELDS = ["businessName", "businessAddress", "city", "verified"]; // visitor-visible; dealer phones are revealed only via the secure contact endpoint
 const SELLER_FIELDS = ["_id", "name", "role", "avatar", "sellerRating", "reviewCount", "isVerified", "profileIdentityVerified", "createdAt"];
 export const PUBLIC_SELLER_SELECT = [...SELLER_FIELDS.slice(1), ...BUSINESS_FIELDS.map((key) => `dealerInfo.${key}`)].join(" ");
 const PRIVATE_LISTING_FIELDS = ["approvedBy", "approvedAt", "rejectionReason", "deletedBy", "deletedAt", "actualSalePrice",
-  "mileageFlagged", "mileageFlagReason", "isPotentialDuplicate", "duplicateCheckedAt"];
+  "mileageFlagged", "mileageFlagReason", "isPotentialDuplicate", "duplicateCheckedAt",
+  "contactNumber", "whatsappNumber"];
 const pick = (source, keys) => Object.fromEntries(keys.filter((key) => source[key] !== undefined).map((key) => [key, source[key]]));
 
 /** Seller shown with a listing. A listing posted by staff shows SELLO, not the staff member. */
@@ -24,7 +26,7 @@ export function publicSeller(user) {
   if (!user?.name) return user;
   if (user.role === "admin") return { _id: user._id, name: STAFF_NAME, isVerified: user.isVerified };
   return { ...pick(user, SELLER_FIELDS),
-    ...(user.role === "dealer" && user.dealerInfo && { dealerInfo: pick(user.dealerInfo, BUSINESS_FIELDS) }) };
+    ...(user.role === "dealer" && user.dealerInfo && { dealerInfo: pick(user.dealerInfo, PUBLIC_BUSINESS_FIELDS) }) };
 }
 export function publicListing(car) {
   const data = { ...(car.toObject?.() ?? car) };

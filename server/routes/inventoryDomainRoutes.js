@@ -3,7 +3,7 @@ import {
   createCar, deleteCar, editCar, getAllCars, getFilteredCars, getMyCars, getSingleCar, markCarAsSold, relistCar, getCarCountsByMake, getCitySummary, getVehiclePages
 } from "../controllers/carController.js";
 import {
-  getModelsByMake, getYears
+  getModelsByMake, getYears, getCarContact
 } from "../controllers/car/queryController.js";
 import {
   createValuation, getUserValuationHistory, getAllValuationsAdmin, getValuationById, deleteValuation, calculateResaleValue, getPriceTrends
@@ -19,10 +19,15 @@ import { auth, authorize, optionalAuth } from "../middlewares/authMiddleware.js"
 import { hasAnyPermission } from "../middlewares/permissionMiddleware.js";
 import { paidToolLimiter } from "../middlewares/securityMiddleware.js";
 import { validateObjectId } from "../middlewares/validationMiddleware.js";
+import rateLimit from "express-rate-limit";
 import { cache, cacheKeys, refreshListingCache } from "../middlewares/cacheMiddleware.js";
 import { getComparisonListings } from "../controllers/car/compareController.js";
 
 const router = express.Router();
+
+// Abuse control for the seller-contact reveal endpoint: curbs bulk enumeration
+// while leaving genuine buyers unaffected.
+const contactLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 40, standardHeaders: true, legacyHeaders: false });
 
 
 /* ---------------------------------- CARS ---------------------------------- */
@@ -33,6 +38,7 @@ router.get("/cars/compare", getComparisonListings);
 router.get("/cars/stats/city", cache(300, (req) => `cache:cars:stats:city:${String(req.query?.city || "").trim().toLowerCase().slice(0, 60)}`), getCitySummary);
 router.get("/cars/stats/counts-by-make", cache(1800, (req) => `cache:cars:stats:counts-by-make:${req.query?.vehicleType || "all"}${req.query?.groupBy === "vehicleType" ? ":by-type" : ""}`), getCarCountsByMake);
 router.get("/cars/pages", cache(60, (req) => `cache:cars:pages:${Number.parseInt(req.query?.page, 10) || 1}:${Number.parseInt(req.query?.limit, 10) || 100}`), getVehiclePages);
+router.get("/cars/:id/contact", validateObjectId('id'), contactLimiter, getCarContact);
 router.get("/cars/:id", validateObjectId('id'), cache(600, cacheKeys.car), getSingleCar);
 
 // Actions

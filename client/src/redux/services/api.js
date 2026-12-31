@@ -851,6 +851,12 @@ export const api = createApi({
       },
     }),
 
+    getCarContact: builder.query({
+      query: (carId) => ({ url: `/cars/${carId}/contact`, method: "GET" }),
+      transformResponse: (response) => response?.data || response,
+      keepUnusedDataFor: 0,
+    }),
+
     // ✅ Get Car Counts by Make (optional vehicleType to scope counts: Car, Bike, etc.)
     getCarCountsByMake: builder.query({
       query: (params = {}) => {
@@ -2232,6 +2238,7 @@ export const {
   useLogoutMutation,
   useGetCarsQuery,
   useGetSingleCarQuery,
+  useLazyGetCarContactQuery,
   useGetCarCountsByMakeQuery,
   useCreateCarMutation,
   useGetFilteredCarsQuery,
