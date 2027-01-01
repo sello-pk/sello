@@ -72,6 +72,8 @@ const routeSeoConfigs = [
   { path: "/car-details/:id", seo: listingDetailSeo },
   { path: "/fuel-prices", seo: fuelPricesSeo },
   { path: "/car-loan-calculator", seo: CAR_LOAN_SEO },
+  { path: "/become-a-dealer", seo: { title: "Become a Dealer on SELLO | Pakistan Vehicle Marketplace", description: "Register as a dealer on SELLO to list and sell vehicles across Pakistan, manage your inventory, and reach more buyers." } },
+  { path: "/business-membership", seo: { title: "SELLO Business Membership | For Dealers, Garages & Inspection Providers", description: "SELLO Business Membership for dealers, garages and inspection providers — plans, benefits and tools to grow your vehicle business in Pakistan." } },
   { path: "/petrol-prices", seo: fuelPricesSeo },
   { path: "/listings/:categorySlug/guide/:blogId", seo: guideSeo },
   { path: "/car-estimator/guide/:blogId", seo: guideSeo },

@@ -11,10 +11,12 @@ import { getRouteSeo } from "./utils/routeSeo.js";
 import App from "./App.jsx";
 import ErrorBoundary from "./components/common/ErrorBoundary.jsx";
 import AppRoot from "./AppRoot.jsx";
+import AuthSessionBoundary from "./components/shared/AuthSessionBoundary.jsx";
+import { SocketProvider } from "./contexts/SocketContext.jsx";
+import { SupportChatProvider } from "./contexts/SupportChatContext.jsx";
 
 const SITE = "https://sello.pk";
 const esc = (s) => String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
-const detailMatch = (p) => matchPath("/cars/:id", p) || matchPath("/car-details/:id", p);
 
 // Privacy: seller contact is reachable only through the secure reveal endpoint, so it must
 // never be serialized into the dehydrated state that ships in page source. Deep-scrub these
@@ -26,13 +28,14 @@ function scrubContacts(value) {
   if (value && typeof value === "object") {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
-      if (CONTACT_KEYS.has(k)) continue;
+      if (CONTACT_KEYS.has(k)) continue;        // drop the private field entirely
       out[k] = scrubContacts(v);
     }
     return out;
   }
   return value;
 }
+const detailMatch = (p) => matchPath("/cars/:id", p) || matchPath("/car-details/:id", p);
 
 // categorySlug -> vehicleType name (mirrors CategoryPage.allCategories)
 const CATEGORY_NAME = { cars:"Car", buses:"Bus", trucks:"Truck", vans:"Van", bikes:"Bike", "e-bikes":"E-bike", farm:"Farm" };
@@ -103,7 +106,11 @@ export async function render(url) {
   await prefetch(store, pathname);
   const tree = (
     <AppRoot><Provider store={store}><StaticRouter location={url}>
-      <ErrorBoundary><App /></ErrorBoundary>
+      <ErrorBoundary>
+        <AuthSessionBoundary><SocketProvider><SupportChatProvider>
+          <App />
+        </SupportChatProvider></SocketProvider></AuthSessionBoundary>
+      </ErrorBoundary>
     </StaticRouter></Provider></AppRoot>
   );
   const bodyHtml = await new Promise((resolve, reject) => {
