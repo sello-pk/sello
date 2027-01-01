@@ -321,17 +321,10 @@ const CarDetailsEtc = () => {
                               .join(", ")}
                           </p>
                         )}
-                        {(car.contactNumber ||
-                          car.postedBy.dealerInfo?.businessPhone ||
-                          car.postedBy.dealerInfo?.whatsappNumber) && (
-                          <p className="flex items-center gap-1">
-                            <FaPhone size={12} />
-                            {car.contactNumber ||
-                              car.postedBy.dealerInfo?.businessPhone ||
-                              car.postedBy.dealerInfo?.whatsappNumber ||
-                              ""}
-                          </p>
-                        )}
+                        {/* Seller phone/WhatsApp are intentionally NOT rendered here.
+                            Contact is available only through the secure, rate-limited
+                            reveal-on-click flow (SellerContactActions -> GET /cars/:id/contact),
+                            consistently with the listing card. Do not render raw numbers. */}
                       </div>
                     )}
                 </div>
