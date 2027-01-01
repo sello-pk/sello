@@ -142,11 +142,11 @@ export default function ListingReviews({ car, dialogOnly = false, onClose }) {
           <button type="button" onClick={refetch} className="mt-4 text-sm underline">Couldn’t load reviews. Retry</button>
         ) : !currentData ? (
           <p role="status" className="mt-4 text-sm text-slate-600">Loading reviews…</p>
-        ) : currentData.data.length === 0 ? (
+        ) : (Array.isArray(currentData.data) ? currentData.data : []).length === 0 ? (
           <p className="mt-4 text-sm text-slate-600">No reviews for this listing yet.</p>
         ) : (
           <div className="mt-4 divide-y divide-slate-100">
-            {currentData.data.map((item) => (
+            {(Array.isArray(currentData.data) ? currentData.data : []).map((item) => (
               <article key={item._id} className="py-4">
                 <div className="flex items-center gap-3">
                   <Avatar src={item.avatar} />

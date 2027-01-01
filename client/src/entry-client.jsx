@@ -6,6 +6,9 @@ import { makeStore } from "./redux/store.js";
 import App from "./App.jsx";
 import ErrorBoundary from "./components/common/ErrorBoundary.jsx";
 import AppRoot from "./AppRoot.jsx";
+import AuthSessionBoundary from "./components/shared/AuthSessionBoundary.jsx";
+import { SocketProvider } from "./contexts/SocketContext.jsx";
+import { SupportChatProvider } from "./contexts/SupportChatContext.jsx";
 import "./index.css";
 
 // Client hydration: rebuild the store from the server-dehydrated state so the
@@ -19,7 +22,9 @@ hydrateRoot(
     <Provider store={store}>
       <BrowserRouter>
         <ErrorBoundary>
-          <App />
+          <AuthSessionBoundary><SocketProvider><SupportChatProvider>
+            <App />
+          </SupportChatProvider></SocketProvider></AuthSessionBoundary>
         </ErrorBoundary>
       </BrowserRouter>
     </Provider>
