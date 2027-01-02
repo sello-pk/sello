@@ -201,8 +201,11 @@ const CarCard = ({
               }
             : undefined
         }
-        className={`group bg-white rounded-xl overflow-hidden border border-[#e5e7eb] shadow-sm hover:shadow-md transition-shadow duration-300 flex flex-col sm:flex-row min-w-0 w-full max-w-full ${isClickable ? "cursor-pointer" : ""}`}
+        className={`group relative bg-white rounded-xl overflow-hidden border border-[#e5e7eb] shadow-sm hover:shadow-md transition-shadow duration-300 flex flex-col sm:flex-row min-w-0 w-full max-w-full ${isClickable ? "cursor-pointer" : ""}`}
       >
+        {isClickable && (
+          <a href={buildCarUrl(car)} aria-hidden="true" tabIndex={-1} onClick={(e) => e.stopPropagation()} className="absolute inset-0 z-[1]" />
+        )}
         <div className="relative w-full aspect-[3/2] sm:w-48 sm:aspect-auto sm:h-36 md:w-56 md:h-40 lg:w-64 lg:h-48 xl:w-72 xl:h-52 flex-shrink-0 overflow-hidden bg-[#f3f4f6]">
           {displayImage ? (
             <LazyImage
@@ -360,9 +363,12 @@ const CarCard = ({
             }
           : undefined
       }
-      className={`group bg-white rounded-xl overflow-hidden border border-[#e5e7eb] shadow-md hover:shadow-xl transition-shadow duration-300 flex flex-col min-w-0 w-full max-w-full ${isClickable ? "cursor-pointer" : ""}`}
+      className={`group relative bg-white rounded-xl overflow-hidden border border-[#e5e7eb] shadow-md hover:shadow-xl transition-shadow duration-300 flex flex-col min-w-0 w-full max-w-full ${isClickable ? "cursor-pointer" : ""}`}
     >
-      <div className="relative w-full aspect-[4/3] sm:aspect-[3/2] overflow-hidden bg-[#f3f4f6]">
+      {isClickable && (
+          <a href={buildCarUrl(car)} aria-hidden="true" tabIndex={-1} onClick={(e) => e.stopPropagation()} className="absolute inset-0 z-[1]" />
+        )}
+        <div className="relative w-full aspect-[4/3] sm:aspect-[3/2] overflow-hidden bg-[#f3f4f6]">
         {displayImage ? (
           <LazyImage
             src={displayImage}
