@@ -3,6 +3,8 @@ import { vehicleArticle, vehicleGraph, vehicleSeo } from "../../client/src/utils
 import { brandName, buildListingsSearchUrl, getListingsPageCopy, unslugify } from "../../client/src/utils/urlBuilders.js";
 import { PUBLIC_SELLER_SELECT, publicListing, publicRecordFilter } from "../services/publicRecordVisibility.js";
 import { cityPattern, escapeRegex } from "./helpers.js";
+import { corePageSeo, getCategoryPageSeo } from "../../client/src/utils/corePageSeo.js";
+import { CATEGORY_TYPES, categorySlug } from "../../client/src/utils/listingUrl.js";
 /**
  * Inject crawlable meta + Product JSON-LD into the SPA shell for a car.
  * Used when Express serves the client and a build-time shell is missing.
@@ -158,4 +160,35 @@ export async function buildCarDetailHtml(shellPath, slugSegment) {
     ["name", "twitter:url", canonical], ["name", "twitter:image", image], ["name", "robots", car.status === "expired" ? "noindex, follow" : ""]]) html = updateMeta(html, key, name, content);
   html = html.replace("</head>", () => `<script type="application/ld+json" id="structured-data">${safeJson(vehicleGraph(car))}</script>\n</head>`);
   return html.replace(/<div id="root"><\/div>/, () => `<div id="root">${vehicleArticle(car)}</div>`);
+}
+
+/**
+ * A /listings or /listings/<category> page (incl. ?page=N) as crawlable HTML.
+ * Self-contained (does not touch buildLandingHtml). null -> app.js sends 404 (no soft-404).
+ * Only runs when nginx routes the request to Express (see deploy note).
+ */
+export async function buildListingsPageHtml(shellPath, { category = "", page = 1 } = {}) {
+  const slug = category ? categorySlug(category) : "";
+  if (category && !Object.hasOwn(CATEGORY_TYPES, slug)) return null;
+  const PAGE = 36, current = Math.max(1, parseInt(page, 10) || 1), skip = (current - 1) * PAGE;
+  const where = slug ? { vehicleType: CATEGORY_TYPES[slug] } : {};
+  const filter = { $and: [publicRecordFilter(), where, { isApproved: { $ne: false }, status: { $nin: ["deleted", "expired"] } }] };
+  const cars = await Car.find(filter)
+    .select("title make model year price city location status isSold")
+    .sort({ status: 1, createdAt: -1 }).skip(skip).limit(PAGE).maxTimeMS(2000).lean();
+  if (!cars.length && current > 1) return null;
+  const total = await Car.countDocuments(filter).maxTimeMS(2000);
+  const pages = Math.max(1, Math.ceil(total / PAGE));
+  if (current > pages) return null;
+  const seo = (slug ? getCategoryPageSeo(slug) : corePageSeo.listings) || corePageSeo.listings;
+  const address = slug ? `/listings/${slug}` : "/listings";
+  const withPage = (n) => (n > 1 ? `${address}?page=${n}` : address);
+  const canonical = `https://sello.pk${withPage(current)}`;
+  const isSold = (car) => car.isSold || car.status === "sold";
+  const title = `${seo.title}${current > 1 ? ` \u2013 Page ${current}` : ""}`;
+  let html = updateCanonical(updateTitle(fs.readFileSync(shellPath, "utf8"), title.includes("Sello") ? title : `${title} | Sello`), canonical);
+  for (const [k, id, t] of [["name", "description", seo.description], ["property", "og:title", title], ["property", "og:description", seo.description], ["name", "twitter:title", title], ["name", "twitter:description", seo.description], ["property", "og:url", canonical], ["name", "twitter:url", canonical], ["name", "robots", cars.some((c) => !isSold(c)) ? "" : "noindex, follow"]]) html = updateMeta(html, k, id, t);
+  const rows = cars.map((car) => `<li><a href="${escapeAttr(buildCarPath(car))}">${escapeHtml(carTitle(car))}</a>${car.price ? `, PKR ${Number(car.price).toLocaleString("en-US")}` : ""}${isSold(car) ? ", sold" : ""}</li>`).join("");
+  const nav = `<nav class="mt-6 flex gap-4">${current > 1 ? `<a rel="prev" href="${escapeAttr(withPage(current - 1))}">Previous</a>` : ""}${current < pages ? `<a rel="next" href="${escapeAttr(withPage(current + 1))}">Next</a>` : ""}</nav>`;
+  return html.replace(/<div id="root"><\/div>/, () => `<div id="root"><main class="mx-auto max-w-5xl px-4 py-6"><h1 class="text-2xl font-bold text-gray-900">${escapeHtml(seo.title)}${current > 1 ? ` \u2014 Page ${current}` : ""}</h1><p class="mt-2">${escapeHtml(seo.description)}</p><ul class="mt-4 space-y-2">${rows}</ul>${nav}</main></div>`);
 }
