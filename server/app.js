@@ -397,6 +397,20 @@ if (servesClient) {
   // (hard timeout) so DB slowness never blocks the SPA.
   app.get("*", async (req, res, next) => {
     if (req.path.startsWith("/api")) return next();
+    // Paginated listing pages (?page=2+): render the correct page server-side so
+    // deep pages are crawlable and out-of-range returns 404 (not a page-1 soft-200).
+    // Page 1 and all other requests fall through to the existing handling below.
+    const listingsPage = req.path.match(/^\/listings(?:\/([\w-]+))?$/);
+    if (listingsPage && Number(req.query.page) > 1 && mongoose.connection.readyState === 1) {
+      try {
+        const { buildListingsPageHtml } = await import("./utils/seoHtmlInject.js");
+        const html = await buildListingsPageHtml(appShell(), { category: listingsPage[1] || "", page: req.query.page });
+        if (html) return res.type("html").send(html);
+        return res.status(404).set("X-Robots-Tag", "noindex").sendFile(appShell());
+      } catch (error) {
+        Logger.warn("Listings page inject skipped", { message: error?.message });
+      }
+    }
     // A page prepared by the build, for example /used-cars/lahore.
     // A vehicle is checked in the database first (below), so the page of a deleted one is never sent.
     const carMatch = req.path.match(/^\/cars\/([^/]+)\/?$/);
